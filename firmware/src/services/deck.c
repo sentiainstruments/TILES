@@ -336,7 +336,7 @@ void tiles_deck_mode_keys(uint32_t now, bool deck_shown) {
     /* The wheel: with shift the selected track's level, anywhere; else rows
      * at home, pages in a tape (nothing in a layout yet). */
     int16_t wheel = tiles_controls_take_turns(TILES_CONTROL_WHEEL);
-    if (shift && wheel != 0) { /* a turn keeps a latch: shift lets go on a press */
+    if (shift && wheel != 0) {
         float v = s_mix_level[s_track] + LEVEL_STEP * (float)-wheel; /* rolled away: louder */
         s_mix_level[s_track] = v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v;
         s_level_shown_until = now + LEVEL_SHOW_MS;

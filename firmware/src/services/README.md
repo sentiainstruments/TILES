@@ -189,10 +189,9 @@ steps, its notes keeping their offset, length and velocity.
 computer plays them: `tools/controls/`): the scroll wheel scrolls rows at
 home and pages in a tape, and with shift sets the selected track's level
 (anywhere; a meter climbs its column at home); the encoder sets the tempo,
-a BPM a detent, with shift a tenth (a held step's pitch); its push is
-shift, held or latched by a click (the next shifted press lets go, turns
-keep it), a double click the metronome; the volume
-pot's click records, shift + click undoes. Levels aren't saved yet.
+a BPM a detent, with shift a tenth (a held step's pitch); its push held
+is shift (never latched), a double click the metronome; the volume pot's
+click records, shift + click undoes. Levels aren't saved yet.
 
 Layouts play the selected slot's synth track (the engine's live track);
 the notes held together are that tape's brush, what a new step plays. A
@@ -201,8 +200,8 @@ switches it on. A new tape grows a page a bar as a take rolls. Each
 track's tapes save to flash two seconds after a change, once the clock
 is stopped and nothing sounds (an erase stalls the sound); the brush
 alone doesn't count as a change. The underglow is red while recording,
-blinking while it waits. On Rev A0, circle is shift held only (its click
-stays tap tempo); the latch is the encoder's push.
+blinking while it waits. Shift is circle or the encoder's push, held;
+circle's click stays tap tempo.
 
 ## Sound menus
 

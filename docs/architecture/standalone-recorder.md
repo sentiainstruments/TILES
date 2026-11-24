@@ -18,9 +18,9 @@ tracks in time, a drum tape joins on the next bar, stops land on the
 bar, tapes survive a restart.
 
 Not yet, or not as designed:
-- On Rev A0 circle's click stays tap tempo, so circle is shift held
-  only; the encoder's push (owner, 2026-11-24: it has one) is shift held
-  or latched, a double click the metronome, as designed below.
+- Shift is held, never latched (owner, 2026-11-24): circle or the
+  encoder's push (it has one). A double click on the push is the
+  metronome. Circle's click stays tap tempo on Rev A0.
 - Timing in MIDI clock pulses (1/24 of a beat): a note's offset is up to
   half a step in pulses, not 1/96 of a beat.
 - Holding a step (2026-11-24): the grid becomes its layout to set its
@@ -31,7 +31,7 @@ Not yet, or not as designed:
   + click undoes). Played from the computer until that board exists
   (`tools/controls/`). Shift + wheel (owner, 2026-11-24): the selected
   track's level, on every screen; not saved yet. Shift + encoder: the
-  tempo a tenth of a BPM a detent. A turn keeps a latched shift.
+  tempo a tenth of a BPM a detent.
 - Mute and solo: not yet (owner, 2026-11-24: not on shift + "-"/"+",
   which stay record and undo everywhere; a key keeps one job). Copying a
   page, swing: not built.
@@ -141,12 +141,11 @@ Each track's head runs on its own: tapes of different lengths drift
 against each other and meet again, and a track stops when its tape is
 tapped in the Deck.
 
-## Shift: circle, latched (owner)
+## Shift: circle or encoder 1's push, held (owner)
 
-On every screen and in every mode, a click on circle (encoder 1's push)
-**latches shift**: circle's light glows, the next key or pad press does
-its shifted job, and shift lets go. Holding circle while pressing still
-works. A second click after a pause lets go without doing anything.
+On every screen and in every mode, shift is circle or encoder 1's push
+**held** while pressing. The latch first designed here (a click latching
+shift for the next press) is out (owner, 2026-11-24).
 
 Encoder 1 is the time knob: **turn it to set the tempo** (one BPM a
 detent; shift + turn: a tenth of a BPM, owner 2026-11-24, in place of
@@ -172,7 +171,7 @@ tempo leaves circle.
 | Diamond | sound menu (owner) for the selected track | sound menu | sound menu |
 | Shift + diamond | effects menu | effects menu | effects menu |
 | Square | bend, Feel menu (as everywhere) | same | same |
-| Circle / encoder 1 (push) | shift, latched; double click: metronome | same | same |
+| Circle / encoder 1 (push) | shift, held; double click: metronome | same | same |
 | Encoder 1 (turn) | tempo | held step: pitch; else tempo | tempo, or the assigned parameter |
 | Wheel (turn) | rows | pages | - |
 | Wheel (click) | record into the selected slot | record | record |
@@ -201,9 +200,8 @@ chord strip's octave; Rev A0 loses it there).
 ## Open questions
 
 1. What the wheel's turn does while a layout is open (nothing yet).
-2. How shift's latch and encoder 1's double click tell apart: a second
-   click within ~300 ms is the metronome, later it only lets shift go
-   (first guess, to try on the board).
+2. Encoder 1's double click: two clicks within ~300 ms (first guess, to
+   try on the board).
 3. The physics modes (Ripples, Sand, Orbits, Newton's cradle, bouncing
    notes) as layouts that play into a tape?
 4. Projects: how many Decks, how you pick one, auto-save.
@@ -216,8 +214,7 @@ chord strip's octave; Rev A0 loses it there).
 
 ## Order of work
 
-1. The shift latch, everywhere (`services/buttons.c` and each mode's
-   combos).
+1. Shift held, the same everywhere (the latch is out, owner 2026-11-24).
 2. The tape format and engine on core 0: play, loop, pages on and off,
    record, overdub, undo; tests on the computer.
 3. The Deck: tapes, scenes, launch and stop at the bar, copy, delete;

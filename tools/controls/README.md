@@ -19,7 +19,7 @@ picks another port; `TILES_SERIAL` a board when several are connected.
 | Scroll wheel (turns, no click) | the Deck's rows at home, a tape's pages |
 | Scroll wheel with shift | the selected track's level |
 | Rotary encoder (turns) | tempo, a BPM a detent (with shift a tenth), or a held step's pitch in the scale |
-| The encoder's push | shift: held, or latched by a click; a double click is the metronome |
+| The encoder's push | shift, held; a double click is the metronome |
 | The volume pot's click (a button here) | records into the selected tape; with shift, undoes |
 
 The pot's turn is analog volume on the audio out, so only its click is

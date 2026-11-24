@@ -24,7 +24,7 @@ belonging to one module.
   music, melodic), recipes, and what the engines need first.
 - [`standalone-recorder.md`](standalone-recorder.md): the design of
   standalone mode as a tape recorder: the Deck (4 synth tracks + drums),
-  tapes of 16-step pages, recording on the wheel, the shift latch, the
+  tapes of 16-step pages, recording, shift, the
   metronome.
 - [`content-packs.md`](content-packs.md): how sold packs reach a device --
   data content (scales, later layouts) pushed into the content store, code

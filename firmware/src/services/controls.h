@@ -6,11 +6,10 @@
  * plays them (INPUT, usb_vendor.c; tools/controls/); its drivers will call
  * the same two functions.
  *
- * Shift, the same on every screen (owner, standalone-recorder.md): circle
- * or the encoder's push held, or latched by a click on the push alone. The
- * next shifted press lets a latch go (turns keep it); a second click within
- * DOUBLE_MS is the metronome instead, a later one just lets go. A push that did
- * something while held (a turn, a shifted action) doesn't latch. */
+ * Shift, the same on every screen (owner, 2026-11-24): circle or the
+ * encoder's push held, never latched. Two clicks of the push within
+ * DOUBLE_MS are the metronome; a push that did something while held (a
+ * turn, a shifted action) isn't a click. */
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -28,14 +27,13 @@ void tiles_controls_press(uint8_t control, bool down);
 /* Detents turned since the last take (positive: clockwise, or the wheel
  * rolled away from you). */
 int16_t tiles_controls_take_turns(uint8_t control);
-/* A press-and-release since the last take (the encoder's go to shift). */
+/* A press-and-release since the last take (not the encoder's: its push is shift). */
 bool tiles_controls_take_click(uint8_t control);
 bool tiles_controls_held(uint8_t control);
 
-/* Circle or the encoder's push held, or latched. */
+/* Circle or the encoder's push held. */
 bool tiles_controls_shift(void);
-/* A shifted action happened: a latch lets go, a held push won't latch. */
+/* A shifted action happened: the held push won't count as a click. */
 void tiles_controls_shift_used(void);
-bool tiles_controls_shift_latched(void);
 /* The encoder's push double-clicked since the last take: the metronome. */
 bool tiles_controls_take_metronome(void);

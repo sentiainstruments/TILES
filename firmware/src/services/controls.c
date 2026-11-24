@@ -11,8 +11,8 @@
 
 static int16_t s_turns[TILES_CONTROL_COUNT];
 static bool s_held[TILES_CONTROL_COUNT], s_clicked[TILES_CONTROL_COUNT];
-static bool s_latched, s_metronome, s_push_used;
-static uint32_t s_latch_ms;
+static bool s_metronome, s_push_used, s_clicked_once;
+static uint32_t s_click_ms;
 
 void tiles_controls_turn(uint8_t control, int16_t detents) {
     if (control >= TILES_CONTROL_COUNT) {
@@ -37,14 +37,12 @@ void tiles_controls_press(uint8_t control, bool down) {
             s_clicked[control] = true;
         } else if (!s_push_used) {
             uint32_t now = to_ms_since_boot(get_absolute_time());
-            if (!s_latched) {
-                s_latched = true;
-                s_latch_ms = now;
+            if (s_clicked_once && now - s_click_ms < DOUBLE_MS) {
+                s_metronome = true;
+                s_clicked_once = false;
             } else {
-                if (now - s_latch_ms < DOUBLE_MS) {
-                    s_metronome = true;
-                }
-                s_latched = false;
+                s_clicked_once = true;
+                s_click_ms = now;
             }
         }
     }
@@ -74,18 +72,13 @@ bool tiles_controls_held(uint8_t control) {
 }
 
 bool tiles_controls_shift(void) {
-    return s_latched || s_held[TILES_CONTROL_ENC] || tiles_button_is_pressed(TILES_CIRCLE_BUTTON_ID);
+    return s_held[TILES_CONTROL_ENC] || tiles_button_is_pressed(TILES_CIRCLE_BUTTON_ID);
 }
 
 void tiles_controls_shift_used(void) {
-    s_latched = false;
     if (s_held[TILES_CONTROL_ENC]) {
         s_push_used = true;
     }
-}
-
-bool tiles_controls_shift_latched(void) {
-    return s_latched;
 }
 
 bool tiles_controls_take_metronome(void) {

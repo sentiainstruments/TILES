@@ -57,8 +57,7 @@ knob turns.
   (the TCA9554's internal ones are weak for switch lines).
 - One read per pass is a 1-byte I2C transfer, about 70 us at 400 kHz;
   buttons answer as fast as Rev A0's polled GPIOs.
-- Encoder 1 keeps a light beside it on the circle key's channel: shift
-  glows there while latched.
+- Encoder 1 keeps a light beside it on the circle key's channel.
 - The buttons now share I2C1 with haptics and the LED mux. The bounded
   I2C layer and bus recovery cover them; the button LEDs stay on the
   PCA9685s.
@@ -75,8 +74,8 @@ knob turns.
   built 2026-11-24): the encoder turns the tempo (a held step's pitch in
   a tape); the wheel scrolls the Deck's rows and a tape's pages; the
   volume pot's click records (shift + click: undo). The encoder's push
-  (owner, 2026-11-24) is shift: held, or latched by a click; a double
-  click is the metronome. Shift + wheel: the selected track's level;
+  (owner, 2026-11-24) is shift, held (never latched); a double click is
+  the metronome. Shift + wheel: the selected track's level;
   shift + encoder: the tempo in tenths of a BPM.
 - **If a third is added** (not decided): its A/B need two adjacent free
   GPIOs, and after the changes above only GP19 is free. GP18 + GP19 work
