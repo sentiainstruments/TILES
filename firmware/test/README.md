@@ -22,6 +22,7 @@ paths are checked on the board instead (`src/diagnostics/`).
 | `test_din_midi_queue.c` | `midi/din_midi_queue.c`: DIN OUT ordering, coalescing of pitch bend/pressure/expression, Real-Time priority, whole-message overflow drops, wraparound. |
 | `test_identity.c` | `midi/identity.c`: the Universal MIDI Identity Request/Reply; malformed or unrelated SysEx ignored. |
 | `test_kv_store.c` | `storage/kv_store.c` on simulated NOR flash with a power cut after every erase/program step: always the old or the new payload, never garbage. |
+| `test_deck_core.c` | `services/deck_core.c`: steps on their pulses, pages off dropping out of the loop, launches and scenes on the bar, a take's notes on the nearest step with offset and length, a new tape growing, undo, copy, a full pool, packing a track for flash. |
 | `test_settings.c` | `profiles/settings.c` and `settings_persist.c`: parsing and ranges, schema text, the sparse flash blob, and the debounced saver (idle gating, retry, RESET). |
 | `pio_sim_din_tx.py` | The assembled DIN OUT PIO program, simulated and decoded as 8N1 at 31,250 baud. Needs a firmware build first (reads pioasm's header); skipped otherwise. |
 

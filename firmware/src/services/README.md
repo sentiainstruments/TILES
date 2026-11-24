@@ -54,6 +54,7 @@ before re-tuning a constant or reviving an approach that was dropped.
 | `lighting` | Pad LEDs and underglow; power-derived brightness ceiling; idle colors by note role; indicator priority on the underglow; on touched pads, every mode: hue turns toward Sentia blue with pressure, brightness swells down with bend; LED intensity (Feel menu row 4) scales pads, underglow and button LEDs. |
 | `standby` | Screensaver animations and deep sleep; circle holds. |
 | `sound_menu` | Standalone mode's sound and effects menus on the diamond (see "Sound menus"). |
+| `deck`, `deck_core` | Standalone's home, the Deck: a tape recorder of four synth tracks and a drum track (see "The Deck"). The tapes, their playback on the bar and the takes are `deck_core` (no hardware; tested); the board side, screens, keys, saving, is `deck`. |
 | `show_link` | Show takeover: a computer's light show (Show Control) streams the music as SysEx and, while it does, owns every LED (see "Show link"). |
 | `boot_sequence` | Power-on animation (+ a Hall baseline recapture); its last pulse shows the device mode, and triangle during it switches it. |
 | `device_mode` | Controller or standalone mode (below): read before USB starts; a switch saves and restarts. |
@@ -69,9 +70,9 @@ row 1, each mode in its menu colour (`MENU_SLOTS` in `op_mode.c`).
 | Column | Modes |
 |---|---|
 | 1 | Melodic (magenta, default; its underglow is the device mode's colour), Duet (pink: chords on columns 1-2, melody on 3-6), Bass guitar (lilac: rows = strings, columns = frets, "-"/"+" shift the frets) |
-| 2 | Sequencer (scarlet), Drums (orange steps, amber drum pads: 16/32 steps on channel 10, Drum Rack order) |
+| 2 | Controller mode: Sequencer (scarlet), Drums (orange steps, amber drum pads: 16/32 steps on channel 10, Drum Rack order). Standalone: the Deck (white, `deck`) |
 | 3 | Prism (blue: chord machine, `harmony`) |
-| 4 | Ableton (teal: Session View clip grid), Volca (cyan: a drum per channel) |
+| 4 | Ableton (teal: Session View clip grid), Volca (cyan: a drum per channel); controller mode only |
 | 5 | Bouncing notes (lime, `bounce`), Newton's cradle (steel), Sand (sand) |
 | 6 | Ripples (water: soft crests with a fading wake; the stone, each ripple's root, ultramarine and breathing with the bar), Orbits (night sky) |
 
@@ -170,6 +171,29 @@ The USB descriptor differs, so a switch saves and restarts TILES; that
 restart skips the animation (a flag in RAM a power cut clears). The mode
 is read from the settings in flash before USB starts
 (`tiles_settings_persist_peek()`), since the settings load later.
+
+## The Deck
+
+Standalone mode's home (`deck.h`; the design and what's still to come:
+`docs/architecture/standalone-recorder.md`). Five tracks, the synth tracks
+1-4 and the drums, eight tape slots each; a tape is up to 8 pages of 16
+steps, its notes keeping their offset, length and velocity.
+
+| Where | Does |
+|---|---|
+| Home | columns 1-4 the synth tracks, 5 the drums, 6 the scenes; rows are slots 1-4 ("-"/"+": 5-8). Tap a tape: it starts or stops at the next bar (nothing playing: the clock starts with it). Hold 1/2 s: its steps. A touch selects the slot. Scene pad: that row on every track; circle + scene: everything stops. Circle + a tape, then another pad: copy. Circle + hold 2 s: delete. |
+| Steps | columns 1-4 the page's 16 steps (tap: on with the brush, or off), 5-6 the 8 pages (tap: show it; hold 2 s: on or off). "-"/"+" step the pages. |
+| Anywhere in standalone | circle + "+": record into the selected (or open) tape: a bar of count-in clicks when stopped, else from the next bar; again: the take ends at that bar. A synth track's take opens its layout (the last of melodic, Duet, bass guitar, Prism played); the drum track's the Deck's drum pads (rows 3-4, columns 1-4). Circle + "-": undo the last take. |
+
+Layouts play the selected slot's synth track (the engine's live track);
+the notes held together are that tape's brush, what a new step plays. A
+page that's off keeps its notes and drops out of the loop; writing on it
+switches it on. A new tape grows a page a bar as a take rolls. Each
+track's tapes save to flash two seconds after a change, once the clock
+is stopped and nothing sounds (an erase stalls the sound); the brush
+alone doesn't count as a change. The underglow is red while recording,
+blinking while it waits. On Rev A0, shift is circle held (its click stays
+tap tempo); the First Edition's wheel and encoder come later.
 
 ## Sound menus
 

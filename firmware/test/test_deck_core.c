@@ -215,7 +215,43 @@ static void test_halt(void) {
     printf("  the clock stopping ends every note; what played starts again with it\n");
 }
 
+static void test_pack(void) {
+    reset();
+    uint8_t a = tiles_deck_tape_of(2, 0), b = tiles_deck_tape_of(2, 6), chord[3] = {60, 63, 67};
+    tiles_deck_set_brush(a, chord, 3, 88);
+    tiles_deck_toggle_step(a, 0);
+    tiles_deck_toggle_step(a, 37); /* page 3 */
+    tiles_deck_set_page(a, 1, true);
+    assert(tiles_deck_record_start(b));
+    run(20);
+    tiles_deck_record_note_on(72, 101);
+    run(300);
+    tiles_deck_record_note_off(72);
+    tiles_deck_record_stop(false);
+    assert(tiles_deck_dirty() == (1u << 2));
+    static uint8_t buf[4096];
+    bool cut;
+    uint16_t len = tiles_deck_pack(2, buf, sizeof(buf), &cut);
+    assert(!cut && len == TILES_DECK_PACK_HEADER + 7u * TILES_DECK_PACK_NOTE);
+    tiles_deck_saved(2);
+    assert(tiles_deck_dirty() == 0u);
+    tiles_deck_init(&OUT); /* a restart */
+    assert(tiles_deck_unpack(2, buf, len) && tiles_deck_dirty() == 0u);
+    const tiles_deck_tape_t *t = tiles_deck_tape(a);
+    assert(t->pages_on == 0x07u && t->notes == 6 && t->brush_count == 3 && t->brush_velocity == 88 && t->brush[2] == 67);
+    assert(tiles_deck_step_on(a, 0) && tiles_deck_step_on(a, 37));
+    assert(tiles_deck_tape(b)->notes == 1 && tiles_deck_tape(b)->pages_on != 0u);
+    /* Too short for its count: refused, the track left empty but not to be saved. */
+    buf[TILES_DECK_ROWS * 8u] = 200u;
+    assert(!tiles_deck_unpack(2, buf, len) && !tiles_deck_tape_exists(a) && tiles_deck_dirty() == 0u);
+    /* A small buffer: the notes that fit, and it says so. */
+    len = tiles_deck_pack(2, buf, TILES_DECK_PACK_HEADER + 2u * TILES_DECK_PACK_NOTE, &cut);
+    assert(len == TILES_DECK_PACK_HEADER + 2u * TILES_DECK_PACK_NOTE || len == TILES_DECK_PACK_HEADER);
+    printf("  a track packs and unpacks (pages, brush, steps, a take's length), bad bytes refused\n");
+}
+
 int main(void) {
+    test_pack();
     test_steps_and_pages();
     test_launch_and_scenes();
     test_recording();

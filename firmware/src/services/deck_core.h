@@ -121,3 +121,21 @@ void tiles_deck_record_stop(bool at_bar_end);
 uint8_t tiles_deck_recording(void);
 /* Puts back the tape as it was before the last take; false if none. */
 bool tiles_deck_undo(void);
+
+/* ---- Saving ---- */
+/* A bit a track whose tapes changed since tiles_deck_saved(track) (a
+ * brush alone doesn't count: it is saved with the next change). */
+uint8_t tiles_deck_dirty(void);
+void tiles_deck_saved(uint8_t track);
+/* A track's 8 tapes as bytes (version 1, little-endian): per tape pages,
+ * layout, brush count, velocity, 4 brush pitches; u16 note count; each
+ * note 5 bytes: row 3 bits, step 7, offset + 3 3, pitch 7, velocity 7,
+ * length 10 (pulses, up to 1023), from bit 0. A note held mid-take isn't
+ * kept. Notes past `cap` are left out (`truncated`). Returns the length. */
+#define TILES_DECK_PACK_HEADER (TILES_DECK_ROWS * 8u + 2u)
+#define TILES_DECK_PACK_NOTE 5u
+uint16_t tiles_deck_pack(uint8_t track, uint8_t *out, uint16_t cap, bool *truncated);
+/* Replaces the track's tapes with packed ones (stopping it); false if the
+ * bytes don't make sense or the pool can't hold them (the track is left
+ * empty then). */
+bool tiles_deck_unpack(uint8_t track, const uint8_t *in, uint16_t len);

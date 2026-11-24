@@ -11,6 +11,11 @@ static tiles_deck_note_t s_note[TILES_DECK_NOTES];
 static uint16_t s_used;
 static const tiles_deck_out_t *s_out;
 static uint32_t s_abs; /* pulses played since init */
+static uint8_t s_dirty; /* a bit a track */
+
+static void touched(uint8_t tape) {
+    s_dirty |= (uint8_t)(1u << (tape / TILES_DECK_ROWS));
+}
 
 typedef struct {
     uint8_t pitch;
@@ -137,6 +142,7 @@ void tiles_deck_init(const tiles_deck_out_t *out) {
     }
     s_used = 0u;
     s_abs = 0u;
+    s_dirty = 0u;
     for (uint8_t t = 0; t < TILES_DECK_TRACKS; t++) {
         s_track[t].row = TILES_DECK_NONE;
         s_track[t].queued = TILES_DECK_NONE;
@@ -176,6 +182,7 @@ bool tiles_deck_toggle_step(uint8_t tape, uint8_t step) {
                 free_note(i);
             }
         }
+        touched(tape);
         return true;
     }
     tiles_deck_tape_t *t = &s_tape[tape];
@@ -189,6 +196,7 @@ bool tiles_deck_toggle_step(uint8_t tape, uint8_t step) {
         (void)add_note(tape, step, 0, pitch, velocity, TILES_DECK_STEP_PULSES, NULL);
     }
     t->pages_on |= (uint8_t)(1u << (step / TILES_DECK_PAGE_STEPS)); /* writing on a page switches it on */
+    touched(tape);
     return true;
 }
 
@@ -207,6 +215,7 @@ void tiles_deck_set_page(uint8_t tape, uint8_t page, bool on) {
     uint8_t bit = (uint8_t)(1u << page);
     s_tape[tape].pages_on = on ? (uint8_t)(s_tape[tape].pages_on | bit) : (uint8_t)(s_tape[tape].pages_on & ~bit);
     loop_changed(tape);
+    touched(tape);
 }
 
 void tiles_deck_set_brush(uint8_t tape, const uint8_t *pitches, uint8_t count, uint8_t velocity) {
@@ -216,12 +225,13 @@ void tiles_deck_set_brush(uint8_t tape, const uint8_t *pitches, uint8_t count, u
     tiles_deck_tape_t *t = &s_tape[tape];
     t->brush_count = count < TILES_DECK_BRUSH ? count : TILES_DECK_BRUSH;
     memcpy(t->brush, pitches, t->brush_count);
-    t->brush_velocity = velocity;
+    t->brush_velocity = velocity; /* not a change to save by itself: it moves with every chord played */
 }
 
 void tiles_deck_set_layout(uint8_t tape, uint8_t layout) {
     if (tape < TILES_DECK_TAPES) {
         s_tape[tape].layout = layout;
+        touched(tape);
     }
 }
 
@@ -253,6 +263,7 @@ void tiles_deck_clear_tape(uint8_t tape) {
     }
     free_notes_of(tape);
     memset(&s_tape[tape], 0, sizeof(s_tape[tape]));
+    touched(tape);
 }
 
 bool tiles_deck_copy_tape(uint8_t from, uint8_t to) {
@@ -282,6 +293,7 @@ uint16_t tiles_deck_notes_free(void) {
 
 static void finish_take(void) {
     uint8_t tape = s_rec.tape;
+    touched(tape);
     for (uint8_t i = 0; i < s_rec.held_count; i++) {
         tiles_deck_note_t *n = &s_note[s_rec.held[i].note];
         uint32_t len = s_abs - s_rec.held[i].start;
@@ -547,5 +559,91 @@ bool tiles_deck_undo(void) {
     s_tape[tape].pages_on = s_rec.undo_pages;
     loop_changed(tape);
     s_rec.undo_valid = false;
+    touched(tape);
+    return true;
+}
+
+/* ---- Saving ---- */
+
+uint8_t tiles_deck_dirty(void) {
+    return s_dirty;
+}
+
+void tiles_deck_saved(uint8_t track) {
+    s_dirty &= (uint8_t)~(1u << track);
+}
+
+uint16_t tiles_deck_pack(uint8_t track, uint8_t *out, uint16_t cap, bool *truncated) {
+    *truncated = false;
+    if (track >= TILES_DECK_TRACKS || cap < TILES_DECK_PACK_HEADER) {
+        return 0u;
+    }
+    uint8_t *p = out;
+    for (uint8_t row = 0; row < TILES_DECK_ROWS; row++) {
+        const tiles_deck_tape_t *t = &s_tape[tiles_deck_tape_of(track, row)];
+        *p++ = t->pages_on;
+        *p++ = t->layout;
+        *p++ = t->brush_count;
+        *p++ = t->brush_velocity;
+        memcpy(p, t->brush, TILES_DECK_BRUSH);
+        p += TILES_DECK_BRUSH;
+    }
+    uint8_t *count_at = p;
+    p += 2;
+    uint16_t count = 0;
+    for (uint16_t i = 0; i < TILES_DECK_NOTES; i++) {
+        const tiles_deck_note_t *n = &s_note[i];
+        if (n->tape == TILES_DECK_NONE || n->tape / TILES_DECK_ROWS != track || n->held) {
+            continue;
+        }
+        if ((uint16_t)(p - out) + TILES_DECK_PACK_NOTE > cap) {
+            *truncated = true;
+            break;
+        }
+        uint64_t v = (uint64_t)(n->tape % TILES_DECK_ROWS) | (uint64_t)(n->step & 0x7Fu) << 3 |
+                     (uint64_t)((n->offset + 3) & 7) << 10 | (uint64_t)(n->pitch & 0x7Fu) << 13 |
+                     (uint64_t)(n->velocity & 0x7Fu) << 20 | (uint64_t)(n->length < 1023u ? n->length : 1023u) << 27;
+        for (uint8_t b = 0; b < TILES_DECK_PACK_NOTE; b++) {
+            *p++ = (uint8_t)(v >> (8u * b));
+        }
+        count++;
+    }
+    count_at[0] = (uint8_t)count;
+    count_at[1] = (uint8_t)(count >> 8);
+    return (uint16_t)(p - out);
+}
+
+bool tiles_deck_unpack(uint8_t track, const uint8_t *in, uint16_t len) {
+    if (track >= TILES_DECK_TRACKS || len < TILES_DECK_PACK_HEADER) {
+        return false;
+    }
+    for (uint8_t row = 0; row < TILES_DECK_ROWS; row++) {
+        tiles_deck_clear_tape(tiles_deck_tape_of(track, row));
+    }
+    s_dirty &= (uint8_t)~(1u << track); /* emptied to load, not changed: nothing to save over the flash */
+    uint16_t count = (uint16_t)(in[TILES_DECK_ROWS * 8u] | in[TILES_DECK_ROWS * 8u + 1u] << 8);
+    if (TILES_DECK_PACK_HEADER + (uint32_t)count * TILES_DECK_PACK_NOTE > len || count > tiles_deck_notes_free()) {
+        return false;
+    }
+    for (uint8_t row = 0; row < TILES_DECK_ROWS; row++) {
+        const uint8_t *h = &in[row * 8u];
+        tiles_deck_tape_t *t = &s_tape[tiles_deck_tape_of(track, row)];
+        t->pages_on = h[0];
+        t->layout = h[1];
+        t->brush_count = h[2] <= TILES_DECK_BRUSH ? h[2] : TILES_DECK_BRUSH;
+        t->brush_velocity = h[3];
+        memcpy(t->brush, &h[4], TILES_DECK_BRUSH);
+    }
+    const uint8_t *p = &in[TILES_DECK_PACK_HEADER];
+    for (uint16_t k = 0; k < count; k++, p += TILES_DECK_PACK_NOTE) {
+        uint64_t v = 0;
+        for (uint8_t b = 0; b < TILES_DECK_PACK_NOTE; b++) {
+            v |= (uint64_t)p[b] << (8u * b);
+        }
+        uint8_t row = (uint8_t)(v & 7u);
+        (void)add_note(tiles_deck_tape_of(track, row), (uint8_t)((v >> 3) & 0x7Fu), (int8_t)(((v >> 10) & 7u) - 3),
+                       (uint8_t)((v >> 13) & 0x7Fu), (uint8_t)((v >> 20) & 0x7Fu), (uint16_t)((v >> 27) & 0x3FFu), NULL);
+    }
+    s_dirty &= (uint8_t)~(1u << track);
     return true;
 }

@@ -3389,6 +3389,7 @@ void tiles_op_mode_scan(void) {
                                                                         : (uint8_t)s_active_mode;
     tiles_play_state_service(now_ms, saved_mode, tiles_midi_clock_is_running() || !tiles_usb_audio_is_quiet(),
                              !any_pad_touched());
+    tiles_deck_mode_service(now_ms);
 
     /* Boot guard: keep triangle's LED off for a moment (see
      * s_boot_relight_guard_until_ms). A no-op while a menu owns the LED. */

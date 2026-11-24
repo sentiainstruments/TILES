@@ -66,3 +66,8 @@ const tiles_kv_ops_t *tiles_storage_fm_bank_ops(void);
  * sectors as the two slots. */
 bool tiles_storage_preset_region_safe(void);
 const tiles_kv_ops_t *tiles_storage_preset_ops(uint8_t group);
+
+/* And for the Deck (services/deck.c), below them: track 0-4's two sectors
+ * as the two slots. */
+bool tiles_storage_deck_region_safe(void);
+const tiles_kv_ops_t *tiles_storage_deck_ops(uint8_t track);

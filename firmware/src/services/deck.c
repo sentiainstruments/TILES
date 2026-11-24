@@ -5,6 +5,9 @@
 #include "buttons.h"
 #include "deck_core.h"
 #include "drum_pattern.h"
+#include "flash_staging.h"
+#include "kv_store.h"
+#include "storage_flash.h"
 #include "hall.h"
 #include "haptics.h"
 #include "lighting.h"
@@ -116,8 +119,63 @@ static void out_off(uint8_t track, uint8_t pitch) {
 
 static const tiles_deck_out_t k_out = {out_on, out_off};
 
+/* ---- Saving: a track a kv_store group, while quiet ---- */
+
+#define PAYLOAD_VERSION 1u
+/* Saves wait this long after the last change, and for quiet. */
+#define SAVE_AFTER_MS 2000u
+
+static tiles_kv_t s_store[TILES_DECK_TRACKS];
+static bool s_storage;
+static uint8_t s_dirty_seen;
+static uint32_t s_changed_ms, s_saves, s_save_fails;
+static bool s_truncated;
+
 void tiles_deck_mode_init(void) {
     tiles_deck_init(&k_out);
+    s_storage = tiles_storage_deck_region_safe();
+    for (uint8_t t = 0; s_storage && t < TILES_DECK_TRACKS; t++) {
+        tiles_kv_init(&s_store[t], tiles_storage_deck_ops(t));
+        uint8_t *buf = tiles_flash_staging();
+        uint16_t len, version;
+        if (tiles_kv_read(&s_store[t], buf, TILES_FLASH_STAGING_BYTES, &len, &version) && version == PAYLOAD_VERSION) {
+            (void)tiles_deck_unpack(t, buf, len);
+        }
+    }
+}
+
+static bool any_pad_touched(void) {
+    for (uint8_t pad = 1u; pad <= TILES_NUM_PADS; pad++) {
+        if (tiles_touch_is_touched(pad)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void tiles_deck_mode_service(uint32_t now) {
+    uint8_t dirty = tiles_deck_dirty();
+    if (dirty & (uint8_t)~s_dirty_seen) {
+        s_changed_ms = now; /* a new change: wait again (a save clearing a bit doesn't) */
+    }
+    s_dirty_seen = dirty;
+    /* An erase stalls the sound (storage_flash.h): only stopped and silent. */
+    if (!s_storage || dirty == 0u || now - s_changed_ms < SAVE_AFTER_MS || tiles_midi_clock_is_running() ||
+        !tiles_usb_audio_is_quiet() || tiles_deck_recording() != TILES_DECK_NONE || any_pad_touched()) {
+        return;
+    }
+    uint8_t t = (uint8_t)__builtin_ctz(dirty); /* a track a pass */
+    uint8_t *buf = tiles_flash_staging();
+    bool cut;
+    uint16_t len = tiles_deck_pack(t, buf, TILES_KV_MAX_PAYLOAD, &cut);
+    if (tiles_kv_write(&s_store[t], buf, len, PAYLOAD_VERSION) == TILES_KV_OK) {
+        tiles_deck_saved(t);
+        s_saves++;
+        s_truncated |= cut;
+    } else {
+        s_save_fails++;
+        s_changed_ms = now; /* try again after a while */
+    }
 }
 
 /* A new tape's brush: its track's root in the key (the drums: the kick). */
@@ -640,8 +698,10 @@ bool tiles_deck_mode_test(const char *what, char *const args[3], char *out, uint
             }
         }
         if (n > 0 && (uint32_t)n < size) {
-            snprintf(out + n, size - (uint32_t)n, " free=%u rec=%u step=%u", (unsigned)tiles_deck_notes_free(),
-                     (unsigned)s_rec, (unsigned)tiles_deck_head_step(s_track));
+            snprintf(out + n, size - (uint32_t)n, " free=%u rec=%u step=%u saves=%lu fails=%lu dirty=%02x%s",
+                     (unsigned)tiles_deck_notes_free(), (unsigned)s_rec, (unsigned)tiles_deck_head_step(s_track),
+                     (unsigned long)s_saves, (unsigned long)s_save_fails, (unsigned)tiles_deck_dirty(),
+                     s_truncated ? " truncated" : "");
         }
         return true;
     }

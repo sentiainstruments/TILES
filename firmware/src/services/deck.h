@@ -30,7 +30,12 @@
 #define TILES_DECK_COLOR_G 0.85f
 #define TILES_DECK_COLOR_B 0.85f
 
+/* Loads the saved Deck (flash, a track a group). */
 void tiles_deck_mode_init(void);
+/* Every scan: saves a changed track once nothing has changed for 2 s, the
+ * clock is stopped, nothing sounds and no pad is touched (an erase stalls
+ * the sound). */
+void tiles_deck_mode_service(uint32_t now_ms);
 /* Showing the Deck (op_mode.c): home, a tape's steps, or the drum pads. */
 void tiles_deck_mode_enter(void);
 void tiles_deck_mode_leave(void);

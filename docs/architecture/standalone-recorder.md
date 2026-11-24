@@ -1,8 +1,34 @@
 # Standalone mode: the Deck, a tape recorder (design)
 
-Status: **design, 2026-11-21, not built.** "Owner" marks the owner's
-decisions; the rest is proposed and open to change. Controller mode stays
-as it is.
+Status: **design 2026-11-21; first build 2026-11-24** (below: "Built").
+"Owner" marks the owner's decisions; the rest is proposed and open to
+change. Controller mode stays as it is.
+
+## Built (2026-11-24)
+
+On Rev A0 (`firmware/src/services/deck.c`, `deck_core.c`; keys in
+`services/README.md`, "The Deck"): the Deck's home (launches and stops on
+the bar, scenes, copy, delete, rows 5-8 on "-"/"+"), a tape's steps and
+pages, recording from a layout or the Deck's drum pads (circle + "+",
+count-in clicks, growing tapes, overdub, the take closing at the bar),
+undo (circle + "-"), layouts playing the selected track, the brush,
+saving to flash (a track a group, while quiet). The sequencer, drums,
+Ableton and Volca left standalone's menu. Unit 2: tapes play their
+tracks in time, a drum tape joins on the next bar, stops land on the
+bar, tapes survive a restart.
+
+Not yet, or not as designed:
+- Shift is circle held, not latched: on Rev A0 circle's click stays tap
+  tempo (the latch comes with the First Edition's encoder push).
+- Timing in MIDI clock pulses (1/24 of a beat): a note's offset is up to
+  half a step in pulses, not 1/96 of a beat.
+- Holding a step (the layout for a moment, encoder pitch, depth for
+  velocity), copying a page, the metronome outside the count-in, mute
+  and solo, and the wheel and encoder: not built.
+- The drum track records from the Deck's own 8 drum pads (rows 3-4,
+  columns 1-4), not drum mode's view.
+- A take opens the last layout played in standalone (melodic first);
+  each tape doesn't remember its own yet.
 
 ## The idea (owner)
 
@@ -153,11 +179,13 @@ chord strip's octave; Rev A0 loses it there).
 - **A tape** = a short header (which pages are on, its layout, its brush)
   and a list of notes: step, offset, pitch, velocity, length (6 bytes).
   Up to 256 notes a tape (1.5 KB); a step tape is far smaller.
-- **RAM:** only the 5 playing tapes, the one open and an undo copy:
-  ~10 KB at worst (~103 KB free since the effects went to 24 kHz and
-  Song mode was removed).
-- **Flash:** a Deck of 5 tracks x 8 rows = 40 tapes, 60 KB at worst.
-  Saves go out a page per pass, only while quiet (as every save does).
+- **RAM (as built):** every tape's notes share a pool of 1,536 (8 bytes
+  each, 12 KB), plus an undo copy of up to 256 notes: ~15 KB; ~38 KB
+  free after.
+- **Flash (as built):** a track's 8 tapes in a kv_store group (two
+  sectors, power-cut safe), five groups; a note packs to 5 bytes, so a
+  track holds ~800. Saved while stopped and silent, two seconds after
+  the last change.
 
 ## Open questions
 

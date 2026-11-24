@@ -99,6 +99,10 @@ bool tiles_storage_preset_region_safe(void) {
     return region_safe(TILES_FLASH_PRESET_OFFSET);
 }
 
+bool tiles_storage_deck_region_safe(void) {
+    return region_safe(TILES_FLASH_DECK_OFFSET);
+}
+
 bool tiles_storage_sample_region_safe(void) {
     return region_safe(TILES_FLASH_SAMPLE_OFFSET);
 }
@@ -211,6 +215,13 @@ REGION_OPS(preset9, PRESET_GROUP(9u))
 REGION_OPS(preset10, PRESET_GROUP(10u))
 REGION_OPS(preset11, PRESET_GROUP(11u))
 _Static_assert(TILES_FLASH_PRESET_GROUPS == 12u, "one REGION_OPS a preset group");
+#define DECK_GROUP(g) (TILES_FLASH_DECK_OFFSET + (g) * 2u * FLASH_SECTOR_SIZE)
+REGION_OPS(deck0, DECK_GROUP(0u))
+REGION_OPS(deck1, DECK_GROUP(1u))
+REGION_OPS(deck2, DECK_GROUP(2u))
+REGION_OPS(deck3, DECK_GROUP(3u))
+REGION_OPS(deck4, DECK_GROUP(4u))
+_Static_assert(TILES_FLASH_DECK_GROUPS == 5u, "one REGION_OPS a Deck track");
 
 const tiles_kv_ops_t *tiles_storage_settings_ops(void) {
     return &settings_ops;
@@ -246,4 +257,10 @@ const tiles_kv_ops_t *tiles_storage_preset_ops(uint8_t group) {
 
 const tiles_kv_ops_t *tiles_storage_fm_bank_ops(void) {
     return &fm_bank_ops;
+}
+
+const tiles_kv_ops_t *tiles_storage_deck_ops(uint8_t track) {
+    static const tiles_kv_ops_t *const k_groups[TILES_FLASH_DECK_GROUPS] = {&deck0_ops, &deck1_ops, &deck2_ops,
+                                                                           &deck3_ops, &deck4_ops};
+    return track < TILES_FLASH_DECK_GROUPS ? k_groups[track] : NULL;
 }
