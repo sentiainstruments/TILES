@@ -231,6 +231,24 @@ sounds without the extras within ~3 % of before (the LFO 2 checks are
 worked out once a note). New factory sounds in the empty slots: rumble
 (basses), super (plucks and leads), throb (bells).
 
+## Shaping a note (built 2026-11-24)
+
+For sounds whose character is the filter moving under each note (owner,
+2026-11-24). The mod
+envelope, which already moves the cutoff and the wave, can now also move
+the **drive** (`drive_env`, adding up to 8), the **fold** (`fold_env`)
+and the **resonance** (`res_env`): one swell that opens, drives and rings
+a note together, then lets it settle. A **12 dB high-pass** before the
+filter (`hp_hz`, 0 off; `hp_resonance`) takes the low end out of leads,
+and with `hp_follow` (its share of the filter's movement) the two
+filters move together into a moving band. All six are 0 in every sound
+that doesn't use them, so those sound and cost as before; the drive and
+fold are set each control step, the high-pass costs a first-guess 25
+cycles a sample mono (40 wide) until the engine measures it. Velocity
+setting each note's cutoff (`velocity_oct`) and pressure moving it while
+held (`pressure_oct`) do the rest. In the preset record at 456
+(`shared/protocol/README.md`). First sound to use them: brawl (page 4).
+
 ## Wavetable library (built 2026-11-23)
 
 Eleven banks a preset can name, 8 frames each, dark to bright (or, for

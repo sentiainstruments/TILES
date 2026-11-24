@@ -449,9 +449,69 @@ static void test_extras(void) {
     printf("  extras: sub at half the pitch, noise, tremolo, 7 saws wide and mono\n");
 }
 
+/* The envelope on the shapers and resonance, and the high-pass. */
+static void test_shaping(void) {
+    /* The high-pass: a low sine goes, a high one stays. */
+    synth_patch_t p = plain();
+    voice_run(&p, 33.0f, 24000u);
+    double low_open = goertzel(&s_xl[4800], 19200u, 55.0);
+    voice_run(&p, 81.0f, 24000u);
+    double high_open = goertzel(&s_xl[4800], 19200u, 880.0);
+    p.hp_hz = 400.0f;
+    voice_run(&p, 33.0f, 24000u);
+    double low_hp = goertzel(&s_xl[4800], 19200u, 55.0);
+    voice_run(&p, 81.0f, 24000u);
+    double high_hp = goertzel(&s_xl[4800], 19200u, 880.0);
+    CHECK(low_hp < 0.05 * low_open, "high-pass at 400 Hz: 55 Hz %.4f -> %.4f", low_open, low_hp);
+    CHECK(high_hp > 0.7 * high_open, "high-pass at 400 Hz: 880 Hz %.4f -> %.4f", high_open, high_hp);
+    /* Following the filter's key tracking, it climbs past 880 Hz on A5. */
+    p.key_track = 1.0f;
+    p.hp_follow = 1.0f;
+    voice_run(&p, 81.0f, 24000u);
+    double high_follow = goertzel(&s_xl[4800], 19200u, 880.0);
+    CHECK(high_follow < 0.5 * high_hp, "high-pass following: 880 Hz %.4f -> %.4f", high_hp, high_follow);
+
+    /* The envelope on the drive: the start is driven (a sine's third
+     * harmonic), the sustain clean. */
+    p = plain();
+    p.mod = (synth_adsr_t){1.0f, 60.0f, 0.0f, 100.0f};
+    p.drive_env = 6.0f;
+    voice_run(&p, 57.0f, 24000u);
+    double early = goertzel(&s_xl[240], 960u, 660.0) / goertzel(&s_xl[240], 960u, 220.0);
+    double late = goertzel(&s_xl[19200], 960u, 660.0) / goertzel(&s_xl[19200], 960u, 220.0);
+    CHECK(early > 3.0 * late, "drive envelope: third harmonic %.4f early, %.4f late", early, late);
+
+    /* Everything moving at once stays in range. */
+    p = plain();
+    p.wave = 3.0f / 7.0f;
+    p.filter = SYNTH_FILTER_LADDER24;
+    p.cutoff_hz = 300.0f;
+    p.env_oct = 3.0f;
+    p.mod = (synth_adsr_t){20.0f, 200.0f, 0.2f, 100.0f};
+    p.drive_env = 4.0f;
+    p.fold_env = 0.6f;
+    p.res_env = 0.8f;
+    p.hp_hz = 200.0f;
+    p.hp_resonance = 0.6f;
+    p.hp_follow = 0.5f;
+    p.unison = 2;
+    p.detune_cents = 8.0f;
+    p.width = 0.5f;
+    voice_run(&p, 45.0f, 24000u);
+    bool finite = true;
+    float peak = 0.0f;
+    for (uint32_t i = 0; i < 24000u; i++) {
+        finite = finite && isfinite(s_xl[i]) && isfinite(s_xr[i]);
+        peak = fabsf(s_xl[i]) > peak ? fabsf(s_xl[i]) : peak;
+    }
+    CHECK(finite && peak > 0.05f && peak < 2.0f, "all shaping at once: peak %.3f", (double)peak);
+    printf("  shaping: high-pass (fixed, following), envelope on the drive, all at once in range\n");
+}
+
 int main(void) {
     build_banks();
     test_extras();
+    test_shaping();
     test_levels();
     test_aliasing();
     test_filters();

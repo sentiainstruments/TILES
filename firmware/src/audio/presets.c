@@ -17,7 +17,8 @@
 #define OFF_GRAIN 188u  /* 4 bytes, 17 floats */
 #define OFF_FM 260u     /* the DX7 voice, a pad byte, 2 floats */
 #define OFF_EXTRA 424u  /* sub shape, LFO 2 shape and flags, a pad byte; 7 floats */
-#define RECORD_END 456u /* zeros after, for later versions */
+#define OFF_SHAPING 456u /* 6 floats: envelope to drive, fold, resonance; the high-pass */
+#define RECORD_END 480u /* zeros after, for later versions */
 
 /* A float field: where it sits, and the range a record may give it (out
  * of range: clamped, so a record can't make a sound that harms ears or
@@ -60,14 +61,20 @@ static const field_t k_extra[] = {
     P(noise, 0.0f, 1.0f),        P(sub, 0.0f, 1.0f),           P(lfo2.rate, 0.0f, 64.0f), P(lfo2_oct, -8.0f, 8.0f),
     P(lfo2_wave, -2.0f, 2.0f),   P(lfo2_cents, -1200.0f, 1200.0f), P(lfo2_level, 0.0f, 1.0f),
 };
+static const field_t k_shaping[] = {
+    P(drive_env, -8.0f, 8.0f), P(fold_env, -1.0f, 1.0f), P(res_env, -1.0f, 1.0f),
+    P(hp_hz, 0.0f, 20000.0f),  P(hp_resonance, 0.0f, 1.0f), P(hp_follow, -2.0f, 2.0f),
+};
 #undef P
+#define N_SHAPING (sizeof(k_shaping) / sizeof(k_shaping[0]))
 #define N_EXTRA (sizeof(k_extra) / sizeof(k_extra[0]))
 #define N_COMMON (sizeof(k_common) / sizeof(k_common[0]))
 #define N_GRAIN (sizeof(k_grain) / sizeof(k_grain[0]))
 _Static_assert(OFF_COMMON + 4u * N_COMMON == OFF_GRAIN, "the common floats end where the grain block starts");
 _Static_assert(OFF_GRAIN + 4u + 4u * N_GRAIN == OFF_FM, "the grain block ends where the FM block starts");
 _Static_assert(OFF_FM + TILES_DX7_VOICE_BYTES + 1u + 8u == OFF_EXTRA, "the FM block's end");
-_Static_assert(OFF_EXTRA + 4u + 4u * N_EXTRA == RECORD_END, "the extras' end");
+_Static_assert(OFF_EXTRA + 4u + 4u * N_EXTRA == OFF_SHAPING, "the extras' end");
+_Static_assert(OFF_SHAPING + 4u * N_SHAPING == RECORD_END, "the shaping block's end");
 _Static_assert(RECORD_END <= TILES_PRESET_RECORD_BYTES, "a record fits its slot");
 
 static void put_f32(uint8_t *p, float v) {
@@ -147,6 +154,9 @@ static void encode_parts(const synth_patch_t *p, const tiles_grain_params_t *gra
     for (uint32_t i = 0; i < N_EXTRA; i++) {
         put_f32(&out[OFF_EXTRA + 4u + 4u * i], *(const float *)((const uint8_t *)p + k_extra[i].at));
     }
+    for (uint32_t i = 0; i < N_SHAPING; i++) {
+        put_f32(&out[OFF_SHAPING + 4u * i], *(const float *)((const uint8_t *)p + k_shaping[i].at));
+    }
 }
 
 void tiles_preset_encode(const tiles_sound_t *s, uint8_t out[TILES_PRESET_RECORD_BYTES]) {
@@ -219,6 +229,11 @@ bool tiles_preset_decode(const uint8_t in[TILES_PRESET_RECORD_BYTES], tiles_soun
     }
     for (uint32_t i = 0; i < N_EXTRA; i++) {
         if (!take_f32(&in[OFF_EXTRA + 4u + 4u * i], &k_extra[i], patch)) {
+            return false;
+        }
+    }
+    for (uint32_t i = 0; i < N_SHAPING; i++) {
+        if (!take_f32(&in[OFF_SHAPING + 4u * i], &k_shaping[i], patch)) {
             return false;
         }
     }

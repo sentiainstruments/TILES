@@ -66,12 +66,16 @@ void synth_voice_start(synth_voice_t *v, const synth_patch_t *patch, const synth
         memset(&v->svf, 0, sizeof(v->svf));
         memset(&v->ladder, 0, sizeof(v->ladder));
         memset(v->right, 0, sizeof(v->right));
+        memset(&v->hp, 0, sizeof(v->hp));
+        memset(v->hp_right, 0, sizeof(v->hp_right));
+        v->hp_oct = UNSET;
         memset(v->sat_x, 0, sizeof(v->sat_x));
         memset(v->fold_x, 0, sizeof(v->fold_x));
         v->semis = UNSET;
         v->oct = UNSET;
         v->lfo_used = patch->lfo_oct != 0.0f || patch->wave_lfo != 0.0f || patch->vibrato_cents != 0.0f;
-        v->mod_used = patch->env_oct != 0.0f || patch->wave_env != 0.0f;
+        v->mod_used = patch->env_oct != 0.0f || patch->wave_env != 0.0f || patch->drive_env != 0.0f ||
+                      patch->fold_env != 0.0f || patch->res_env != 0.0f;
         v->lfo2_used = patch->lfo2_oct != 0.0f || patch->lfo2_wave != 0.0f || patch->lfo2_cents != 0.0f ||
                        patch->lfo2_level != 0.0f;
         float rate = patch->lfo.rate > 0.0f ? patch->lfo.rate : 1.0f;
@@ -233,15 +237,27 @@ INLINE void control(synth_voice_t *v, const synth_context_t *ctx, const synth_in
     if (v->lfo2_used) {
         oct += p->lfo2_oct * lfo2;
     }
-    if (oct != v->oct) {
+    float res = p->res_env != 0.0f ? synth_clamp(p->resonance + p->res_env * mod, 0.0f, 1.0f) : p->resonance;
+    if (oct != v->oct || res != v->res) {
         v->oct = oct;
+        v->res = res;
         float cutoff = synth_clamp(p->cutoff_hz * synth_exp2(synth_clamp(oct, -12.0f, 12.0f)), 20.0f, 20000.0f);
         if (p->filter == SYNTH_FILTER_LADDER24) {
-            synth_ladder_set(&v->ladder, cutoff, p->resonance);
+            synth_ladder_set(&v->ladder, cutoff, res);
         } else {
-            synth_svf_set(&v->svf, cutoff, p->resonance);
+            synth_svf_set(&v->svf, cutoff, res);
         }
     }
+    if (p->hp_hz > 0.0f) {
+        float hp_oct = p->hp_follow * oct;
+        if (hp_oct != v->hp_oct) {
+            v->hp_oct = hp_oct;
+            float hz = synth_clamp(p->hp_hz * synth_exp2(synth_clamp(hp_oct, -12.0f, 12.0f)), 20.0f, 20000.0f);
+            synth_svf_set(&v->hp, hz, p->hp_resonance);
+        }
+    }
+    v->drive_now = synth_clamp(p->drive + p->drive_env * mod, 0.0f, 8.0f);
+    v->fold_now = synth_clamp(p->fold + p->fold_env * mod, 0.0f, 1.0f);
 
     /* Level: envelope, velocity, pressure. */
     float target = amp * v->level_base * (1.0f + p->pressure_level * pressure);
@@ -418,7 +434,7 @@ INLINE void extras(synth_voice_t *v, const synth_context_t *ctx, const synth_pat
  * from past 24 kHz (up to +39 dB off the note's harmonics, measured on
  * the computer, 2026-11-23). */
 INLINE void to_float(synth_voice_t *v, uint32_t ch, const int32_t *acc, float *buf, float scale, bool shaped,
-                     const synth_fold_t *fold) {
+                     bool folds, const synth_fold_t *fold) {
     if (!shaped) {
         UNROLL
         for (uint32_t s = 0; s < SYNTH_CTRL; s++) {
@@ -427,7 +443,7 @@ INLINE void to_float(synth_voice_t *v, uint32_t ch, const int32_t *acc, float *b
         return;
     }
     float sx = v->sat_x[ch], fx = v->fold_x[ch];
-    if (fold->a > 0.0f) {
+    if (folds) { /* even at 0 while its envelope moves it: its last input stays current */
         for (uint32_t s = 0; s < SYNTH_CTRL; s++) {
             buf[s] = synth_fold_adaa(fold, synth_sat_adaa((float)acc[s] * scale, &sx), &fx);
         }
@@ -438,6 +454,23 @@ INLINE void to_float(synth_voice_t *v, uint32_t ch, const int32_t *acc, float *b
     }
     v->sat_x[ch] = sx;
     v->fold_x[ch] = fx;
+}
+
+/* The high-pass before the filter, in place. */
+INLINE void hp_run(synth_voice_t *v, bool stereo, float *bl, float *br) {
+    const float a1 = v->hp.a1, a2 = v->hp.a2, a3 = v->hp.a3, k = v->hp.k;
+    float l1 = v->hp.ic[0], l2 = v->hp.ic[1], r1 = v->hp_right[0], r2 = v->hp_right[1];
+    UNROLL
+    for (uint32_t s = 0; s < SYNTH_CTRL; s++) {
+        bl[s] = synth_svf_step(a1, a2, a3, k, &l1, &l2, bl[s], SYNTH_SVF_HP);
+        if (stereo) {
+            br[s] = synth_svf_step(a1, a2, a3, k, &r1, &r2, br[s], SYNTH_SVF_HP);
+        }
+    }
+    v->hp.ic[0] = l1;
+    v->hp.ic[1] = l2;
+    v->hp_right[0] = r1;
+    v->hp_right[1] = r2;
 }
 
 /* The filters run with coefficients and state in registers and add their
@@ -516,14 +549,13 @@ void TILES_AUDIO_HOT(synth_voice_render)(synth_voice_t *v, const synth_context_t
     /* Over 3 copies always through their gains: summed bare, 7 Q14
      * samples would overflow. */
     const bool gained = stereo || copies > 3u;
-    const bool shaped = p->drive > 0.0f || p->fold > 0.0f;
+    const bool folds = p->fold > 0.0f || p->fold_env != 0.0f;
+    const bool shaped = folds || p->drive > 0.0f || p->drive_env != 0.0f;
     const bool extra = p->sub > 0.0f || p->noise > 0.0f;
+    const bool hp = p->hp_hz > 0.0f;
     /* Q14 samples (at half the Q31 gains when gained) in, the bank's scale
-     * (and the drive) out. */
-    const float drive = shaped ? 1.0f + p->drive : 1.0f;
-    const float scale = gained ? bank->gain * (1.0f / 8192.0f) * drive
-                               : bank->gain * v->gain_l[0] * (1.0f / 16384.0f) * drive;
-    const synth_fold_t fold = synth_fold_for(p->fold);
+     * (and the drive, set each step) out. */
+    const float unit = gained ? bank->gain * (1.0f / 8192.0f) : bank->gain * v->gain_l[0] * (1.0f / 16384.0f);
     const int kind = p->filter;
     int32_t gl[SYNTH_UNISON_MAX], gr[SYNTH_UNISON_MAX];
     for (uint32_t u = 0; u < copies; u++) {
@@ -557,12 +589,17 @@ void TILES_AUDIO_HOT(synth_voice_render)(synth_voice_t *v, const synth_context_t
             osc_wide(v, &c, gl, gr, copies, stereo, al, ar);
             break;
         }
-        to_float(v, 0u, al, bl, scale, shaped, &fold);
+        const float scale = shaped ? unit * (1.0f + v->drive_now) : unit;
+        const synth_fold_t fold = synth_fold_for(folds ? v->fold_now : 0.0f);
+        to_float(v, 0u, al, bl, scale, shaped, folds, &fold);
         if (stereo) {
-            to_float(v, 1u, ar, br, scale, shaped, &fold);
+            to_float(v, 1u, ar, br, scale, shaped, folds, &fold);
         }
         if (extra) {
             extras(v, ctx, p, stereo, bl, br);
+        }
+        if (hp) {
+            hp_run(v, stereo, bl, br);
         }
         if (stereo) {
             filter(v, kind, true, bl, br, &l[base], &r[base], &c);

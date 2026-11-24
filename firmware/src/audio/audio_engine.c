@@ -449,9 +449,11 @@ TILES_AUDIO_COLD static float patch_cost(const synth_patch_t *p) {
     bool stereo = p->unison > 1u && p->width > 0.0f;
     float channels = stereo ? 2.0f : 1.0f;
     float filter = p->filter == SYNTH_FILTER_LADDER24 ? (stereo ? 100.0f : 80.0f) : (stereo ? 45.0f : 30.0f);
-    float shaped = (p->drive > 0.0f || p->fold > 0.0f ? 15.0f : 0.0f) + (p->fold > 0.0f ? 40.0f : 0.0f);
+    bool folds = p->fold > 0.0f || p->fold_env != 0.0f;
+    float shaped = (folds || p->drive > 0.0f || p->drive_env != 0.0f ? 15.0f : 0.0f) + (folds ? 40.0f : 0.0f);
     float extras = (p->sub > 0.0f ? 12.0f : 0.0f) + (p->noise > 0.0f ? 6.0f * channels : 0.0f); /* first guesses */
-    return 45.0f + 38.0f * copies + (stereo ? 10.0f : 0.0f) + filter + shaped * channels + extras;
+    float hp = p->hp_hz > 0.0f ? (stereo ? 40.0f : 25.0f) : 0.0f; /* a first guess, learned live */
+    return 45.0f + 38.0f * copies + (stereo ? 10.0f : 0.0f) + filter + shaped * channels + extras + hp;
 }
 
 TILES_AUDIO_COLD void tiles_audio_engine_init(uint8_t bend_range_semitones, uint32_t clk_mhz, uint32_t (*now_us)(void)) {

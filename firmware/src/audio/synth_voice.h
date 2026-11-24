@@ -79,6 +79,11 @@ typedef struct {
     uint8_t sub_shape;
     synth_lfo_cfg_t lfo2;
     float lfo2_oct, lfo2_wave, lfo2_cents, lfo2_level;
+    /* The mod envelope on the drive (adds up to this, 0..8), the fold and
+     * the resonance (0..1); a 12 dB high-pass before the filter (hp_hz 0:
+     * none), hp_follow its share of the filter's movement (0: fixed). */
+    float drive_env, fold_env, res_env;
+    float hp_hz, hp_resonance, hp_follow;
 } synth_patch_t;
 
 /* Per-note inputs, updated by the engine from MIDI. */
@@ -102,7 +107,10 @@ typedef struct {
     synth_svf_t svf;        /* coefficients, and the left channel's state */
     synth_ladder_t ladder;  /* the same */
     float right[4];         /* the right channel's filter state (copies spread) */
-    float oct;              /* the cutoff octaves the coefficients are for */
+    synth_svf_t hp;         /* the high-pass, and its left channel's state */
+    float hp_right[2];
+    float oct, res;         /* the cutoff octaves and resonance the coefficients are for */
+    float hp_oct;
     float oct_base;         /* velocity's share, fixed for the note */
     float level_base;       /* level and velocity, fixed for the note */
     bool lfo_used, mod_used, lfo2_used;
@@ -121,6 +129,7 @@ typedef struct {
     float lfo2_phase, lfo2_held, lfo2_step;
     /* The drive's and folder's last input, per channel (synth_sat_adaa()). */
     float sat_x[2], fold_x[2];
+    float drive_now, fold_now; /* the shapers' amounts this step */
 } synth_voice_t;
 
 /* The engine's shared state the voices read. */
