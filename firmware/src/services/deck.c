@@ -336,8 +336,7 @@ void tiles_deck_mode_keys(uint32_t now, bool deck_shown) {
     /* The wheel: with shift the selected track's level, anywhere; else rows
      * at home, pages in a tape (nothing in a layout yet). */
     int16_t wheel = tiles_controls_take_turns(TILES_CONTROL_WHEEL);
-    if (shift && wheel != 0) {
-        tiles_controls_shift_used();
+    if (shift && wheel != 0) { /* a turn keeps a latch: shift lets go on a press */
         float v = s_mix_level[s_track] + LEVEL_STEP * (float)-wheel; /* rolled away: louder */
         s_mix_level[s_track] = v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v;
         s_level_shown_until = now + LEVEL_SHOW_MS;
@@ -363,14 +362,16 @@ void tiles_deck_mode_keys(uint32_t now, bool deck_shown) {
     if (tiles_controls_take_metronome()) {
         s_metronome = !s_metronome;
     }
-    /* The encoder: a held step's pitch, else the tempo. */
+    /* The encoder: a held step's pitch, else the tempo, a BPM a detent
+     * (with shift a tenth). */
     int16_t e1 = tiles_controls_take_turns(TILES_CONTROL_ENC);
     if (e1 != 0) {
         if (s_edit_step != TILES_DECK_NONE) {
             transpose_held_step(e1);
         } else {
-            float bpm = 60000.0f / tiles_midi_clock_get_ms_per_beat();
-            (void)tiles_midi_clock_set_bpm((float)(int32_t)(bpm + 0.5f) + (float)e1);
+            float tenths = 600000.0f / tiles_midi_clock_get_ms_per_beat();
+            int32_t t = shift ? (int32_t)(tenths + 0.5f) + e1 : ((int32_t)(tenths + 5.0f) / 10 + e1) * 10;
+            (void)tiles_midi_clock_set_bpm((float)t / 10.0f);
         }
     }
 
@@ -942,13 +943,14 @@ bool tiles_deck_mode_test(const char *what, char *const args[3], char *out, uint
             }
         }
         if (n > 0 && (uint32_t)n < size) {
+            unsigned bpm10 = (unsigned)(600000.0f / tiles_midi_clock_get_ms_per_beat() + 0.5f);
             snprintf(out + n, size - (uint32_t)n,
-                     " free=%u rec=%u step=%u saves=%lu fails=%lu dirty=%02x%s rows=%u page=%u screen=%u bpm=%u"
+                     " free=%u rec=%u step=%u saves=%lu fails=%lu dirty=%02x%s rows=%u page=%u screen=%u bpm=%u.%u"
                      " metronome=%u shift=%u levels=%u,%u,%u,%u,%u",
                      (unsigned)tiles_deck_notes_free(), (unsigned)s_rec, (unsigned)tiles_deck_head_step(s_track),
                      (unsigned long)s_saves, (unsigned long)s_save_fails, (unsigned)tiles_deck_dirty(),
                      s_truncated ? " truncated" : "", (unsigned)s_row_base + 1u, (unsigned)s_page + 1u,
-                     (unsigned)s_screen, (unsigned)(60000.0f / tiles_midi_clock_get_ms_per_beat() + 0.5f),
+                     (unsigned)s_screen, bpm10 / 10u, bpm10 % 10u,
                      s_metronome ? 1u : 0u, tiles_controls_shift() ? 1u : 0u,
                      (unsigned)(s_mix_level[0] * 100.0f + 0.5f),
                      (unsigned)(s_mix_level[1] * 100.0f + 0.5f), (unsigned)(s_mix_level[2] * 100.0f + 0.5f),

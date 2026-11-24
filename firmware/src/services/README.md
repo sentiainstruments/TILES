@@ -188,9 +188,10 @@ steps, its notes keeping their offset, length and velocity.
 **The First Edition's controls** (`controls.h`; until that board, the
 computer plays them: `tools/controls/`): the scroll wheel scrolls rows at
 home and pages in a tape, and with shift sets the selected track's level
-(anywhere; a meter climbs its column at home); the encoder sets the tempo
-(a held step's pitch); its push is shift, held or latched by a click (the
-next shifted action lets go), a double click the metronome; the volume
+(anywhere; a meter climbs its column at home); the encoder sets the tempo,
+a BPM a detent, with shift a tenth (a held step's pitch); its push is
+shift, held or latched by a click (the next shifted press lets go, turns
+keep it), a double click the metronome; the volume
 pot's click records, shift + click undoes. Levels aren't saved yet.
 
 Layouts play the selected slot's synth track (the engine's live track);

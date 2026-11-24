@@ -30,7 +30,8 @@ Not yet, or not as designed:
   (tempo, a held step's pitch) and the volume pot's click (record; circle
   + click undoes). Played from the computer until that board exists
   (`tools/controls/`). Shift + wheel (owner, 2026-11-24): the selected
-  track's level, on every screen; not saved yet.
+  track's level, on every screen; not saved yet. Shift + encoder: the
+  tempo a tenth of a BPM a detent. A turn keeps a latched shift.
 - Mute and solo: not yet (owner, 2026-11-24: not on shift + "-"/"+",
   which stay record and undo everywhere; a key keeps one job). Copying a
   page, swing: not built.
@@ -148,7 +149,8 @@ its shifted job, and shift lets go. Holding circle while pressing still
 works. A second click after a pause lets go without doing anything.
 
 Encoder 1 is the time knob: **turn it to set the tempo** (one BPM a
-detent; shift + turn: swing), **double-click it for the metronome**. Tap
+detent; shift + turn: a tenth of a BPM, owner 2026-11-24, in place of
+swing), **double-click it for the metronome**. Tap
 tempo leaves circle.
 
 ## Metronome (owner)

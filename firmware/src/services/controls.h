@@ -8,8 +8,8 @@
  *
  * Shift, the same on every screen (owner, standalone-recorder.md): circle
  * or the encoder's push held, or latched by a click on the push alone. The
- * next shifted action lets a latch go; a second click within DOUBLE_MS is
- * the metronome instead, a later one just lets go. A push that did
+ * next shifted press lets a latch go (turns keep it); a second click within
+ * DOUBLE_MS is the metronome instead, a later one just lets go. A push that did
  * something while held (a turn, a shifted action) doesn't latch. */
 
 #include <stdbool.h>

@@ -76,7 +76,8 @@ knob turns.
   a tape); the wheel scrolls the Deck's rows and a tape's pages; the
   volume pot's click records (shift + click: undo). The encoder's push
   (owner, 2026-11-24) is shift: held, or latched by a click; a double
-  click is the metronome. Shift + wheel: the selected track's level.
+  click is the metronome. Shift + wheel: the selected track's level;
+  shift + encoder: the tempo in tenths of a BPM.
 - **If a third is added** (not decided): its A/B need two adjacent free
   GPIOs, and after the changes above only GP19 is free. GP18 + GP19 work
   if the audio mute moves to a spare PCA9685 channel (6 and 10 on `0x40`
