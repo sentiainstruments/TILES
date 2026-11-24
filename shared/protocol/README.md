@@ -56,7 +56,11 @@ CONTENT LIST\n            every record in the content store, one line each, then
 CONTENT CLEAR\n           wipe the content store (every custom scale): OK
 TEST LEDS <0-100>\n       bench only: every LED white at that % (current measurement)
 TEST MOTORS <n> [duty%]\n bench only: pads 1..n's motors for 8 s
-TEST MODE <name>\n        bench only: switch mode (melodic duet sequencer bass ableton drums volca prism bounce ripples sand orbits cradle)
+TEST MODE <name>\n        bench only: switch mode (melodic duet sequencer bass ableton drums volca prism bounce ripples sand orbits cradle deck)
+TEST DECK <what>\n        bench only, the Deck without the pads: STEP <track 1-5> <row 1-8> <step 1-128> toggles a
+                          step (OK on|off, ERR full); PLAY <track> <row> launches; REC [<track> <row>] starts or
+                          ends a take; NOTE <pitch> <velocity, 0: off> plays a note into it; STOP stops all;
+                          STATE: `playing <row or -> x5 [>next|>stop] free= rec= step= saves= fails= dirty=`
 TEST OFF\n                bench only: back to normal
 CAPTURE START <pad>\n     record pad 1-24's raw Hall readings, one per pass (~8 s max): OK
 CAPTURE WATCH <pad>\n     the same, never stopping: keeps the newest 4000, skips passes that
