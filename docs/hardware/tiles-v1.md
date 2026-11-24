@@ -9,12 +9,14 @@ Concept views: `mockups/`.
    jack in the right side, where the pedal jack was, with a push-to-pop
    volume knob beside it (`audio-output.md`). The pedal moves to a 3.5 mm
    jack on the back.
-2. **Two rotary encoders** (maybe three), both with a push. Encoder 1
-   takes the circle key's place on the top, its push is circle (shift);
-   encoder 2 is a ribbed thumb wheel in the left side that clicks (it
-   records in standalone mode, `../architecture/standalone-recorder.md`).
-   They also move sound and effect parameters
-   (`../architecture/synth-engines.md`, "Next"). No other keys are added.
+2. **A rotary encoder, a scroll wheel, and the volume pot's click**
+   (owner, 2026-11-24). The encoder takes the circle key's place on the
+   top (open: whether it has a push that stays circle, shift). The ribbed
+   scroll wheel in the left side turns only, no click for now. The volume
+   pot is analog on the audio out; its click is read, and records in
+   standalone mode (`../architecture/standalone-recorder.md`). No other
+   keys are added. Until the board exists, `tools/controls/` plays all
+   three from the computer.
 3. **The function buttons move to an I2C expander,** freeing their
    GPIOs for the encoders. Rev A0 has only three unused GPIOs (GP9, GP27,
    GP28) and the DAC needs all three.
@@ -48,7 +50,7 @@ knob turns.
 | Part | TCA9554 (the part U12 already is: one part, one driver) |
 | Bus / address | I2C1, `0x21` (A0 high; U12 is `0x20`) |
 | P0-P5 | SW1-SW6 in order (SW1 left capsule ... SW6 circle) |
-| P6, P7 | encoder 1 push, encoder 2 push |
+| P6, P7 | the volume pot's click, the encoder's push (if it has one) |
 | INT | not connected: read once per main-loop pass |
 
 - All eight pins are inputs, active low, with 10 k external pull-ups
@@ -69,10 +71,12 @@ knob turns.
   standalone mode. Relative steps, so a knob moved to another parameter
   never jumps the sound to where the knob happens to sit. Until then the
   firmware reports their counts and pushes (INFO, settings shell).
-- In standalone mode (`../architecture/standalone-recorder.md`): encoder
-  1 turns the tempo (a held step's pitch in a tape), its push is shift
-  and a double click the metronome; the wheel scrolls the Deck's rows and
-  a tape's pages, and its click records.
+- In standalone mode (`../architecture/standalone-recorder.md`, as
+  built 2026-11-24): the encoder turns the tempo (a held step's pitch in
+  a tape); the wheel scrolls the Deck's rows and a tape's pages; the
+  volume pot's click records (circle + click: undo). A push on the
+  encoder, if it has one, could latch shift and double-click the
+  metronome.
 - **If a third is added** (not decided): its A/B need two adjacent free
   GPIOs, and after the changes above only GP19 is free. GP18 + GP19 work
   if the audio mute moves to a spare PCA9685 channel (6 and 10 on `0x40`

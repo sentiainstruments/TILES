@@ -22,9 +22,16 @@ Not yet, or not as designed:
   tempo (the latch comes with the First Edition's encoder push).
 - Timing in MIDI clock pulses (1/24 of a beat): a note's offset is up to
   half a step in pulses, not 1/96 of a beat.
-- Holding a step (the layout for a moment, encoder pitch, depth for
-  velocity), copying a page, the metronome outside the count-in, mute
-  and solo, and the wheel and encoder: not built.
+- Holding a step (2026-11-24): the grid becomes its layout to set its
+  notes, the held step's depth its velocity, the encoder its pitch.
+- The First Edition's controls as the owner described them (2026-11-24):
+  a scroll wheel without a click (rows, pages), one rotary encoder
+  (tempo, a held step's pitch) and the volume pot's click (record; circle
+  + click undoes). Played from the computer until that board exists
+  (`tools/controls/`). With no click on the wheel and no known push on
+  the encoder, shift stays circle held and the metronome has no key yet
+  (`TEST DECK METRONOME` on the bench).
+- Copying a page, mute and solo, swing: not built.
 - The drum track records from the Deck's own 8 drum pads (rows 3-4,
   columns 1-4), not drum mode's view.
 - A take opens the last layout played in standalone (melodic first);

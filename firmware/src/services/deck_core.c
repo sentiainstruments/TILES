@@ -200,6 +200,54 @@ bool tiles_deck_toggle_step(uint8_t tape, uint8_t step) {
     return true;
 }
 
+uint8_t tiles_deck_step_notes(uint8_t tape, uint8_t step, uint8_t *pitches, uint8_t cap, uint8_t *velocity) {
+    uint8_t n = 0;
+    for (uint16_t i = 0; tape < TILES_DECK_TAPES && i < TILES_DECK_NOTES && n < cap; i++) {
+        if (s_note[i].tape == tape && s_note[i].step == step && !s_note[i].held) {
+            if (n == 0u && velocity != NULL) {
+                *velocity = s_note[i].velocity;
+            }
+            pitches[n++] = s_note[i].pitch;
+        }
+    }
+    return n;
+}
+
+bool tiles_deck_set_step(uint8_t tape, uint8_t step, const uint8_t *pitches, uint8_t count, uint8_t velocity) {
+    if (tape >= TILES_DECK_TAPES || step >= TILES_DECK_STEPS) {
+        return false;
+    }
+    uint16_t had = 0;
+    for (uint16_t i = 0; i < TILES_DECK_NOTES; i++) {
+        had += s_note[i].tape == tape && s_note[i].step == step ? 1u : 0u;
+    }
+    if (TILES_DECK_NOTES - s_used + had < count) {
+        return false;
+    }
+    for (uint16_t i = 0; i < TILES_DECK_NOTES; i++) {
+        if (s_note[i].tape == tape && s_note[i].step == step) {
+            free_note(i);
+        }
+    }
+    for (uint8_t k = 0; k < count; k++) {
+        (void)add_note(tape, step, 0, pitches[k], velocity, TILES_DECK_STEP_PULSES, NULL);
+    }
+    if (count > 0u) {
+        s_tape[tape].pages_on |= (uint8_t)(1u << (step / TILES_DECK_PAGE_STEPS));
+    }
+    touched(tape);
+    return true;
+}
+
+void tiles_deck_set_step_velocity(uint8_t tape, uint8_t step, uint8_t velocity) {
+    for (uint16_t i = 0; tape < TILES_DECK_TAPES && i < TILES_DECK_NOTES; i++) {
+        if (s_note[i].tape == tape && s_note[i].step == step) {
+            s_note[i].velocity = velocity;
+            touched(tape);
+        }
+    }
+}
+
 static void loop_changed(uint8_t tape) {
     uint8_t track = tape / TILES_DECK_ROWS;
     if (s_track[track].row == tape % TILES_DECK_ROWS) {

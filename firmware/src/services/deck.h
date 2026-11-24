@@ -76,8 +76,8 @@ bool tiles_deck_mode_recording(bool *blink);
 /* Bench (TEST DECK, usb_vendor.c): STEP <track 1-5> <row 1-8> <step 1-128>
  * toggles a step, PLAY <track> <row> launches, REC [<track> <row>] is
  * circle + "+", NOTE <pitch> <velocity, 0: off> a note played live, STOP
- * stops all, STATE says what plays; `out` gets the answer. False: not
- * understood. */
+ * stops all, METRONOME turns it on or off, STATE says what plays; `out`
+ * gets the answer. False: not understood. */
 bool tiles_deck_mode_test(const char *what, char *const args[3], char *out, uint32_t size);
 
 /* A note played live (midi_out.c's hook): brushes and takes. */

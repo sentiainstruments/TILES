@@ -5,6 +5,7 @@
 #include "board_pins.h"
 #include "buttons.h"
 #include "content.h"
+#include "controls.h"
 #include "deck.h"
 #include "device_mode.h"
 #include "diagnostics/capture.h"
@@ -1479,6 +1480,39 @@ static void handle_line(char *line) {
      *                             mode's voices) for 8 s; duty default 100
      *   TEST MOTOR <pad> [duty%]  one pad's motor for 1 s
      *   TEST OFF                  both off, normal rendering back */
+    /* INPUT WHEEL|ENC TURN <n>, INPUT POT DOWN|UP|CLICK: the First
+     * Edition's scroll wheel, rotary encoder and volume pot's click played
+     * from the computer (controls.h, tools/controls/). */
+    if (strcmp(cmd, "INPUT") == 0) {
+        static const char *const k_names[TILES_CONTROL_COUNT] = {"WHEEL", "ENC", "POT"};
+        char *name = strtok(NULL, " ");
+        char *action = strtok(NULL, " ");
+        char *amount = strtok(NULL, " ");
+        int control = -1;
+        for (int k = 0; name != NULL && k < (int)TILES_CONTROL_COUNT; k++) {
+            control = strcmp(name, k_names[k]) == 0 ? k : control;
+        }
+        if (control < 0 || action == NULL) {
+            reply_err("usage-INPUT-WHEEL|ENC-TURN-n|POT-DOWN|UP|CLICK");
+            return;
+        }
+        bool turns = control != TILES_CONTROL_POT, clicks = control == TILES_CONTROL_POT;
+        if (strcmp(action, "TURN") == 0 && amount != NULL && turns) {
+            long n = strtol(amount, NULL, 10);
+            tiles_controls_turn((uint8_t)control, (int16_t)(n > 100 ? 100 : n < -100 ? -100 : n));
+        } else if (clicks && (strcmp(action, "DOWN") == 0 || strcmp(action, "UP") == 0)) {
+            tiles_controls_press((uint8_t)control, strcmp(action, "DOWN") == 0);
+        } else if (clicks && strcmp(action, "CLICK") == 0) {
+            tiles_controls_press((uint8_t)control, true);
+            tiles_controls_press((uint8_t)control, false);
+        } else {
+            reply_err("usage-INPUT-WHEEL|ENC-TURN-n|POT-DOWN|UP|CLICK");
+            return;
+        }
+        reply_ok();
+        return;
+    }
+
     if (strcmp(cmd, "TEST") == 0) {
         char *what = strtok(NULL, " ");
         char *arg = strtok(NULL, " ");
@@ -1540,7 +1574,7 @@ static void handle_line(char *line) {
             if (tiles_deck_mode_test(arg, args, text, sizeof(text))) {
                 reply(text);
             } else {
-                reply_err("usage-TEST-DECK-STEP-track-row-step|PLAY-track-row|REC-[track-row]|NOTE-pitch-vel|STOP|STATE");
+                reply_err("usage-TEST-DECK-STEP-track-row-step|PLAY-track-row|REC-[track-row]|NOTE-pitch-vel|STOP|METRONOME|STATE");
             }
             return;
         }

@@ -250,7 +250,22 @@ static void test_pack(void) {
     printf("  a track packs and unpacks (pages, brush, steps, a take's length), bad bytes refused\n");
 }
 
+static void test_set_step(void) {
+    reset();
+    uint8_t tape = tiles_deck_tape_of(0, 2), chord[3] = {48, 52, 55}, got[4], vel = 0;
+    assert(tiles_deck_set_step(tape, 20, chord, 3, 70)); /* page 2 */
+    assert(tiles_deck_tape(tape)->pages_on == 0x02u);
+    assert(tiles_deck_step_notes(tape, 20, got, 4, &vel) == 3 && vel == 70 && got[0] == 48 && got[2] == 55);
+    uint8_t one = 60;
+    assert(tiles_deck_set_step(tape, 20, &one, 1, 100) && tiles_deck_tape(tape)->notes == 1);
+    tiles_deck_set_step_velocity(tape, 20, 30);
+    assert(tiles_deck_step_notes(tape, 20, got, 4, &vel) == 1 && got[0] == 60 && vel == 30);
+    assert(tiles_deck_set_step(tape, 20, NULL, 0, 0) && !tiles_deck_step_on(tape, 20));
+    printf("  a step's notes set, read back, re-voiced and cleared\n");
+}
+
 int main(void) {
+    test_set_step();
     test_pack();
     test_steps_and_pages();
     test_launch_and_scenes();

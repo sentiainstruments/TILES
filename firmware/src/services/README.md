@@ -182,8 +182,13 @@ steps, its notes keeping their offset, length and velocity.
 | Where | Does |
 |---|---|
 | Home | columns 1-4 the synth tracks, 5 the drums, 6 the scenes; rows are slots 1-4 ("-"/"+": 5-8). Tap a tape: it starts or stops at the next bar (nothing playing: the clock starts with it). Hold 1/2 s: its steps. A touch selects the slot. Scene pad: that row on every track; circle + scene: everything stops. Circle + a tape, then another pad: copy. Circle + hold 2 s: delete. |
-| Steps | columns 1-4 the page's 16 steps (tap: on with the brush, or off), 5-6 the 8 pages (tap: show it; hold 2 s: on or off). "-"/"+" step the pages. |
+| Steps | columns 1-4 the page's 16 steps (tap: on with the brush, or off), 5-6 the 8 pages (tap: show it; hold 2 s: on or off). "-"/"+" step the pages. **Hold a step** 1/3 s: the grid is its layout (melodic's notes, the root brighter; the drum pads for the drums): press pads to set its notes (the first replaces them, more make a chord, up to 4; each sounds), press the held step deeper for its velocity, turn the encoder for its pitch in the scale; let go to keep them. |
 | Anywhere in standalone | circle + "+": record into the selected (or open) tape: a bar of count-in clicks when stopped, else from the next bar; again: the take ends at that bar. A synth track's take opens its layout (the last of melodic, Duet, bass guitar, Prism played); the drum track's the Deck's drum pads (rows 3-4, columns 1-4). Circle + "-": undo the last take. |
+
+**The First Edition's controls** (`controls.h`; until that board, the
+computer plays them: `tools/controls/`): the scroll wheel scrolls rows at
+home and pages in a tape; the encoder sets the tempo (a held step's
+pitch); the volume pot's click records, circle + click undoes.
 
 Layouts play the selected slot's synth track (the engine's live track);
 the notes held together are that tape's brush, what a new step plays. A

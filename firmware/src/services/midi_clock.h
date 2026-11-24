@@ -67,6 +67,10 @@ void tiles_midi_clock_set_running(bool running);
  * (120 BPM until tapped). False while external clock rules. */
 bool tiles_midi_clock_restart(void);
 
+/* The internal clock's tempo, 20-300 (the Deck's encoder 1); the next
+ * pulse keeps its time. False while external clock rules. */
+bool tiles_midi_clock_set_bpm(float bpm);
+
 /* Running state from either source; doesn't consume start_edge. */
 bool tiles_midi_clock_is_running(void);
 

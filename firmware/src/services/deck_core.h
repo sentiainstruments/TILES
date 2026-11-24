@@ -70,6 +70,14 @@ bool tiles_deck_step_on(uint8_t tape, uint8_t step);
  * every note on it. False if the pool is full. */
 bool tiles_deck_toggle_step(uint8_t tape, uint8_t step);
 void tiles_deck_set_page(uint8_t tape, uint8_t page, bool on);
+/* The step's notes (up to `cap` pitches, in the order played) and the
+ * first one's velocity; 0 if it's off. */
+uint8_t tiles_deck_step_notes(uint8_t tape, uint8_t step, uint8_t *pitches, uint8_t cap, uint8_t *velocity);
+/* Its notes become these, a step long at `velocity` (none: off); its page
+ * comes on. False if the pool can't hold them. */
+bool tiles_deck_set_step(uint8_t tape, uint8_t step, const uint8_t *pitches, uint8_t count, uint8_t velocity);
+/* Every note on the step at this velocity. */
+void tiles_deck_set_step_velocity(uint8_t tape, uint8_t step, uint8_t velocity);
 /* What a new step plays: up to 4 pitches at one velocity. */
 void tiles_deck_set_brush(uint8_t tape, const uint8_t *pitches, uint8_t count, uint8_t velocity);
 void tiles_deck_set_layout(uint8_t tape, uint8_t layout);
