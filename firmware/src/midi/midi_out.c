@@ -201,12 +201,30 @@ static void send3(uint8_t status, uint8_t data1, uint8_t data2) {
     usb_write(cable_for_channel_message(status), "send3", msg, sizeof(msg));
 }
 
+static tiles_midi_live_note_hook_t s_live_hook;
+
+void tiles_midi_out_set_live_note_hook(tiles_midi_live_note_hook_t hook) {
+    s_live_hook = hook;
+}
+
+/* Channel 12 (status nibble 11): Duet's chords and Prism, played live. */
+#define LIVE_CHORD_CHANNEL 11u
+
+static void live_note(bool on, uint8_t channel, uint8_t note, uint8_t velocity) {
+    if (s_live_hook != NULL && s_parts_depth == 0u && s_drums_depth == 0u &&
+        (channel < TILES_MIDI_FIRST_PART_CHANNEL || channel == LIVE_CHORD_CHANNEL)) {
+        s_live_hook(on, channel, note, velocity);
+    }
+}
+
 void tiles_midi_note_on(uint8_t channel, uint8_t note, uint8_t velocity) {
     send3((uint8_t)(0x90u | channel), note, velocity);
+    live_note(velocity > 0u, channel, note, velocity);
 }
 
 void tiles_midi_note_off(uint8_t channel, uint8_t note, uint8_t release_velocity) {
     send3((uint8_t)(0x80u | channel), note, release_velocity);
+    live_note(false, channel, note, 0u);
 }
 
 /* Last bend and pressure sent per channel, so note setup skips defaults.

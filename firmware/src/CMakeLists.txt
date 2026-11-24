@@ -41,6 +41,8 @@ add_executable(sentia_tiles_firmware
     services/midi_clock.c
     services/op_mode.c
     services/drum_seq.c
+    services/deck.c
+    services/deck_core.c
     services/harmony.c
     services/harmony_core.c
     services/bounce.c

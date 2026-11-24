@@ -1,0 +1,123 @@
+#pragma once
+
+/* The Deck's tapes and their playback (docs/architecture/standalone-
+ * recorder.md): no hardware, tested on the computer (test/test_deck_core.c).
+ * deck.c draws it and plays it on the board.
+ *
+ * Five tracks (synth tracks 1-4, then drums), eight tape slots each. A tape
+ * is 8 pages of 16 steps; only the pages that are on play, in order, so a
+ * page switched off keeps its notes. A note sits on a step with an offset
+ * (pulses either side), a length and a velocity. Time is MIDI clock pulses
+ * (24 a beat): a step is a sixteenth, a page is a bar. Each track plays one
+ * tape at a time, its head running on its own; launches and stops land on
+ * the next bar. Recording adds what is played to a tape, growing a new one
+ * a page at a time. */
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#define TILES_DECK_TRACKS 5u
+#define TILES_DECK_DRUMS 4u /* the drum track */
+#define TILES_DECK_ROWS 8u
+#define TILES_DECK_TAPES (TILES_DECK_TRACKS * TILES_DECK_ROWS)
+#define TILES_DECK_PAGES 8u
+#define TILES_DECK_PAGE_STEPS 16u
+#define TILES_DECK_STEPS (TILES_DECK_PAGES * TILES_DECK_PAGE_STEPS)
+#define TILES_DECK_STEP_PULSES 6u
+#define TILES_DECK_BAR_PULSES 96u
+/* Every tape's notes share one pool (12 KB). */
+#define TILES_DECK_NOTES 1536u
+#define TILES_DECK_BRUSH 4u
+#define TILES_DECK_NONE 0xFFu
+
+static inline uint8_t tiles_deck_tape_of(uint8_t track, uint8_t row) {
+    return (uint8_t)(track * TILES_DECK_ROWS + row);
+}
+
+typedef struct {
+    uint8_t tape;     /* the tape it belongs to; TILES_DECK_NONE: free */
+    uint8_t step;     /* 0-127: page * 16 + step */
+    int8_t offset;    /* pulses from the step, -3..2 */
+    uint8_t pitch;
+    uint8_t velocity;
+    uint8_t held;     /* being recorded: not played until it ends */
+    uint16_t length;  /* pulses */
+} tiles_deck_note_t;
+
+typedef struct {
+    uint8_t pages_on; /* a bit a page */
+    uint8_t layout;   /* deck.c's: what the tape opens in */
+    uint8_t brush[TILES_DECK_BRUSH];
+    uint8_t brush_count, brush_velocity;
+    uint16_t notes;
+} tiles_deck_tape_t;
+
+typedef struct {
+    void (*note_on)(uint8_t track, uint8_t pitch, uint8_t velocity);
+    void (*note_off)(uint8_t track, uint8_t pitch);
+} tiles_deck_out_t;
+
+/* Empties the Deck. `out` plays the notes (NULL: silent). */
+void tiles_deck_init(const tiles_deck_out_t *out);
+
+/* ---- Tapes ---- */
+const tiles_deck_tape_t *tiles_deck_tape(uint8_t tape);
+/* Holds notes or a page that's on (a slot with something in it). */
+bool tiles_deck_tape_exists(uint8_t tape);
+/* A note starts on the step. */
+bool tiles_deck_step_on(uint8_t tape, uint8_t step);
+/* On: the brush's notes, a step long (the step's page comes on); off:
+ * every note on it. False if the pool is full. */
+bool tiles_deck_toggle_step(uint8_t tape, uint8_t step);
+void tiles_deck_set_page(uint8_t tape, uint8_t page, bool on);
+/* What a new step plays: up to 4 pitches at one velocity. */
+void tiles_deck_set_brush(uint8_t tape, const uint8_t *pitches, uint8_t count, uint8_t velocity);
+void tiles_deck_set_layout(uint8_t tape, uint8_t layout);
+/* Empties it (stopping it if it plays). */
+void tiles_deck_clear_tape(uint8_t tape);
+/* Over `to` (its own notes go); false if the pool can't hold them. */
+bool tiles_deck_copy_tape(uint8_t from, uint8_t to);
+uint16_t tiles_deck_notes_free(void);
+
+/* ---- Playback ---- */
+/* Each clock pulse while the clock runs, `song_pulse` the song's (bars
+ * count from 0): queued launches and stops land on a bar, then each
+ * playing track plays its pulse. */
+void tiles_deck_pulse(uint32_t song_pulse);
+/* The clock stopped: every note off, nothing queued, heads back to the
+ * start; what played is still marked to start again. */
+void tiles_deck_halt(void);
+/* At the next bar: plays the tape on its track (its other tape stops);
+ * the tape already playing stops instead; an empty one stops the track. */
+void tiles_deck_launch(uint8_t tape);
+/* At the next bar, every track plays its tape in the row; a track with
+ * nothing there stops. */
+void tiles_deck_launch_scene(uint8_t row);
+/* At the next bar, everything stops. */
+void tiles_deck_stop_all(void);
+/* The row playing on a track, or TILES_DECK_NONE. */
+uint8_t tiles_deck_playing(uint8_t track);
+/* What the next bar brings a track: a row, TILES_DECK_STOP, or NONE. */
+#define TILES_DECK_STOP 0xFEu
+uint8_t tiles_deck_queued(uint8_t track);
+bool tiles_deck_any_playing(void);
+/* The step the track's head is on (0-127, as the tape's pages number
+ * them), or TILES_DECK_NONE when it isn't playing. */
+uint8_t tiles_deck_head_step(uint8_t track);
+
+/* ---- Recording ---- */
+/* Records into the tape from now (the caller lines it up with a bar): it
+ * plays on its track at once, from its start. An empty tape grows: page 1
+ * comes on, and the next as the head reaches its end, up to 8. Keeps the
+ * tape as it was for undo. False if a take is on already. */
+bool tiles_deck_record_start(uint8_t tape);
+/* What is played, as it is played, on the recording track. */
+void tiles_deck_record_note_on(uint8_t pitch, uint8_t velocity);
+void tiles_deck_record_note_off(uint8_t pitch);
+/* Ends the take at the end of the bar the head is in (the loop closes
+ * there), or now. Notes still held end there. */
+void tiles_deck_record_stop(bool at_bar_end);
+/* The tape being recorded, or NONE. */
+uint8_t tiles_deck_recording(void);
+/* Puts back the tape as it was before the last take; false if none. */
+bool tiles_deck_undo(void);

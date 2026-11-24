@@ -1,0 +1,551 @@
+#include "deck_core.h"
+
+#include <string.h>
+
+#define SOUNDING 16u   /* notes held on at once per track */
+#define UNDO_NOTES 256u
+#define HELD 16u       /* notes held at once while recording */
+
+static tiles_deck_tape_t s_tape[TILES_DECK_TAPES];
+static tiles_deck_note_t s_note[TILES_DECK_NOTES];
+static uint16_t s_used;
+static const tiles_deck_out_t *s_out;
+static uint32_t s_abs; /* pulses played since init */
+
+typedef struct {
+    uint8_t pitch;
+    uint16_t left;
+} sounding_t;
+
+static struct {
+    uint8_t row, queued;
+    uint32_t head; /* the next pulse to play, in the loop */
+    sounding_t on[SOUNDING];
+    uint8_t on_count;
+} s_track[TILES_DECK_TRACKS];
+
+static struct {
+    uint8_t tape;
+    bool growing, end_at_bar;
+    struct {
+        uint8_t pitch;
+        uint16_t note;
+        uint32_t start;
+    } held[HELD];
+    uint8_t held_count;
+    tiles_deck_note_t undo[UNDO_NOTES];
+    uint16_t undo_count;
+    uint8_t undo_tape, undo_pages;
+    bool undo_valid;
+} s_rec;
+
+static uint32_t pages_count(uint8_t pages) {
+    return (uint32_t)__builtin_popcount(pages);
+}
+
+static uint32_t loop_pulses(const tiles_deck_tape_t *t) {
+    return pages_count(t->pages_on) * TILES_DECK_BAR_PULSES;
+}
+
+/* A step's place among the pages that are on (its page must be on). */
+static uint32_t logical_step(uint8_t pages, uint8_t step) {
+    uint32_t page = step / TILES_DECK_PAGE_STEPS;
+    return pages_count((uint8_t)(pages & ((1u << page) - 1u))) * TILES_DECK_PAGE_STEPS + step % TILES_DECK_PAGE_STEPS;
+}
+
+/* The step at a place among the pages that are on. */
+static uint8_t actual_step(uint8_t pages, uint32_t logical) {
+    uint32_t k = logical / TILES_DECK_PAGE_STEPS;
+    for (uint32_t page = 0; page < TILES_DECK_PAGES; page++) {
+        if ((pages >> page) & 1u) {
+            if (k == 0u) {
+                return (uint8_t)(page * TILES_DECK_PAGE_STEPS + logical % TILES_DECK_PAGE_STEPS);
+            }
+            k--;
+        }
+    }
+    return 0u;
+}
+
+static void free_note(uint16_t i) {
+    tiles_deck_tape_t *t = &s_tape[s_note[i].tape];
+    t->notes--;
+    s_note[i].tape = TILES_DECK_NONE;
+    s_used--;
+}
+
+static tiles_deck_note_t *add_note(uint8_t tape, uint8_t step, int8_t offset, uint8_t pitch, uint8_t velocity,
+                                   uint16_t length, uint16_t *index) {
+    if (s_used >= TILES_DECK_NOTES) {
+        return NULL;
+    }
+    for (uint16_t i = 0; i < TILES_DECK_NOTES; i++) {
+        if (s_note[i].tape == TILES_DECK_NONE) {
+            tiles_deck_note_t *n = &s_note[i];
+            *n = (tiles_deck_note_t){tape, step, offset, pitch, velocity, 0u, length};
+            s_tape[tape].notes++;
+            s_used++;
+            if (index != NULL) {
+                *index = i;
+            }
+            return n;
+        }
+    }
+    return NULL;
+}
+
+static void all_off(uint8_t track) {
+    for (uint8_t i = 0; i < s_track[track].on_count; i++) {
+        if (s_out != NULL && s_out->note_off != NULL) {
+            s_out->note_off(track, s_track[track].on[i].pitch);
+        }
+    }
+    s_track[track].on_count = 0u;
+}
+
+static void fire(uint8_t track, const tiles_deck_note_t *n) {
+    sounding_t *on = s_track[track].on;
+    uint8_t count = s_track[track].on_count;
+    for (uint8_t i = 0; i < count; i++) {
+        if (on[i].pitch == n->pitch) { /* the same pitch again: end it first */
+            if (s_out != NULL && s_out->note_off != NULL) {
+                s_out->note_off(track, n->pitch);
+            }
+            on[i] = on[--count];
+            break;
+        }
+    }
+    if (count == SOUNDING) { /* full: the oldest goes */
+        if (s_out != NULL && s_out->note_off != NULL) {
+            s_out->note_off(track, on[0].pitch);
+        }
+        memmove(&on[0], &on[1], (SOUNDING - 1u) * sizeof(on[0]));
+        count--;
+    }
+    on[count++] = (sounding_t){n->pitch, n->length > 0u ? n->length : 1u};
+    s_track[track].on_count = count;
+    if (s_out != NULL && s_out->note_on != NULL) {
+        s_out->note_on(track, n->pitch, n->velocity);
+    }
+}
+
+void tiles_deck_init(const tiles_deck_out_t *out) {
+    s_out = out;
+    memset(s_tape, 0, sizeof(s_tape));
+    for (uint16_t i = 0; i < TILES_DECK_NOTES; i++) {
+        s_note[i].tape = TILES_DECK_NONE;
+    }
+    s_used = 0u;
+    s_abs = 0u;
+    for (uint8_t t = 0; t < TILES_DECK_TRACKS; t++) {
+        s_track[t].row = TILES_DECK_NONE;
+        s_track[t].queued = TILES_DECK_NONE;
+        s_track[t].head = 0u;
+        s_track[t].on_count = 0u;
+    }
+    memset(&s_rec, 0, sizeof(s_rec));
+    s_rec.tape = TILES_DECK_NONE;
+}
+
+/* ---- Tapes ---- */
+
+const tiles_deck_tape_t *tiles_deck_tape(uint8_t tape) {
+    return &s_tape[tape < TILES_DECK_TAPES ? tape : 0u];
+}
+
+bool tiles_deck_tape_exists(uint8_t tape) {
+    return tape < TILES_DECK_TAPES && (s_tape[tape].pages_on != 0u || s_tape[tape].notes != 0u);
+}
+
+bool tiles_deck_step_on(uint8_t tape, uint8_t step) {
+    for (uint16_t i = 0; tape < TILES_DECK_TAPES && i < TILES_DECK_NOTES; i++) {
+        if (s_note[i].tape == tape && s_note[i].step == step) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool tiles_deck_toggle_step(uint8_t tape, uint8_t step) {
+    if (tape >= TILES_DECK_TAPES || step >= TILES_DECK_STEPS) {
+        return false;
+    }
+    if (tiles_deck_step_on(tape, step)) {
+        for (uint16_t i = 0; i < TILES_DECK_NOTES; i++) {
+            if (s_note[i].tape == tape && s_note[i].step == step) {
+                free_note(i);
+            }
+        }
+        return true;
+    }
+    tiles_deck_tape_t *t = &s_tape[tape];
+    uint8_t count = t->brush_count > 0u ? t->brush_count : 1u;
+    if (TILES_DECK_NOTES - s_used < count) {
+        return false;
+    }
+    for (uint8_t k = 0; k < count; k++) {
+        uint8_t pitch = t->brush_count > 0u ? t->brush[k] : 60u;
+        uint8_t velocity = t->brush_velocity > 0u ? t->brush_velocity : 100u;
+        (void)add_note(tape, step, 0, pitch, velocity, TILES_DECK_STEP_PULSES, NULL);
+    }
+    t->pages_on |= (uint8_t)(1u << (step / TILES_DECK_PAGE_STEPS)); /* writing on a page switches it on */
+    return true;
+}
+
+static void loop_changed(uint8_t tape) {
+    uint8_t track = tape / TILES_DECK_ROWS;
+    if (s_track[track].row == tape % TILES_DECK_ROWS) {
+        uint32_t loop = loop_pulses(&s_tape[tape]);
+        s_track[track].head = loop > 0u ? s_track[track].head % loop : 0u;
+    }
+}
+
+void tiles_deck_set_page(uint8_t tape, uint8_t page, bool on) {
+    if (tape >= TILES_DECK_TAPES || page >= TILES_DECK_PAGES) {
+        return;
+    }
+    uint8_t bit = (uint8_t)(1u << page);
+    s_tape[tape].pages_on = on ? (uint8_t)(s_tape[tape].pages_on | bit) : (uint8_t)(s_tape[tape].pages_on & ~bit);
+    loop_changed(tape);
+}
+
+void tiles_deck_set_brush(uint8_t tape, const uint8_t *pitches, uint8_t count, uint8_t velocity) {
+    if (tape >= TILES_DECK_TAPES) {
+        return;
+    }
+    tiles_deck_tape_t *t = &s_tape[tape];
+    t->brush_count = count < TILES_DECK_BRUSH ? count : TILES_DECK_BRUSH;
+    memcpy(t->brush, pitches, t->brush_count);
+    t->brush_velocity = velocity;
+}
+
+void tiles_deck_set_layout(uint8_t tape, uint8_t layout) {
+    if (tape < TILES_DECK_TAPES) {
+        s_tape[tape].layout = layout;
+    }
+}
+
+static void stop_track_now(uint8_t track) {
+    all_off(track);
+    s_track[track].row = TILES_DECK_NONE;
+    s_track[track].queued = TILES_DECK_NONE;
+    s_track[track].head = 0u;
+}
+
+static void free_notes_of(uint8_t tape) {
+    for (uint16_t i = 0; i < TILES_DECK_NOTES; i++) {
+        if (s_note[i].tape == tape) {
+            free_note(i);
+        }
+    }
+}
+
+void tiles_deck_clear_tape(uint8_t tape) {
+    if (tape >= TILES_DECK_TAPES) {
+        return;
+    }
+    if (s_rec.tape == tape) {
+        tiles_deck_record_stop(false);
+    }
+    uint8_t track = tape / TILES_DECK_ROWS;
+    if (s_track[track].row == tape % TILES_DECK_ROWS) {
+        stop_track_now(track);
+    }
+    free_notes_of(tape);
+    memset(&s_tape[tape], 0, sizeof(s_tape[tape]));
+}
+
+bool tiles_deck_copy_tape(uint8_t from, uint8_t to) {
+    if (from >= TILES_DECK_TAPES || to >= TILES_DECK_TAPES || from == to) {
+        return from == to;
+    }
+    if (TILES_DECK_NOTES - s_used + s_tape[to].notes < s_tape[from].notes) {
+        return false;
+    }
+    tiles_deck_clear_tape(to);
+    s_tape[to] = s_tape[from];
+    s_tape[to].notes = 0u;
+    for (uint16_t i = 0; i < TILES_DECK_NOTES; i++) {
+        const tiles_deck_note_t n = s_note[i];
+        if (n.tape == from && !n.held) {
+            (void)add_note(to, n.step, n.offset, n.pitch, n.velocity, n.length, NULL);
+        }
+    }
+    return true;
+}
+
+uint16_t tiles_deck_notes_free(void) {
+    return (uint16_t)(TILES_DECK_NOTES - s_used);
+}
+
+/* ---- Playback ---- */
+
+static void finish_take(void) {
+    uint8_t tape = s_rec.tape;
+    for (uint8_t i = 0; i < s_rec.held_count; i++) {
+        tiles_deck_note_t *n = &s_note[s_rec.held[i].note];
+        uint32_t len = s_abs - s_rec.held[i].start;
+        n->length = (uint16_t)(len > 0u ? (len < 0xFFFFu ? len : 0xFFFFu) : 1u);
+        n->held = 0u;
+    }
+    s_rec.held_count = 0u;
+    s_rec.growing = false;
+    s_rec.end_at_bar = false;
+    s_rec.tape = TILES_DECK_NONE;
+    (void)tape;
+}
+
+static void play_pulse(uint8_t track) {
+    if (s_track[track].row == TILES_DECK_NONE) {
+        return;
+    }
+    /* Notes due to end. */
+    sounding_t *on = s_track[track].on;
+    for (uint8_t i = 0; i < s_track[track].on_count;) {
+        if (--on[i].left == 0u) {
+            if (s_out != NULL && s_out->note_off != NULL) {
+                s_out->note_off(track, on[i].pitch);
+            }
+            on[i] = on[--s_track[track].on_count];
+        } else {
+            i++;
+        }
+    }
+    uint8_t tape = tiles_deck_tape_of(track, s_track[track].row);
+    tiles_deck_tape_t *t = &s_tape[tape];
+    uint32_t loop = loop_pulses(t);
+    if (loop == 0u) {
+        return;
+    }
+    uint32_t head = s_track[track].head;
+    for (uint16_t i = 0; i < TILES_DECK_NOTES; i++) {
+        const tiles_deck_note_t *n = &s_note[i];
+        if (n->tape != tape || n->held || !((t->pages_on >> (n->step / TILES_DECK_PAGE_STEPS)) & 1u)) {
+            continue;
+        }
+        int32_t start = (int32_t)(logical_step(t->pages_on, n->step) * TILES_DECK_STEP_PULSES) + n->offset;
+        start = (start % (int32_t)loop + (int32_t)loop) % (int32_t)loop;
+        if ((uint32_t)start == head) {
+            fire(track, n);
+        }
+    }
+    head++;
+    if (s_rec.tape == tape && head % TILES_DECK_BAR_PULSES == 0u) {
+        if (s_rec.end_at_bar) {
+            finish_take(); /* the loop closes at the end of this bar */
+        } else if (s_rec.growing && head == loop && pages_count(t->pages_on) < TILES_DECK_PAGES) {
+            t->pages_on |= (uint8_t)(1u << pages_count(t->pages_on)); /* grows: the next page comes on */
+            loop = loop_pulses(t);
+        }
+    }
+    s_track[track].head = head >= loop ? 0u : head;
+}
+
+void tiles_deck_pulse(uint32_t song_pulse) {
+    if (song_pulse % TILES_DECK_BAR_PULSES == 0u) {
+        for (uint8_t t = 0; t < TILES_DECK_TRACKS; t++) {
+            uint8_t q = s_track[t].queued;
+            if (q == TILES_DECK_STOP) {
+                stop_track_now(t);
+            } else if (q != TILES_DECK_NONE) {
+                all_off(t);
+                s_track[t].row = q;
+                s_track[t].head = 0u;
+                s_track[t].queued = TILES_DECK_NONE;
+            }
+        }
+    }
+    for (uint8_t t = 0; t < TILES_DECK_TRACKS; t++) {
+        play_pulse(t);
+    }
+    s_abs++;
+}
+
+void tiles_deck_halt(void) {
+    if (s_rec.tape != TILES_DECK_NONE) {
+        finish_take();
+    }
+    for (uint8_t t = 0; t < TILES_DECK_TRACKS; t++) {
+        all_off(t);
+        s_track[t].head = 0u;
+        if (s_track[t].queued == TILES_DECK_STOP) {
+            s_track[t].row = TILES_DECK_NONE;
+        } else if (s_track[t].queued != TILES_DECK_NONE) {
+            s_track[t].row = s_track[t].queued;
+        }
+        s_track[t].queued = TILES_DECK_NONE;
+    }
+}
+
+void tiles_deck_launch(uint8_t tape) {
+    if (tape >= TILES_DECK_TAPES) {
+        return;
+    }
+    uint8_t track = tape / TILES_DECK_ROWS, row = tape % TILES_DECK_ROWS;
+    if (s_track[track].queued == row) {
+        s_track[track].queued = TILES_DECK_NONE; /* a second tap takes the launch back */
+    } else if (s_track[track].row == row || !tiles_deck_tape_exists(tape)) {
+        s_track[track].queued = s_track[track].row == TILES_DECK_NONE ? TILES_DECK_NONE : TILES_DECK_STOP;
+    } else {
+        s_track[track].queued = row;
+    }
+}
+
+void tiles_deck_launch_scene(uint8_t row) {
+    for (uint8_t t = 0; t < TILES_DECK_TRACKS && row < TILES_DECK_ROWS; t++) {
+        if (tiles_deck_tape_exists(tiles_deck_tape_of(t, row))) {
+            s_track[t].queued = s_track[t].row == row ? TILES_DECK_NONE : row;
+        } else {
+            s_track[t].queued = s_track[t].row == TILES_DECK_NONE ? TILES_DECK_NONE : TILES_DECK_STOP;
+        }
+    }
+}
+
+void tiles_deck_stop_all(void) {
+    for (uint8_t t = 0; t < TILES_DECK_TRACKS; t++) {
+        s_track[t].queued = s_track[t].row == TILES_DECK_NONE ? TILES_DECK_NONE : TILES_DECK_STOP;
+    }
+}
+
+uint8_t tiles_deck_playing(uint8_t track) {
+    return track < TILES_DECK_TRACKS ? s_track[track].row : TILES_DECK_NONE;
+}
+
+uint8_t tiles_deck_queued(uint8_t track) {
+    return track < TILES_DECK_TRACKS ? s_track[track].queued : TILES_DECK_NONE;
+}
+
+bool tiles_deck_any_playing(void) {
+    for (uint8_t t = 0; t < TILES_DECK_TRACKS; t++) {
+        if (s_track[t].row != TILES_DECK_NONE) {
+            return true;
+        }
+    }
+    return false;
+}
+
+uint8_t tiles_deck_head_step(uint8_t track) {
+    if (track >= TILES_DECK_TRACKS || s_track[track].row == TILES_DECK_NONE) {
+        return TILES_DECK_NONE;
+    }
+    const tiles_deck_tape_t *t = &s_tape[tiles_deck_tape_of(track, s_track[track].row)];
+    if (t->pages_on == 0u) {
+        return TILES_DECK_NONE;
+    }
+    uint32_t loop = loop_pulses(t);
+    uint32_t now = (s_track[track].head + loop - 1u) % loop; /* the pulse last played */
+    return actual_step(t->pages_on, now / TILES_DECK_STEP_PULSES);
+}
+
+/* ---- Recording ---- */
+
+bool tiles_deck_record_start(uint8_t tape) {
+    if (tape >= TILES_DECK_TAPES || s_rec.tape != TILES_DECK_NONE) {
+        return false;
+    }
+    s_rec.undo_tape = tape;
+    s_rec.undo_pages = s_tape[tape].pages_on;
+    s_rec.undo_count = 0u;
+    s_rec.undo_valid = s_tape[tape].notes <= UNDO_NOTES;
+    for (uint16_t i = 0; s_rec.undo_valid && i < TILES_DECK_NOTES; i++) {
+        if (s_note[i].tape == tape) {
+            s_rec.undo[s_rec.undo_count++] = s_note[i];
+        }
+    }
+    s_rec.growing = !tiles_deck_tape_exists(tape);
+    if (s_rec.growing) {
+        s_tape[tape].pages_on = 1u;
+    }
+    s_rec.end_at_bar = false;
+    s_rec.held_count = 0u;
+    s_rec.tape = tape;
+    uint8_t track = tape / TILES_DECK_ROWS;
+    all_off(track);
+    s_track[track].row = tape % TILES_DECK_ROWS;
+    s_track[track].queued = TILES_DECK_NONE;
+    s_track[track].head = 0u;
+    return true;
+}
+
+void tiles_deck_record_note_on(uint8_t pitch, uint8_t velocity) {
+    uint8_t tape = s_rec.tape;
+    if (tape == TILES_DECK_NONE || s_rec.held_count == HELD) {
+        return;
+    }
+    tiles_deck_tape_t *t = &s_tape[tape];
+    uint32_t loop = loop_pulses(t);
+    if (loop == 0u) {
+        return;
+    }
+    /* Between the pulse last played and the next: on the nearest step, the
+     * rest as its offset. */
+    uint32_t now = (s_track[tape / TILES_DECK_ROWS].head + loop - 1u) % loop;
+    uint32_t logical = (now + TILES_DECK_STEP_PULSES / 2u) / TILES_DECK_STEP_PULSES;
+    int32_t offset = (int32_t)now - (int32_t)(logical * TILES_DECK_STEP_PULSES);
+    if (logical * TILES_DECK_STEP_PULSES >= loop) {
+        if (s_rec.growing && !s_rec.end_at_bar && pages_count(t->pages_on) < TILES_DECK_PAGES) {
+            t->pages_on |= (uint8_t)(1u << pages_count(t->pages_on)); /* early on the page about to grow */
+        } else {
+            logical = 0u; /* just before the loop's start: the first step, early */
+        }
+    }
+    uint16_t index;
+    tiles_deck_note_t *n =
+        add_note(tape, actual_step(t->pages_on, logical), (int8_t)offset, pitch, velocity, 0u, &index);
+    if (n == NULL) {
+        return;
+    }
+    n->held = 1u;
+    s_rec.held[s_rec.held_count].pitch = pitch;
+    s_rec.held[s_rec.held_count].note = index;
+    s_rec.held[s_rec.held_count].start = s_abs;
+    s_rec.held_count++;
+}
+
+void tiles_deck_record_note_off(uint8_t pitch) {
+    for (uint8_t i = 0; i < s_rec.held_count; i++) {
+        if (s_rec.held[i].pitch == pitch) {
+            tiles_deck_note_t *n = &s_note[s_rec.held[i].note];
+            uint32_t len = s_abs - s_rec.held[i].start;
+            n->length = (uint16_t)(len > 0u ? (len < 0xFFFFu ? len : 0xFFFFu) : 1u);
+            n->held = 0u;
+            s_rec.held[i] = s_rec.held[--s_rec.held_count];
+            return;
+        }
+    }
+}
+
+void tiles_deck_record_stop(bool at_bar_end) {
+    if (s_rec.tape == TILES_DECK_NONE) {
+        return;
+    }
+    if (at_bar_end) {
+        s_rec.end_at_bar = true;
+    } else {
+        finish_take();
+    }
+}
+
+uint8_t tiles_deck_recording(void) {
+    return s_rec.tape;
+}
+
+bool tiles_deck_undo(void) {
+    if (!s_rec.undo_valid) {
+        return false;
+    }
+    uint8_t tape = s_rec.undo_tape;
+    if (s_rec.tape == tape) {
+        finish_take();
+    }
+    all_off(tape / TILES_DECK_ROWS);
+    free_notes_of(tape);
+    for (uint16_t i = 0; i < s_rec.undo_count; i++) {
+        const tiles_deck_note_t n = s_rec.undo[i];
+        (void)add_note(tape, n.step, n.offset, n.pitch, n.velocity, n.length, NULL);
+    }
+    s_tape[tape].pages_on = s_rec.undo_pages;
+    loop_changed(tape);
+    s_rec.undo_valid = false;
+    return true;
+}

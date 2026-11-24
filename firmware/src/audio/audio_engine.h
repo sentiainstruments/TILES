@@ -63,6 +63,7 @@ uint8_t tiles_audio_engine_active_voices(void);
  * physics modes lane 4's. */
 uint8_t tiles_audio_engine_track(uint8_t channel, bool *from_lane);
 
+
 /* Voices sounding on one track (releases included). */
 uint8_t tiles_audio_engine_track_voices(uint8_t track);
 
@@ -121,6 +122,15 @@ const char *tiles_audio_engine_track_name(uint8_t track);
 
 /* The tempo synced LFOs, the delay and the pump follow (120 until set). */
 void tiles_audio_engine_set_tempo(float beats_per_minute);
+
+/* The track live play goes to (the Deck's selected one, 0-3), the MPE
+ * channels and the chord channel both; TILES_AUDIO_TRACKS: each its own
+ * (2 and 3). Any core. */
+void tiles_audio_engine_set_live_track(uint8_t track);
+
+/* The metronome: a short click after the effects, beat 1 (`accent`) higher
+ * and louder. Core 1. */
+void tiles_audio_engine_click(bool accent);
 
 /* The effects (fx.h). A track's own (TILES_FX_TRACK_*: its sound's until
  * changed, and again when the sound changes) or the shared ones'

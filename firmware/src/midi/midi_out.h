@@ -58,6 +58,12 @@ void tiles_midi_send_note_setup(uint8_t channel);
 void tiles_midi_note_on(uint8_t channel, uint8_t note, uint8_t velocity);
 void tiles_midi_note_off(uint8_t channel, uint8_t note, uint8_t release_velocity);
 
+/* Told of every note played live (outside parts_begin/end, drums_begin/end,
+ * on the MPE channels 1-9 or the chord channel 12): the Deck's brushes and
+ * takes (services/deck.c). NULL: none. */
+typedef void (*tiles_midi_live_note_hook_t)(bool on, uint8_t channel, uint8_t note, uint8_t velocity);
+void tiles_midi_out_set_live_note_hook(tiles_midi_live_note_hook_t hook);
+
 /* Channel Pressure (0xD0|ch, value): MPE's Z dimension. Not Poly Key
  * Pressure (0xA0), which MPE receivers ignore; under MPE a channel is a
  * note. Two data bytes, no note number. */

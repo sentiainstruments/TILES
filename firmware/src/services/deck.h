@@ -1,0 +1,71 @@
+#pragma once
+
+/* The Deck: standalone mode's home, a tape recorder of four synth tracks
+ * and a drum track (docs/architecture/standalone-recorder.md). The tapes
+ * and their playback are deck_core.h; this is the board side: screens,
+ * pads and keys, the tracks' notes, the clock, recording from a layout.
+ *
+ * Home: columns 1-4 the synth tracks, 5 the drums, 6 the scenes; rows are
+ * tape slots 1-4 ("-"/"+": 5-8). Tap a tape: it starts or stops at the
+ * next bar (nothing playing: the clock starts with it). Hold 1/2 s: its
+ * steps. A touch selects the slot: layouts play its track, the sound menu
+ * sets it. Scene pad: the row on every track; circle + scene: all stop.
+ * Circle + a tape, then another pad: copy; circle + hold 2 s: delete.
+ * Steps: columns 1-4 a page's 16 steps, 5-6 the 8 pages ("-"/"+" too);
+ * tap a step on or off; hold a page 2 s: on or off.
+ * Everywhere in standalone (Rev A0, no wheel yet): circle + "+" records
+ * into the selected tape (one bar of count-in clicks when stopped, else
+ * from the next bar; again: the take ends at that bar), circle + "-"
+ * undoes the last take. Layouts (melodic, Duet, bass guitar, Prism) play
+ * the selected synth track; the drum track records from the Deck's drum
+ * pads. */
+
+#include "midi_clock.h"
+
+#include <stdbool.h>
+#include <stdint.h>
+
+/* The mode's colour (menu pad, underglow): white, a blank tape. */
+#define TILES_DECK_COLOR_R 0.85f
+#define TILES_DECK_COLOR_G 0.85f
+#define TILES_DECK_COLOR_B 0.85f
+
+void tiles_deck_mode_init(void);
+/* Showing the Deck (op_mode.c): home, a tape's steps, or the drum pads. */
+void tiles_deck_mode_enter(void);
+void tiles_deck_mode_leave(void);
+
+/* Every scan and playback tick, shown or not: the tapes follow the clock. */
+void tiles_deck_mode_advance(tiles_midi_clock_state_t clock);
+
+/* Every scan in standalone mode, whatever is shown: circle + "+" / "-",
+ * the count-in, the selected track's routing. `deck_shown`: the Deck is on
+ * the pads (its own "-"/"+"). */
+void tiles_deck_mode_keys(uint32_t now_ms, bool deck_shown);
+/* Circle is held for the Deck's keys: op_mode and the layouts leave
+ * "-"/"+" alone. */
+bool tiles_deck_mode_owns_keys(void);
+
+/* Every scan while the Deck is shown. */
+void tiles_deck_mode_handle_input(uint32_t now_ms);
+void tiles_deck_mode_render(uint32_t now_ms);
+
+/* Back to the home screen (the mode menu's Deck pick). */
+void tiles_deck_mode_home(void);
+
+/* The selected slot's track (0-3 synth, 4 drums): the sound menu's. */
+uint8_t tiles_deck_mode_track(void);
+/* A layout to open for a take on a synth track (op_mode.c switches to it
+ * and back); false if none is asked for. */
+bool tiles_deck_mode_take_layout_request(void);
+/* Recording, or waiting to (count-in or the next bar): the underglow's red;
+ * `blink` while waiting. */
+bool tiles_deck_mode_recording(bool *blink);
+
+/* Bench (TEST DECK, usb_vendor.c): STEP <track 1-5> <row 1-8> <step 1-128>
+ * toggles a step, PLAY <track> <row> launches, STOP stops all, STATE says
+ * what plays; `out` gets the answer. False: not understood. */
+bool tiles_deck_mode_test(const char *what, char *const args[3], char *out, uint32_t size);
+
+/* A note played live (midi_out.c's hook): brushes and takes. */
+void tiles_deck_mode_live_note(bool on, uint8_t channel, uint8_t note, uint8_t velocity);

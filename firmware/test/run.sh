@@ -42,6 +42,10 @@ cc -std=c11 -Wall -Wextra -Wpedantic -Isrc/services test/test_bounce_core.c src/
 cc -std=c11 -Wall -Wextra -Wpedantic -Isrc/services test/test_physics_core.c src/services/physics_core.c -lm -o /tmp/sentia_tiles_test_physics_core
 /tmp/sentia_tiles_test_physics_core
 
+# The Deck's tapes: steps, pages, launches on the bar, recording, undo.
+cc -std=c11 -Wall -Wextra -Wpedantic -Isrc/services test/test_deck_core.c src/services/deck_core.c -o /tmp/sentia_tiles_test_deck_core
+/tmp/sentia_tiles_test_deck_core
+
 # TILES's own sound (USB audio): tracks, voices, the guard and the cross-core ring.
 SYNTH_SRC="src/audio/audio_engine.c src/audio/factory_presets.c src/audio/fm_patches.c src/audio/fm_voice.c src/audio/fx.c src/audio/fx_memory.c src/audio/grain_patches.c src/audio/grain_voice.c src/audio/presets.c src/audio/sampler.c src/audio/synth_voice.c src/audio/wavetable.c src/audio/wavetable_banks.c src/storage/kv_store.c"
 # shellcheck disable=SC2086

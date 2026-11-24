@@ -208,6 +208,10 @@ void tiles_octave_control_scan(void) {
         s_prev_minus_pressed = minus_pressed;
         s_prev_plus_pressed = plus_pressed;
         s_combo_was_held = minus_pressed && plus_pressed;
+        /* A press while another module owned the keys doesn't step the
+         * octave when it lifts after they're given back. */
+        s_minus_became_combo |= minus_pressed;
+        s_plus_became_combo |= plus_pressed;
         return;
     }
 

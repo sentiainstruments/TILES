@@ -33,6 +33,7 @@
 #define SOUND_WORD 0xF6u /* the track's next sound, filled by core 0 */
 #define FX_WORD 0xF4u
 #define BEAT_WORD 0xF9u
+#define CLICK_WORD 0xFDu /* the metronome; bit 8: beat 1 */
 /* Wavetable building on core 0, per main-loop pass (~0.3 s a bank). */
 #define BUILD_BUDGET_US 400u
 /* Drum slot 1 is the kick: it keys the pump. */
@@ -181,6 +182,9 @@ static void core1_main(void) {
             case BEAT_WORD:
                 tiles_fx_pump_beat();
                 break;
+            case CLICK_WORD:
+                tiles_audio_engine_click((word >> 8) & 1u);
+                break;
             default:
                 tiles_audio_engine_midi((uint8_t)word, (uint8_t)(word >> 8), (uint8_t)(word >> 16));
                 break;
@@ -317,6 +321,20 @@ void tiles_usb_audio_service(void) {
             switch_to_loaded(t);
         }
     }
+}
+
+void tiles_usb_audio_click(bool accent) {
+    if (!s_started) {
+        return;
+    }
+    uint32_t word = CLICK_WORD | (accent ? 1u << 8 : 0u);
+    if (!tiles_spsc_push(&s_midi_ring, &word, 1u)) {
+        s_midi_drops++;
+    }
+}
+
+void tiles_usb_audio_set_live_track(uint8_t track) {
+    tiles_audio_engine_set_live_track(track);
 }
 
 void tiles_usb_audio_set_tempo(float beats_per_minute) {

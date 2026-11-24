@@ -5,6 +5,7 @@
 #include "board_pins.h"
 #include "buttons.h"
 #include "content.h"
+#include "deck.h"
 #include "device_mode.h"
 #include "diagnostics/capture.h"
 #include "diagnostics/boot_stage.h"
@@ -1527,11 +1528,23 @@ static void handle_line(char *line) {
             if (tiles_op_mode_test_set_mode(arg)) {
                 reply_ok();
             } else {
-                reply_err("mode-melodic|duet|sequencer|bass|ableton|drums|volca|prism|bounce|ripples|sand|orbits|cradle");
+                reply_err("mode-melodic|duet|sequencer|bass|ableton|drums|volca|prism|bounce|ripples|sand|orbits|cradle|deck");
             }
             return;
         }
-        reply_err("usage-TEST-LEDS-n|MOTORS-n-[duty]|MODE-name|OFF");
+        /* TEST DECK STEP|PLAY|STOP|STATE: the Deck's tapes without the pads. */
+        if (what != NULL && strcmp(what, "DECK") == 0 && arg != NULL) {
+            char *arg3 = strtok(NULL, " ");
+            char *arg4 = strtok(NULL, " ");
+            char *args[3] = {arg2, arg3, arg4};
+            if (tiles_deck_mode_test(arg, args, text, sizeof(text))) {
+                reply(text);
+            } else {
+                reply_err("usage-TEST-DECK-STEP-track-row-step|PLAY-track-row|STOP|STATE");
+            }
+            return;
+        }
+        reply_err("usage-TEST-LEDS-n|MOTORS-n-[duty]|MODE-name|DECK|OFF");
         return;
     }
 

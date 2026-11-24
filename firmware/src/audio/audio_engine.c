@@ -65,6 +65,7 @@ static bool s_sustain[16];
 static float s_bend_range;
 static uint32_t s_age;
 static uint8_t s_track_patch[TILES_AUDIO_TRACKS]; /* its preset slot, or TILES_AUDIO_PATCH_BANK */
+static volatile uint8_t s_live_track = TILES_AUDIO_TRACKS;
 static const synth_patch_t *s_track_sound[TILES_AUDIO_TRACKS];
 
 /* Each track's sound, a RAM copy (presets.h): two, so voices still fading
@@ -742,6 +743,22 @@ uint8_t tiles_audio_engine_patch(uint8_t track) {
     return track < TILES_AUDIO_TRACKS ? s_track_patch[track] : 0u;
 }
 
+void tiles_audio_engine_set_live_track(uint8_t track) {
+    s_live_track = track;
+}
+
+/* The click: a sine burst, ~12 ms to -9 dB. */
+#define CLICK_DECAY 0.99826f
+static struct {
+    float phase, inc, amp;
+} s_click;
+
+void tiles_audio_engine_click(bool accent) {
+    s_click.phase = 0.0f;
+    s_click.inc = (accent ? 1600.0f : 1050.0f) / (float)TILES_AUDIO_RATE_HZ;
+    s_click.amp = accent ? 0.35f : 0.2f;
+}
+
 void tiles_audio_engine_set_tempo(float beats_per_minute) {
     if (beats_per_minute >= 20.0f && beats_per_minute <= 400.0f) {
         s_ctx.beats_per_second = beats_per_minute / 60.0f;
@@ -818,15 +835,16 @@ uint8_t tiles_audio_engine_track(uint8_t channel, bool *from_lane) {
         break;
     }
     *from_lane = false;
+    uint8_t live = s_live_track;
     switch (channel) {
     case TILES_MIDI_CH_CHORD: /* Prism, Duet's chords, the chord strip */
-        return 2u;
+        return live < TILES_AUDIO_TRACKS ? live : 2u;
     case TILES_MIDI_CH_GAME: /* the physics modes, bouncing notes, games */
         return 3u;
     case TILES_MIDI_CH_DRUMS:
         return TILES_AUDIO_TRACK_DRUMS;
     default: /* the MPE master and pool: melodic, Duet's melody, bass */
-        return 1u;
+        return live < TILES_AUDIO_TRACKS ? live : 1u;
     }
 }
 
@@ -1276,6 +1294,17 @@ static void TILES_AUDIO_HOT(render_block)(int32_t *out_lr, uint32_t n) {
     if (s_now_us != NULL) {
         float per_sample = (float)(s_now_us() - fx_t0) * s_clk_mhz / (float)n;
         s_fx_cost += (per_sample - s_fx_cost) * COST_SMOOTHING;
+    }
+
+    if (s_click.amp > 1e-4f) { /* after the effects: never in a reverb */
+        for (uint32_t i = 0; i < n; i++) {
+            float c = s_click.amp * synth_sin_turns(s_click.phase);
+            mix_l[i] += c;
+            mix_r[i] += c;
+            s_click.phase += s_click.inc;
+            s_click.amp *= CLICK_DECAY;
+        }
+        s_click.phase -= (float)(int32_t)s_click.phase;
     }
 
     float drums_l[BLOCK_FRAMES], drums_r[BLOCK_FRAMES];

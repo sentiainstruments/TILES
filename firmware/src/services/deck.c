@@ -1,0 +1,649 @@
+#include "deck.h"
+
+#include "board_layout.h"
+#include "board_pins.h"
+#include "buttons.h"
+#include "deck_core.h"
+#include "drum_pattern.h"
+#include "hall.h"
+#include "haptics.h"
+#include "lighting.h"
+#include "midi_channels.h"
+#include "midi_out.h"
+#include "note_map.h"
+#include "sample_slot.h"
+#include "touch.h"
+#include "usb_audio.h"
+
+#include "pico/time.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define ROWS 4u
+#define COLS 6u
+/* A press past half travel counts, as in the menus. */
+#define PRESS_DEPTH 450.0f
+#define OPEN_MS 500u
+#define DELETE_MS 2000u
+#define PAGE_HOLD_MS 2000u
+/* Dim: a tape that holds something; DIM_EMPTY a page that's off. First guesses. */
+#define DIM 0.16f
+#define BEAT_PULSES 24u
+
+enum { SCREEN_HOME = 0, SCREEN_STEPS, SCREEN_DRUMS };
+enum { REC_IDLE = 0, REC_COUNT_IN, REC_WAIT_BAR, REC_ON };
+
+/* Each track its hue; the drums orange; scenes white. First guesses. */
+static const float k_track_rgb[TILES_DECK_TRACKS][3] = {
+    {1.0f, 0.0f, 0.5f}, {0.0f, 0.45f, 1.0f}, {0.15f, 1.0f, 0.2f}, {1.0f, 0.75f, 0.0f}, {1.0f, 0.3f, 0.0f},
+};
+static const float k_white[3] = {1.0f, 1.0f, 1.0f};
+static const float k_red[3] = {1.0f, 0.0f, 0.0f};
+static const float k_page_rgb[3] = {0.55f, 0.55f, 1.0f};
+static const uint8_t k_lane_channel[4] = {TILES_MIDI_CH_SEQ_LANE_0, TILES_MIDI_CH_SEQ_LANE_1,
+                                          TILES_MIDI_CH_SEQ_LANE_2, TILES_MIDI_CH_SEQ_LANE_3};
+/* A new tape's first note: the key's root, low for track 1, up for 4. */
+static const uint8_t k_track_root[4] = {36u, 48u, 60u, 72u};
+
+static uint8_t s_screen;
+static uint8_t s_track = 1u, s_row; /* the selected slot */
+static uint8_t s_row_base;          /* 0 or 4 */
+static uint8_t s_open = TILES_DECK_NONE;
+static uint8_t s_page;
+static uint8_t s_copy_from = TILES_DECK_NONE;
+static uint32_t s_flash_until; /* a delete's red */
+static uint8_t s_flash_tape = TILES_DECK_NONE;
+
+static bool s_down[TILES_NUM_PADS], s_used[TILES_NUM_PADS];
+static uint32_t s_down_ms[TILES_NUM_PADS];
+static bool s_minus_was, s_plus_was;
+static bool s_shift_minus_was, s_shift_plus_was;
+
+/* The clock as last seen. */
+static bool s_running;
+static uint32_t s_last_pulse, s_song;
+static uint32_t s_beat_ms; /* when the last beat fell, for the breathing */
+
+/* A take: waiting (count-in, or the next bar), then on. */
+static uint8_t s_rec;
+static uint8_t s_rec_tape = TILES_DECK_NONE;
+static bool s_layout_request;
+
+/* Live notes held now, for the brush. */
+static uint8_t s_live[TILES_DECK_BRUSH], s_live_count;
+static bool s_brush_fresh; /* the brush started over with the first note down */
+
+static uint32_t now_ms(void) {
+    return to_ms_since_boot(get_absolute_time());
+}
+
+static uint8_t selected_tape(void) {
+    return tiles_deck_tape_of(s_track, s_row);
+}
+
+/* ---- The tracks' notes ---- */
+
+static void out_on(uint8_t track, uint8_t pitch, uint8_t velocity) {
+    if (track == TILES_DECK_DRUMS) {
+        if (pitch >= TILES_DRUM_FIRST_NOTE && pitch - TILES_DRUM_FIRST_NOTE < TILES_SAMPLE_SLOT_COUNT) {
+            tiles_usb_audio_drum_hit((uint8_t)(pitch - TILES_DRUM_FIRST_NOTE), velocity);
+        }
+        tiles_midi_out_parts_begin();
+        tiles_midi_out_drums_begin();
+        tiles_midi_note_on(TILES_MIDI_CH_DRUMS, pitch, velocity);
+        tiles_midi_out_drums_end();
+        tiles_midi_out_parts_end();
+        return;
+    }
+    tiles_midi_out_parts_begin();
+    tiles_midi_note_on(k_lane_channel[track], pitch, velocity);
+    tiles_midi_out_parts_end();
+}
+
+static void out_off(uint8_t track, uint8_t pitch) {
+    tiles_midi_out_parts_begin();
+    if (track == TILES_DECK_DRUMS) {
+        tiles_midi_out_drums_begin();
+        tiles_midi_note_off(TILES_MIDI_CH_DRUMS, pitch, 0u);
+        tiles_midi_out_drums_end();
+    } else {
+        tiles_midi_note_off(k_lane_channel[track], pitch, 0u);
+    }
+    tiles_midi_out_parts_end();
+}
+
+static const tiles_deck_out_t k_out = {out_on, out_off};
+
+void tiles_deck_mode_init(void) {
+    tiles_deck_init(&k_out);
+}
+
+/* A new tape's brush: its track's root in the key (the drums: the kick). */
+static void seed_brush(uint8_t tape) {
+    if (tiles_deck_tape(tape)->brush_count > 0u) {
+        return;
+    }
+    uint8_t track = tape / TILES_DECK_ROWS;
+    uint8_t pitch = track == TILES_DECK_DRUMS
+                        ? (uint8_t)TILES_DRUM_FIRST_NOTE
+                        : (uint8_t)(k_track_root[track] + (uint8_t)tiles_note_map_get_key_offset() % 12u);
+    tiles_deck_set_brush(tape, &pitch, 1u, 100u);
+}
+
+static void select_slot(uint8_t track, uint8_t row) {
+    s_track = track;
+    s_row = row;
+    if (track < TILES_DECK_DRUMS) {
+        tiles_usb_audio_set_live_track(track); /* the layouts play it */
+    }
+}
+
+/* ---- The clock ---- */
+
+static void pulse(uint32_t song) {
+    s_song = song;
+    if (song % BEAT_PULSES == 0u) {
+        s_beat_ms = now_ms();
+    }
+    if (song % TILES_DECK_BAR_PULSES == 0u && (s_rec == REC_COUNT_IN || s_rec == REC_WAIT_BAR) &&
+        (s_rec == REC_WAIT_BAR || song >= TILES_DECK_BAR_PULSES)) {
+        if (tiles_deck_record_start(s_rec_tape)) {
+            s_rec = REC_ON;
+        } else {
+            s_rec = REC_IDLE;
+        }
+    }
+    if (s_rec == REC_COUNT_IN && song % BEAT_PULSES == 0u) {
+        tiles_usb_audio_click(song % TILES_DECK_BAR_PULSES == 0u);
+    }
+    tiles_deck_pulse(song);
+    if (s_rec == REC_ON && tiles_deck_recording() == TILES_DECK_NONE) {
+        s_rec = REC_IDLE; /* the take closed at its bar */
+    }
+}
+
+void tiles_deck_mode_advance(tiles_midi_clock_state_t clock) {
+    if (clock.start_edge) {
+        tiles_deck_halt(); /* from the top: heads back, what played starts again */
+        s_running = true;
+        s_last_pulse = clock.pulse_count;
+        pulse(0u);
+        return;
+    }
+    if (!clock.running) {
+        if (s_running) {
+            tiles_deck_halt();
+            s_running = false;
+            if (s_rec != REC_IDLE) {
+                s_rec = REC_IDLE;
+            }
+        }
+        s_last_pulse = clock.pulse_count;
+        return;
+    }
+    if (!s_running) { /* a Continue: carry on from the song's place */
+        s_running = true;
+        s_last_pulse = clock.pulse_count;
+        return;
+    }
+    uint32_t pending = clock.pulse_count - s_last_pulse;
+    for (uint32_t k = 0; k < pending; k++) {
+        pulse(clock.song_pulse - (pending - 1u - k));
+    }
+    s_last_pulse = clock.pulse_count;
+}
+
+static void start_clock_if_stopped(void) {
+    if (!tiles_midi_clock_is_running()) {
+        (void)tiles_midi_clock_restart();
+    }
+}
+
+/* ---- Recording keys ---- */
+
+static void record_key(void) {
+    if (s_rec == REC_ON) {
+        tiles_deck_record_stop(true); /* the take ends at this bar */
+        return;
+    }
+    if (s_rec != REC_IDLE) {
+        s_rec = REC_IDLE; /* not started yet: called off */
+        return;
+    }
+    s_rec_tape = s_open != TILES_DECK_NONE ? s_open : selected_tape();
+    seed_brush(s_rec_tape);
+    uint8_t track = s_rec_tape / TILES_DECK_ROWS;
+    select_slot(track, s_rec_tape % TILES_DECK_ROWS);
+    if (track == TILES_DECK_DRUMS) {
+        s_screen = SCREEN_DRUMS;
+        s_open = s_rec_tape;
+    } else if (s_screen != SCREEN_DRUMS) {
+        s_layout_request = true; /* play it in a layout (op_mode.c) */
+    }
+    if (tiles_midi_clock_is_running()) {
+        s_rec = REC_WAIT_BAR;
+    } else {
+        s_rec = REC_COUNT_IN; /* a bar of clicks, then the take */
+        (void)tiles_midi_clock_restart();
+    }
+}
+
+void tiles_deck_mode_keys(uint32_t now, bool deck_shown) {
+    (void)now;
+    bool shift = tiles_button_is_pressed(TILES_CIRCLE_BUTTON_ID);
+    bool minus = tiles_button_is_pressed(TILES_MINUS_BUTTON_ID);
+    bool plus = tiles_button_is_pressed(TILES_PLUS_BUTTON_ID);
+    if (shift && plus && !s_shift_plus_was) {
+        record_key();
+    }
+    if (shift && minus && !s_shift_minus_was) {
+        (void)tiles_deck_undo();
+    }
+    s_shift_plus_was = shift && plus;
+    s_shift_minus_was = shift && minus;
+    if (deck_shown && !shift) {
+        /* The Deck's own "-"/"+": rows at home, pages in a tape. */
+        if (minus && !s_minus_was) {
+            if (s_screen == SCREEN_HOME) {
+                s_row_base = 0u;
+            } else if (s_screen == SCREEN_STEPS && s_page > 0u) {
+                s_page--;
+            }
+        }
+        if (plus && !s_plus_was) {
+            if (s_screen == SCREEN_HOME) {
+                s_row_base = ROWS;
+            } else if (s_screen == SCREEN_STEPS && s_page + 1u < TILES_DECK_PAGES) {
+                s_page++;
+            }
+        }
+    }
+    s_minus_was = minus;
+    s_plus_was = plus;
+}
+
+bool tiles_deck_mode_owns_keys(void) {
+    return tiles_button_is_pressed(TILES_CIRCLE_BUTTON_ID);
+}
+
+bool tiles_deck_mode_take_layout_request(void) {
+    bool r = s_layout_request;
+    s_layout_request = false;
+    return r;
+}
+
+bool tiles_deck_mode_recording(bool *blink) {
+    *blink = s_rec == REC_COUNT_IN || s_rec == REC_WAIT_BAR;
+    return s_rec != REC_IDLE;
+}
+
+uint8_t tiles_deck_mode_track(void) {
+    return s_track;
+}
+
+/* ---- Live notes: the brush and the take ---- */
+
+void tiles_deck_mode_live_note(bool on, uint8_t channel, uint8_t note, uint8_t velocity) {
+    (void)channel;
+    if (s_track == TILES_DECK_DRUMS) {
+        return; /* the drum track takes the Deck's drum pads only */
+    }
+    uint8_t tape = s_rec == REC_ON ? s_rec_tape : selected_tape();
+    if (on) {
+        if (s_live_count == 0u) {
+            s_brush_fresh = true;
+        }
+        if (s_live_count < TILES_DECK_BRUSH) {
+            s_live[s_live_count++] = note;
+        }
+        if (s_brush_fresh) { /* the chord held so far is the brush */
+            tiles_deck_set_brush(tape, s_live, s_live_count, velocity);
+        }
+        if (s_rec == REC_ON) {
+            tiles_deck_record_note_on(note, velocity);
+        }
+    } else {
+        for (uint8_t i = 0; i < s_live_count; i++) {
+            if (s_live[i] == note) {
+                s_live[i] = s_live[--s_live_count];
+                s_brush_fresh = false; /* a note lifted: the brush is the chord as it was */
+                break;
+            }
+        }
+        if (s_rec == REC_ON) {
+            tiles_deck_record_note_off(note);
+        }
+    }
+}
+
+/* ---- Pads ---- */
+
+void tiles_deck_mode_enter(void) {
+    for (uint8_t i = 0; i < TILES_NUM_PADS; i++) {
+        bool t = tiles_touch_is_touched((uint8_t)(i + 1u));
+        s_down[i] = t; /* a finger already down does nothing */
+        s_used[i] = t;
+    }
+    s_minus_was = tiles_button_is_pressed(TILES_MINUS_BUTTON_ID);
+    s_plus_was = tiles_button_is_pressed(TILES_PLUS_BUTTON_ID);
+    if (s_screen == SCREEN_DRUMS && s_rec == REC_IDLE) {
+        s_screen = SCREEN_HOME; /* the drum pads are for a take */
+        s_open = TILES_DECK_NONE;
+    }
+}
+
+void tiles_deck_mode_leave(void) {
+    s_copy_from = TILES_DECK_NONE;
+}
+
+static void open_tape(uint8_t tape) {
+    seed_brush(tape);
+    s_open = tape;
+    s_screen = SCREEN_STEPS;
+    uint8_t head = tiles_deck_head_step(tape / TILES_DECK_ROWS);
+    s_page = head != TILES_DECK_NONE && tiles_deck_playing(tape / TILES_DECK_ROWS) == tape % TILES_DECK_ROWS
+                 ? head / TILES_DECK_PAGE_STEPS
+                 : 0u;
+}
+
+static void home_press(uint8_t r, uint8_t c, uint8_t i, uint32_t now, bool shift) {
+    if (c < TILES_DECK_TRACKS) {
+        uint8_t tape = tiles_deck_tape_of(c, (uint8_t)(s_row_base + r));
+        select_slot(c, (uint8_t)(s_row_base + r));
+        if (shift && s_copy_from != TILES_DECK_NONE) {
+            if (s_copy_from != tape && tiles_deck_copy_tape(s_copy_from, tape)) {
+                s_flash_tape = tape;
+                s_flash_until = now + 300u;
+            }
+            s_copy_from = TILES_DECK_NONE;
+            s_used[i] = true;
+        }
+    }
+}
+
+static void home_hold(uint8_t r, uint8_t c, uint8_t i, uint32_t held, uint32_t now, bool shift) {
+    if (c >= TILES_DECK_TRACKS) {
+        return;
+    }
+    uint8_t tape = tiles_deck_tape_of(c, (uint8_t)(s_row_base + r));
+    if (shift && held >= DELETE_MS) {
+        tiles_deck_clear_tape(tape);
+        s_flash_tape = tape;
+        s_flash_until = now + 600u;
+        s_copy_from = TILES_DECK_NONE;
+        s_used[i] = true;
+    } else if (!shift && held >= OPEN_MS) {
+        open_tape(tape);
+        s_used[i] = true;
+    }
+}
+
+static void home_tap(uint8_t r, uint8_t c, bool shift) {
+    uint8_t row = (uint8_t)(s_row_base + r);
+    if (c == COLS - 1u) {
+        if (shift) {
+            tiles_deck_stop_all();
+        } else {
+            tiles_deck_launch_scene(row);
+            start_clock_if_stopped();
+        }
+        return;
+    }
+    uint8_t tape = tiles_deck_tape_of(c, row);
+    if (shift) {
+        s_copy_from = tiles_deck_tape_exists(tape) ? tape : TILES_DECK_NONE; /* then another pad: copy */
+        return;
+    }
+    tiles_deck_launch(tape);
+    if (tiles_deck_queued(c) == row) {
+        start_clock_if_stopped();
+    }
+}
+
+static void steps_press(uint8_t r, uint8_t c, uint8_t i) {
+    if (c < 4u && s_open != TILES_DECK_NONE) {
+        (void)tiles_deck_toggle_step(s_open, (uint8_t)(s_page * TILES_DECK_PAGE_STEPS + r * 4u + c));
+        s_used[i] = true;
+    }
+}
+
+static void steps_hold(uint8_t r, uint8_t c, uint8_t i, uint32_t held) {
+    if (c >= 4u && held >= PAGE_HOLD_MS && s_open != TILES_DECK_NONE) {
+        uint8_t page = (uint8_t)(r * 2u + (c - 4u));
+        tiles_deck_set_page(s_open, page, !((tiles_deck_tape(s_open)->pages_on >> page) & 1u));
+        s_used[i] = true;
+    }
+}
+
+static void steps_tap(uint8_t r, uint8_t c) {
+    if (c >= 4u) {
+        s_page = (uint8_t)(r * 2u + (c - 4u));
+    }
+}
+
+/* The drum pads: 8 drums on rows 3-4, columns 1-4. */
+static void drums_press(uint8_t r, uint8_t c, uint8_t pad, float depth) {
+    if (r < 2u || c >= 4u) {
+        return;
+    }
+    uint8_t note = (uint8_t)(TILES_DRUM_FIRST_NOTE + (r - 2u) * 4u + c);
+    float v = (depth - PRESS_DEPTH) / (900.0f - PRESS_DEPTH);
+    uint8_t velocity = (uint8_t)(60.0f + 67.0f * (v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v));
+    out_on(TILES_DECK_DRUMS, note, velocity);
+    out_off(TILES_DECK_DRUMS, note);
+    uint8_t tape = s_open != TILES_DECK_NONE ? s_open : selected_tape();
+    tiles_deck_set_brush(tape, &note, 1u, velocity);
+    if (s_rec == REC_ON) {
+        tiles_deck_record_note_on(note, velocity);
+        tiles_deck_record_note_off(note);
+    }
+    tiles_haptics_trigger_touch_pulse(pad);
+}
+
+void tiles_deck_mode_handle_input(uint32_t now) {
+    bool shift = tiles_button_is_pressed(TILES_CIRCLE_BUTTON_ID);
+    for (uint8_t r = 0; r < ROWS; r++) {
+        for (uint8_t c = 0; c < COLS; c++) {
+            uint8_t pad = board_pad_for_row_col((uint8_t)(r + 1u), (uint8_t)(c + 1u));
+            uint8_t i = (uint8_t)(pad - 1u);
+            float depth = tiles_touch_is_touched(pad) ? (float)tiles_hall_get_depth(pad) : 0.0f;
+            bool down = depth >= PRESS_DEPTH;
+            if (down && !s_down[i]) {
+                s_down[i] = true;
+                s_used[i] = false;
+                s_down_ms[i] = now;
+                if (s_screen == SCREEN_HOME) {
+                    home_press(r, c, i, now, shift);
+                } else if (s_screen == SCREEN_STEPS) {
+                    steps_press(r, c, i);
+                } else {
+                    drums_press(r, c, pad, depth);
+                    s_used[i] = true;
+                }
+            } else if (down && !s_used[i]) {
+                uint32_t held = now - s_down_ms[i];
+                if (s_screen == SCREEN_HOME) {
+                    home_hold(r, c, i, held, now, shift);
+                } else if (s_screen == SCREEN_STEPS) {
+                    steps_hold(r, c, i, held);
+                }
+            } else if (!down && s_down[i]) {
+                s_down[i] = false;
+                if (!s_used[i]) {
+                    if (s_screen == SCREEN_HOME) {
+                        home_tap(r, c, shift);
+                    } else if (s_screen == SCREEN_STEPS) {
+                        steps_tap(r, c);
+                    }
+                }
+            }
+        }
+    }
+}
+
+/* Back to the Deck's home (the mode menu's Deck pick). */
+static void go_home(void) {
+    s_screen = SCREEN_HOME;
+    s_open = TILES_DECK_NONE;
+}
+
+/* ---- Lights ---- */
+
+static float breathe(uint32_t now) {
+    uint32_t since = now - s_beat_ms;
+    float x = since < 500u ? 1.0f - (float)since / 500.0f : 0.0f;
+    return 0.7f + 0.3f * x;
+}
+
+static void set_px(float frame[][3], uint8_t r, uint8_t c, const float *rgb, float level) {
+    float *px = frame[board_pad_for_row_col((uint8_t)(r + 1u), (uint8_t)(c + 1u)) - 1u];
+    px[0] = rgb[0] * level;
+    px[1] = rgb[1] * level;
+    px[2] = rgb[2] * level;
+}
+
+static void render_home(float frame[][3], uint32_t now) {
+    bool blink = (now / 150u) % 2u == 0u;
+    for (uint8_t r = 0; r < ROWS; r++) {
+        uint8_t row = (uint8_t)(s_row_base + r);
+        bool row_plays = false;
+        for (uint8_t c = 0; c < TILES_DECK_TRACKS; c++) {
+            uint8_t tape = tiles_deck_tape_of(c, row);
+            bool playing = tiles_deck_playing(c) == row, queued = tiles_deck_queued(c) == row;
+            bool stopping = playing && tiles_deck_queued(c) == TILES_DECK_STOP;
+            row_plays |= playing;
+            const float *rgb = k_track_rgb[c];
+            float level = 0.0f;
+            if (s_flash_tape == tape && (int32_t)(s_flash_until - now) > 0) {
+                rgb = blink ? k_red : k_white;
+                level = 1.0f;
+            } else if (tiles_deck_recording() == tape || (s_rec != REC_IDLE && s_rec_tape == tape)) {
+                rgb = k_red;
+                level = s_rec == REC_ON ? 1.0f : (blink ? 1.0f : 0.2f);
+            } else if (queued || stopping) {
+                level = blink ? 1.0f : DIM;
+            } else if (playing) {
+                level = breathe(now);
+            } else if (tiles_deck_tape_exists(tape)) {
+                level = DIM;
+            }
+            if (s_copy_from == tape) {
+                rgb = k_white;
+                level = blink ? 1.0f : 0.3f;
+            }
+            set_px(frame, r, c, rgb, level);
+            if (c == s_track && row == s_row && level < 0.5f) {
+                /* the selected slot: a white touch over it */
+                float *px = frame[board_pad_for_row_col((uint8_t)(r + 1u), (uint8_t)(c + 1u)) - 1u];
+                px[0] += 0.12f;
+                px[1] += 0.12f;
+                px[2] += 0.12f;
+            }
+        }
+        set_px(frame, r, COLS - 1u, k_white, row_plays ? 0.6f : 0.12f);
+    }
+}
+
+static void render_steps(float frame[][3], uint32_t now) {
+    if (s_open == TILES_DECK_NONE) {
+        return;
+    }
+    uint8_t track = s_open / TILES_DECK_ROWS;
+    const tiles_deck_tape_t *t = tiles_deck_tape(s_open);
+    bool page_on = (t->pages_on >> s_page) & 1u;
+    bool mine = tiles_deck_playing(track) == s_open % TILES_DECK_ROWS;
+    uint8_t head = mine ? tiles_deck_head_step(track) : TILES_DECK_NONE;
+    for (uint8_t r = 0; r < ROWS; r++) {
+        for (uint8_t c = 0; c < 4u; c++) {
+            uint8_t step = (uint8_t)(s_page * TILES_DECK_PAGE_STEPS + r * 4u + c);
+            bool on = tiles_deck_step_on(s_open, step);
+            float level = on ? (page_on ? 1.0f : 0.25f) : 0.0f;
+            set_px(frame, r, c, step == head ? k_white : k_track_rgb[track], step == head ? 0.5f : level);
+        }
+        for (uint8_t c = 4u; c < COLS; c++) {
+            uint8_t page = (uint8_t)(r * 2u + (c - 4u));
+            bool on = (t->pages_on >> page) & 1u;
+            float level = page == s_page ? 1.0f : on ? 0.3f : 0.04f;
+            if (head != TILES_DECK_NONE && head / TILES_DECK_PAGE_STEPS == page && page != s_page) {
+                level = 0.45f * breathe(now); /* the head's page, pulsing */
+            }
+            set_px(frame, r, c, k_page_rgb, level);
+        }
+    }
+}
+
+static void render_drums(float frame[][3]) {
+    for (uint8_t r = 2u; r < ROWS; r++) {
+        for (uint8_t c = 0; c < 4u; c++) {
+            bool down = s_down[board_pad_for_row_col((uint8_t)(r + 1u), (uint8_t)(c + 1u)) - 1u];
+            set_px(frame, r, c, k_track_rgb[TILES_DECK_DRUMS], down ? 1.0f : 0.35f);
+        }
+    }
+}
+
+void tiles_deck_mode_render(uint32_t now) {
+    float frame[TILES_NUM_PADS][3];
+    memset(frame, 0, sizeof(frame));
+    if (s_screen == SCREEN_HOME) {
+        render_home(frame, now);
+    } else if (s_screen == SCREEN_STEPS) {
+        render_steps(frame, now);
+    } else {
+        render_drums(frame);
+    }
+    tiles_lighting_set_standby_frame(frame, 6u);
+    bool blink_wait;
+    bool rec = tiles_deck_mode_recording(&blink_wait);
+    const float *u = rec ? k_red : s_screen == SCREEN_HOME ? k_white : k_track_rgb[s_open / TILES_DECK_ROWS];
+    float level = rec && blink_wait ? ((now / 200u) % 2u ? 1.0f : 0.1f) : s_screen == SCREEN_HOME && !rec ? 0.3f : 1.0f;
+    for (uint8_t a = 0; a < TILES_NUM_UNDERGLOW_ANCHORS; a++) {
+        tiles_lighting_set_standby_underglow_rgb(a, u[0] * level, u[1] * level, u[2] * level);
+    }
+}
+
+void tiles_deck_mode_home(void) {
+    go_home();
+}
+
+bool tiles_deck_mode_test(const char *what, char *const args[3], char *out, uint32_t size) {
+    int a = args[0] != NULL ? atoi(args[0]) : 0, b = args[1] != NULL ? atoi(args[1]) : 0;
+    int c = args[2] != NULL ? atoi(args[2]) : 0;
+    if (strcmp(what, "STEP") == 0 && a >= 1 && a <= (int)TILES_DECK_TRACKS && b >= 1 && b <= (int)TILES_DECK_ROWS &&
+        c >= 1 && c <= (int)TILES_DECK_STEPS) {
+        uint8_t tape = tiles_deck_tape_of((uint8_t)(a - 1), (uint8_t)(b - 1));
+        seed_brush(tape);
+        bool ok = tiles_deck_toggle_step(tape, (uint8_t)(c - 1));
+        snprintf(out, size, ok ? "OK %s" : "ERR full", tiles_deck_step_on(tape, (uint8_t)(c - 1)) ? "on" : "off");
+        return true;
+    }
+    if (strcmp(what, "PLAY") == 0 && a >= 1 && a <= (int)TILES_DECK_TRACKS && b >= 1 && b <= (int)TILES_DECK_ROWS) {
+        select_slot((uint8_t)(a - 1), (uint8_t)(b - 1));
+        tiles_deck_launch(tiles_deck_tape_of((uint8_t)(a - 1), (uint8_t)(b - 1)));
+        start_clock_if_stopped();
+        snprintf(out, size, "OK");
+        return true;
+    }
+    if (strcmp(what, "STOP") == 0) {
+        tiles_deck_stop_all();
+        snprintf(out, size, "OK");
+        return true;
+    }
+    if (strcmp(what, "STATE") == 0) {
+        int n = snprintf(out, size, "playing");
+        for (uint8_t t = 0; t < TILES_DECK_TRACKS && n > 0 && (uint32_t)n < size; t++) {
+            uint8_t row = tiles_deck_playing(t), q = tiles_deck_queued(t);
+            n += snprintf(out + n, size - (uint32_t)n, " %c", row == TILES_DECK_NONE ? '-' : (char)('1' + row));
+            if (q != TILES_DECK_NONE && (uint32_t)n < size) {
+                n += snprintf(out + n, size - (uint32_t)n, "%s", q == TILES_DECK_STOP ? ">stop" : ">next");
+            }
+        }
+        if (n > 0 && (uint32_t)n < size) {
+            snprintf(out + n, size - (uint32_t)n, " free=%u rec=%u step=%u", (unsigned)tiles_deck_notes_free(),
+                     (unsigned)s_rec, (unsigned)tiles_deck_head_step(s_track));
+        }
+        return true;
+    }
+    return false;
+}
