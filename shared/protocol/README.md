@@ -443,7 +443,7 @@ playing a slot doesn't change when the slot is written: choose it again
 **The record** (version 1):
 
 508 bytes, little-endian, fixed offsets; floats are IEEE 754 single.
-Version 1. Bytes past 480 are 0 (later versions add fields there; a
+Version 1. Bytes past 484 are 0 (later versions add fields there; a
 reader takes 0 as "off", so a record written before a block existed
 plays as it did). A record is refused if the marker or version
 is wrong, the name is empty or not printable ASCII, an enum is out of
@@ -467,8 +467,8 @@ range, or a float isn't finite; floats out of their range are clamped
 | 416 | 8 | 2 floats: FM pressure_db, slide_db |
 | 424 | 4 | sub shape (0 sine, 1 square), LFO 2 shape, LFO 2 flags (2 synced, 4 retrigger), 0 |
 | 428 | 28 | 7 floats: noise, sub, LFO 2 rate, lfo2_oct, lfo2_wave, lfo2_cents, lfo2_level |
-| 456 | 24 | 6 floats: drive_env, fold_env, res_env (the mod envelope on the drive, fold and resonance), hp_hz (a high-pass before the filter, 0 off), hp_resonance, hp_follow (its share of the filter's movement) |
-| 480 | 28 | 0 |
+| 456 | 28 | 7 floats: drive_env, fold_env, res_env (the mod envelope on the drive, fold and resonance), hp_hz (a high-pass before the filter, 0 off), hp_resonance, hp_follow (its share of the filter's movement), body (the band-pass's low-pass mixed in, 0-1) |
+| 484 | 24 | 0 |
 
 The fields are the firmware's `synth_patch_t`, `tiles_grain_params_t` and
 `tiles_fm_patch_t` (`firmware/src/audio/synth_voice.h`, `grain_voice.h`,
