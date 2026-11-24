@@ -132,6 +132,10 @@ void tiles_audio_engine_set_live_track(uint8_t track);
  * and louder. Core 1. */
 void tiles_audio_engine_click(bool accent);
 
+/* A track's level, 0-1 (the Deck's mixer: its level, mute and solo), track
+ * 0-3 or TILES_AUDIO_TRACK_DRUMS; ramped over a block. Core 1. */
+void tiles_audio_engine_set_level(uint8_t track, float level);
+
 /* The effects (fx.h). A track's own (TILES_FX_TRACK_*: its sound's until
  * changed, and again when the sound changes) or the shared ones'
  * (TILES_FX_BUS_*), by number so the settings link and the menus share

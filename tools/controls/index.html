@@ -47,6 +47,7 @@
     background: radial-gradient(circle at 40% 35%, #3a4580, #141a3a 70%);
     border: 1px solid var(--line); position: relative;
   }
+  .knob.down { outline: 2px solid var(--magenta); outline-offset: 4px; }
   .knob .mark {
     position: absolute; left: 50%; top: 10px; width: 4px; height: 26px; margin-left: -2px;
     background: var(--peri); border-radius: 2px; transform-origin: 2px 65px;
@@ -67,7 +68,8 @@
   .tracks { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-top: 16px; }
   .track { text-align: center; border: 1px solid var(--line); border-radius: 8px; padding: 8px 0; }
   .track b { display: block; font: 700 18px "Exo 2", sans-serif; }
-  .track span { color: var(--ink-2); font-size: 11px; }
+  .track span { color: var(--ink-2); font-size: 11px; display: block; }
+  .track i { font-style: normal; color: var(--peri); font-size: 11px; }
   .keys { margin-top: 24px; color: var(--ink-2); font-size: 12px; line-height: 2; }
   kbd { font: 600 11px "Exo 2", sans-serif; border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; color: var(--ink-light); }
 </style>
@@ -88,12 +90,13 @@
   <section>
     <h2>Encoder</h2>
     <div class="card">
-      <div class="knob" data-control="ENC"><div class="mark"></div></div>
-      <div class="hint">Scroll or drag: tempo, or a held step's pitch</div>
+      <div class="knob" data-control="ENC" id="enc"><div class="mark"></div></div>
+      <div class="hint">Scroll or drag: tempo, or a held step's pitch. Click: its push (shift: a click latches it, a double click is the metronome)</div>
     </div>
     <div class="keys">
       <kbd>&uarr;</kbd> <kbd>&darr;</kbd> wheel<br>
-      <kbd>[</kbd> <kbd>]</kbd> encoder<br>
+      <kbd>[</kbd> <kbd>]</kbd> encoder &nbsp; <kbd>\</kbd> its push<br>
+      hold <kbd>Shift</kbd>: the push held (with the wheel: the selected track's level)<br>
       <kbd>Enter</kbd> pot click
     </div>
   </section>
@@ -101,7 +104,7 @@
     <h2>Pot click</h2>
     <div class="card">
       <button class="button" id="pot" type="button">Click</button>
-      <div class="hint">Records into the selected tape; with circle held on the board, undoes. The pot's turn is analog volume.</div>
+      <div class="hint">Records into the selected tape; with shift held, undoes. The pot's turn is analog volume.</div>
     </div>
   </section>
   <section>
@@ -167,16 +170,21 @@ for (const el of document.querySelectorAll("[data-control]")) {
       scrollRest -= Math.sign(scrollRest) * 40;
     }
   }, {passive: false});
-  el.addEventListener("mousedown", e => { dragY = e.clientY; });
+  let moved = 0;
+  el.addEventListener("mousedown", e => { dragY = e.clientY; moved = 0; });
   window.addEventListener("mousemove", e => {
     if (dragY === null) return;
     const dy = e.clientY - dragY;
     if (Math.abs(dy) >= 14) {
+      moved += 1;
       turn(control, dy > 0 ? down : -down);
       dragY = e.clientY;
     }
   });
-  window.addEventListener("mouseup", () => { dragY = null; });
+  window.addEventListener("mouseup", () => {
+    if (dragY !== null && moved === 0 && control === "ENC") post("ENC", "CLICK"); // a click, not a drag: the push
+    dragY = null;
+  });
 }
 
 const pot = document.getElementById("pot");
@@ -185,9 +193,19 @@ pot.addEventListener("mouseup", () => { pot.classList.remove("down"); post("POT"
 pot.addEventListener("mouseleave", () => { if (pot.classList.contains("down")) { pot.classList.remove("down"); post("POT", "UP"); } });
 
 const KEYS = {ArrowUp: ["WHEEL", -1], ArrowDown: ["WHEEL", 1], "[": ["ENC", -1], "]": ["ENC", 1]};
+const enc = document.getElementById("enc");
+let shiftHeld = false;
 window.addEventListener("keydown", e => {
   if (KEYS[e.key]) { e.preventDefault(); turn(...KEYS[e.key]); }
   else if (e.key === "Enter" && !e.repeat) { e.preventDefault(); post("POT", "CLICK"); }
+  else if (e.key === "\\" && !e.repeat) post("ENC", "CLICK");
+  else if (e.key === "Shift" && !shiftHeld) { shiftHeld = true; enc.classList.add("down"); post("ENC", "DOWN"); }
+});
+window.addEventListener("keyup", e => {
+  if (e.key === "Shift" && shiftHeld) { shiftHeld = false; enc.classList.remove("down"); post("ENC", "UP"); }
+});
+window.addEventListener("blur", () => {
+  if (shiftHeld) { shiftHeld = false; enc.classList.remove("down"); post("ENC", "UP"); }
 });
 
 function lamp(id, on) {
@@ -214,9 +232,11 @@ async function refresh() {
     document.getElementById("saves").textContent = `${d.saves}${d.dirty !== "00" ? ", changes to save" : ""}`;
     lamp("shift", d.shift === "1");
     lamp("metro", d.metronome === "1");
+    const levels = (d.levels || "").split(",");
     document.getElementById("tracks").innerHTML = d.tracks.map((t, i) => {
       const row = t.replace(/>.*/, ""), next = t.includes(">next") ? "next" : t.includes(">stop") ? "stopping" : "";
-      return `<div class="track"><b>${row}</b><span>${TRACKS[i]}${next ? " - " + next : ""}</span></div>`;
+      return `<div class="track"><b>${row}</b><span>${TRACKS[i]}${next ? " - " + next : ""}</span>` +
+             `<i>${levels[i] !== undefined ? levels[i] + "%" : ""}</i></div>`;
     }).join("");
   }
   setTimeout(refresh, 400);

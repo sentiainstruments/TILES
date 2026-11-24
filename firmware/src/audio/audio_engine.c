@@ -743,6 +743,17 @@ uint8_t tiles_audio_engine_patch(uint8_t track) {
     return track < TILES_AUDIO_TRACKS ? s_track_patch[track] : 0u;
 }
 
+/* Each track's level and the drums' (the Deck's mixer), and where each
+ * block's ramp starts. */
+static float s_level[TILES_AUDIO_TRACKS + 1u] = {1.0f, 1.0f, 1.0f, 1.0f, 1.0f};
+static float s_level_now[TILES_AUDIO_TRACKS + 1u] = {1.0f, 1.0f, 1.0f, 1.0f, 1.0f};
+
+void tiles_audio_engine_set_level(uint8_t track, float level) {
+    if (track <= TILES_AUDIO_TRACKS) {
+        s_level[track] = synth_clamp(level, 0.0f, 1.0f);
+    }
+}
+
 void tiles_audio_engine_set_live_track(uint8_t track) {
     s_live_track = track;
 }
@@ -1271,14 +1282,19 @@ static void TILES_AUDIO_HOT(render_block)(int32_t *out_lr, uint32_t n) {
     memset(reverb_in, 0, sizeof(reverb_in));
     tiles_fx_block_begin(n, s_ctx.beats_per_second);
     for (uint32_t t = 0; t < TILES_AUDIO_TRACKS; t++) {
+        float to = s_level[t];
         if (track_voices[t] == 0u) {
+            s_level_now[t] = to;
             continue;
         }
         float *tl = s_track_l[t], *tr = s_track_r[t];
+        float g = MIX_GAIN * s_level_now[t], step = MIX_GAIN * (to - s_level_now[t]) / (float)n;
         for (uint32_t i = 0; i < n; i++) {
-            tl[i] *= MIX_GAIN;
-            tr[i] *= MIX_GAIN;
+            tl[i] *= g;
+            tr[i] *= g;
+            g += step;
         }
+        s_level_now[t] = to;
         const tiles_fx_amounts_t *fx = &s_track_fx[t];
         tiles_fx_insert(&s_insert[t], fx, tl, tr, n);
         for (uint32_t i = 0; i < n; i++) {
@@ -1311,6 +1327,16 @@ static void TILES_AUDIO_HOT(render_block)(int32_t *out_lr, uint32_t n) {
     memset(drums_l, 0, sizeof(drums_l));
     memset(drums_r, 0, sizeof(drums_r));
     tiles_sampler_render(drums_l, drums_r, n);
+    {
+        float to = s_level[TILES_AUDIO_TRACK_DRUMS], g = s_level_now[TILES_AUDIO_TRACK_DRUMS];
+        float step = (to - g) / (float)n;
+        for (uint32_t i = 0; i < n; i++) {
+            drums_l[i] *= g;
+            drums_r[i] *= g;
+            g += step;
+        }
+        s_level_now[TILES_AUDIO_TRACK_DRUMS] = to;
+    }
     float peak = s_master.peak;
     uint32_t knee = 0, clips = 0;
     for (uint32_t i = 0; i < n; i++) {

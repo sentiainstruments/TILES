@@ -187,8 +187,11 @@ steps, its notes keeping their offset, length and velocity.
 
 **The First Edition's controls** (`controls.h`; until that board, the
 computer plays them: `tools/controls/`): the scroll wheel scrolls rows at
-home and pages in a tape; the encoder sets the tempo (a held step's
-pitch); the volume pot's click records, circle + click undoes.
+home and pages in a tape, and with shift sets the selected track's level
+(anywhere; a meter climbs its column at home); the encoder sets the tempo
+(a held step's pitch); its push is shift, held or latched by a click (the
+next shifted action lets go), a double click the metronome; the volume
+pot's click records, shift + click undoes. Levels aren't saved yet.
 
 Layouts play the selected slot's synth track (the engine's live track);
 the notes held together are that tape's brush, what a new step plays. A
@@ -197,8 +200,8 @@ switches it on. A new tape grows a page a bar as a take rolls. Each
 track's tapes save to flash two seconds after a change, once the clock
 is stopped and nothing sounds (an erase stalls the sound); the brush
 alone doesn't count as a change. The underglow is red while recording,
-blinking while it waits. On Rev A0, shift is circle held (its click stays
-tap tempo); the First Edition's wheel and encoder come later.
+blinking while it waits. On Rev A0, circle is shift held only (its click
+stays tap tempo); the latch is the encoder's push.
 
 ## Sound menus
 
@@ -222,7 +225,7 @@ transport here.
   ember, keys. Page 3 (dubstep, bass music): neuro, tear, wub, rip,
   snarl, drop / laser, horn, chop, siren, zap, smash / doom, fall,
   impact, void, ghost, swell / glint, spark, musicbox, steel, arp, glow.
-  Page 4 (heavy techno): thump, gravel, burn, grind, roll, under / slam,
+  Page 4 (heavy techno): thump, gravel, burn, grind, roll, brawl / slam,
   alarm, scream, clang, gate, ping / dread, hiss, ritual, fog, cathedral,
   tide / tick, anvil, glitch, gong, zip, blast. FM: solid, tine, chime, punch, brass, mallet; granular:
   cloud, dust, scatter, shimmer, whisper (scatter plays drum slot 8, or

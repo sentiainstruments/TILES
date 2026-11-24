@@ -50,7 +50,7 @@ knob turns.
 | Part | TCA9554 (the part U12 already is: one part, one driver) |
 | Bus / address | I2C1, `0x21` (A0 high; U12 is `0x20`) |
 | P0-P5 | SW1-SW6 in order (SW1 left capsule ... SW6 circle) |
-| P6, P7 | the volume pot's click, the encoder's push (if it has one) |
+| P6, P7 | the volume pot's click, the encoder's push |
 | INT | not connected: read once per main-loop pass |
 
 - All eight pins are inputs, active low, with 10 k external pull-ups
@@ -74,9 +74,9 @@ knob turns.
 - In standalone mode (`../architecture/standalone-recorder.md`, as
   built 2026-11-24): the encoder turns the tempo (a held step's pitch in
   a tape); the wheel scrolls the Deck's rows and a tape's pages; the
-  volume pot's click records (circle + click: undo). A push on the
-  encoder, if it has one, could latch shift and double-click the
-  metronome.
+  volume pot's click records (shift + click: undo). The encoder's push
+  (owner, 2026-11-24) is shift: held, or latched by a click; a double
+  click is the metronome. Shift + wheel: the selected track's level.
 - **If a third is added** (not decided): its A/B need two adjacent free
   GPIOs, and after the changes above only GP19 is free. GP18 + GP19 work
   if the audio mute moves to a spare PCA9685 channel (6 and 10 on `0x40`

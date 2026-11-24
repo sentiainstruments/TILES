@@ -17,15 +17,18 @@ picks another port; `TILES_SERIAL` a board when several are connected.
 | Control | Does |
 |---|---|
 | Scroll wheel (turns, no click) | the Deck's rows at home, a tape's pages |
+| Scroll wheel with shift | the selected track's level |
 | Rotary encoder (turns) | tempo, or a held step's pitch in the scale |
-| The volume pot's click (a button here) | records into the selected tape; with circle held on the board, undoes |
+| The encoder's push | shift: held, or latched by a click; a double click is the metronome |
+| The volume pot's click (a button here) | records into the selected tape; with shift, undoes |
 
 The pot's turn is analog volume on the audio out, so only its click is
-here. Scroll or drag on the wheel or the knob to turn it; click the button.
-Keys: up/down the wheel, `[` `]` the encoder, Enter the pot's click. Turns
-are summed and sent every 60 ms. The right
-column shows the Deck (`TEST DECK STATE`): its screen, rows, page, tempo,
-shift, metronome, the take, saves, and what each track plays.
+here. Scroll or drag on the wheel or the knob to turn it; click the knob
+for its push; click the button. Keys: up/down the wheel, `[` `]` the
+encoder, `\` its push, Shift held the push held, Enter the pot's click.
+Turns are summed and sent every 60 ms. The right column shows the Deck
+(`TEST DECK STATE`): its screen, rows, page, tempo, shift, metronome, the
+take, saves, and what each track plays at what level.
 
 Firmware side: `firmware/src/services/controls.h` takes the turns and
 presses (`INPUT`, `shared/protocol/README.md`); the board's own drivers

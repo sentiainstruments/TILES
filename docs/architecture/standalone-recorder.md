@@ -18,8 +18,9 @@ tracks in time, a drum tape joins on the next bar, stops land on the
 bar, tapes survive a restart.
 
 Not yet, or not as designed:
-- Shift is circle held, not latched: on Rev A0 circle's click stays tap
-  tempo (the latch comes with the First Edition's encoder push).
+- On Rev A0 circle's click stays tap tempo, so circle is shift held
+  only; the encoder's push (owner, 2026-11-24: it has one) is shift held
+  or latched, a double click the metronome, as designed below.
 - Timing in MIDI clock pulses (1/24 of a beat): a note's offset is up to
   half a step in pulses, not 1/96 of a beat.
 - Holding a step (2026-11-24): the grid becomes its layout to set its
@@ -28,10 +29,11 @@ Not yet, or not as designed:
   a scroll wheel without a click (rows, pages), one rotary encoder
   (tempo, a held step's pitch) and the volume pot's click (record; circle
   + click undoes). Played from the computer until that board exists
-  (`tools/controls/`). With no click on the wheel and no known push on
-  the encoder, shift stays circle held and the metronome has no key yet
-  (`TEST DECK METRONOME` on the bench).
-- Copying a page, mute and solo, swing: not built.
+  (`tools/controls/`). Shift + wheel (owner, 2026-11-24): the selected
+  track's level, on every screen; not saved yet.
+- Mute and solo: not yet (owner, 2026-11-24: not on shift + "-"/"+",
+  which stay record and undo everywhere; a key keeps one job). Copying a
+  page, swing: not built.
 - The drum track records from the Deck's own 8 drum pads (rows 3-4,
   columns 1-4), not drum mode's view.
 - A take opens the last layout played in standalone (melodic first);

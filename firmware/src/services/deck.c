@@ -88,6 +88,12 @@ static float s_edit_depth;
 static uint8_t s_preview[TILES_NUM_PADS]; /* the note a pad sounds in a step edit, or NONE */
 static bool s_metronome;
 
+/* Each track's level (the engine's track levels; track 4: the drums). */
+#define LEVEL_STEP 0.04f        /* a wheel detent: 25 from silent to full */
+#define LEVEL_SHOW_MS 1200u     /* the level's meter on the track's column */
+static float s_mix_level[TILES_DECK_TRACKS] = {1.0f, 1.0f, 1.0f, 1.0f, 1.0f};
+static uint32_t s_level_shown_until;
+
 /* Live notes held now, for the brush. */
 static uint8_t s_live[TILES_DECK_BRUSH], s_live_count;
 static bool s_brush_fresh; /* the brush started over with the first note down */
@@ -315,19 +321,28 @@ static void transpose_held_step(int16_t detents);
 static void edit_end(void);
 
 void tiles_deck_mode_keys(uint32_t now, bool deck_shown) {
-    (void)now;
     bool shift = tiles_controls_shift();
     bool minus = tiles_button_is_pressed(TILES_MINUS_BUTTON_ID);
     bool plus = tiles_button_is_pressed(TILES_PLUS_BUTTON_ID);
+    /* Shift + "-"/"+": undo and record (Rev A0's keys for them). */
     if (shift && plus && !s_shift_plus_was) {
-                record_key();
+        tiles_controls_shift_used();
+        record_key();
     }
     if (shift && minus && !s_shift_minus_was) {
-            (void)tiles_deck_undo();
+        tiles_controls_shift_used();
+        (void)tiles_deck_undo();
     }
-    /* The wheel: rows at home, pages in a tape (nothing in a layout yet). */
+    /* The wheel: with shift the selected track's level, anywhere; else rows
+     * at home, pages in a tape (nothing in a layout yet). */
     int16_t wheel = tiles_controls_take_turns(TILES_CONTROL_WHEEL);
-    if (deck_shown && wheel != 0) {
+    if (shift && wheel != 0) {
+        tiles_controls_shift_used();
+        float v = s_mix_level[s_track] + LEVEL_STEP * (float)-wheel; /* rolled away: louder */
+        s_mix_level[s_track] = v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v;
+        s_level_shown_until = now + LEVEL_SHOW_MS;
+        (void)tiles_usb_audio_set_level(s_track, s_mix_level[s_track]);
+    } else if (deck_shown && wheel != 0) {
         if (s_screen == SCREEN_HOME) {
             int32_t base = (int32_t)s_row_base + wheel;
             s_row_base = (uint8_t)(base < 0 ? 0 : base > (int32_t)(TILES_DECK_ROWS - ROWS) ? TILES_DECK_ROWS - ROWS : base);
@@ -339,10 +354,14 @@ void tiles_deck_mode_keys(uint32_t now, bool deck_shown) {
     /* The volume pot's click records; shifted it undoes. */
     if (tiles_controls_take_click(TILES_CONTROL_POT)) {
         if (shift) {
+            tiles_controls_shift_used();
             (void)tiles_deck_undo();
         } else {
             record_key();
         }
+    }
+    if (tiles_controls_take_metronome()) {
+        s_metronome = !s_metronome;
     }
     /* The encoder: a held step's pitch, else the tempo. */
     int16_t e1 = tiles_controls_take_turns(TILES_CONTROL_ENC);
@@ -496,7 +515,8 @@ static void home_hold(uint8_t r, uint8_t c, uint8_t i, uint32_t held, uint32_t n
     }
     uint8_t tape = tiles_deck_tape_of(c, (uint8_t)(s_row_base + r));
     if (shift && held >= DELETE_MS) {
-                tiles_deck_clear_tape(tape);
+        tiles_controls_shift_used();
+        tiles_deck_clear_tape(tape);
         s_flash_tape = tape;
         s_flash_until = now + 600u;
         s_copy_from = TILES_DECK_NONE;
@@ -511,7 +531,8 @@ static void home_tap(uint8_t r, uint8_t c, bool shift) {
     uint8_t row = (uint8_t)(s_row_base + r);
     if (c == COLS - 1u) {
         if (shift) {
-                        tiles_deck_stop_all();
+            tiles_controls_shift_used();
+            tiles_deck_stop_all();
         } else {
             tiles_deck_launch_scene(row);
             start_clock_if_stopped();
@@ -520,7 +541,8 @@ static void home_tap(uint8_t r, uint8_t c, bool shift) {
     }
     uint8_t tape = tiles_deck_tape_of(c, row);
     if (shift) {
-                s_copy_from = tiles_deck_tape_exists(tape) ? tape : TILES_DECK_NONE; /* then another pad: copy */
+        tiles_controls_shift_used();
+        s_copy_from = tiles_deck_tape_exists(tape) ? tape : TILES_DECK_NONE; /* then another pad: copy */
         return;
     }
     tiles_deck_launch(tape);
@@ -777,6 +799,14 @@ static void render_home(float frame[][3], uint32_t now) {
         }
         set_px(frame, r, COLS - 1u, k_white, row_plays ? 0.6f : 0.12f);
     }
+    if ((int32_t)(s_level_shown_until - now) > 0) {
+        /* The selected track's level, a meter up its column. */
+        float lvl = s_mix_level[s_track] * (float)ROWS;
+        for (uint8_t r = 0; r < ROWS; r++) {
+            float fill = lvl - (float)(ROWS - 1u - r);
+            set_px(frame, r, s_track, k_white, fill <= 0.0f ? 0.04f : fill >= 1.0f ? 1.0f : 0.15f + 0.85f * fill);
+        }
+    }
 }
 
 /* A held step: the grid is its layout, the step's notes white. */
@@ -914,15 +944,18 @@ bool tiles_deck_mode_test(const char *what, char *const args[3], char *out, uint
         if (n > 0 && (uint32_t)n < size) {
             snprintf(out + n, size - (uint32_t)n,
                      " free=%u rec=%u step=%u saves=%lu fails=%lu dirty=%02x%s rows=%u page=%u screen=%u bpm=%u"
-                     " metronome=%u shift=%u",
+                     " metronome=%u shift=%u levels=%u,%u,%u,%u,%u",
                      (unsigned)tiles_deck_notes_free(), (unsigned)s_rec, (unsigned)tiles_deck_head_step(s_track),
                      (unsigned long)s_saves, (unsigned long)s_save_fails, (unsigned)tiles_deck_dirty(),
                      s_truncated ? " truncated" : "", (unsigned)s_row_base + 1u, (unsigned)s_page + 1u,
                      (unsigned)s_screen, (unsigned)(60000.0f / tiles_midi_clock_get_ms_per_beat() + 0.5f),
-                     s_metronome ? 1u : 0u, tiles_controls_shift() ? 1u : 0u);
+                     s_metronome ? 1u : 0u, tiles_controls_shift() ? 1u : 0u,
+                     (unsigned)(s_mix_level[0] * 100.0f + 0.5f),
+                     (unsigned)(s_mix_level[1] * 100.0f + 0.5f), (unsigned)(s_mix_level[2] * 100.0f + 0.5f),
+                     (unsigned)(s_mix_level[3] * 100.0f + 0.5f), (unsigned)(s_mix_level[4] * 100.0f + 0.5f));
         return true;
     }
-    if (strcmp(what, "METRONOME") == 0) { /* until it has a key */
+    if (strcmp(what, "METRONOME") == 0) { /* the push's double click, without one */
         s_metronome = !s_metronome;
         snprintf(out, size, "OK %s", s_metronome ? "on" : "off");
         }

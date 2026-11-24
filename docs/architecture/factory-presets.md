@@ -74,7 +74,7 @@ rows, levels matched by render to pages 1 and 2.
 | Page | Basses | Plucks, leads | Pads, effects | Bells, percussion |
 |---|---|---|---|---|
 | 3: dubstep, bass music | neuro (sixteenth steps), tear (eighth-triplet gate), wub (the first wobble), rip (scoop and tear), snarl (a growl played by pressure and slide), drop (a falling sine) | laser, horn (vowel brass), chop (vocal chop), siren, zap, smash | doom, fall (downlifter), impact (boom), void, ghost (far choir), swell (the build) | glint, spark, musicbox, steel, arp, glow |
-| 4: heavy techno | thump (a tuned kick), gravel (offbeat), burn (acid driven hard), grind, roll (ducked), under (the low end) | slam, alarm (octaves in sixteenths), scream, clang, gate (chopped chord), ping | dread (four-bar drone), hiss, ritual, fog, cathedral, tide | tick, anvil, glitch, gong, zip, blast |
+| 4: heavy techno | thump (a tuned kick), gravel (offbeat), burn (acid driven hard), grind, roll (ducked), brawl (big beat bass: a driven saw-square pair, the ladder snapping open each note) | slam, alarm (octaves in sixteenths), scream, clang, gate (chopped chord), ping | dread (four-bar drone), hiss, ritual, fog, cathedral, tide | tick, anvil, glitch, gong, zip, blast |
 
 A slot written from the computer takes the factory sound's place;
 clearing it brings it back. The heaviest on the engine's cost: blast and

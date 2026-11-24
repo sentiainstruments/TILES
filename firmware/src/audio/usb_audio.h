@@ -55,6 +55,8 @@ void tiles_usb_audio_set_tempo(float beats_per_minute);
 
 /* The metronome's click, in order with the notes (beat 1: `accent`). */
 void tiles_usb_audio_click(bool accent);
+/* A track's level, 0-1 (0-3, or 4: the drums), in order with the notes. */
+bool tiles_usb_audio_set_level(uint8_t track, float level);
 /* The track live play goes to (tiles_audio_engine_set_live_track()). */
 void tiles_usb_audio_set_live_track(uint8_t track);
 
