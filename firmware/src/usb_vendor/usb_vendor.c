@@ -1571,8 +1571,9 @@ static void handle_line(char *line) {
             char *arg3 = strtok(NULL, " ");
             char *arg4 = strtok(NULL, " ");
             char *args[3] = {arg2, arg3, arg4};
-            if (tiles_deck_mode_test(arg, args, text, sizeof(text))) {
-                reply(text);
+            char state[256]; /* STATE outgrows a settings line */
+            if (tiles_deck_mode_test(arg, args, state, sizeof(state))) {
+                reply(state);
             } else {
                 reply_err("usage-TEST-DECK-STEP-track-row-step|PLAY-track-row|REC-[track-row]|NOTE-pitch-vel|STOP|METRONOME|STATE");
             }

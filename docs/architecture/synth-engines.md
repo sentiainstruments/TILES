@@ -259,7 +259,10 @@ by note (harmonics, the spectral envelope, brightness from attack to
 tail, attack, decay, grit) and the settings searched for the smallest
 difference. Tuning by ear from descriptions didn't get there; measuring
 did, once the pitch check stopped reading a weak fundamental an octave
-high.
+high. On unit 2 (`synth bench`, 2026-11-24) brawl costs 495 cycles a
+voice-sample, the dearest sound (super 419): two copies spread, so the
+fold, the filter and the high-pass run on both channels. It plays mono,
+one voice a track.
 
 ## Wavetable library (built 2026-11-23)
 
