@@ -163,6 +163,17 @@ static inline float synth_svf_step(float a1, float a2, float a3, float k, float 
     return mode == SYNTH_SVF_LP ? v2 : mode == SYNTH_SVF_BP ? v1 : x - k * v1 - v2;
 }
 
+/* The band-pass with `body` of the low-pass mixed in: the honk and the
+ * note's low end, from one filter. */
+static inline float synth_svf_step_body(float a1, float a2, float a3, float *ic1, float *ic2, float x, float body) {
+    float v3 = x - *ic2;
+    float v1 = a1 * *ic1 + a2 * v3;
+    float v2 = *ic2 + a2 * *ic1 + a3 * v3;
+    *ic1 = 2.0f * v1 - *ic1;
+    *ic2 = 2.0f * v2 - *ic2;
+    return v1 + body * v2;
+}
+
 static inline float synth_svf_tick(synth_svf_t *s, float x, int mode) {
     return synth_svf_step(s->a1, s->a2, s->a3, s->k, &s->ic[0], &s->ic[1], x, mode);
 }

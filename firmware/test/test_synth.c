@@ -471,6 +471,19 @@ static void test_shaping(void) {
     double high_follow = goertzel(&s_xl[4800], 19200u, 880.0);
     CHECK(high_follow < 0.5 * high_hp, "high-pass following: 880 Hz %.4f -> %.4f", high_hp, high_follow);
 
+    /* The band-pass's body: a low note comes back under it. */
+    p = plain();
+    p.filter = SYNTH_FILTER_BP12;
+    p.cutoff_hz = 1000.0f;
+    p.resonance = 0.5f;
+    voice_run(&p, 33.0f, 24000u);
+    double bare = goertzel(&s_xl[4800], 19200u, 55.0);
+    p.body = 1.0f;
+    voice_run(&p, 33.0f, 24000u);
+    double bodied = goertzel(&s_xl[4800], 19200u, 55.0);
+    CHECK(bodied > 0.7 * low_open && bare < 0.2 * low_open, "band-pass body: 55 Hz %.4f bare, %.4f with body (%.4f open)",
+          bare, bodied, low_open);
+
     /* The envelope on the drive: the start is driven (a sine's third
      * harmonic), the sustain clean. */
     p = plain();
@@ -505,7 +518,7 @@ static void test_shaping(void) {
         peak = fabsf(s_xl[i]) > peak ? fabsf(s_xl[i]) : peak;
     }
     CHECK(finite && peak > 0.05f && peak < 2.0f, "all shaping at once: peak %.3f", (double)peak);
-    printf("  shaping: high-pass (fixed, following), envelope on the drive, all at once in range\n");
+    printf("  shaping: high-pass (fixed, following), band-pass body, envelope on the drive, all at once\n");
 }
 
 int main(void) {

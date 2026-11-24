@@ -497,6 +497,26 @@ INLINE void svf_run(const synth_svf_t *f, float *sl, float *sr, const float *bl,
     }
 }
 
+INLINE void svf_body_run(const synth_svf_t *f, float *sl, float *sr, const float *bl, const float *br, bool stereo,
+                         float *l, float *r, float lvl, float step, float body) {
+    const float a1 = f->a1, a2 = f->a2, a3 = f->a3;
+    float l1 = sl[0], l2 = sl[1], r1 = sr[0], r2 = sr[1];
+    UNROLL
+    for (uint32_t s = 0; s < SYNTH_CTRL; s++) {
+        float yl = synth_svf_step_body(a1, a2, a3, &l1, &l2, bl[s], body) * lvl;
+        float yr = stereo ? synth_svf_step_body(a1, a2, a3, &r1, &r2, br[s], body) * lvl : yl;
+        l[s] += yl;
+        r[s] += yr;
+        lvl += step;
+    }
+    sl[0] = l1;
+    sl[1] = l2;
+    if (stereo) {
+        sr[0] = r1;
+        sr[1] = r2;
+    }
+}
+
 INLINE void ladder_run(const synth_ladder_t *f, float *sl, float *sr, const float *bl, const float *br, bool stereo,
                        float *l, float *r, float lvl, float step) {
     const float G = f->G, b = f->beta, k = f->k, comp = f->comp, G4comp = f->G4comp, inv = f->inv;
@@ -525,7 +545,12 @@ INLINE void filter(synth_voice_t *v, int kind, bool stereo, const float *bl, con
         ladder_run(&v->ladder, v->ladder.s, v->right, bl, br, stereo, l, r, c->level_from, c->level_step);
         break;
     case SYNTH_FILTER_BP12:
-        svf_run(&v->svf, v->svf.ic, v->right, bl, br, stereo, l, r, c->level_from, c->level_step, SYNTH_SVF_BP);
+        if (v->patch->body > 0.0f) {
+            svf_body_run(&v->svf, v->svf.ic, v->right, bl, br, stereo, l, r, c->level_from, c->level_step,
+                         v->patch->body);
+        } else {
+            svf_run(&v->svf, v->svf.ic, v->right, bl, br, stereo, l, r, c->level_from, c->level_step, SYNTH_SVF_BP);
+        }
         break;
     case SYNTH_FILTER_HP12:
         svf_run(&v->svf, v->svf.ic, v->right, bl, br, stereo, l, r, c->level_from, c->level_step, SYNTH_SVF_HP);

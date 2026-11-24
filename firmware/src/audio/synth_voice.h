@@ -84,6 +84,7 @@ typedef struct {
      * none), hp_follow its share of the filter's movement (0: fixed). */
     float drive_env, fold_env, res_env;
     float hp_hz, hp_resonance, hp_follow;
+    float body; /* the band-pass only: its low-pass mixed in, 0..1 */
 } synth_patch_t;
 
 /* Per-note inputs, updated by the engine from MIDI. */

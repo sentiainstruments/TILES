@@ -17,8 +17,8 @@
 #define OFF_GRAIN 188u  /* 4 bytes, 17 floats */
 #define OFF_FM 260u     /* the DX7 voice, a pad byte, 2 floats */
 #define OFF_EXTRA 424u  /* sub shape, LFO 2 shape and flags, a pad byte; 7 floats */
-#define OFF_SHAPING 456u /* 6 floats: envelope to drive, fold, resonance; the high-pass */
-#define RECORD_END 480u /* zeros after, for later versions */
+#define OFF_SHAPING 456u /* 7 floats: envelope to drive, fold, resonance; the high-pass; body */
+#define RECORD_END 484u /* zeros after, for later versions */
 
 /* A float field: where it sits, and the range a record may give it (out
  * of range: clamped, so a record can't make a sound that harms ears or
@@ -64,6 +64,7 @@ static const field_t k_extra[] = {
 static const field_t k_shaping[] = {
     P(drive_env, -8.0f, 8.0f), P(fold_env, -1.0f, 1.0f), P(res_env, -1.0f, 1.0f),
     P(hp_hz, 0.0f, 20000.0f),  P(hp_resonance, 0.0f, 1.0f), P(hp_follow, -2.0f, 2.0f),
+    P(body, 0.0f, 1.0f),
 };
 #undef P
 #define N_SHAPING (sizeof(k_shaping) / sizeof(k_shaping[0]))

@@ -241,13 +241,20 @@ and the **resonance** (`res_env`): one swell that opens, drives and rings
 a note together, then lets it settle. A **12 dB high-pass** before the
 filter (`hp_hz`, 0 off; `hp_resonance`) takes the low end out of leads,
 and with `hp_follow` (its share of the filter's movement) the two
-filters move together into a moving band. All six are 0 in every sound
+filters move together into a moving band. The band-pass's **body**
+(`body`, 0..1) mixes its own low-pass back under it: the honk and the
+note's low end from one filter, one multiply a sample (a saw's harmonic
+at 1 kHz is ~16 dB under its fundamental, so 0.1-0.2 already balances
+them). All seven are 0 in every sound
 that doesn't use them, so those sound and cost as before; the drive and
 fold are set each control step, the high-pass costs a first-guess 25
 cycles a sample mono (40 wide) until the engine measures it. Velocity
 setting each note's cutoff (`velocity_oct`) and pressure moving it while
 held (`pressure_oct`) do the rest. In the preset record at 456
 (`shared/protocol/README.md`). First sound to use them: brawl (page 4).
+Tuned against the riff it was made for, played in its own key, register
+and tempo in a scratch render (never in the firmware), and measured as
+the share of the fundamental, second harmonic and the band near 1 kHz.
 
 ## Wavetable library (built 2026-11-23)
 
