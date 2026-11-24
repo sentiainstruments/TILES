@@ -252,9 +252,14 @@ cycles a sample mono (40 wide) until the engine measures it. Velocity
 setting each note's cutoff (`velocity_oct`) and pressure moving it while
 held (`pressure_oct`) do the rest. In the preset record at 456
 (`shared/protocol/README.md`). First sound to use them: brawl (page 4).
-Tuned against the riff it was made for, played in its own key, register
-and tempo in a scratch render (never in the firmware), and measured as
-the share of the fundamental, second harmonic and the band near 1 kHz.
+brawl was fitted to a reference recording the owner supplied (kept out
+of the repo): the riff it was made for, rendered through the engine on
+the computer in the record's key, register and tempo, both measured note
+by note (harmonics, the spectral envelope, brightness from attack to
+tail, attack, decay, grit) and the settings searched for the smallest
+difference. Tuning by ear from descriptions didn't get there; measuring
+did, once the pitch check stopped reading a weak fundamental an octave
+high.
 
 ## Wavetable library (built 2026-11-23)
 
