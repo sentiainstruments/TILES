@@ -316,38 +316,9 @@ void tiles_fx_block_begin(uint32_t n, float beats_per_second) {
 
 /* ---- Inserts ------------------------------------------------------------- */
 
-/* synth_sat's antiderivative: the polynomial's below the knee at 15/8,
- * then a straight line (synth_sat is flat at +-1 there). */
-#define SAT_KNEE 1.875f
-#define SAT_B (-0.18962963f)
-#define SAT_D 0.016181728f
-INLINE float sat_poly_F(float x2) {
-    return x2 * (0.5f + x2 * (SAT_B * 0.25f + x2 * (SAT_D * (1.0f / 6.0f))));
-}
-
-INLINE float sat_F(float x) {
-    float a = __builtin_fabsf(x);
-    if (a >= SAT_KNEE) {
-        return sat_poly_F(SAT_KNEE * SAT_KNEE) + (a - SAT_KNEE);
-    }
-    return sat_poly_F(x * x);
-}
-
-/* First-order ADAA: the mean of the shaper over the step from the last
- * input, (F(x) - F(x0)) / (x - x0); its midpoint value when the step is
- * too small to divide by. Both past the knee on one side: exactly +-1. */
+/* The overdrive anti-aliased (synth_dsp.h, synth_sat_adaa()). */
 INLINE float drive_sample(tiles_fx_insert_t *s, uint32_t ch, float x) {
-    float x0 = s->x_prev[ch], f = sat_F(x), d = x - x0, y;
-    if (__builtin_fabsf(x) >= SAT_KNEE && __builtin_fabsf(x0) >= SAT_KNEE && (x > 0.0f) == (x0 > 0.0f)) {
-        y = x > 0.0f ? 1.0f : -1.0f;
-    } else if (__builtin_fabsf(d) > 1e-3f) {
-        y = (f - s->f_prev[ch]) / d;
-    } else {
-        y = synth_sat(0.5f * (x + x0));
-    }
-    s->x_prev[ch] = x;
-    s->f_prev[ch] = f;
-    return y;
+    return synth_sat_adaa(x, &s->x_prev[ch]);
 }
 
 void tiles_fx_insert_reset(tiles_fx_insert_t *s) {
@@ -386,9 +357,13 @@ void tiles_fx_insert(tiles_fx_insert_t *s, const tiles_fx_amounts_t *fx, float *
         s->dc_y[1] = dyr;
     }
     if (fx->crush > 0.0f) {
+        /* The first half only takes bits away (16 to 8: grit, nothing folded
+         * back); the second also holds samples (48 kHz to 2.1 kHz, down to
+         * 5 bits): the hold's aliasing is the lo-fi end, not a little grit. */
         float c = synth_clamp(fx->crush, 0.0f, 1.0f);
-        float rate = synth_exp2(-4.5f * c);             /* 48 kHz .. 2.1 kHz */
-        float q = synth_exp2(15.0f - 11.0f * c), inv_q = 1.0f / q; /* 16 bits .. 5 */
+        float hi = c > 0.5f ? 2.0f * c - 1.0f : 0.0f;
+        float rate = synth_exp2(-4.5f * hi);
+        float q = synth_exp2(c <= 0.5f ? 15.0f - 16.0f * c : 7.0f - 3.0f * hi), inv_q = 1.0f / q;
         for (uint32_t i = 0; i < n; i++) {
             s->crush_phase += rate;
             if (s->crush_phase >= 1.0f) {

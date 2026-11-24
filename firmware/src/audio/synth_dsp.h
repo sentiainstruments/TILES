@@ -80,6 +80,58 @@ static inline float synth_fold(float x, float amount) {
     return amount <= 0.0f ? x : (1.0f - amount) * x + amount * synth_sin_turns(x * (1.0f + 3.0f * amount) * 0.25f);
 }
 
+/* First-order antiderivative anti-aliasing (Parker, Zavalishin, Le Bivic,
+ * DAFx 2016) for the saturator and the folder: the shaper's mean over the
+ * step from the last input x0, (F(x) - F(x0)) / (x - x0), keeps most of
+ * what it would fold back past Nyquist out; half a sample late. For these
+ * two shapers that mean has a closed form with no division (and none of
+ * the quotient's rounding when the step is small). x0: the last input,
+ * kept per channel by the caller. */
+#define SYNTH_SAT_B (-0.18962963f)
+#define SYNTH_SAT_D 0.016181728f
+
+/* synth_sat's antiderivative: its polynomial's below the ceiling, then a
+ * straight line (flat at +-1 there). */
+static inline float synth_sat_F(float x) {
+    float a = __builtin_fabsf(x), k = __builtin_fminf(a, SYNTH_SAT_CEILING), k2 = k * k;
+    return k2 * (0.5f + k2 * (SYNTH_SAT_B * 0.25f + k2 * (SYNTH_SAT_D * (1.0f / 6.0f)))) + (a - k);
+}
+
+/* Both under the ceiling (nearly always): the polynomial's mean,
+ * (x + x0)/2 (1 + B/2 (x^2 + x0^2) + D/3 (x^4 + x^2 x0^2 + x0^4)). */
+static inline float synth_sat_adaa(float x, float *x0p) {
+    float x0 = *x0p;
+    *x0p = x;
+    if (__builtin_fabsf(x) < SYNTH_SAT_CEILING && __builtin_fabsf(x0) < SYNTH_SAT_CEILING) {
+        float s2 = x * x + x0 * x0, p = x * x0;
+        return 0.5f * (x + x0) * (1.0f + s2 * (0.5f * SYNTH_SAT_B) + (s2 * s2 - p * p) * (SYNTH_SAT_D * (1.0f / 3.0f)));
+    }
+    if ((x > 0.0f) == (x0 > 0.0f) && __builtin_fabsf(x0) >= SYNTH_SAT_CEILING) {
+        return x > 0.0f ? 1.0f : -1.0f; /* both on the flat */
+    }
+    float d = x - x0;
+    return __builtin_fabsf(d) > 1e-3f ? (synth_sat_F(x) - synth_sat_F(x0)) / d : synth_sat(0.5f * (x + x0));
+}
+
+/* synth_fold for `amount` a: (1 - a) x + a sin(2 pi c x), c = (1 + 3a) / 4.
+ * Its mean over [x0, x]: (1 - a) m + a sin(2 pi c m) sinc(pi c (x - x0)),
+ * m the midpoint. */
+typedef struct {
+    float a, c; /* amount, turns per unit */
+} synth_fold_t;
+
+static inline synth_fold_t synth_fold_for(float amount) {
+    synth_fold_t f = {amount, (1.0f + 3.0f * amount) * 0.25f};
+    return f;
+}
+
+static inline float synth_fold_adaa(const synth_fold_t *s, float x, float *x0p) {
+    float m = 0.5f * (x + *x0p), z = SYNTH_PI * s->c * (x - *x0p), z2 = z * z;
+    *x0p = x;
+    float sinc = 1.0f - z2 * (1.0f / 6.0f) * (1.0f - z2 * (1.0f / 20.0f) * (1.0f - z2 * (1.0f / 42.0f)));
+    return (1.0f - s->a) * m + s->a * synth_sin_turns(s->c * m) * sinc;
+}
+
 /* ---- State-variable filter, topology-preserving transform ----------------
  * Trapezoidal integration of the analog SVF (Simper; Zavalishin): exact
  * cutoff, stable to Nyquist, all outputs at once. */

@@ -66,6 +66,8 @@ void synth_voice_start(synth_voice_t *v, const synth_patch_t *patch, const synth
         memset(&v->svf, 0, sizeof(v->svf));
         memset(&v->ladder, 0, sizeof(v->ladder));
         memset(v->right, 0, sizeof(v->right));
+        memset(v->sat_x, 0, sizeof(v->sat_x));
+        memset(v->fold_x, 0, sizeof(v->fold_x));
         v->semis = UNSET;
         v->oct = UNSET;
         v->lfo_used = patch->lfo_oct != 0.0f || patch->wave_lfo != 0.0f || patch->vibrato_cents != 0.0f;
@@ -411,13 +413,31 @@ INLINE void extras(synth_voice_t *v, const synth_context_t *ctx, const synth_pat
     }
 }
 
-/* To float, through the drive and folder when the sound has them. */
-INLINE void to_float(const int32_t *acc, float *buf, float scale, bool shaped, float fold) {
-    UNROLL
-    for (uint32_t s = 0; s < SYNTH_CTRL; s++) {
-        float x = (float)acc[s] * scale;
-        buf[s] = shaped ? synth_fold(synth_sat(x), fold) : x;
+/* To float, through the drive and folder when the sound has them, both
+ * anti-aliased (synth_dsp.h): unshaped they'd fold their harmonics back
+ * from past 24 kHz (up to +39 dB off the note's harmonics, measured on
+ * the computer, 2026-11-23). */
+INLINE void to_float(synth_voice_t *v, uint32_t ch, const int32_t *acc, float *buf, float scale, bool shaped,
+                     const synth_fold_t *fold) {
+    if (!shaped) {
+        UNROLL
+        for (uint32_t s = 0; s < SYNTH_CTRL; s++) {
+            buf[s] = (float)acc[s] * scale;
+        }
+        return;
     }
+    float sx = v->sat_x[ch], fx = v->fold_x[ch];
+    if (fold->a > 0.0f) {
+        for (uint32_t s = 0; s < SYNTH_CTRL; s++) {
+            buf[s] = synth_fold_adaa(fold, synth_sat_adaa((float)acc[s] * scale, &sx), &fx);
+        }
+    } else {
+        for (uint32_t s = 0; s < SYNTH_CTRL; s++) {
+            buf[s] = synth_sat_adaa((float)acc[s] * scale, &sx);
+        }
+    }
+    v->sat_x[ch] = sx;
+    v->fold_x[ch] = fx;
 }
 
 /* The filters run with coefficients and state in registers and add their
@@ -503,7 +523,7 @@ void TILES_AUDIO_HOT(synth_voice_render)(synth_voice_t *v, const synth_context_t
     const float drive = shaped ? 1.0f + p->drive : 1.0f;
     const float scale = gained ? bank->gain * (1.0f / 8192.0f) * drive
                                : bank->gain * v->gain_l[0] * (1.0f / 16384.0f) * drive;
-    const float fold = p->fold;
+    const synth_fold_t fold = synth_fold_for(p->fold);
     const int kind = p->filter;
     int32_t gl[SYNTH_UNISON_MAX], gr[SYNTH_UNISON_MAX];
     for (uint32_t u = 0; u < copies; u++) {
@@ -537,9 +557,9 @@ void TILES_AUDIO_HOT(synth_voice_render)(synth_voice_t *v, const synth_context_t
             osc_wide(v, &c, gl, gr, copies, stereo, al, ar);
             break;
         }
-        to_float(al, bl, scale, shaped, fold);
+        to_float(v, 0u, al, bl, scale, shaped, &fold);
         if (stereo) {
-            to_float(ar, br, scale, shaped, fold);
+            to_float(v, 1u, ar, br, scale, shaped, &fold);
         }
         if (extra) {
             extras(v, ctx, p, stereo, bl, br);

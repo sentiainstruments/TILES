@@ -119,6 +119,8 @@ typedef struct {
     uint32_t sub_phase, sub_inc;
     uint32_t sub_offset, sub_fshift; /* its mip level for the pitch */
     float lfo2_phase, lfo2_held, lfo2_step;
+    /* The drive's and folder's last input, per channel (synth_sat_adaa()). */
+    float sat_x[2], fold_x[2];
 } synth_voice_t;
 
 /* The engine's shared state the voices read. */

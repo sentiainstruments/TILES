@@ -366,6 +366,38 @@ Edition's spec sheet (owner, 2026-11-21).
 Next: listen on unit 2 and tune the four sounds; a tape sound choosing
 its slot from the sound menu or the companion app.
 
+## Fidelity: the shapers anti-aliased (2026-11-24)
+
+The owner heard some sounds as low quality. Measured on the computer
+(each sound held, its movement stripped, the energy off the note's
+harmonics), two causes:
+
+- **The voice's drive and folder** ran plain at 48 kHz: their harmonics
+  past 24 kHz folded back (up to +39 dB off-harmonic, screech; horn +31,
+  burn +19). Both now go through first-order antiderivative
+  anti-aliasing (Parker, Zavalishin, Le Bivic, DAFx 2016), as the
+  effects' overdrive already did, in closed forms with no division: the
+  saturator's mean over a step is a short polynomial in the two inputs,
+  the folder's a sine times a sinc (`synth_dsp.h`). One copy, G5: horn
+  -34 to -54 dB, wobble -32 to -53, reese -45 to -67, burn -39 to -58,
+  acid -54 to -71, each near its unshaped floor. Half a sample late,
+  ~2.7 dB down at 20 kHz.
+- **The bit-crush** held samples at any amount (0.1 held at 35 kHz),
+  and fifteen sounds use a little for grit. Its first half now only
+  takes bits away (16 to 8), the second also holds samples (48 kHz to
+  2.1 kHz, down to 5 bits). At C4 with their inserts: tear -23 to -57
+  dB, snarl -55 to -76, growl -60 to -74, rip -53 to -68, wobble -50 to
+  -63, neuro -55 to -65.
+
+What is left off-harmonic in the unison sounds (screech, horn, smash) is
+the detuned copies driven together, as an analog drive does.
+
+Cost on unit 2 (`synth bench`): a driven mono voice +16 cycles (sub 135,
+acid 206), a driven stereo one +38 (reese 319, scream 313), folded and
+stereo +80 (growl 462, neuro 458, snarl 437); the effects' overdrive 123
+to 105. With the division the folded ones cost +130; unrolling the loop
+gained nothing. RAM: ~54 KB free.
+
 ## Measured on unit 2
 
 Where a wavetable voice's cycles go, per sample (profiled 2026-11-17 at

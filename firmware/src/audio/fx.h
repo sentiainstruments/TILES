@@ -17,7 +17,7 @@ typedef struct {
     float reverb, delay, chorus; /* sends */
     float drive;                 /* overdrive */
     float dark;                  /* overdrive's tone: 0 open, 1 dark */
-    float crush;                 /* bit-crush: fewer bits and a lower rate together */
+    float crush;                 /* bit-crush: fewer bits, then past half a lower rate too */
     float pump;                  /* ducked by the kick, or by the beat */
 } tiles_fx_amounts_t;
 
@@ -61,7 +61,7 @@ bool tiles_fx_delay_lent(void);
 
 /* A track's insert state. */
 typedef struct {
-    float x_prev[2], f_prev[2]; /* the overdrive's last input and antiderivative */
+    float x_prev[2]; /* the overdrive's last input (synth_sat_adaa()) */
     float dc_x[2], dc_y[2];     /* its DC blocker */
     float tone[2];              /* its tone low-pass */
     float hold[2], crush_phase; /* bit-crush */
