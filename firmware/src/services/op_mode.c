@@ -90,6 +90,8 @@ static int phys_kind_of(tiles_op_mode_t mode) {
 }
 
 static void mode_underglow(void); /* the active mode's colour on the underglow */
+/* The Deck shown for a drum take: its drum pads, not its home (deck_keys()). */
+static bool s_deck_keep_screen;
 
 /* Lanes play on the Parts USB port, never the MPE zone. */
 static void part_note_on(uint8_t channel, uint8_t note, uint8_t velocity) {
@@ -2161,7 +2163,10 @@ static void set_active_mode(tiles_op_mode_t mode) {
     }
     s_active_mode = mode;
     if (mode == OP_MODE_DECK) {
-        tiles_deck_mode_home(); /* picked from the menu, or at boot: its home */
+        if (!s_deck_keep_screen) {
+            tiles_deck_mode_home(); /* picked from the menu, or at boot: its home */
+        }
+        s_deck_keep_screen = false;
         tiles_deck_mode_enter();
     }
     if (mode == OP_MODE_SEQUENCER) {
@@ -2885,7 +2890,7 @@ static bool any_lane_running(void) {
             return true;
         }
     }
-    return tiles_drum_seq_is_running() || tiles_bounce_mode_is_running();
+    return tiles_drum_seq_is_running() || tiles_bounce_mode_is_running() || tiles_deck_mode_playing();
 }
 
 /* One shared clock (MIDI in, else internal). The first pattern to start
@@ -3161,8 +3166,15 @@ static void deck_keys(uint32_t now_ms) {
         s_deck_layout = s_active_mode;
     }
     tiles_deck_mode_keys(now_ms, mode_is_shown(OP_MODE_DECK));
-    if (tiles_deck_mode_take_layout_request() && s_active_mode == OP_MODE_DECK) {
+    if (tiles_deck_mode_take_idle()) {
+        stop_clock_if_idle(); /* the Deck's last tape stopped */
+    }
+    tiles_deck_show_t show = tiles_deck_mode_take_show_request();
+    if (show == TILES_DECK_SHOW_LAYOUT && s_active_mode == OP_MODE_DECK) {
         set_active_mode(s_deck_layout);
+    } else if (show == TILES_DECK_SHOW_DECK && s_active_mode != OP_MODE_DECK) {
+        s_deck_keep_screen = true; /* its drum pads, not its home */
+        set_active_mode(OP_MODE_DECK);
     }
     bool blink;
     if (tiles_deck_mode_recording(&blink) && s_active_mode != OP_MODE_DECK) {
@@ -3249,6 +3261,8 @@ void tiles_op_mode_init(bool crash_recovered) {
     tiles_deck_mode_init();
     if (tiles_device_mode_is_standalone()) {
         tiles_midi_out_set_live_note_hook(tiles_deck_mode_live_note);
+        uint8_t t = tiles_deck_mode_track();
+        tiles_usb_audio_set_live_track(t < 4u ? t : 1u); /* the layouts play the selected track from the start */
     }
     tiles_bounce_mode_init();
     tiles_physics_init();

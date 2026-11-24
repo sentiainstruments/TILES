@@ -1540,7 +1540,7 @@ static void handle_line(char *line) {
             if (tiles_deck_mode_test(arg, args, text, sizeof(text))) {
                 reply(text);
             } else {
-                reply_err("usage-TEST-DECK-STEP-track-row-step|PLAY-track-row|STOP|STATE");
+                reply_err("usage-TEST-DECK-STEP-track-row-step|PLAY-track-row|REC-[track-row]|NOTE-pitch-vel|STOP|STATE");
             }
             return;
         }

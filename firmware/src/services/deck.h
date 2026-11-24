@@ -60,16 +60,24 @@ void tiles_deck_mode_home(void);
 
 /* The selected slot's track (0-3 synth, 4 drums): the sound menu's. */
 uint8_t tiles_deck_mode_track(void);
-/* A layout to open for a take on a synth track (op_mode.c switches to it
- * and back); false if none is asked for. */
-bool tiles_deck_mode_take_layout_request(void);
+/* What a take asks op_mode.c to show: a layout for a synth track, the
+ * Deck (its drum pads) for the drum track, or nothing. */
+typedef enum { TILES_DECK_SHOW_NONE = 0, TILES_DECK_SHOW_LAYOUT, TILES_DECK_SHOW_DECK } tiles_deck_show_t;
+tiles_deck_show_t tiles_deck_mode_take_show_request(void);
+/* The last tape just stopped (once): the clock may stop if nothing else
+ * plays on it. */
+bool tiles_deck_mode_take_idle(void);
+/* A tape plays, or a take is on or waiting: the clock is in use. */
+bool tiles_deck_mode_playing(void);
 /* Recording, or waiting to (count-in or the next bar): the underglow's red;
  * `blink` while waiting. */
 bool tiles_deck_mode_recording(bool *blink);
 
 /* Bench (TEST DECK, usb_vendor.c): STEP <track 1-5> <row 1-8> <step 1-128>
- * toggles a step, PLAY <track> <row> launches, STOP stops all, STATE says
- * what plays; `out` gets the answer. False: not understood. */
+ * toggles a step, PLAY <track> <row> launches, REC [<track> <row>] is
+ * circle + "+", NOTE <pitch> <velocity, 0: off> a note played live, STOP
+ * stops all, STATE says what plays; `out` gets the answer. False: not
+ * understood. */
 bool tiles_deck_mode_test(const char *what, char *const args[3], char *out, uint32_t size);
 
 /* A note played live (midi_out.c's hook): brushes and takes. */
