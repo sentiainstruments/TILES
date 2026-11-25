@@ -369,31 +369,56 @@ INLINE void osc(synth_voice_t *v, const ctrl_t *c, const int32_t *gl, const int3
     }
 }
 
-/* 4-7 copies (a supersaw): one copy at a time, each added in through its
- * gains. One loop for every count: specialised like the 1-3 copy loops,
- * eleven copies of it cost ~4 KB of RAM. */
+/* 4-7 copies (a supersaw): three at a time, then one at a time, each added
+ * in through its gains; the frame weights worked out once a step. One loop
+ * for every count: specialised like the 1-3 copy loops, eleven copies of
+ * it cost ~4 KB of RAM. Integer sums: the grouping doesn't change a bit. */
 static __attribute__((noinline)) void osc_wide(synth_voice_t *v, const ctrl_t *c, const int32_t *gl,
                                                const int32_t *gr, uint32_t copies, bool stereo, int32_t *al,
                                                int32_t *ar) {
     const int16_t *t = c->table;
     const uint32_t fs = v->fshift;
+    uint32_t wt[SYNTH_CTRL];
+    int32_t ffa = c->ff;
     for (uint32_t s = 0; s < SYNTH_CTRL; s++) {
         al[s] = 0;
         ar[s] = 0;
+        wt[s] = 16384u + (uint32_t)(ffa >> 10) * 65535u;
+        ffa += c->ff_step;
     }
-    for (uint32_t u = 0; u < copies; u++) {
+    uint32_t u = 0;
+    for (; u + 3u <= copies; u += 3u) {
+        uint32_t p0 = v->phase[u], p1 = v->phase[u + 1u], p2 = v->phase[u + 2u];
+        const uint32_t i0 = v->inc[u], i1 = v->inc[u + 1u], i2 = v->inc[u + 2u];
+        const int32_t l0 = gl[u], l1 = gl[u + 1u], l2 = gl[u + 2u];
+        const int32_t r0 = gr[u], r1 = gr[u + 1u], r2 = gr[u + 2u];
+        for (uint32_t s = 0; s < SYNTH_CTRL; s++) {
+            const uint32_t w = wt[s];
+            int32_t x0 = read_copy(t, fs, p0, w), x1 = read_copy(t, fs, p1, w), x2 = read_copy(t, fs, p2, w);
+            al[s] = smmla(x2, l2, smmla(x1, l1, smmla(x0, l0, al[s])));
+            if (stereo) {
+                ar[s] = smmla(x2, r2, smmla(x1, r1, smmla(x0, r0, ar[s])));
+            }
+            p0 += i0;
+            p1 += i1;
+            p2 += i2;
+        }
+        v->phase[u] = p0;
+        v->phase[u + 1u] = p1;
+        v->phase[u + 2u] = p2;
+    }
+    for (; u < copies; u++) {
         uint32_t ph = v->phase[u];
         const uint32_t inc = v->inc[u];
         const int32_t g_l = gl[u], g_r = gr[u];
-        int32_t ffa = c->ff;
         UNROLL
         for (uint32_t s = 0; s < SYNTH_CTRL; s++) {
-            uint32_t w = 16384u + (uint32_t)(ffa >> 10) * 65535u;
-            int32_t x = read_copy(t, fs, ph, w);
+            int32_t x = read_copy(t, fs, ph, wt[s]);
             al[s] = smmla(x, g_l, al[s]);
-            ar[s] = stereo ? smmla(x, g_r, ar[s]) : 0;
+            if (stereo) {
+                ar[s] = smmla(x, g_r, ar[s]);
+            }
             ph += inc;
-            ffa += c->ff_step;
         }
         v->phase[u] = ph;
     }

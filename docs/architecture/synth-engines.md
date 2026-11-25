@@ -264,6 +264,15 @@ voice-sample, the dearest sound (super 419): two copies spread, so the
 fold, the filter and the high-pass run on both channels. It plays mono,
 one voice a track.
 
+## Wide unison, three copies at a time (2026-11-24)
+
+The 4-7 copy loop reads three copies per pass with the frame weights
+worked out once a step, instead of one copy per pass recomputing them and
+reloading the sums: the same samples bit for bit (integer sums). Unit 2
+(`synth bench`): blast 534 -> 508, super 418 -> 390, swell 420 -> 392,
+tide 333 -> 307 (4-8 % on every wide sound, nothing else moved). What's
+left is the table reads themselves, two per copy a sample.
+
 ## Wavetable library (built 2026-11-23)
 
 Eleven banks a preset can name, 8 frames each, dark to bright (or, for
