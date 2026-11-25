@@ -609,8 +609,8 @@ TILES_AUDIO_COLD bool tiles_audio_engine_fm_load(uint8_t track, const uint8_t vo
     s_sound_waiting[track] = false;
     memset(s, 0, sizeof(*s));
     memcpy(s->fm.dx7, voice, TILES_DX7_VOICE_BYTES);
-    s->fm.pressure_db = 9.0f; /* as the factory FM sounds: brighter with pressure and slide */
-    s->fm.slide_db = 6.0f;
+    s->fm.pressure_db = 16.0f; /* as the factory FM sounds (calibrated): brighter with pressure and slide */
+    s->fm.slide_db = 13.0f;
     strncpy(s->name, name, TILES_PRESET_NAME_MAX);
     s->patch.engine = SYNTH_ENGINE_FM;
     s->patch.voice_mode = SYNTH_POLY;
@@ -619,7 +619,7 @@ TILES_AUDIO_COLD bool tiles_audio_engine_fm_load(uint8_t track, const uint8_t vo
     uint8_t carriers = tiles_fm_carriers(voice);
     s->patch.level = 0.6f / sqrtf((float)(carriers < 1u ? 1u : carriers));
     s->patch.velocity_level = 0.2f;
-    s->patch.pressure_level = 0.15f;
+    s->patch.pressure_level = 0.8f; /* about +4 dB at full pressure, as the factory sounds */
     s->patch.fx.reverb = 0.2f;
     s->patch.fx.delay = 0.1f;
     tiles_sound_fix(s);

@@ -66,6 +66,10 @@ cc -std=c11 -O2 -Wall -Wextra -Wpedantic -D_DEFAULT_SOURCE -Isrc/audio -Isrc/ser
 # shellcheck disable=SC2086
 cc -std=c11 -O2 -Wall -Wextra -Wpedantic -D_DEFAULT_SOURCE -Isrc/audio -Isrc/services -Isrc/storage test/test_presets.c $SYNTH_SRC -lm -o /tmp/sentia_tiles_test_presets
 /tmp/sentia_tiles_test_presets
+# Every factory sound's expression: louder and brighter pressed, a tone change slid, bent.
+# shellcheck disable=SC2086
+cc -std=c11 -O2 -Wall -Wextra -Wpedantic -D_DEFAULT_SOURCE -Isrc/audio -Isrc/services -Isrc/storage test/test_mpe.c $SYNTH_SRC -lm -o /tmp/sentia_tiles_test_mpe
+/tmp/sentia_tiles_test_mpe
 # The FM engine: DX7 voice data, pitch, modulation, feedback, envelopes, velocity.
 cc -std=c11 -O2 -Wall -Wextra -Wpedantic -D_DEFAULT_SOURCE -Isrc/audio test/test_fm.c src/audio/fm_voice.c -lm -o /tmp/sentia_tiles_test_fm
 /tmp/sentia_tiles_test_fm

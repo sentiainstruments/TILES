@@ -29,8 +29,8 @@ const tiles_fm_patch_t g_fm_factory[TILES_FM_FACTORY_COUNT] = {
             VOICE(5, 4),
             'T', 'I', 'N', 'E', ' ', ' ', ' ', ' ', ' ', ' ',
         },
-        .pressure_db = 9.0f,
-        .slide_db = 6.0f,
+        .pressure_db = 16.406f,
+        .slide_db = 13.688f,
     },
     /* Bass: a sine and its sub, each with a modulator that bites at the
      * start; pressure and slide growl. */
@@ -45,8 +45,8 @@ const tiles_fm_patch_t g_fm_factory[TILES_FM_FACTORY_COUNT] = {
             VOICE(1, 0),
             'S', 'O', 'L', 'I', 'D', ' ', ' ', ' ', ' ', ' ',
         },
-        .pressure_db = 12.0f,
-        .slide_db = 9.0f,
+        .pressure_db = 15.703f,
+        .slide_db = 13.172f,
     },
     /* Bell: inharmonic pairs (x3.5, x7.07, x1.41) ringing out. */
     [TILES_FM_CHIME] = {
@@ -76,8 +76,8 @@ const tiles_fm_patch_t g_fm_factory[TILES_FM_FACTORY_COUNT] = {
             VOICE(5, 6),
             'P', 'U', 'N', 'C', 'H', ' ', ' ', ' ', ' ', ' ',
         },
-        .pressure_db = 12.0f,
-        .slide_db = 9.0f,
+        .pressure_db = 23.953f,
+        .slide_db = 20.297f,
     },
     /* Brass: four carriers, slightly apart; the modulators swell in a
      * little after the note (the blare), velocity and pressure brighten. */
@@ -93,7 +93,7 @@ const tiles_fm_patch_t g_fm_factory[TILES_FM_FACTORY_COUNT] = {
             'B', 'R', 'A', 'S', 'S', ' ', ' ', ' ', ' ', ' ',
         },
         .pressure_db = 9.0f,
-        .slide_db = 6.0f,
+        .slide_db = 9.234f,
     },
     /* Mallet: a wooden bar, a sine struck by a x4 modulator that dies at
      * once, and a x10 click on a second, shorter one. */

@@ -129,6 +129,31 @@ The presets above can't all be made today. In order of what they unlock:
 RAM was the limit for 3 and 5: ~55 KB is free with the wavetable
 library's fourth slot (2026-11-23).
 
+## Expression: one rule for every sound (2026-11-24)
+
+Owner: every sound MPE enabled. The same three answers on every sound, so
+a player learns them once:
+
+- **Pressure** (0 to 0.85) brings it forward: +3 to +6.5 dB, aiming +4,
+  and brighter, x1.3 to x2.2 (the spectral centroid), aiming x1.45.
+- **Slide** (CC74, 0 to 1) changes its tone the same way, its level
+  within 2.5 dB. (The pads don't send slide yet; external MPE
+  controllers do.)
+- **Bend** bends the pitch (the engine, every sound).
+
+Each sound reaches it through its own controls: the filter
+(`pressure_oct`, `slide_oct`), the wave (`wave_pressure`, `wave_slide`)
+when the filter is open, the modulators' boost for FM (`pressure_db`,
+`slide_db`), and `pressure_level`. Measured over 300 ms from the note's
+loudest moment (on a decaying sound a later window only hears the
+reverb). A sound played without pressure or slide is unchanged. Short
+hits whose tone a held pressure can't reach get the level only: stab,
+smash, arp, roll, slam, cathedral (already fully open), anvil, glitch,
+and for slide also dub, ember, doom, zip. drift, neuro and snarl
+brighten more than x2.2, as designed. DX7 bank voices get the
+calibrated FM defaults. `test/test_mpe.c` holds every factory sound to
+the rule.
+
 ## How a preset is made
 
 1. The recipe in a factory table (our own values).
@@ -138,6 +163,7 @@ library's fourth slot (2026-11-23).
    for plucks), pressure and slide moving.
 3. The owner listens; tuned; then on the board (`synth bench` for its
    cost, the soak for its load).
+4. Its expression to the rule above (`test/test_mpe.c` fails otherwise).
 
 ## Open questions
 
