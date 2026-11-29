@@ -100,6 +100,7 @@ enum {
     TILES_GRAIN_SCATTER,
     TILES_GRAIN_WHISPER,
     TILES_GRAIN_FROST,
+    TILES_GRAIN_WASH,
     TILES_GRAIN_FACTORY_COUNT
 };
 extern const tiles_grain_params_t g_grain_factory[TILES_GRAIN_FACTORY_COUNT];

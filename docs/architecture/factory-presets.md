@@ -51,9 +51,9 @@ named anywhere a player reads). Same rows as page 1:
 
 | Row | Sounds | The archetype |
 |---|---|---|
-| Basses | yoi, growl, riddim, pound, deep, punch | the vowel "yoi" scoop; the wavetable growl wobbling in eighths; riddim's mid chopped in sixteenth triplets over a whole sub; the hard-techno folded hit; the dub-techno sweep; the plucky FM bass |
-| Plucks, leads | future, organ, dub, rave, screech, brass | future-bass chords (seven saws scooping up, pumped); the house organ; the dub chord into the delay; the rave stab; the gliding growl lead; FM brass |
-| Pads | drift, warm, tunnel, whisper, riser, halo | the evolving wavetable pad; the warm seven-saw pad, filter opening; the dark techno pad over two bars; vowel grains; the riser (an octave in four seconds, noise rising); soft drawbars |
+| Basses | yoi, growl, bounce, pound, deep, punch | the vowel "yoi" scoop; the wavetable growl wobbling in eighths; riddim's mid chopped in sixteenth triplets over a whole sub; the hard-techno folded hit; the dub-techno sweep; the plucky FM bass |
+| Plucks, leads | future, organ, dub, sync, screech, brass | future-bass chords (seven saws scooping up, pumped); the house organ; the dub chord into the delay; the rave stab; the gliding growl lead; FM brass |
+| Pads | drift, bow, tunnel, whisper, riser, pulse | the evolving wavetable pad; the warm seven-saw pad, filter opening; the dark techno pad over two bars; vowel grains; the riser (an octave in four seconds, noise rising); soft drawbars |
 | Bells, keys | mallet, metal, bleep, drops, ember, keys | the FM mallet; a metallic bell; the techno bleep; water drops; a folded bell; percussive drawbars |
 
 Levels set by render so each row sits with page 1's (within ~2 dB while
@@ -73,8 +73,8 @@ rows, levels matched by render to pages 1 and 2.
 
 | Page | Basses | Plucks, leads | Pads, effects | Bells, percussion |
 |---|---|---|---|---|
-| 3: dubstep, bass music | neuro (sixteenth steps), tear (eighth-triplet gate), wub (the first wobble), rip (scoop and tear), snarl (a growl played by pressure and slide), drop (a falling sine) | laser, horn (vowel brass), chop (vocal chop), siren, zap, smash | doom, fall (downlifter), impact (boom), void, ghost (far choir), swell (the build) | glint, spark, musicbox, steel, arp, glow |
-| 4: heavy techno | thump (a tuned kick), gravel (offbeat), burn (acid driven hard), grind, roll (ducked), brawl (big beat: phase modulation folded hard, a narrow honk near 1 kHz over a weak low end, crushed; fitted to a reference recording) | slam, alarm (octaves in sixteenths), melt, clang, gate (chopped chord), ping | dread (four-bar drone), yawn, ritual, fog, cathedral, tide | frost, anvil, glitch, gong, zip, blast |
+| 3: dubstep, bass music | neuro (sixteenth steps), tear (eighth-triplet gate), wub (the first wobble), rip (scoop and tear), snarl (a growl played by pressure and slide), drop (a falling sine) | laser, horn (vowel brass), chop (vocal chop), siren, zap, whistle | doom, fall (downlifter), impact (boom), void, wind, swell (the build) | glint, spark, musicbox, steel, arp, glow |
+| 4: heavy techno | thump (a tuned kick), gravel (offbeat), chug (gated in sixteenths), grind, roll (ducked), brawl (big beat: phase modulation folded hard, a narrow honk near 1 kHz over a weak low end, crushed; fitted to a reference recording) | slam, alarm (octaves in sixteenths), melt, clang, gate (chopped chord), ping | dread (four-bar drone), yawn, ritual, fog, cathedral, wash | frost, anvil, glitch, gong, zip, blast |
 
 A slot written from the computer takes the factory sound's place;
 clearing it brings it back. The heaviest on the engine's cost: blast and
@@ -107,9 +107,27 @@ solid's FM voices stay in `fm_patches.c` (tine is a test's voice).
 **Alike:** a held note's spectrum shape, envelope, pitch movement and
 stereo, compared over every pair (scratch tool). Two drafts were dropped
 as near-copies (a square drop-bass of *yoi*, a vowel pad of *choir* and
-*ghost*). The closest pairs left, for a later pass: smash and slam, riddim
-and neuro, rave and slam, warm and swell, drift and tide, choir and ghost,
-acid and burn, air and halo.
+*ghost*).
+
+**The near-copies made one** (owner: "fuse them"): of each close pair the
+first stays, the other's slot gets a new sound that is near nothing.
+acid takes burn by pressure (Macro 1: drive +1.6 and fold +0.3 at full,
+its own pressure level down to 0.05 so it stays in the rule), slam
+takes smash's extra drive by pressure; neuro stays for riddim, swell
+for warm, drift for tide, choir for ghost, air for halo, slam for rave.
+The new ones, by their rows: *bounce* (p2 pad 3: a short square bass
+that boings up into each note), *sync* (p2 pad 10: a lead sweeping down
+through the voice bank's sync frames), *bow* (p2 pad 14: a nasal saw
+pair through a band-pass, vibrato after), *pulse* (p2 pad 18: a pulse
+pad, its width swept slowly), *whistle* (p3 pad 12: a near-sine with
+breath, gliding), *wind* (p3 pad 17: noise through a wandering band-pass
+tuned to the note), *chug* (p4 pad 3: a folded bass, its filter gated in
+sixteenths; gating its level hid the expression under the edges' splatter),
+*wash* (p4 pad 18: grains of a saw through a resonant filter, swept).
+Unit 4: chug 558, wash 417, slam 361, acid 303, sync 301, bounce 300,
+bow 282, pulse 272, wind 200, whistle 181. The closest pairs now sit at
+the old 1st percentile: steel and anvil, organ and keys, lead and horn,
+glint and slam, super and future.
 
 ## Recipes by genre (what makes each work)
 

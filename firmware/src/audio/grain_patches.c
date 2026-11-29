@@ -59,4 +59,13 @@ const tiles_grain_params_t g_grain_factory[TILES_GRAIN_FACTORY_COUNT] = {
         .spread = 1.0f, .skew = 0.1f,
         .size_pressure = -0.5f, .density_pressure = 1.0f, .spray_pressure = 0.2f, .spray_slide = 0.3f,
     },
+    /* Grains of a saw through a resonant filter, the place sweeping:
+     * pressure makes them denser and shorter, slide sprays them. */
+    [TILES_GRAIN_WASH] = {
+        .source = TILES_GRAIN_SRC_WAVE,
+        .size_ms = 200.0f, .density = 18.0f, .jitter = 0.6f, .spray = 0.3f, .scan = 0.2f,
+        .scatter_cents = 8.0f, .octave_down = 0.1f, .reverse = 0.2f,
+        .spread = 1.0f, .skew = 0.3f,
+        .size_pressure = -0.4f, .density_pressure = 1.0f, .spray_pressure = 0.2f, .spray_slide = 0.3f,
+    },
 };

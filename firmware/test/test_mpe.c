@@ -29,7 +29,7 @@ static int s_failures;
 #define WIN (FS * 3u / 10u)
 
 /* Short hits: pressure brings their level, not their tone. */
-static const char *const k_tone_exempt[] = {"stab", "smash", "arp", "roll", "slam", "cathedral", "anvil", "glitch",
+static const char *const k_tone_exempt[] = {"stab", "arp", "roll", "slam", "cathedral", "anvil", "glitch",
                                             "dub", "ember", "doom", "zip"};
 
 static bool exempt(const char *name) {
