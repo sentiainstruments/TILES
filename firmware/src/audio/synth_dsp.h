@@ -163,13 +163,31 @@ static inline float synth_svf_step(float a1, float a2, float a3, float k, float 
     return mode == SYNTH_SVF_LP ? v2 : mode == SYNTH_SVF_BP ? v1 : x - k * v1 - v2;
 }
 
+/* A filter state's soft limit, as an analog filter's integrators run out
+ * of headroom: under 1 % off at 0.5, flat at +-2 from +-3. Only loud or
+ * resonant signals meet it: the peak squashes instead of ringing harshly. */
+static inline float synth_state_sat(float x) {
+    x = synth_clamp(x, -3.0f, 3.0f);
+    return x - x * x * x * (1.0f / 27.0f);
+}
+
+/* The voices' SVF: synth_svf_step() with its band integrator saturated. */
+static inline float synth_svf_step_an(float a1, float a2, float a3, float k, float *ic1, float *ic2, float x, int mode) {
+    float v3 = x - *ic2;
+    float v1 = a1 * *ic1 + a2 * v3;
+    float v2 = *ic2 + a2 * *ic1 + a3 * v3;
+    *ic1 = synth_state_sat(2.0f * v1 - *ic1);
+    *ic2 = 2.0f * v2 - *ic2;
+    return mode == SYNTH_SVF_LP ? v2 : mode == SYNTH_SVF_BP ? v1 : x - k * v1 - v2;
+}
+
 /* The band-pass with `body` of the low-pass mixed in: the honk and the
  * note's low end, from one filter. */
 static inline float synth_svf_step_body(float a1, float a2, float a3, float *ic1, float *ic2, float x, float body) {
     float v3 = x - *ic2;
     float v1 = a1 * *ic1 + a2 * v3;
     float v2 = *ic2 + a2 * *ic1 + a3 * v3;
-    *ic1 = 2.0f * v1 - *ic1;
+    *ic1 = synth_state_sat(2.0f * v1 - *ic1);
     *ic2 = 2.0f * v2 - *ic2;
     return v1 + body * v2;
 }
@@ -182,7 +200,8 @@ static inline float synth_svf_tick(synth_svf_t *s, float x, int mode) {
  * Four TPT one-poles in a resonant loop, the loop solved each sample
  * (Zavalishin, "The Art of VA Filter Design", ch. 5); the loop's input is
  * saturated after the linear solve, so resonance squelches and limits
- * instead of exploding. res 0..1, self-oscillation near 1. */
+ * instead of exploding, and the first stage's state too (the early stages
+ * carry most of a ladder's character). res 0..1, self-oscillation near 1. */
 
 typedef struct {
     float G, beta, k, comp;
@@ -210,7 +229,7 @@ static inline float synth_ladder_step(float G, float b, float k, float comp, flo
     float u = synth_sat(x * comp - k * y4);
     float w = (u - s0) * G;
     float y = w + s0;
-    st[0] = y + w;
+    st[0] = synth_state_sat(y + w); /* the first stage runs out of headroom first */
     w = (y - s1) * G;
     u = w + s1;
     st[1] = u + w;

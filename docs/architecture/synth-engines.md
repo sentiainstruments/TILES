@@ -309,6 +309,20 @@ and never out of tune (owner, 2026-11-28). A glide keeps its note's
 offsets. ghost's pressure level 1.016 -> 1.45 to stay
 in the expression rule.
 
+## Filters that run out of headroom (2026-11-29)
+
+The voices' state-variable filter saturates its band integrator, and
+the ladder its first stage, besides the loop input it already did:
+x - x^3/27, under 1 % off at 0.5, flat at +-2 from +-3, as an analog
+filter's integrators run out of headroom (the early stages carry most of
+a ladder's character: DAFx 2026, "nonlinear ladder stages"). The high-
+pass before the filter stays linear. Measured against the linear
+filters: clean sounds didn't move (pluck, haze: -40 / -50 dB of
+difference), the resonant and driven basses squash at their loudest
+(acid, wobble, riddim, snarl: -15..-26 dB of difference, 0.4-1 dB
+quieter), a pushed resonance's peak 0.3-0.7 dB lower, nothing more off
+the harmonics.
+
 ## The supersaw (2026-11-28)
 
 Four or more unison copies are a supersaw after Roland's (A. Szabo's

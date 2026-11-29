@@ -603,8 +603,8 @@ INLINE void svf_run(const synth_svf_t *f, float *sl, float *sr, const float *bl,
     float l1 = sl[0], l2 = sl[1], r1 = sr[0], r2 = sr[1];
     UNROLL
     for (uint32_t s = 0; s < SYNTH_CTRL; s++) {
-        float yl = synth_svf_step(a1, a2, a3, k, &l1, &l2, bl[s], mode) * lvl;
-        float yr = stereo ? synth_svf_step(a1, a2, a3, k, &r1, &r2, br[s], mode) * lvl : yl;
+        float yl = synth_svf_step_an(a1, a2, a3, k, &l1, &l2, bl[s], mode) * lvl;
+        float yr = stereo ? synth_svf_step_an(a1, a2, a3, k, &r1, &r2, br[s], mode) * lvl : yl;
         l[s] += yl;
         r[s] += yr;
         lvl += step;

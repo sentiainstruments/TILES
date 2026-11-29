@@ -436,8 +436,8 @@ INLINE void filter_run(tiles_grain_voice_t *v, int kind, const int32_t *mix, flo
     const float step = c->level_step;
     UNROLL
     for (uint32_t s = 0; s < len; s++) {
-        l[s] += synth_svf_step(a1, a2, a3, k, &l1, &l2, (float)mix[2u * s] * in_scale, kind) * lvl;
-        r[s] += synth_svf_step(a1, a2, a3, k, &r1, &r2, (float)mix[2u * s + 1u] * in_scale, kind) * lvl;
+        l[s] += synth_svf_step_an(a1, a2, a3, k, &l1, &l2, (float)mix[2u * s] * in_scale, kind) * lvl;
+        r[s] += synth_svf_step_an(a1, a2, a3, k, &r1, &r2, (float)mix[2u * s + 1u] * in_scale, kind) * lvl;
         lvl += step;
     }
     v->svf.ic[0] = l1;
