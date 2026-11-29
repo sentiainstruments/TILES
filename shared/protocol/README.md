@@ -79,7 +79,8 @@ SYNTH BANK PUT <crc32 hex>\n  load a DX7 32-voice bank: OK 4104, then the 4,104-
                           ERR playing while the clock runs or TILES sounds
 SYNTH VOICE <track> <n>\n  track 1-4 plays the bank's voice n (1-32): OK, ERR no-bank / busy
 SYNTH BENCH\n              one voice of each sound timed: `<name> <cycles per sample>` lines, then each effect's
-                          (`fx-<chorus|delay|reverb|drive|crush|pump> <cycles>`, only while no app streams), then OK
+                          (`fx-<chorus|delay|reverb|drive|crush|pump|resample|master> <cycles>`, only while no app
+                          streams; resample: the plate's and delay's half-band down and up; master: the master stage), then OK
                           (core 0 pauses ~5 ms an item)
 SYNTH FX\n                 each track's effects (`track <t> reverb=<0-100> delay= chorus= drive= dark= crush= pump=`),
                           then the shared ones' settings (`bus <name>=<value>`), then OK
