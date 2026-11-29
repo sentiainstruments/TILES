@@ -14,7 +14,10 @@ float g_wt_level_max_f[TILES_WT_LEVELS];
 /* A copy's length: linear interpolation images each harmonic h at L - h,
  * down by sinc^2(1 - h/L): 8x the harmonics (-34 dB below the top one),
  * 16x for the short copies whose top harmonics are loud (-47 dB), 64 at
- * least. Every saw alias stays under -60 dB.
+ * least. The long copies are 4x, read with a cubic B-spline (images fall
+ * as sinc^4: the top harmonic's -38 dB, a half-way one's -68), so the
+ * lowest notes keep 256 harmonics in about the RAM 128 took. Every saw
+ * alias stays under -60 dB.
  * The top harmonic of a note at f may pass Nyquist up to 28 kHz
  * (f * H <= 0.58): what folds back lands above 20 kHz, unheard, and an
  * octave mip-map keeps more of its top. */
@@ -25,15 +28,16 @@ void tiles_wt_init_levels(void) {
         uint32_t len = 8u * h;
         uint32_t dense = 16u * h < 256u ? 16u * h : 256u;
         len = dense > len ? dense : len;
+        len = level < TILES_WT_CUBIC_LEVELS ? 4u * h : len;
         len = len < 64u ? 64u : len;
         uint32_t bits = 0;
         while ((1u << bits) < len) {
             bits++;
         }
         g_wt_level_bits[level] = (uint8_t)bits;
-        g_wt_level_offset[level] = (uint16_t)offset;
+        g_wt_level_offset[level] = (uint16_t)(offset + 1u); /* after its leading guard point */
         g_wt_level_max_f[level] = 0.58f / (float)h;
-        offset += len + 1u; /* + the guard point */
+        offset += len + 3u; /* + the guard points: one before, two after */
     }
 }
 
@@ -101,9 +105,15 @@ static uint32_t synth_level(const tiles_wt_spectrum_t *s, uint32_t level, float 
     uint32_t harmonics = TILES_WT_TOP_HARMONICS >> level;
     memset(scratch, 0, 2u * len * sizeof(float));
     for (uint32_t h = 1; h <= harmonics; h++) {
-        /* a sin(w + p) = Im(a e^{ip} e^{iw}) */
-        scratch[2 * h] = s->amp[h - 1] * cosf(s->phase[h - 1]);
-        scratch[2 * h + 1] = s->amp[h - 1] * sinf(s->phase[h - 1]);
+        /* a sin(w + p) = Im(a e^{ip} e^{iw}); a cubic copy holds it over
+         * the B-spline's sinc^4 droop (synth_voice.c read_copy3()) */
+        float a = s->amp[h - 1];
+        if (level < TILES_WT_CUBIC_LEVELS) {
+            float x = PI_F * (float)h / (float)len, sinc = sinf(x) / x;
+            a /= sinc * sinc * sinc * sinc;
+        }
+        scratch[2 * h] = a * cosf(s->phase[h - 1]);
+        scratch[2 * h + 1] = a * sinf(s->phase[h - 1]);
     }
     fft(scratch, len, true);
     for (uint32_t i = 0; i < len; i++) {
@@ -161,7 +171,10 @@ bool tiles_wt_build_step(tiles_wt_builder_t *b) {
         for (uint32_t i = 0; i < len; i++) {
             dst[i * TILES_WT_FRAMES] = (int16_t)lrintf(v[i] * to_int);
         }
-        dst[len * TILES_WT_FRAMES] = dst[0]; /* guard point: interpolation wraps */
+        /* guard points: interpolation wraps */
+        dst[-(int32_t)TILES_WT_FRAMES] = dst[(len - 1u) * TILES_WT_FRAMES];
+        dst[len * TILES_WT_FRAMES] = dst[0];
+        dst[(len + 1u) * TILES_WT_FRAMES] = dst[TILES_WT_FRAMES];
     }
     if (++b->level == TILES_WT_LEVELS + 1u) {
         b->level = 0u;

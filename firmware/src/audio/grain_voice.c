@@ -339,7 +339,8 @@ INLINE bool window_step(tiles_grain_t *g, float fall_ratio, float steps, float *
 }
 
 /* One wave grain's step into bl/br: its frame at its mip level (found
- * again only when the pitch moves), linear between table points. */
+ * again only when the pitch moves), linear between table points (the 4x
+ * copies: a cubic B-spline). */
 INLINE void wave_grain(tiles_grain_t *g, const tiles_wt_bank_t *bank, float f, bool repitch, uint32_t len,
                        uint32_t w, uint32_t dw, int32_t *mix) {
     float fg = synth_clamp(f * __builtin_fabsf(g->ratio), 0.0f, 0.49f);
@@ -354,6 +355,30 @@ INLINE void wave_grain(tiles_grain_t *g, const tiles_wt_bank_t *bank, float f, b
     const int16_t *src = g->src;
     const uint32_t fs = g->fshift;
     uint32_t ph = g->phase;
+    if (g->level < TILES_WT_CUBIC_LEVELS) {
+        /* the 4x copies: a cubic B-spline, as the wavetable voice reads them */
+        for (uint32_t s = 0; s < len; s++) {
+            uint32_t j = ph >> fs;
+            const int16_t *q = src + (j >> 14) * TILES_WT_FRAMES;
+            int32_t xm = q[-(int32_t)TILES_WT_FRAMES], x0 = q[0], x1 = q[TILES_WT_FRAMES], x2 = q[2u * TILES_WT_FRAMES];
+            int32_t fr = (int32_t)(j & 0x3FFFu); /* Q14 */
+            int32_t c0 = ((xm + 4 * x0 + x1) * 10923) >> 16; /* x 1/6 */
+            int32_t c1 = (x1 - xm) >> 1;
+            int32_t c2 = (xm + x1 - 2 * x0) >> 1;
+            int32_t c3 = (((x2 - xm + 3 * (x0 - x1)) >> 1) * 10923) >> 15;
+            int32_t y = ((c3 * fr) >> 14) + c2;
+            y = ((y * fr) >> 14) + c1;
+            y = ((y * fr) >> 14) + c0;
+            int32_t x = y >> 2;
+            int32_t *m = &mix[2u * s];
+            m[0] = smlabb(x, (int32_t)w, m[0]);
+            m[1] = smlabt(x, (int32_t)w, m[1]);
+            w = sadd16(w, dw);
+            ph += inc;
+        }
+        g->phase = ph;
+        return;
+    }
     UNROLL
     for (uint32_t s = 0; s < len; s++) {
         uint32_t j = ph >> fs;

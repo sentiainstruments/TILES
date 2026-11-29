@@ -264,6 +264,24 @@ voice-sample, the dearest sound (super 419): two copies spread, so the
 fold, the filter and the high-pass run on both channels. It plays mono,
 one voice a track.
 
+## Wavetables: 256 harmonics, the long copies read with a B-spline (2026-11-28)
+
+The mip-map's longest copy held 128 harmonics, so every note under
+~110 Hz lost its top: A1 stopped at 7 kHz, E2 at 10.5 kHz (a saw's
+10-20 kHz band 60 and 10 dB under what it should be). Nine copies now
+(256 harmonics down to 1). The three longest (256, 128, 64: notes under
+~435 Hz) are 4x their harmonics instead of 8x and are read with a cubic
+B-spline, whose images fall as sinc^4 (the top harmonic's -38 dB, a
+half-way one's -68, where linear at 8x managed -34); the table holds
+each harmonic over the spline's own droop, so the response stays flat.
+Measured on the computer over every bank, three wave positions and
+notes A1-A4 (energy off the harmonics): better everywhere the B-spline
+reads, by 2-15 dB (neuro's worst -42 -> -51, classic's -54 -> -62),
+and the bright banks keep 14-23 dB more above 10 kHz on A1 and E2. The
+shorter copies (notes from ~435 Hz) are as they were. The granular
+voice reads the long copies the same way. Each copy carries a guard
+point before and two after. Cost: 4.4 KB more per bank slot.
+
 ## The effects' half rate, filtered properly (2026-11-28)
 
 The plate and the delay run at 24 kHz. Their sends went down and the

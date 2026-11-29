@@ -205,12 +205,14 @@ INLINE void control(synth_voice_t *v, const synth_context_t *ctx, const synth_in
         uint32_t level = tiles_wt_level(f_max); /* the top copy decides */
         v->fshift = 32u - tiles_wt_level_bits(level) - 14u;
         v->table_offset = tiles_wt_level_offset(level) * TILES_WT_FRAMES;
+        v->cubic = level < TILES_WT_CUBIC_LEVELS;
         if (p->sub > 0.0f) {
             float fs = synth_clamp(0.5f * f, 0.0f, 0.49f);
             uint32_t sub_level = tiles_wt_level(fs);
             v->sub_inc = (uint32_t)(fs * 4294967296.0f);
             v->sub_fshift = 32u - tiles_wt_level_bits(sub_level) - 14u;
             v->sub_offset = tiles_wt_level_offset(sub_level) * TILES_WT_FRAMES;
+            v->sub_cubic = sub_level < TILES_WT_CUBIC_LEVELS;
         }
     }
 
@@ -318,12 +320,39 @@ INLINE int32_t read_copy(const int16_t *t, uint32_t fs, uint32_t ph, uint32_t w)
     return x0 + (int32_t)((uint32_t)smmul(x1 - x0, fr) << 1);
 }
 
+/* The same through four table points with a cubic B-spline, for the 4x
+ * copies: its images fall as sinc^4 (the table holds each harmonic over
+ * the spline's own droop, wavetable.c). A quarter of the scale inside, so
+ * no term overflows. */
+#define SIXTH_Q31 357913941 /* 1/6, Q31 */
+INLINE int32_t read_copy3(const int16_t *t, uint32_t fs, uint32_t ph, uint32_t w) {
+    uint32_t j = ph >> fs;
+    const int16_t *q = t + (j >> 14) * TILES_WT_FRAMES;
+    int32_t xm = smuad(frame_pair(q - TILES_WT_FRAMES), w) >> 2;
+    int32_t x0 = smuad(frame_pair(q), w) >> 2;
+    int32_t x1 = smuad(frame_pair(q + TILES_WT_FRAMES), w) >> 2;
+    int32_t x2 = smuad(frame_pair(q + 2u * TILES_WT_FRAMES), w) >> 2;
+    int32_t fr = (int32_t)((j & 0x3FFFu) << 17); /* Q31 */
+    int32_t c0 = (int32_t)((uint32_t)smmul(xm + 4 * x0 + x1, SIXTH_Q31) << 1);
+    int32_t c1 = (x1 - xm) >> 1;
+    int32_t c2 = (xm + x1 - 2 * x0) >> 1;
+    int32_t c3 = (int32_t)((uint32_t)smmul(x2 - xm + 3 * (x0 - x1), SIXTH_Q31) << 1);
+    int32_t y = (int32_t)((uint32_t)smmul(c3, fr) << 1) + c2;
+    y = (int32_t)((uint32_t)smmul(y, fr) << 1) + c1;
+    y = (int32_t)((uint32_t)smmul(y, fr) << 1) + c0;
+    return (int32_t)((uint32_t)y << 2);
+}
+
+INLINE int32_t read_any(const int16_t *t, uint32_t fs, uint32_t ph, uint32_t w, const bool cubic) {
+    return cubic ? read_copy3(t, fs, ph, w) : read_copy(t, fs, ph, w);
+}
+
 /* Every copy's step in one loop, sums in registers, into al (and ar).
  * Spread copies are summed at Q31 gains (Q14 samples times gain / 2);
  * copies not spread share one gain, applied later: Q14 samples summed. */
 INLINE void osc(synth_voice_t *v, const ctrl_t *c, const int32_t *gl, const int32_t *gr, const uint32_t base,
                 const uint32_t copies, const bool gained, const bool stereo, const bool accumulate, int32_t *al,
-                int32_t *ar) {
+                int32_t *ar, const bool cubic) {
     const int16_t *t = c->table;
     const uint32_t fs = v->fshift;
     uint32_t p0 = v->phase[base], p1 = copies > 1u ? v->phase[base + 1u] : 0u,
@@ -338,16 +367,16 @@ INLINE void osc(synth_voice_t *v, const ctrl_t *c, const int32_t *gl, const int3
     for (uint32_t s = 0; s < SYNTH_CTRL; s++) {
         /* The second frame's share Q14 in the top half, the first's below. */
         uint32_t w = 16384u + (uint32_t)(ffa >> 10) * 65535u;
-        int32_t x = read_copy(t, fs, p0, w);
+        int32_t x = read_any(t, fs, p0, w, cubic);
         int32_t sl = gained ? smmul(x, gl[0]) : x;
         int32_t sr = stereo ? smmul(x, gr[0]) : 0;
         if (copies > 1u) {
-            x = read_copy(t, fs, p1, w);
+            x = read_any(t, fs, p1, w, cubic);
             sl = gained ? smmla(x, gl[1], sl) : sl + x;
             sr = stereo ? smmla(x, gr[1], sr) : 0;
         }
         if (copies > 2u) {
-            x = read_copy(t, fs, p2, w);
+            x = read_any(t, fs, p2, w, cubic);
             sl = gained ? smmla(x, gl[2], sl) : sl + x;
             sr = stereo ? smmla(x, gr[2], sr) : 0;
         }
@@ -373,9 +402,8 @@ INLINE void osc(synth_voice_t *v, const ctrl_t *c, const int32_t *gl, const int3
  * in through its gains; the frame weights worked out once a step. One loop
  * for every count: specialised like the 1-3 copy loops, eleven copies of
  * it cost ~4 KB of RAM. Integer sums: the grouping doesn't change a bit. */
-static __attribute__((noinline)) void osc_wide(synth_voice_t *v, const ctrl_t *c, const int32_t *gl,
-                                               const int32_t *gr, uint32_t copies, bool stereo, int32_t *al,
-                                               int32_t *ar) {
+INLINE void osc_wide_body(synth_voice_t *v, const ctrl_t *c, const int32_t *gl, const int32_t *gr, uint32_t copies,
+                          bool stereo, int32_t *al, int32_t *ar, const bool cubic) {
     const int16_t *t = c->table;
     const uint32_t fs = v->fshift;
     uint32_t wt[SYNTH_CTRL];
@@ -394,7 +422,7 @@ static __attribute__((noinline)) void osc_wide(synth_voice_t *v, const ctrl_t *c
         const int32_t r0 = gr[u], r1 = gr[u + 1u], r2 = gr[u + 2u];
         for (uint32_t s = 0; s < SYNTH_CTRL; s++) {
             const uint32_t w = wt[s];
-            int32_t x0 = read_copy(t, fs, p0, w), x1 = read_copy(t, fs, p1, w), x2 = read_copy(t, fs, p2, w);
+            int32_t x0 = read_any(t, fs, p0, w, cubic), x1 = read_any(t, fs, p1, w, cubic), x2 = read_any(t, fs, p2, w, cubic);
             al[s] = smmla(x2, l2, smmla(x1, l1, smmla(x0, l0, al[s])));
             if (stereo) {
                 ar[s] = smmla(x2, r2, smmla(x1, r1, smmla(x0, r0, ar[s])));
@@ -413,7 +441,7 @@ static __attribute__((noinline)) void osc_wide(synth_voice_t *v, const ctrl_t *c
         const int32_t g_l = gl[u], g_r = gr[u];
         UNROLL
         for (uint32_t s = 0; s < SYNTH_CTRL; s++) {
-            int32_t x = read_copy(t, fs, ph, wt[s]);
+            int32_t x = read_any(t, fs, ph, wt[s], cubic);
             al[s] = smmla(x, g_l, al[s]);
             if (stereo) {
                 ar[s] = smmla(x, g_r, ar[s]);
@@ -422,6 +450,18 @@ static __attribute__((noinline)) void osc_wide(synth_voice_t *v, const ctrl_t *c
         }
         v->phase[u] = ph;
     }
+}
+
+static __attribute__((noinline)) void osc_wide(synth_voice_t *v, const ctrl_t *c, const int32_t *gl,
+                                               const int32_t *gr, uint32_t copies, bool stereo, int32_t *al,
+                                               int32_t *ar) {
+    osc_wide_body(v, c, gl, gr, copies, stereo, al, ar, false);
+}
+
+static __attribute__((noinline)) void osc_wide3(synth_voice_t *v, const ctrl_t *c, const int32_t *gl,
+                                                const int32_t *gr, uint32_t copies, bool stereo, int32_t *al,
+                                                int32_t *ar) {
+    osc_wide_body(v, c, gl, gr, copies, stereo, al, ar, true);
 }
 
 /* The sub (a CLASSIC frame an octave down, its own mip level) and white
@@ -435,7 +475,7 @@ INLINE void extras(synth_voice_t *v, const synth_context_t *ctx, const synth_pat
         uint32_t ph = v->sub_phase;
         UNROLL
         for (uint32_t s = 0; s < SYNTH_CTRL; s++) {
-            float x = (float)read_copy(t, v->sub_fshift, ph, 16384u) * k;
+            float x = (float)read_any(t, v->sub_fshift, ph, 16384u, v->sub_cubic) * k;
             bl[s] += x;
             br[s] += stereo ? x : 0.0f;
             ph += v->sub_inc;
@@ -586,6 +626,37 @@ INLINE void filter(synth_voice_t *v, int kind, bool stereo, const float *bl, con
     }
 }
 
+/* The copies' step for their count and spread, the read fixed for the
+ * whole switch (cubic for the 4x copies). */
+INLINE void osc_any(synth_voice_t *v, const ctrl_t *c, const int32_t *gl, const int32_t *gr, uint32_t copies,
+                    bool stereo, int32_t *al, int32_t *ar, const bool cubic) {
+    switch (copies * 2u + (stereo ? 1u : 0u)) {
+    case 4u:
+        osc(v, c, gl, gr, 0u, 2u, false, false, false, al, ar, cubic);
+        break;
+    case 5u:
+        osc(v, c, gl, gr, 0u, 2u, true, true, false, al, ar, cubic);
+        break;
+    case 6u:
+        osc(v, c, gl, gr, 0u, 3u, false, false, false, al, ar, cubic);
+        break;
+    case 7u:
+        osc(v, c, gl, gr, 0u, 3u, true, true, false, al, ar, cubic);
+        break;
+    case 2u:
+    case 3u:
+        osc(v, c, gl, gr, 0u, 1u, false, false, false, al, ar, cubic);
+        break;
+    default:
+        if (cubic) {
+            osc_wide3(v, c, gl, gr, copies, stereo, al, ar);
+        } else {
+            osc_wide(v, c, gl, gr, copies, stereo, al, ar);
+        }
+        break;
+    }
+}
+
 void TILES_AUDIO_HOT(synth_voice_render)(synth_voice_t *v, const synth_context_t *ctx, const synth_input_t *in,
                                          float *restrict l, float *restrict r, uint32_t n) {
     const synth_patch_t *p = v->patch;
@@ -618,26 +689,10 @@ void TILES_AUDIO_HOT(synth_voice_render)(synth_voice_t *v, const synth_context_t
     for (uint32_t base = 0; base < n; base += SYNTH_CTRL) {
         ctrl_t c;
         control(v, ctx, in, bank, copies, &c);
-        switch (copies * 2u + (stereo ? 1u : 0u)) {
-        case 4u:
-            osc(v, &c, gl, gr, 0u, 2u, false, false, false, al, ar);
-            break;
-        case 5u:
-            osc(v, &c, gl, gr, 0u, 2u, true, true, false, al, ar);
-            break;
-        case 6u:
-            osc(v, &c, gl, gr, 0u, 3u, false, false, false, al, ar);
-            break;
-        case 7u:
-            osc(v, &c, gl, gr, 0u, 3u, true, true, false, al, ar);
-            break;
-        case 2u:
-        case 3u:
-            osc(v, &c, gl, gr, 0u, 1u, false, false, false, al, ar);
-            break;
-        default:
-            osc_wide(v, &c, gl, gr, copies, stereo, al, ar);
-            break;
+        if (v->cubic) {
+            osc_any(v, &c, gl, gr, copies, stereo, al, ar, true);
+        } else {
+            osc_any(v, &c, gl, gr, copies, stereo, al, ar, false);
         }
         const float scale = shaped ? unit * (1.0f + v->drive_now) : unit;
         const synth_fold_t fold = synth_fold_for(folds ? v->fold_now : 0.0f);

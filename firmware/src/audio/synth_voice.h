@@ -127,6 +127,7 @@ typedef struct {
     uint32_t rng;
     uint32_t sub_phase, sub_inc;
     uint32_t sub_offset, sub_fshift; /* its mip level for the pitch */
+    bool cubic, sub_cubic;  /* their copies are read cubically (wavetable.h) */
     float lfo2_phase, lfo2_held, lfo2_step;
     /* The drive's and folder's last input, per channel (synth_sat_adaa()). */
     float sat_x[2], fold_x[2];

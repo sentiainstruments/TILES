@@ -2,18 +2,21 @@
 
 /* Band-limited wavetables: each frame is stored once per octave, every
  * copy holding only the harmonics that stay below Nyquist for the notes
- * it plays (a mip-map), so the oscillator reads one copy with linear
- * interpolation and never aliases. Frames are built from spectra at load
- * by inverse FFT. 16-bit, in RAM. */
+ * it plays (a mip-map). The three longest copies (256, 128, 64
+ * harmonics: notes under ~435 Hz) are 4x their harmonics, read with a
+ * cubic B-spline; the shorter ones 8x and 16x, read linearly.
+ * Frames are built from spectra at load by inverse FFT. 16-bit, in RAM. */
 
 #include <stdbool.h>
 #include <stdint.h>
 
 #define TILES_WT_FRAMES 8u
-#define TILES_WT_LEVELS 8u /* 128, 64 ... 1 harmonics */
-#define TILES_WT_TOP_HARMONICS 128u
-/* Every level of one frame, guard points included (tiles_wt_level_bits()). */
-#define TILES_WT_FRAME_SAMPLES 2376u
+#define TILES_WT_LEVELS 9u /* 256, 128 ... 1 harmonics */
+#define TILES_WT_TOP_HARMONICS 256u
+#define TILES_WT_CUBIC_LEVELS 3u /* the copies read with cubic interpolation */
+/* Every level of one frame, guard points included: one before a copy's
+ * start, two after it (tiles_wt_level_offset() is its first sample). */
+#define TILES_WT_FRAME_SAMPLES 2651u
 
 /* Interleaved: sample i of every frame side by side, so one pointer reaches
  * the two frames a voice crossfades and the next sample of each. */
