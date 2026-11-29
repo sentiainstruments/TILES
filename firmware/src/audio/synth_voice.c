@@ -49,6 +49,8 @@ void synth_voice_start(synth_voice_t *v, const synth_patch_t *patch, const synth
     if (!sounding) {
         v->rng = seed | 1u;
         uint32_t copies = copies_of(patch);
+        copies = v->copies_cap != 0u && v->copies_cap < copies ? v->copies_cap : copies;
+        v->copies = (uint8_t)copies;
         for (uint32_t i = 0; i < SYNTH_UNISON_MAX; i++) {
             /* Up to 3: copies at -d, +d and 0 (the centre last: one copy
              * plays straight); more: evenly from -d to +d (a supersaw). */
@@ -693,7 +695,7 @@ void TILES_AUDIO_HOT(synth_voice_render)(synth_voice_t *v, const synth_context_t
         v->amp.stage = SYNTH_ENV_IDLE; /* its bank isn't in RAM (yet): the voice ends */
         return;
     }
-    const uint32_t copies = copies_of(p);
+    const uint32_t copies = v->copies != 0u ? v->copies : copies_of(p);
     const bool stereo = copies > 1u && p->width > 0.0f;
     /* Over 3 copies always through their gains: summed bare, 7 Q14
      * samples would overflow. */

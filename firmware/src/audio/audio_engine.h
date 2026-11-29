@@ -74,6 +74,8 @@ uint32_t tiles_audio_engine_track_cost(uint8_t track);
 
 /* Voices the load guard has ended since boot. */
 uint32_t tiles_audio_engine_shed_count(void);
+/* Notes that started with fewer unison copies to fit the budget, since init. */
+uint32_t tiles_audio_engine_thinned_count(void);
 
 /* The master since boot, per channel: the mix's loudest sample before its
  * soft clip (1.0 = full scale), samples over 1.0 (squeezed by the clip,

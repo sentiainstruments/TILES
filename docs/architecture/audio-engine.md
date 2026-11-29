@@ -54,7 +54,14 @@ never breaks up.
    its engine's measured figure and then follows live timing: every
    block, core 1 times each track's voices. An engine people program
    needs no figure up front; it is measured as it plays.
-3. **A note that doesn't fit takes room**, as many voices as it needs: a
+3. **A wide unison note that doesn't fit starts thinner** (owner,
+   2026-11-24): 5 copies, then 3, before anything is taken, so a chord
+   stays whole, a little less thick in a busy moment. A voice's cost is
+   its track's times its share, (3 + copies) / (3 + the sound's copies):
+   the 3 a first guess at a voice's work besides its copies. The live
+   timing divides by the shares, so thinned notes don't make a sound look
+   cheaper than it is. `tiles_audio_engine_thinned_count()`.
+4. **A note that doesn't fit takes room**, as many voices as it needs: a
    full track (8) gives from itself first, so a played note takes its
    lane's voice. Otherwise a releasing tail anywhere, this track's oldest
    sequencer note, the oldest sequencer note anywhere, then (for a played
@@ -62,7 +69,7 @@ never breaks up.
    never takes a played one; if it can't fit it is skipped and takes
    nothing. A heavy FM note may take two wavetable voices' room. A taken
    voice fades over 5 ms.
-4. **The live guard holds 90 %.** The voices' load, smoothed over ~8
+5. **The live guard holds 90 %.** The voices' load, smoothed over ~8
    16-frame blocks (2.7 ms, so a USB interrupt in one block isn't an
    overload), over it three blocks running ends the quietest voice over
    5 ms: the worst case is a shortened tail, never a click in a
@@ -71,7 +78,7 @@ never breaks up.
    engine's cost follows, so fewer voices are let in after. A block a
    flash write paused is neither counted nor learned from. `audio.shed`
    and `audio.cost` in INFO show it working.
-5. **Saves never break the sound.** No erase while the clock runs or the
+6. **Saves never break the sound.** No erase while the clock runs or the
    sound rings; pages go out at least 8 ms apart, so at 90 % core 1
    refills its 3 ms of audio between them.
 
@@ -194,7 +201,7 @@ this is less than their sum)
 4. **Drums are samples** (the sampler), not synthesized: five ringing
    cost less than three synthesized hits did, a metallic hat alone ~460.
 5. A grain cloud is 12-16 grains (~900-1,200 cycles), not 24.
-6. **Samples stream from flash into RAM by DMA** (the XIP stream
+7. **Samples stream from flash into RAM by DMA** (the XIP stream
    FIFO, in long sequential reads), and a slot at its own pitch plays
    without interpolation. Measure both with the soak before settling.
 

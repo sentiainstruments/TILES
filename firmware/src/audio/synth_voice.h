@@ -128,6 +128,8 @@ typedef struct {
     uint32_t sub_phase, sub_inc;
     uint32_t sub_offset, sub_fshift; /* its mip level for the pitch */
     bool cubic, sub_cubic;  /* their copies are read cubically (wavetable.h) */
+    uint8_t copies_cap;     /* set before a start: at most this many copies (0: the sound's) */
+    uint8_t copies;         /* the copies it plays */
     float lfo2_phase, lfo2_held, lfo2_step;
     /* The drive's and folder's last input, per channel (synth_sat_adaa()). */
     float sat_x[2], fold_x[2];

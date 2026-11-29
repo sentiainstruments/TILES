@@ -42,6 +42,7 @@ typedef struct {
     bool lane;      /* a sequencer lane's note, not a played one */
     bool fast;      /* ended by the load guard: a short release */
     bool marked;    /* chosen to give way, while a note-on decides */
+    float share;    /* its part of its track's cost: less when it started with fewer copies */
     float velocity; /* 0..1 */
     float poly;     /* poly pressure 0..1 */
     uint32_t age;
@@ -149,6 +150,10 @@ static float s_cost[TILES_AUDIO_TRACKS];
 static uint32_t s_over_blocks;
 static float s_load; /* cycles a sample, fading voices left out, smoothed */
 static uint32_t s_shed;
+static uint32_t s_thinned;
+/* A voice's work besides its unison copies, in copies: what thinning a
+ * note saves (a first guess; the live timing learns the rest). */
+#define THIN_FIXED 3.0f
 static tiles_audio_master_t s_master;
 
 /* A voice of any engine. */
@@ -529,6 +534,10 @@ TILES_AUDIO_COLD void tiles_audio_engine_set_track_cost(uint8_t track, uint32_t 
 
 uint32_t tiles_audio_engine_track_cost(uint8_t track) {
     return track < TILES_AUDIO_TRACKS ? (uint32_t)(s_cost[track] + 0.5f) : 0u;
+}
+
+uint32_t tiles_audio_engine_thinned_count(void) {
+    return s_thinned;
 }
 
 uint32_t tiles_audio_engine_shed_count(void) {
@@ -926,11 +935,23 @@ static voice_t *next_victim(uint8_t track, bool played, bool from_track) {
     return v;
 }
 
-/* Every voice has a cost (its track's, measured live); the voices together
- * stay inside the budget. A note that doesn't fit takes room in the order
- * above, as many voices as it needs; if they aren't enough it is skipped
- * and nothing is taken (NULL). */
-static voice_t *voice_for_note_on(uint8_t channel, uint8_t note, uint8_t track, bool lane) {
+/* A wavetable voice of `copies` unison copies, against the sound's full count. */
+static float thin_share(const synth_patch_t *p, uint32_t copies) {
+    uint32_t full = p->unison < 1u ? 1u : p->unison;
+    if (p->engine != SYNTH_ENGINE_WAVETABLE || copies >= full) {
+        return 1.0f;
+    }
+    return (THIN_FIXED + (float)copies) / (THIN_FIXED + (float)full);
+}
+
+/* Every voice has a cost (its track's, measured live, times its share);
+ * the voices together stay inside the budget. A wide unison note that
+ * doesn't fit starts thinner first (5, then 3 copies: a chord stays whole,
+ * a little less thick); still too big, it takes room in the order above,
+ * as many voices as it needs; if they aren't enough it is skipped and
+ * nothing is taken (NULL). `copies` gets the thinner count, or 0. */
+static voice_t *voice_for_note_on(uint8_t channel, uint8_t note, uint8_t track, bool lane, uint8_t *copies) {
+    *copies = 0u;
     voice_t *free_voice = NULL;
     uint32_t on_track = 0;
     float load = 0.0f;
@@ -948,7 +969,7 @@ static voice_t *voice_for_note_on(uint8_t channel, uint8_t note, uint8_t track, 
         if (v->channel == channel && v->note == note) {
             return v; /* the same note again: retrigger, never two */
         }
-        load += s_cost[v->track];
+        load += s_cost[v->track] * v->share;
         on_track += v->track == track ? 1u : 0u;
     }
     bool played = !lane;
@@ -956,6 +977,15 @@ static voice_t *voice_for_note_on(uint8_t channel, uint8_t note, uint8_t track, 
     float need = s_cost[track];
     if (!track_full && free_voice != NULL && load + need <= s_budget) {
         return free_voice;
+    }
+    const synth_patch_t *p = s_track_sound[track];
+    static const uint8_t k_thinner[2] = {5u, 3u};
+    for (uint32_t i = 0; i < 2u && !track_full && free_voice != NULL; i++) {
+        if (k_thinner[i] < p->unison && load + need * thin_share(p, k_thinner[i]) <= s_budget) {
+            *copies = k_thinner[i];
+            s_thinned++;
+            return free_voice;
+        }
     }
     voice_t *first = NULL;
     bool fits = false;
@@ -965,7 +995,7 @@ static voice_t *voice_for_note_on(uint8_t channel, uint8_t note, uint8_t track, 
             break;
         }
         v->marked = true;
-        load -= s_cost[v->track];
+        load -= s_cost[v->track] * v->share;
         if (first == NULL) {
             first = v;
         }
@@ -1007,7 +1037,7 @@ static synth_input_t voice_input(const voice_t *v) {
 }
 
 static void start_voice(voice_t *v, uint8_t channel, uint8_t note, uint8_t velocity, uint8_t track, bool lane,
-                        bool legato) {
+                        bool legato, uint8_t copies) {
     v->state = VOICE_ON;
     v->channel = channel;
     v->note = note;
@@ -1032,8 +1062,10 @@ static void start_voice(voice_t *v, uint8_t channel, uint8_t note, uint8_t veloc
         bool sounding = same_sound && tiles_grain_voice_active(&v->u.gr);
         tiles_grain_voice_start(&v->u.gr, patch, &in, s_age * 2654435761u, sounding, legato);
     } else {
+        v->u.sv.copies_cap = copies;
         synth_voice_start(&v->u.sv, patch, &in, s_age * 2654435761u, legato);
     }
+    v->share = patch->engine == SYNTH_ENGINE_WAVETABLE ? thin_share(patch, v->u.sv.copies) : 1.0f;
 }
 
 /* A mono track's one voice (sounding, or its tail). */
@@ -1078,13 +1110,14 @@ static void note_on(uint8_t channel, uint8_t note, uint8_t velocity) {
         voice_t *v = mono_voice(track);
         if (v != NULL) {
             bool legato = patch->voice_mode == SYNTH_LEGATO && held_before && v->state != VOICE_RELEASE;
-            start_voice(v, channel, note, velocity, track, lane, legato);
+            start_voice(v, channel, note, velocity, track, lane, legato, 0u);
             return;
         }
     }
-    voice_t *v = voice_for_note_on(channel, note, track, lane);
+    uint8_t copies;
+    voice_t *v = voice_for_note_on(channel, note, track, lane, &copies);
     if (v != NULL) {
-        start_voice(v, channel, note, velocity, track, lane, false);
+        start_voice(v, channel, note, velocity, track, lane, false, copies);
     }
 }
 
@@ -1097,7 +1130,7 @@ static void note_off(uint8_t channel, uint8_t note) {
         if (v != NULL && v->channel == channel && v->note == note && v->state == VOICE_ON && s_mono_count[track] > 0u) {
             /* Back to the newest note still held, gliding. */
             held_note_t h = s_mono_held[track][s_mono_count[track] - 1u];
-            start_voice(v, h.channel, h.note, h.velocity, track, lane, true);
+            start_voice(v, h.channel, h.note, h.velocity, track, lane, true, 0u);
             return;
         }
     }
@@ -1205,19 +1238,19 @@ static void TILES_AUDIO_HOT(render_voice)(voice_t *v, float *l, float *r, uint32
  * then the oldest played note). A voice fading out (5 ms) is left out of
  * the load: counted, the guard would end another while it fades, then
  * another (a 7-voice chord once lost 6). */
-static void TILES_AUDIO_HOT(guard)(const float *track_cycles, const uint32_t *track_voices,
-                                   const uint32_t *track_fading, uint32_t n) {
+static void TILES_AUDIO_HOT(guard)(const float *track_cycles, const float *track_shares, const float *track_fading,
+                                   uint32_t n) {
     float total = 0.0f, fading = 0.0f;
     for (uint32_t t = 0; t < TILES_AUDIO_TRACKS; t++) {
         total += track_cycles[t];
-        fading += (float)track_fading[t] * s_cost[t];
+        fading += track_fading[t] * s_cost[t];
     }
     if (total > s_core_cycles * (float)n * PAUSED_RATIO) {
         return; /* paused (a flash write): neither learned from nor counted */
     }
     for (uint32_t t = 0; t < TILES_AUDIO_TRACKS; t++) {
-        if (track_voices[t] > 0u) {
-            float per_voice = track_cycles[t] / ((float)track_voices[t] * (float)n);
+        if (track_shares[t] > 0.0f) { /* a full voice's cost: thinned ones count their share */
+            float per_voice = track_cycles[t] / (track_shares[t] * (float)n);
             s_cost[t] += (per_voice - s_cost[t]) * COST_SMOOTHING;
         }
     }
@@ -1241,7 +1274,7 @@ static void TILES_AUDIO_HOT(guard)(const float *track_cycles, const uint32_t *tr
         v->state = VOICE_RELEASE;
         v->fast = true;
         voice_kill(v);
-        s_load -= s_cost[v->track]; /* its fade isn't load from here */
+        s_load -= s_cost[v->track] * v->share; /* its fade isn't load from here */
         s_shed++;
     }
 }
@@ -1252,7 +1285,7 @@ static void TILES_AUDIO_HOT(guard)(const float *track_cycles, const uint32_t *tr
 static void TILES_AUDIO_HOT(render_block)(int32_t *out_lr, uint32_t n) {
     float track_cycles[TILES_AUDIO_TRACKS] = {0};
     uint32_t track_voices[TILES_AUDIO_TRACKS] = {0};
-    uint32_t track_fading[TILES_AUDIO_TRACKS] = {0};
+    float track_shares[TILES_AUDIO_TRACKS] = {0}, track_fading[TILES_AUDIO_TRACKS] = {0};
     for (uint32_t t = 0; t < TILES_AUDIO_TRACKS; t++) {
         float *tl = s_track_l[t], *tr = s_track_r[t];
         memset(tl, 0, n * sizeof(float));
@@ -1261,9 +1294,10 @@ static void TILES_AUDIO_HOT(render_block)(int32_t *out_lr, uint32_t n) {
         for (uint32_t vi = 0; vi < TILES_AUDIO_VOICES; vi++) {
             voice_t *v = &s_voice[vi];
             if (v->state != VOICE_OFF && v->track == t) {
-                track_fading[t] += v->fast ? 1u : 0u;
+                track_fading[t] += v->fast ? v->share : 0.0f;
                 render_voice(v, tl, tr, n);
                 track_voices[t]++;
+                track_shares[t] += v->share;
             }
         }
         if (s_now_us != NULL) {
@@ -1271,7 +1305,7 @@ static void TILES_AUDIO_HOT(render_block)(int32_t *out_lr, uint32_t n) {
         }
     }
     if (s_now_us != NULL) {
-        guard(track_cycles, track_voices, track_fading, n);
+        guard(track_cycles, track_shares, track_fading, n);
     }
 
     uint32_t fx_t0 = s_now_us != NULL ? s_now_us() : 0u;

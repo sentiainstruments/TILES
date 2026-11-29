@@ -379,8 +379,41 @@ static void test_bank_voice(void) {
     CHECK(!tiles_audio_engine_sound_load(1u, 23u), "an empty slot loaded");
 }
 
+/* A wide unison note that doesn't fit starts thinner before anything is
+ * taken: three supersaw voices at 400 fill 1,200 of 1,447; the fourth
+ * fits with 3 copies (60 %), the fifth doesn't and takes a voice. */
+static void test_thinning(void) {
+    reset();
+    uint8_t slot = 0xFFu;
+    for (uint8_t p = 0; p < TILES_PRESET_SLOTS; p++) {
+        char name[TILES_PRESET_NAME_MAX + 1u];
+        tiles_preset_name(p, name);
+        if (strcmp(name, "super") == 0) {
+            slot = p;
+        }
+    }
+    CHECK(slot != 0xFFu, "no factory sound named super");
+    tiles_audio_engine_set_patch(1u, slot);
+    costs(400u);
+    uint32_t thinned = tiles_audio_engine_thinned_count();
+    for (uint8_t i = 0; i < 4u; i++) {
+        tiles_audio_engine_midi(ON(MELODIC), (uint8_t)(48u + 4u * i), 100);
+    }
+    CHECK(tiles_audio_engine_track_voices(1u) == 4u, "4 supersaw notes: %u sound", tiles_audio_engine_track_voices(1u));
+    CHECK(tiles_audio_engine_thinned_count() == thinned + 1u, "%u notes thinned, want 1",
+          tiles_audio_engine_thinned_count() - thinned);
+    render(SECOND / 10u);
+    tiles_audio_engine_midi(ON(MELODIC), 72, 100);
+    render(SECOND / 10u);
+    CHECK(tiles_audio_engine_track_voices(1u) == 4u, "a fifth note: %u sound, want 4 (one taken)",
+          tiles_audio_engine_track_voices(1u));
+    CHECK(tiles_audio_engine_thinned_count() == thinned + 1u, "the fifth thinned too");
+    printf("  thinning: a fourth supersaw note fits with 3 copies, a fifth takes a voice\n");
+}
+
 int main(void) {
     test_bank_voice();
+    test_thinning();
     test_silence_and_format();
     test_pitch_and_bend();
     test_release_and_sustain();
