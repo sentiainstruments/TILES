@@ -862,7 +862,7 @@ const synth_patch_t g_factory_presets[TILES_PRESET_FACTORY_SLOTS] = {
         .amp = {800.0f, 2000.0f, 0.85f, 3000.0f}, .mod = {1.0f, 100.0f, 1.0f, 100.0f},
         .lfo = {SYNTH_LFO_SINE, false, 0.2f, false, 0.0f},
         .voice_mode = SYNTH_POLY,
-        .level = 0.5f, .velocity_level = 0.3f, .pressure_level = 1.016f,
+        .level = 0.5f, .velocity_level = 0.3f, .pressure_level = 1.45f,
         .lfo2 = {SYNTH_LFO_SINE, false, 5.0f, false, 500.0f}, .lfo2_cents = 8.0f,
         .fx = {.reverb = 0.8f, .delay = 0.2f, .chorus = 0.3f},
         .slide_oct = 1.494f,

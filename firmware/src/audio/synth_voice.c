@@ -27,6 +27,9 @@ static const float k_unison_norm[SYNTH_UNISON_MAX + 1u] = {1.0f, 1.0f, 0.78f, 0.
 #define DRIFT_STEP_CHANCE ((uint32_t)(DRIFT_CHANCE * (float)SYNTH_CTRL * 4294967296.0f))
 /* Never a pitch or cutoff: the first step works them out. */
 #define UNSET (-1000.0f)
+/* A voice's own cutoff and envelope times: +-0.03 octaves (2 %), +-3 %. */
+#define VAR_OCT 0.03f
+#define VAR_ENV 0.03f
 
 static float ms_coef(float ms) {
     if (ms <= 0.0f) {
@@ -101,6 +104,9 @@ void synth_voice_start(synth_voice_t *v, const synth_patch_t *patch, const synth
         v->lfo2_step = patch->lfo2.synced ? 1.0f / (rate2 * STEPS_PER_S) : rate2 / STEPS_PER_S;
         v->lfo2_phase = 0.0f;
         v->lfo2_held = 0.0f;
+        /* Its own cutoff (+-2 %) and envelope times (+-3 %): rich, not loose. */
+        v->var_oct = synth_rand_bipolar(&v->rng) * VAR_OCT;
+        v->var_env = 1.0f + synth_rand_bipolar(&v->rng) * VAR_ENV;
     }
     /* Glide on a legato step, or always in mono mode. */
     bool glide = legato || (sounding && patch->voice_mode == SYNTH_MONO);
@@ -110,8 +116,15 @@ void synth_voice_start(synth_voice_t *v, const synth_patch_t *patch, const synth
     }
     v->oct_base = patch->velocity_oct * in->velocity;
     v->level_base = patch->level * (1.0f - patch->velocity_level + patch->velocity_level * in->velocity * in->velocity);
-    synth_env_start(&v->amp, &patch->amp, !legato);
-    synth_env_start(&v->mod, &patch->mod, !legato);
+    synth_adsr_t amp = patch->amp, mod = patch->mod;
+    amp.attack_ms *= v->var_env;
+    amp.decay_ms *= v->var_env;
+    amp.release_ms *= v->var_env;
+    mod.attack_ms *= v->var_env;
+    mod.decay_ms *= v->var_env;
+    mod.release_ms *= v->var_env;
+    synth_env_start(&v->amp, &amp, !legato);
+    synth_env_start(&v->mod, &mod, !legato);
     if (!legato) {
         v->elapsed_steps = 0;
         if (patch->lfo.retrigger) {
@@ -235,7 +248,7 @@ INLINE void control(synth_voice_t *v, const synth_context_t *ctx, const synth_in
     c->table = &bank->data[v->table_offset + (uint32_t)fi];
 
     /* Filter */
-    float oct = v->oct_base + p->env_oct * mod + p->pressure_oct * pressure + p->slide_oct * slide + p->lfo_oct * lfo +
+    float oct = v->var_oct + v->oct_base + p->env_oct * mod + p->pressure_oct * pressure + p->slide_oct * slide + p->lfo_oct * lfo +
                 p->key_track * (1.0f / 12.0f) * (semis - 60.0f);
     if (v->lfo2_used) {
         oct += p->lfo2_oct * lfo2;

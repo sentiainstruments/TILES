@@ -124,6 +124,7 @@ typedef struct {
     float level;            /* last control step's output level */
     float wave_pos;         /* last control step's frame position */
     float drift, drift_target;
+    float var_oct, var_env; /* its own cutoff offset and envelope-time scale, drawn at a new note */
     uint32_t rng;
     uint32_t sub_phase, sub_inc;
     uint32_t sub_offset, sub_fshift; /* its mip level for the pitch */

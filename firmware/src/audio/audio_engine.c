@@ -43,6 +43,7 @@ typedef struct {
     bool fast;      /* ended by the load guard: a short release */
     bool marked;    /* chosen to give way, while a note-on decides */
     float share;    /* its part of its track's cost: less when it started with fewer copies */
+    float detune;   /* its own few cents, drawn at each note (VOICE_DETUNE) */
     float velocity; /* 0..1 */
     float poly;     /* poly pressure 0..1 */
     uint32_t age;
@@ -154,6 +155,10 @@ static uint32_t s_thinned;
 /* A voice's work besides its unison copies, in copies: what thinning a
  * note saves (a first guess; the live timing learns the rest). */
 #define THIN_FIXED 3.0f
+/* Each note's own pitch, +- this many semitones (2 cents): voices that
+ * differ a little, as an analog polysynth's do (theirs +-5-10 cents),
+ * enough to be rich, not to sound out of tune. */
+#define VOICE_DETUNE 0.02f
 static tiles_audio_master_t s_master;
 
 /* A voice of any engine. */
@@ -1032,12 +1037,16 @@ static voice_t *voice_for_note_on(uint8_t channel, uint8_t note, uint8_t track, 
 
 static synth_input_t voice_input(const voice_t *v) {
     float pressure = s_pressure[v->channel] > v->poly ? s_pressure[v->channel] : v->poly;
-    synth_input_t in = {(float)v->note + s_bend[v->channel], v->velocity, pressure, s_slide[v->channel]};
+    synth_input_t in = {(float)v->note + s_bend[v->channel] + v->detune, v->velocity, pressure, s_slide[v->channel]};
     return in;
 }
 
 static void start_voice(voice_t *v, uint8_t channel, uint8_t note, uint8_t velocity, uint8_t track, bool lane,
                         bool legato, uint8_t copies) {
+    if (!legato) { /* a glide keeps its note's pitch offset */
+        uint32_t h = (s_age + 1u) * 2654435761u;
+        v->detune = ((float)(h >> 8) * (2.0f / 16777216.0f) - 1.0f) * VOICE_DETUNE;
+    }
     v->state = VOICE_ON;
     v->channel = channel;
     v->note = note;

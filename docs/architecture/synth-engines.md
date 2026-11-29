@@ -298,6 +298,17 @@ linear reads of the short copies come out at most 0.45 dB bright up
 top). Notes A4-C7 on every bank: the bright ones' worst off-harmonic
 energy -41..-58 dB -> -63..-77 dB (neuro -43 -> -67, glass -46 -> -67).
 
+## Voices that differ a little (2026-11-28)
+
+Each new note draws its own pitch (+-2 cents, every engine:
+`VOICE_DETUNE` in audio_engine.c), and a wavetable voice its own cutoff
+(+-0.03 octaves, 2 %) and envelope times (+-3 %): an analog polysynth's
+voices differ by +-5-10 cents and their filters too (Sequential's
+figures); this is kept to a third of that, enough that a chord is rich
+and never out of tune (owner: "not too far, just to be rich"). A glide
+keeps its note's offsets. ghost's pressure level 1.016 -> 1.45 to stay
+in the expression rule.
+
 ## The effects' half rate, filtered properly (2026-11-28)
 
 The plate and the delay run at 24 kHz. Their sends went down and the
