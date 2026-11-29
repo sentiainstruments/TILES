@@ -83,7 +83,12 @@ never breaks up.
    cycles a second. The overnight soak of 2026-11-29 measured the
    effects up to 1,279 with four driven tracks; voices filled the fixed
    reserve's room, core 1 peaked at 94 % and fell behind 8 times in
-   2.5 hours (`audio.underruns`).
+   2.5 hours (`audio.underruns`). The same arrangement for 2 hours with
+   the reserve following (unit 4, 96dab8f): 0 underruns, a 82 % peak
+   (p99 80 %), the effects up to 1,247; the cost is fewer voices
+   (7.1 on average, from 8.1) and the guard ending more (113 an hour,
+   from 63), most in pads and long tails (dust, gong, brass, whisper,
+   halo, keys).
 2. **Voices share the rest by cost.** Every voice counts its engine's
    cycles per sample, and all of them together stay under 85 % of core 1
    (1,456 cycles for voices at 150 MHz). Each track's cost starts from
