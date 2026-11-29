@@ -444,7 +444,7 @@ playing a slot doesn't change when the slot is written: choose it again
 **The record** (version 1):
 
 508 bytes, little-endian, fixed offsets; floats are IEEE 754 single.
-Version 1. Bytes past 492 are 0 (later versions add fields there; a
+Version 1. Bytes past 504 are 0 (later versions add fields there; a
 reader takes 0 as "off", so a record written before a block existed
 plays as it did). A record is refused if the marker or version
 is wrong, the name is empty or not printable ASCII, an enum is out of
@@ -469,7 +469,8 @@ range, or a float isn't finite; floats out of their range are clamped
 | 424 | 4 | sub shape (0 sine, 1 square), LFO 2 shape, LFO 2 flags (2 synced, 4 retrigger), 0 |
 | 428 | 28 | 7 floats: noise, sub, LFO 2 rate, lfo2_oct, lfo2_wave, lfo2_cents, lfo2_level |
 | 456 | 36 | 9 floats: drive_env, fold_env, res_env (the mod envelope on the drive, fold and resonance), hp_hz (a high-pass before the filter, 0 off), hp_resonance, hp_follow (its share of the filter's movement), body (the band-pass's low-pass mixed in, 0-1), amp hold_ms, mod hold_ms (the top held before the decay, 0-1000) |
-| 492 | 16 | 0 |
+| 492 | 12 | Macro 1, the rest of what pressure moves (with pressure_level, pressure_oct, wave_pressure above; granular: size, density and spray_pressure; FM: pressure_db): 3 floats added at full pressure, pressure_res (to the resonance, -1 to 1), pressure_drive (to the drive, -8 to 8), pressure_fold (to the fold, -1 to 1); granular sounds take only pressure_res. 0 in a record from before them: pressure moves none of them |
+| 504 | 4 | 0 |
 
 The fields are the firmware's `synth_patch_t`, `tiles_grain_params_t` and
 `tiles_fm_patch_t` (`firmware/src/audio/synth_voice.h`, `grain_voice.h`,
