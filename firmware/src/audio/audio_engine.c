@@ -148,6 +148,11 @@ static float s_clk_mhz;
 static float s_core_cycles;  /* the whole of core 1 per sample */
 static float s_budget;       /* what synth voices may take: target minus the reserve */
 static float s_ceiling;      /* what the guard holds them to */
+static float s_target_cycles, s_ceiling_cycles; /* the same before the reserve */
+static float s_fx_held; /* the effects' cost at its recent most */
+/* Down 200 cycles a second: a voice let in while the effects rest
+ * would meet them waking. */
+#define FX_HELD_FALL (200.0f / (float)TILES_AUDIO_RATE_HZ)
 static float s_cost[TILES_AUDIO_TRACKS];
 static uint32_t s_over_blocks;
 static float s_load; /* cycles a sample, fading voices left out, smoothed */
@@ -493,8 +498,11 @@ TILES_AUDIO_COLD void tiles_audio_engine_init(uint8_t bend_range_semitones, uint
     s_now_us = now_us;
     s_clk_mhz = (float)clk_mhz;
     s_core_cycles = (float)clk_mhz * 1000000.0f / (float)TILES_AUDIO_RATE_HZ;
-    s_budget = s_core_cycles * (float)TILES_AUDIO_TARGET_PCT / 100.0f - (float)TILES_AUDIO_RESERVE_CYCLES;
-    s_ceiling = s_core_cycles * (float)TILES_AUDIO_CEILING_PCT / 100.0f - (float)TILES_AUDIO_RESERVE_CYCLES;
+    s_target_cycles = s_core_cycles * (float)TILES_AUDIO_TARGET_PCT / 100.0f;
+    s_ceiling_cycles = s_core_cycles * (float)TILES_AUDIO_CEILING_PCT / 100.0f;
+    s_budget = s_target_cycles - (float)TILES_AUDIO_RESERVE_CYCLES;
+    s_ceiling = s_ceiling_cycles - (float)TILES_AUDIO_RESERVE_CYCLES;
+    s_fx_held = 0.0f;
     for (uint32_t t = 0; t < TILES_AUDIO_TRACKS; t++) {
         uint8_t slot = g_factory_track_default[t];
         if (!tiles_preset_get(slot, &s_sound[t][0])) {
@@ -1356,7 +1364,13 @@ static void TILES_AUDIO_HOT(render_block)(int32_t *out_lr, uint32_t n) {
     tiles_fx_busses(chorus_in, delay_in, reverb_in, mix_l, mix_r, n, s_ctx.beats_per_second);
     if (s_now_us != NULL) {
         float per_sample = (float)(s_now_us() - fx_t0) * s_clk_mhz / (float)n;
-        s_fx_cost += (per_sample - s_fx_cost) * COST_SMOOTHING;
+        if (per_sample < s_core_cycles * PAUSED_RATIO) { /* a flash write's pause isn't the effects */
+            s_fx_cost += (per_sample - s_fx_cost) * COST_SMOOTHING;
+        }
+        s_fx_held = __builtin_fmaxf(s_fx_cost, s_fx_held - FX_HELD_FALL * (float)n);
+        float reserve = __builtin_fmaxf((float)TILES_AUDIO_RESERVE_CYCLES, s_fx_held + (float)TILES_AUDIO_RESERVE_REST);
+        s_budget = s_target_cycles - reserve;
+        s_ceiling = s_ceiling_cycles - reserve;
     }
 
     if (s_click.amp > 1e-4f) { /* after the effects: never in a reverb */

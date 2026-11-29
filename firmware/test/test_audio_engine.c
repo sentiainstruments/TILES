@@ -332,6 +332,23 @@ static void test_guard(void) {
     CHECK(tiles_audio_engine_track_voices(1u) < 4u, "an ended voice still sounds");
 }
 
+/* Effects timed at 100 us a block (937 cycles a sample at 150 MHz): the
+ * reserve becomes 937 + 410, so voices of 120 fit 10 (85 % of 3,125 is
+ * 2,656, minus 1,347), not the fixed reserve's 13. */
+static void test_reserve_follows_effects(void) {
+    tiles_audio_engine_init(12u, 150u, slow_clock);
+    pure_everywhere();
+    render(SECOND / 2u);
+    costs(120u);
+    for (uint8_t i = 0; i < 4u; i++) {
+        tiles_audio_engine_midi(ON(LANE1), (uint8_t)(40u + i), 100);
+        tiles_audio_engine_midi(ON(CHORDS), (uint8_t)(60u + i), 100);
+        tiles_audio_engine_midi(ON(PHYSICS), (uint8_t)(80u + i), 100);
+    }
+    CHECK(tiles_audio_engine_active_voices() == 10u, "slow effects left room for %u voices, want 10",
+          tiles_audio_engine_active_voices());
+}
+
 static void test_ring(void) {
     uint32_t storage[8];
     tiles_spsc_t r;
@@ -421,6 +438,7 @@ int main(void) {
     test_tracks();
     test_voices();
     test_guard();
+    test_reserve_follows_effects();
     test_ring();
     if (s_failures) {
         printf("test_audio_engine: %d failure(s)\n", s_failures);

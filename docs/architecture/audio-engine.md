@@ -66,7 +66,13 @@ never breaks up.
    plate and delay run at 24 kHz, plus ~120 a driven track; drum samples
    ~65 each; at most 644 live in a soak with four driven tracks). Voices never take it,
    so the effects stay at full quality. The sampler rings 5 at most
-   (`TILES_AUDIO_DRUM_VOICES`).
+   (`TILES_AUDIO_DRUM_VOICES`). The reserve follows the effects' live
+   timing when they measure more: their recent most plus 410 for the
+   master and drums (`TILES_AUDIO_RESERVE_REST`), up at once, down 200
+   cycles a second. The overnight soak of 2026-11-29 measured the
+   effects up to 1,279 with four driven tracks; voices filled the fixed
+   reserve's room, core 1 peaked at 94 % and fell behind 8 times in
+   2.5 hours (`audio.underruns`).
 2. **Voices share the rest by cost.** Every voice counts its engine's
    cycles per sample, and all of them together stay under 85 % of core 1
    (1,456 cycles for voices at 150 MHz). Each track's cost starts from

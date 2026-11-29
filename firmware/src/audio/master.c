@@ -129,7 +129,9 @@ TILES_AUDIO_ONE_COPY void TILES_AUDIO_HOT(tiles_master_process)(float *l, float 
         for (uint32_t i = 0; i <= LIMIT_BLOCKS; i++) {
             least = __builtin_fminf(least, s.need[i]);
         }
-        float released = hold + (1.0f - hold) * lim_rel_a;
+        /* toward just over 1, stopped at 1: from below, floats stall a hair
+         * short and the limiter never reads as off */
+        float released = __builtin_fminf(1.0f, hold + (1.001f - hold) * lim_rel_a);
         float h = __builtin_fminf(least, released);
         float hold_was = hold, lg = hold, dl = (h - hold) * (1.0f / (float)STEP);
         hold = h;

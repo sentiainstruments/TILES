@@ -26,6 +26,10 @@
 #define TILES_AUDIO_TARGET_PCT 85u
 #define TILES_AUDIO_CEILING_PCT 90u
 #define TILES_AUDIO_RESERVE_CYCLES 1050u
+/* When the effects measure more than the reserve plans for (four driven
+ * tracks reach ~1,300), the reserve is their recent most plus this: the
+ * master and 5 drums. */
+#define TILES_AUDIO_RESERVE_REST 410u
 
 /* Wavetable banks in RAM at once (38 KB each): slot 1 always the classic
  * bank, the others any of the library's (wavetable.h), built on core 0 when

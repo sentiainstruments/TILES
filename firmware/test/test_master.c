@@ -92,6 +92,28 @@ static void test_ceiling(void) {
     CHECK(pk <= TILES_MASTER_CEILING + 1e-6, "bursts peaked %.4f", pk);
 }
 
+/* One hit over the ceiling, then a quiet tone: the limiter lets go fully
+ * and stops counting samples as limited. */
+static void test_limiter_lets_go(void) {
+    sine(1000.0f, 0.01f);
+    for (uint32_t i = 0; i < FS / 10u; i++) {
+        s_l[i] *= 300.0f;
+        s_r[i] *= 300.0f;
+    }
+    tiles_master_init();
+    for (uint32_t i = 0; i < N / 2u; i += 16u) {
+        tiles_master_process(&s_l[i], &s_r[i], 16u);
+    }
+    uint32_t at_1s = tiles_master_limited();
+    for (uint32_t i = N / 2u; i < N; i += 16u) {
+        tiles_master_process(&s_l[i], &s_r[i], 16u);
+    }
+    CHECK(at_1s > 0u, "the hit wasn't limited");
+    CHECK(tiles_master_limited() == at_1s, "still limiting a quiet tone: %u more samples",
+          tiles_master_limited() - at_1s);
+    CHECK(tiles_master_limit_gr_db() == 0.0f, "the limiter held %.6f dB", (double)tiles_master_limit_gr_db());
+}
+
 static void test_bass_detector(void) {
     sine(50.0f, 0.5f);
     run();
@@ -118,6 +140,7 @@ static void test_latency(void) {
 int main(void) {
     test_clean();
     test_ceiling();
+    test_limiter_lets_go();
     test_bass_detector();
     test_latency();
     if (s_failures) {
