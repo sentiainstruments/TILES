@@ -105,10 +105,11 @@ static uint32_t synth_level(const tiles_wt_spectrum_t *s, uint32_t level, float 
     uint32_t harmonics = TILES_WT_TOP_HARMONICS >> level;
     memset(scratch, 0, 2u * len * sizeof(float));
     for (uint32_t h = 1; h <= harmonics; h++) {
-        /* a sin(w + p) = Im(a e^{ip} e^{iw}); a cubic copy holds it over
-         * the B-spline's sinc^4 droop (synth_voice.c read_copy3()) */
+        /* a sin(w + p) = Im(a e^{ip} e^{iw}), held over the B-spline's
+         * sinc^4 droop (synth_voice.c read_copy3(): a single copy's read;
+         * unison's cheaper reads come out at most 0.9 dB bright up top) */
         float a = s->amp[h - 1];
-        if (level < TILES_WT_CUBIC_LEVELS) {
+        {
             float x = PI_F * (float)h / (float)len, sinc = sinf(x) / x;
             a /= sinc * sinc * sinc * sinc;
         }

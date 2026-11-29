@@ -3,8 +3,9 @@
 /* Band-limited wavetables: each frame is stored once per octave, every
  * copy holding only the harmonics that stay below Nyquist for the notes
  * it plays (a mip-map). The three longest copies (256, 128, 64
- * harmonics: notes under ~435 Hz) are 4x their harmonics, read with a
- * cubic B-spline; the shorter ones 8x and 16x, read linearly.
+ * harmonics: notes under ~435 Hz) are 4x their harmonics, the shorter
+ * ones 8x and 16x. A single copy reads every one with a cubic B-spline;
+ * unison reads the 4x ones with a quadratic one, the rest linearly.
  * Frames are built from spectra at load by inverse FFT. 16-bit, in RAM. */
 
 #include <stdbool.h>

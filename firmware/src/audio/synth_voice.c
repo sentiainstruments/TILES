@@ -214,7 +214,6 @@ INLINE void control(synth_voice_t *v, const synth_context_t *ctx, const synth_in
             v->sub_inc = (uint32_t)(fs * 4294967296.0f);
             v->sub_fshift = 32u - tiles_wt_level_bits(sub_level) - 14u;
             v->sub_offset = tiles_wt_level_offset(sub_level) * TILES_WT_FRAMES;
-            v->sub_cubic = sub_level < TILES_WT_CUBIC_LEVELS;
         }
     }
 
@@ -362,10 +361,6 @@ INLINE int32_t read_copy2(const int16_t *t, uint32_t fs, uint32_t ph, uint32_t w
     return (int32_t)((uint32_t)y << 2);
 }
 
-INLINE int32_t read_any(const int16_t *t, uint32_t fs, uint32_t ph, uint32_t w, const bool cubic) {
-    return cubic ? read_copy3(t, fs, ph, w) : read_copy(t, fs, ph, w);
-}
-
 /* Unison's: two to seven copies, whose detuning masks what the cheaper
  * spline lets through; a single copy gets the cubic. */
 INLINE int32_t read_wide(const int16_t *t, uint32_t fs, uint32_t ph, uint32_t w, const bool spline) {
@@ -374,7 +369,7 @@ INLINE int32_t read_wide(const int16_t *t, uint32_t fs, uint32_t ph, uint32_t w,
 
 INLINE int32_t read_copies(const int16_t *t, uint32_t fs, uint32_t ph, uint32_t w, const bool spline,
                            const uint32_t copies) {
-    return copies == 1u ? read_any(t, fs, ph, w, spline) : read_wide(t, fs, ph, w, spline);
+    return copies == 1u ? read_copy3(t, fs, ph, w) : read_wide(t, fs, ph, w, spline);
 }
 
 /* Every copy's step in one loop, sums in registers, into al (and ar).
@@ -505,7 +500,7 @@ INLINE void extras(synth_voice_t *v, const synth_context_t *ctx, const synth_pat
         uint32_t ph = v->sub_phase;
         UNROLL
         for (uint32_t s = 0; s < SYNTH_CTRL; s++) {
-            float x = (float)read_any(t, v->sub_fshift, ph, 16384u, v->sub_cubic) * k;
+            float x = (float)read_copy3(t, v->sub_fshift, ph, 16384u) * k;
             bl[s] += x;
             br[s] += stereo ? x : 0.0f;
             ph += v->sub_inc;

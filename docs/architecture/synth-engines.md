@@ -292,6 +292,12 @@ dearer on notes under ~435 Hz (super 390 -> 479, acid 216 -> 250, brawl
 494 -> 518), unchanged above; cubic on every copy had cost the wide
 sounds 50-70 %.
 
+A single copy reads every copy, short ones too, with the cubic B-spline
+(every table holds its harmonics over the spline's droop; unison's
+linear reads of the short copies come out at most 0.45 dB bright up
+top). Notes A4-C7 on every bank: the bright ones' worst off-harmonic
+energy -41..-58 dB -> -63..-77 dB (neuro -43 -> -67, glass -46 -> -67).
+
 ## The effects' half rate, filtered properly (2026-11-28)
 
 The plate and the delay run at 24 kHz. Their sends went down and the
