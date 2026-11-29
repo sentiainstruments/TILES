@@ -104,8 +104,8 @@ static void test_levels(void) {
 static double alias_db(float note, double hz) {
     static const synth_patch_t saw = {
         .name = "t", .bank = TILES_WT_BANK_CLASSIC, .wave = 3.0f / 7.0f, .unison = 1, .phase_reset = true,
-        .filter = SYNTH_FILTER_LP12, .cutoff_hz = 20000.0f, .amp = {0.3f, 10.0f, 1.0f, 10.0f},
-        .mod = {1.0f, 10.0f, 1.0f, 10.0f}, .level = 1.0f,
+        .filter = SYNTH_FILTER_LP12, .cutoff_hz = 20000.0f, .amp = {0.3f, 10.0f, 1.0f, 10.0f, 0.0f},
+        .mod = {1.0f, 10.0f, 1.0f, 10.0f, 0.0f}, .level = 1.0f,
     };
     static synth_voice_t v;
     static float l[4800 + 2400], r[4800 + 2400];
@@ -204,7 +204,7 @@ static void test_filters(void) {
 /* ---- envelope ---------------------------------------------------------------- */
 
 static void test_envelope(void) {
-    synth_adsr_t p = {10.0f, 100.0f, 0.0f, 200.0f};
+    synth_adsr_t p = {10.0f, 100.0f, 0.0f, 200.0f, 0.0f};
     synth_env_t e;
     memset(&e, 0, sizeof(e));
     synth_env_start(&e, &p, true);
@@ -222,6 +222,18 @@ static void test_envelope(void) {
     }
     double decay_ms = steps * (double)SYNTH_CTRL * 1000.0 / FS;
     CHECK(fabs(decay_ms - 100.0) < 5.0, "decay to -60 dB took %.1f ms, want 100", decay_ms);
+
+    /* A hold keeps the top that long before the decay starts. */
+    synth_adsr_t h = {10.0f, 100.0f, 0.0f, 200.0f, 25.0f};
+    memset(&e, 0, sizeof(e));
+    synth_env_start(&e, &h, true);
+    steps = 0;
+    while (e.stage != SYNTH_ENV_DECAY && steps < 10000u) {
+        synth_env_step(&e);
+        steps++;
+    }
+    double top_ms = steps * (double)SYNTH_CTRL * 1000.0 / FS;
+    CHECK(fabs(top_ms - 35.0) < 0.6 && e.value == 1.0f, "attack and hold took %.2f ms, want 35", top_ms);
 }
 
 /* ---- the factory sounds through the engine -------------------------------- */
@@ -358,7 +370,7 @@ static synth_patch_t plain(void) {
     p.unison = 1;
     p.filter = SYNTH_FILTER_LP12;
     p.cutoff_hz = 20000.0f;
-    p.amp = (synth_adsr_t){1.0f, 100.0f, 1.0f, 100.0f};
+    p.amp = (synth_adsr_t){1.0f, 100.0f, 1.0f, 100.0f, 0.0f};
     p.mod = p.amp;
     p.level = 1.0f;
     return p;
@@ -487,7 +499,7 @@ static void test_shaping(void) {
     /* The envelope on the drive: the start is driven (a sine's third
      * harmonic), the sustain clean. */
     p = plain();
-    p.mod = (synth_adsr_t){1.0f, 60.0f, 0.0f, 100.0f};
+    p.mod = (synth_adsr_t){1.0f, 60.0f, 0.0f, 100.0f, 0.0f};
     p.drive_env = 6.0f;
     voice_run(&p, 57.0f, 24000u);
     double early = goertzel(&s_xl[240], 960u, 660.0) / goertzel(&s_xl[240], 960u, 220.0);
@@ -500,7 +512,7 @@ static void test_shaping(void) {
     p.filter = SYNTH_FILTER_LADDER24;
     p.cutoff_hz = 300.0f;
     p.env_oct = 3.0f;
-    p.mod = (synth_adsr_t){20.0f, 200.0f, 0.2f, 100.0f};
+    p.mod = (synth_adsr_t){20.0f, 200.0f, 0.2f, 100.0f, 0.0f};
     p.drive_env = 4.0f;
     p.fold_env = 0.6f;
     p.res_env = 0.8f;

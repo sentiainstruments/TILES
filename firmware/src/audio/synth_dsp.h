@@ -234,13 +234,15 @@ static inline float synth_ladder_tick(synth_ladder_t *l, float x) {
 
 typedef struct {
     float attack_ms, decay_ms, sustain, release_ms;
+    float hold_ms; /* at the top before the decay: a pluck's or a bass's punch */
 } synth_adsr_t;
 
-enum { SYNTH_ENV_IDLE = 0, SYNTH_ENV_ATTACK, SYNTH_ENV_DECAY, SYNTH_ENV_RELEASE };
+enum { SYNTH_ENV_IDLE = 0, SYNTH_ENV_ATTACK, SYNTH_ENV_DECAY, SYNTH_ENV_RELEASE, SYNTH_ENV_HOLD };
 
 typedef struct {
     float value;
     float a_coef, d_coef, r_coef, sustain;
+    uint16_t hold, hold_left; /* control steps */
     uint8_t stage;
 } synth_env_t;
 
@@ -257,6 +259,7 @@ static inline void synth_env_start(synth_env_t *e, const synth_adsr_t *p, bool r
     e->d_coef = synth_env_coef(p->decay_ms, -6.9078f);
     e->r_coef = synth_env_coef(p->release_ms, -6.9078f);
     e->sustain = synth_clamp(p->sustain, 0.0f, 1.0f);
+    e->hold = (uint16_t)(synth_clamp(p->hold_ms, 0.0f, 1000.0f) * 0.001f * SYNTH_RATE / (float)SYNTH_CTRL);
     if (retrigger || e->stage == SYNTH_ENV_IDLE || e->stage == SYNTH_ENV_RELEASE) {
         e->stage = SYNTH_ENV_ATTACK;
     }
@@ -281,6 +284,12 @@ static inline float synth_env_step(synth_env_t *e) {
         e->value += (SYNTH_ENV_ATTACK_TARGET - e->value) * e->a_coef;
         if (e->value >= 1.0f) {
             e->value = 1.0f;
+            e->hold_left = e->hold;
+            e->stage = e->hold != 0u ? SYNTH_ENV_HOLD : SYNTH_ENV_DECAY;
+        }
+        break;
+    case SYNTH_ENV_HOLD:
+        if (--e->hold_left == 0u) {
             e->stage = SYNTH_ENV_DECAY;
         }
         break;

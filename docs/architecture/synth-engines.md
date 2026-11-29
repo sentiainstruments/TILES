@@ -305,9 +305,20 @@ Each new note draws its own pitch (+-2 cents, every engine:
 (+-0.03 octaves, 2 %) and envelope times (+-3 %): an analog polysynth's
 voices differ by +-5-10 cents and their filters too (Sequential's
 figures); this is kept to a third of that, enough that a chord is rich
-and never out of tune (owner: "not too far, just to be rich"). A glide
-keeps its note's offsets. ghost's pressure level 1.016 -> 1.45 to stay
+and never out of tune (owner, 2026-11-28). A glide keeps its note's
+offsets. ghost's pressure level 1.016 -> 1.45 to stay
 in the expression rule.
+
+## An envelope hold (2026-11-28)
+
+The amp and mod envelopes can hold the top (`hold_ms`, 0-1000) before
+the decay: the standard punch for plucks and basses (20-30 ms). The 18
+fast-starting, decaying basses, plucks and stabs on the first two rows
+of every page hold 25 ms, and their filter envelope too where it moves
+the cutoff (thump, laser, zap and organ left out; FM keeps its DX7
+envelopes). pluck's pressure and slide amounts went up (pressure_oct
+2.79 -> 3.6, slide_oct 2.49 -> 3.2) to stay in the expression rule with
+its filter held open longer. In the preset record's shaping block.
 
 ## The effects' half rate, filtered properly (2026-11-28)
 

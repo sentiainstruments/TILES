@@ -112,8 +112,8 @@ static synth_patch_t plain_patch(const tiles_grain_params_t *g, uint8_t bank) {
     p.bank = bank;
     p.filter = SYNTH_FILTER_LP12;
     p.cutoff_hz = 20000.0f;
-    p.amp = (synth_adsr_t){1.0f, 100.0f, 1.0f, 100.0f};
-    p.mod = (synth_adsr_t){1.0f, 100.0f, 1.0f, 100.0f};
+    p.amp = (synth_adsr_t){1.0f, 100.0f, 1.0f, 100.0f, 0.0f};
+    p.mod = (synth_adsr_t){1.0f, 100.0f, 1.0f, 100.0f, 0.0f};
     p.level = 1.0f;
     return p;
 }
