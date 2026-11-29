@@ -699,8 +699,7 @@ INLINE void osc_any(synth_voice_t *v, const ctrl_t *c, const int32_t *gl, const 
         osc(v, c, gl, gr, 0u, 3u, true, true, false, al, ar, cubic);
         break;
     case 2u:
-    case 3u:
-        osc(v, c, gl, gr, 0u, 1u, false, false, false, al, ar, cubic);
+    case 3u: /* one copy: the cubic read whatever the copy (the caller's) */
         break;
     default:
         if (cubic) {
@@ -744,7 +743,9 @@ void TILES_AUDIO_HOT(synth_voice_render)(synth_voice_t *v, const synth_context_t
     for (uint32_t base = 0; base < n; base += SYNTH_CTRL) {
         ctrl_t c;
         control(v, ctx, in, bank, copies, &c);
-        if (v->cubic) {
+        if (copies == 1u) {
+            osc(v, &c, gl, gr, 0u, 1u, false, false, false, al, ar, true);
+        } else if (v->cubic) {
             osc_any(v, &c, gl, gr, copies, stereo, al, ar, true);
         } else {
             osc_any(v, &c, gl, gr, copies, stereo, al, ar, false);

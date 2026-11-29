@@ -91,6 +91,7 @@ add_executable(sentia_tiles_firmware
     audio/sampler.c
     audio/fx.c
     audio/fx_memory.c
+    audio/master.c
     audio/synth_voice.c
     audio/usb_audio.c
     audio/wavetable.c
@@ -260,4 +261,4 @@ set_source_files_properties(${TILES_USB_SIZE_SOURCES} TARGET_DIRECTORY sentia_ti
 # cycles against 2 for a multiply then an add (measured: the ladder 81 -> 67
 # cycles a sample), so GCC mustn't fuse them.
 set_source_files_properties(audio/synth_voice.c audio/fm_voice.c audio/grain_voice.c audio/audio_engine.c
-    audio/sampler.c audio/fx.c PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")
+    audio/sampler.c audio/fx.c audio/master.c PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")

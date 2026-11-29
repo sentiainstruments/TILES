@@ -11,6 +11,7 @@ built and what they measure:
 | File | What it is |
 |---|---|
 | `audio_engine.c/.h` | The four tracks, a sound (patch) each, with the guardrails: voices admitted by measured cost, at most 8 a track, the stealing order and the live load guard (`../../../docs/architecture/audio-engine.md`, "Guardrails"); MPE, mono/legato note stacks, the stereo mix. Plain C, no Pico code, tested on the computer (`test/test_audio_engine.c`). The live track (the Deck's selected one: melodic, Duet, bass guitar and Prism play it), each track's level and the drums' (the Deck's shift + wheel, ramped over a block) and the metronome's click, after the effects. |
+| `master.c/.h` | The master, last on everything: glue compression (2:1, soft knee, threshold above a single note's level, a detector that doesn't hear the lowest bass), +6 dB of makeup, a gentle cubic saturation, and a 1 ms look-ahead limiter at -0.5 dBFS the output never passes. Tested on the computer (`test/test_master.c`: +6.02 dB and 0.0036 % THD+N at -30 dBFS, +12 dBFS bursts held at the ceiling, 50 Hz compressed 0 dB where 1 kHz is 1.5, 1 ms late). |
 | `synth_voice.c/.h` | The wavetable voice: up to 7 unison copies, drive/fold, a sub an octave down and white noise (not driven), SVF or ladder, two envelopes, two LFOs, glide. Tested on the computer (`test/test_synth.c`). |
 | `presets.c/.h`, `factory_presets.c` | The 96 preset slots: a slot written from the computer holds its record (below) in flash, one never written plays its factory sound (`factory_presets.c`, const, in flash, page 1 laid out as the sound menu shows it), the rest are empty. 8 records a `kv_store` group (two sectors, power-cut safe), 12 groups (`storage/flash_map.h`). A track plays a RAM copy (`tiles_sound_t`): core 0 copies the preset into the track's free one, core 1 switches. Tested on the computer (`test/test_presets.c`). |
 | `fm_bank.c/.h` | The DX7 bank in flash: a 32-voice sysex streamed in by `SYNTH BANK PUT`, checked (header, DX7 checksum, CRC-32), voices first and the header last; names and unpacked voices for `SYNTH BANK` / `SYNTH VOICE`. Core 0; tested on the computer (`test/test_fm_bank.c`). |
@@ -117,9 +118,9 @@ standalone mode with USB on core 1.
 | `audio.drums` | drum samples ringing now |
 | `audio.drum_underruns` | 0 (the stream from flash never ran dry) |
 | `audio.shed` | voices the load guard ended; 0 unless the sounds asked for more than the core has |
-| `audio.mix_peak` | the mix's loudest sample before the master's soft clip, since boot (1.000 = full scale); under ~0.7 the clip barely touches it (-0.8 dB there) |
-| `audio.knee` | samples (per channel) over 1.0 before the clip: squeezed audibly; a few on hits is fine, a steady count means the mix runs hot |
-| `audio.clips` | samples at the clip's ceiling (1.875 in, flattened to full scale): 0 |
+| `audio.mix_peak` | the mix's loudest sample before the master (`master.c`), since boot (1.000 = full scale) |
+| `audio.knee` | samples (per channel) the master's limiter turned down: a few on hits is fine, a steady count means the mix runs hot |
+| `audio.clips` | samples (per channel) over full scale before the master: the limiter caught them, but the mix runs very hot |
 | `audio.cost` | each track's measured cycles per voice-sample (150 until it has played) |
 | `flash.lockout_fails` | 0 |
 | `audio.patch` | each track's sound |

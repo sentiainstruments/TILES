@@ -36,6 +36,20 @@ over a track and borrows its lane's voices.
 How many synth voices sound at once is set by what they cost, not by a
 count: see Guardrails. At most 8 on one track.
 
+## The master (2026-11-28)
+
+Everything ends in `master.c`: glue compression (2:1, 6 dB soft knee,
+10 ms attack, 200 ms release, threshold -12 dBFS: a single note's
+loudest 50 ms is -25 dBFS for the median sound and -14 for the loudest
+basses, so a note keeps its dynamics and the expression rule holds,
+while a full arrangement is glued; the detector's 90 Hz high-pass keeps
+the kick from pumping the mix), +6 dB of makeup, a gentle cubic
+saturation (0.3 % near full level, no anti-aliasing average: that would
+take 2 dB at 10 kHz off the whole mix) and a 1 ms look-ahead limiter at
+-0.5 dBFS: the output never passes it, and a plain clamp behind it never
+engages. It replaced a soft clip that coloured everything above
+-20 dBFS (~1 % at -6). Everything is 1 ms later.
+
 ## Guardrails
 
 Every engine and effect pushed as far as the core allows, and the sound

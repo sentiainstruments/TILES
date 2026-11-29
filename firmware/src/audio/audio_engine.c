@@ -2,6 +2,7 @@
 
 #include "audio_hot.h"
 #include "fx.h"
+#include "master.h"
 #include "fx_memory.h"
 #include "grain_voice.h"
 #include "presets.h"
@@ -478,6 +479,7 @@ TILES_AUDIO_COLD void tiles_audio_engine_init(uint8_t bend_range_semitones, uint
         built = true;
     }
     tiles_fx_init(tiles_fx_memory());
+    tiles_master_init();
     s_fx_cost = 0.0f;
     s_ctx.beats_per_second = 2.0f; /* 120 BPM until told */
     memset(s_voice, 0, sizeof(s_voice));
@@ -1383,20 +1385,22 @@ static void TILES_AUDIO_HOT(render_block)(int32_t *out_lr, uint32_t n) {
         s_level_now[TILES_AUDIO_TRACK_DRUMS] = to;
     }
     float peak = s_master.peak;
-    uint32_t knee = 0, clips = 0;
+    uint32_t clips = 0;
     for (uint32_t i = 0; i < n; i++) {
-        float xl = mix_l[i] + drums_l[i] * DRUM_GAIN, xr = mix_r[i] + drums_r[i] * DRUM_GAIN;
-        float al = __builtin_fabsf(xl), ar = __builtin_fabsf(xr);
+        mix_l[i] += drums_l[i] * DRUM_GAIN;
+        mix_r[i] += drums_r[i] * DRUM_GAIN;
+        float al = __builtin_fabsf(mix_l[i]), ar = __builtin_fabsf(mix_r[i]);
         peak = __builtin_fmaxf(peak, __builtin_fmaxf(al, ar));
-        knee += (uint32_t)(al > 1.0f) + (uint32_t)(ar > 1.0f);
-        clips += (uint32_t)(al >= SYNTH_SAT_CEILING) + (uint32_t)(ar >= SYNTH_SAT_CEILING);
-        float yl = synth_sat(xl); /* flat at +-1 */
-        float yr = synth_sat(xr);
-        out_lr[2u * i] = (int32_t)(yl * 8388607.0f) * 256; /* 24 bits in the top of the subslot */
-        out_lr[2u * i + 1u] = (int32_t)(yr * 8388607.0f) * 256;
+        clips += (uint32_t)(al > 1.0f) + (uint32_t)(ar > 1.0f); /* full scale passed before the master */
+    }
+    uint32_t limited = tiles_master_limited();
+    tiles_master_process(mix_l, mix_r, n);
+    for (uint32_t i = 0; i < n; i++) {
+        out_lr[2u * i] = (int32_t)(mix_l[i] * 8388607.0f) * 256; /* 24 bits in the top of the subslot */
+        out_lr[2u * i + 1u] = (int32_t)(mix_r[i] * 8388607.0f) * 256;
     }
     s_master.peak = peak;
-    s_master.knee += knee;
+    s_master.knee += tiles_master_limited() - limited; /* samples the limiter turned down */
     s_master.clips += clips;
 }
 
