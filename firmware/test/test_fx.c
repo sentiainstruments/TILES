@@ -168,10 +168,12 @@ static void test_delay(void) {
     (void)peak_at(s_l, 2u * t - 200u, 2u * t + 200u, &b2);
     (void)b1;
     printf("delay echoes: left at %u (%.3f), right at %u (%.3f)\n", e1, (double)a1, e2, (double)a2);
-    CHECK(abs((int)e1 - (int)(t + 24u)) < 8, "first echo at %u, not ~%u", e1, t + 24u);
+    /* Every echo the half-band's way down and up late (37 samples, 0.8 ms),
+     * so they stay evenly spaced. */
+    CHECK(abs((int)e1 - (int)(t + 24u + 37u)) < 8, "first echo at %u, not ~%u", e1, t + 24u + 37u);
     CHECK(fabsf(a1) > 0.28f, "first echo %.2f of 0.3", (double)a1);
     CHECK(fabsf(r_at_1) < 0.01f, "the first echo is on the right too (%.3f)", (double)r_at_1);
-    CHECK(abs((int)e2 - (int)(2u * t + 24u)) < 12, "second echo at %u, not ~%u", e2, 2u * t + 24u);
+    CHECK(abs((int)e2 - (int)(2u * t + 24u + 37u)) < 12, "second echo at %u, not ~%u", e2, 2u * t + 24u + 37u);
     CHECK(fabsf(a2 / a1) > 0.28f && fabsf(a2 / a1) < 0.4f, "second echo %.2f of the first, feedback 0.38",
           (double)(a2 / a1));
     CHECK(fabsf(b2) < 0.01f, "the second echo is on the left too (%.3f)", (double)b2);
@@ -329,7 +331,26 @@ static void test_lending(void) {
     CHECK(energy(s_l, 0u, SECONDS(0.5)) == 0.0, "the capture's records came out of the reverb");
 }
 
+/* The half-rate busses: a 16 kHz tone sent in must not come back (folded
+ * to 8 kHz on the way down, or imaged on the way up). */
+static void test_resample(void) {
+    const int sends[2] = {SEND_DELAY, SEND_REVERB};
+    for (int k = 0; k < 2; k++) {
+        fresh();
+        for (uint32_t i = 0; i < SECONDS(1.0); i++) {
+            s_in[i] = 0.3f * sinf(2.0f * 3.14159265f * 16000.0f * (float)i / (float)FS);
+        }
+        run_busses(sends[k], s_in, SECONDS(1.0));
+        double out = energy(s_l, SECONDS(0.2), SECONDS(1.0)) + energy(s_r, SECONDS(0.2), SECONDS(1.0));
+        double in = 2.0 * energy(s_in, SECONDS(0.2), SECONDS(1.0));
+        double leak = db(out / in);
+        printf("16 kHz into the %s: %.1f dB comes back\n", k == 0 ? "delay" : "plate", leak);
+        CHECK(leak < -50.0, "16 kHz into the %s came back at %.1f dB", k == 0 ? "delay" : "plate", leak);
+    }
+}
+
 int main(void) {
+    test_resample();
     test_reverb();
     test_delay();
     test_chorus();

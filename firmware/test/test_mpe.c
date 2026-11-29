@@ -1,9 +1,9 @@
 /* The factory sounds' MPE rule (docs/architecture/factory-presets.md,
  * "Expression"): a held note pressed (0 -> 0.85) is louder and brighter,
  * slid (CC74 0 -> 1) changes its tone with its level near the same, and
- * bends. Measured over 300 ms from each note's loudest moment; brightness
- * as the spectral centroid. Percussive hits whose tone a held pressure
- * can't reach are named below. */
+ * bends. Level over the whole note; brightness (the spectral centroid)
+ * over 300 ms from its loudest moment, as the calibration measured it.
+ * Percussive hits whose tone a held pressure can't reach are named below. */
 #include "audio_engine.h"
 #include "presets.h"
 
@@ -119,9 +119,11 @@ static void fft(void) {
 static void measure(uint32_t at, double *rms, double *bright) {
     double e = 0.0;
     memset(s_im, 0, sizeof(s_im));
+    for (uint32_t i = 0; i < FRAMES; i++) { /* the whole note: a beating one (gong) averages out */
+        e += (double)s_x[i] * s_x[i];
+    }
     for (uint32_t i = 0; i < NFFT; i++) {
         double x = i < WIN ? (double)s_x[at + i] : 0.0;
-        e += x * x;
         s_re[i] = i < WIN ? x * (0.5 - 0.5 * cos(2.0 * 3.14159265358979323846 * i / (WIN - 1u))) : 0.0;
     }
     fft();
@@ -131,7 +133,7 @@ static void measure(uint32_t at, double *rms, double *bright) {
         num += m * (double)k * FS / NFFT;
         den += m;
     }
-    *rms = sqrt(e / WIN);
+    *rms = sqrt(e / FRAMES);
     *bright = num / (den + 1e-30);
 }
 

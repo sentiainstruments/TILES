@@ -16,7 +16,10 @@
 /* The plate and the delay run at half the rate: half their memory and
  * cycles; the delay's loop filter tops out at 12 kHz anyway and the
  * plate's damping rolls its highs off. Sends go down and returns come up
- * through a 7-tap half-band (-1 0 9 16 9 0 -1)/32. */
+ * through a 35-tap half-band (Kaiser, beta 6.5): flat to 9 kHz, -66 dB
+ * from 15 kHz, so a bright sound's top octave neither folds into the
+ * tails nor comes back as images (the 7-tap one let both through at
+ * -13 dB). */
 #define FS2 (SYNTH_RATE * 0.5f)
 
 /* Delay memory holds 16-bit samples of the signal x 8192: +-4 of headroom,
@@ -164,7 +167,11 @@ static bool s_ready;
 static bool s_delay_lent; /* the granular tape has the delay's line */
 static uint32_t s_generation;
 /* The half-band's history: the two sends going down, the two returns up. */
-static float s_down_delay[6], s_down_reverb[6], s_up_l[3], s_up_r[3];
+#define HB_PAIRS 9u                 /* the half-band's taps at odd offsets 1..17, a side */
+#define HB_DOWN_HIST (4u * HB_PAIRS - 2u) /* inputs kept, at 48 kHz */
+#define HB_UP_HIST (2u * HB_PAIRS - 1u) /* inputs kept, at 24 kHz */
+static const float k_hb[HB_PAIRS] = {0.315054040f, -0.096616614f, 0.048904048f, -0.026824516f, 0.014392907f, -0.007129708f, 0.003065842f, -0.001022166f, 0.000176168f};
+static float s_down_delay[HB_DOWN_HIST], s_down_reverb[HB_DOWN_HIST], s_up_l[HB_UP_HIST], s_up_r[HB_UP_HIST];
 
 /* The pump: seconds since the last duck. */
 static float s_pump_t = 100.0f;
@@ -456,17 +463,16 @@ static void chorus_run(const float *in, float *l, float *r, uint32_t n) {
     note_output(&c->quiet, peak);
 }
 
-/* The echo time for the tempo, halved until it fits the line, less the
- * half-band's way down and up (9 samples at 48 kHz, measured), so
- * echoes land on the beat. */
-#define RESAMPLE_LAG 4.5f
+/* The echo time for the tempo, halved until it fits the line. The loop
+ * keeps it exactly, so echoes stay evenly spaced; each is the half-band's
+ * way down and up late (37 samples at 48 kHz, 0.8 ms). */
 static float delay_target(float beats_per_second) {
     float sixteenths = synth_clamp(s_bus.delay_sixteenths, 0.25f, 16.0f);
     float t = sixteenths * 0.25f / (beats_per_second > 0.1f ? beats_per_second : 2.0f) * FS2;
     while (t > (float)(DELAY_MAX - 4u) - DELAY_WOW) {
         t *= 0.5f;
     }
-    return t > 2.0f * RESAMPLE_LAG ? t - RESAMPLE_LAG : t;
+    return t;
 }
 
 static void delay_run(const float *in, float *l, float *r, float *to_reverb, uint32_t n, float beats_per_second) {
@@ -605,29 +611,38 @@ static void reverb_run(const float *in, float *l, float *r, uint32_t n) {
     note_output(&rv->quiet, peak);
 }
 
-/* 48 kHz to 24: n (even) in, n / 2 out; `h` the last 6 inputs. */
+/* 48 kHz to 24: n (even) in, n / 2 out; `h` the last HB_DOWN_HIST inputs. */
 static void down(const float *in, uint32_t n, float *out, float *h) {
-    float b[6u + TILES_FX_BLOCK_MAX];
-    memcpy(b, h, 6u * sizeof(float));
-    memcpy(&b[6], in, n * sizeof(float));
+    float b[HB_DOWN_HIST + TILES_FX_BLOCK_MAX];
+    memcpy(b, h, HB_DOWN_HIST * sizeof(float));
+    memcpy(&b[HB_DOWN_HIST], in, n * sizeof(float));
     for (uint32_t m = 0; m < n / 2u; m++) {
-        const float *x = &b[2u * m + 1u];
-        out[m] = (16.0f * x[3] + 9.0f * (x[2] + x[4]) - (x[0] + x[6])) * (1.0f / 32.0f);
+        const float *x = &b[2u * m + 2u * HB_PAIRS - 1u]; /* the centre tap */
+        float y = 0.5f * x[0];
+        for (uint32_t k = 0; k < HB_PAIRS; k++) {
+            y += k_hb[k] * (x[-(int32_t)(2u * k + 1u)] + x[2u * k + 1u]);
+        }
+        out[m] = y;
     }
-    memcpy(h, &b[n], 6u * sizeof(float));
+    memcpy(h, &b[n], HB_DOWN_HIST * sizeof(float));
 }
 
-/* 24 kHz to 48: n in, 2n added into out; `h` the last 3 inputs. */
+/* 24 kHz to 48: n in, 2n added into out; `h` the last HB_UP_HIST inputs.
+ * One phase is an input as it was, the other the odd taps between them. */
 static void up(const float *in, uint32_t n, float *out, float *h) {
-    float c[3u + TILES_FX_BLOCK_MAX / 2u];
-    memcpy(c, h, 3u * sizeof(float));
-    memcpy(&c[3], in, n * sizeof(float));
+    float c[HB_UP_HIST + TILES_FX_BLOCK_MAX / 2u];
+    memcpy(c, h, HB_UP_HIST * sizeof(float));
+    memcpy(&c[HB_UP_HIST], in, n * sizeof(float));
     for (uint32_t m = 0; m < n; m++) {
-        const float *x = &c[m];
-        out[2u * m] += x[1];
-        out[2u * m + 1u] += (9.0f * (x[1] + x[2]) - (x[0] + x[3])) * (1.0f / 16.0f);
+        const float *x = &c[m + HB_PAIRS - 1u]; /* between x[0] and x[1] */
+        float y = 0.0f;
+        for (uint32_t k = 0; k < HB_PAIRS; k++) {
+            y += k_hb[k] * (x[-(int32_t)k] + x[k + 1u]);
+        }
+        out[2u * m] += 2.0f * y;
+        out[2u * m + 1u] += x[1];
     }
-    memcpy(h, &c[n], 3u * sizeof(float));
+    memcpy(h, &c[n], HB_UP_HIST * sizeof(float));
 }
 
 void tiles_fx_busses(const float *chorus_in, const float *delay_in, const float *reverb_in, float *l, float *r,
