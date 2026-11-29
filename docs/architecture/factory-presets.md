@@ -185,6 +185,17 @@ brighten more than x2.2, as designed. DX7 bank voices get the
 calibrated FM defaults. `test/test_mpe.c` holds every factory sound to
 the rule.
 
+**Macro 1 is pressure** (owner, 2026-11-29): besides the level it always
+adds, what pressure moves is the sound's own and can be changed per
+sound: the cutoff (`pressure_oct`), the wavetable position
+(`wave_pressure`), and from 2026-11-29 the resonance, drive and fold
+(`pressure_res`, `pressure_drive`, `pressure_fold`, added at full
+pressure; granular sounds take the resonance, with their grain size,
+density and spray; FM its modulators' brightness). All in the sound's
+preset record, so the companion app shows and edits them (PRESET GET,
+PUT). The factory sounds keep their tuned moves; a record from before
+the three new ones reads as pressure moving none of them.
+
 ## How a preset is made
 
 1. The recipe in a factory table (our own values).

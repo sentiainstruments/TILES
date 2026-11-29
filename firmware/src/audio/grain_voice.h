@@ -56,7 +56,7 @@ typedef struct {
     synth_env_t amp, mod;
     synth_svf_t svf;     /* coefficients, and the left channel's state */
     float right[2];      /* the right channel's filter state */
-    float oct;           /* the cutoff octaves the coefficients are for */
+    float oct, res;      /* the cutoff octaves and resonance the coefficients are for */
     float level;         /* last control step's output level */
     float pressure_s, slide_s;
     float pitch, glide_coef;

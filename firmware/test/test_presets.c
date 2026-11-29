@@ -73,6 +73,21 @@ static void test_round_trip(void) {
     float loud = 1000.0f;
     memcpy(&s_rec[20 + 4 * 31], &loud, 4); /* level */
     CHECK(tiles_preset_decode(s_rec, &b) && b.patch.level <= 4.0f, "level not clamped: %f", (double)b.patch.level);
+    /* Macro 1's targets go through a record, clamped; a record from before
+     * them (zeros at 492) has pressure move none of them. */
+    tiles_preset_get(0u, &a);
+    a.patch.pressure_res = 0.5f;
+    a.patch.pressure_drive = 20.0f;
+    a.patch.pressure_fold = -0.25f;
+    tiles_preset_encode(&a, s_rec);
+    CHECK(tiles_preset_decode(s_rec, &b) && b.patch.pressure_res == 0.5f && b.patch.pressure_drive == 8.0f &&
+              b.patch.pressure_fold == -0.25f,
+          "pressure's targets through a record: %.2f %.2f %.2f", (double)b.patch.pressure_res,
+          (double)b.patch.pressure_drive, (double)b.patch.pressure_fold);
+    memset(&s_rec[492], 0, 12u);
+    CHECK(tiles_preset_decode(s_rec, &b) && b.patch.pressure_res == 0.0f && b.patch.pressure_drive == 0.0f &&
+              b.patch.pressure_fold == 0.0f,
+          "an older record's pressure moved something");
     printf("  record: %u factory sounds round-trip, bad records refused, values clamped\n", n);
 }
 

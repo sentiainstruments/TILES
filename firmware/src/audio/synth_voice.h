@@ -85,6 +85,10 @@ typedef struct {
     float drive_env, fold_env, res_env;
     float hp_hz, hp_resonance, hp_follow;
     float body; /* the band-pass only: its low-pass mixed in, 0..1 */
+    /* Macro 1, the rest of what pressure moves (with level, cutoff and
+     * wave above): added at full pressure to the resonance, the drive
+     * and the fold. Granular sounds take the resonance. */
+    float pressure_res, pressure_drive, pressure_fold;
 } synth_patch_t;
 
 /* Per-note inputs, updated by the engine from MIDI. */

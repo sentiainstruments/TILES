@@ -18,7 +18,8 @@
 #define OFF_FM 260u     /* the DX7 voice, a pad byte, 2 floats */
 #define OFF_EXTRA 424u  /* sub shape, LFO 2 shape and flags, a pad byte; 7 floats */
 #define OFF_SHAPING 456u /* 9 floats: envelope to drive, fold, resonance; the high-pass; body; holds */
-#define RECORD_END 492u /* zeros after, for later versions */
+#define OFF_PRESSURE 492u /* 3 floats: Macro 1's resonance, drive, fold */
+#define RECORD_END 504u /* zeros after, for later versions */
 
 /* A float field: where it sits, and the range a record may give it (out
  * of range: clamped, so a record can't make a sound that harms ears or
@@ -66,8 +67,13 @@ static const field_t k_shaping[] = {
     P(hp_hz, 0.0f, 20000.0f),  P(hp_resonance, 0.0f, 1.0f), P(hp_follow, -2.0f, 2.0f),
     P(body, 0.0f, 1.0f),        P(amp.hold_ms, 0.0f, 1000.0f), P(mod.hold_ms, 0.0f, 1000.0f),
 };
+/* Zeros in a record from before them: pressure moves none of these. */
+static const field_t k_pressure[] = {
+    P(pressure_res, -1.0f, 1.0f), P(pressure_drive, -8.0f, 8.0f), P(pressure_fold, -1.0f, 1.0f),
+};
 #undef P
 #define N_SHAPING (sizeof(k_shaping) / sizeof(k_shaping[0]))
+#define N_PRESSURE (sizeof(k_pressure) / sizeof(k_pressure[0]))
 #define N_EXTRA (sizeof(k_extra) / sizeof(k_extra[0]))
 #define N_COMMON (sizeof(k_common) / sizeof(k_common[0]))
 #define N_GRAIN (sizeof(k_grain) / sizeof(k_grain[0]))
@@ -75,7 +81,8 @@ _Static_assert(OFF_COMMON + 4u * N_COMMON == OFF_GRAIN, "the common floats end w
 _Static_assert(OFF_GRAIN + 4u + 4u * N_GRAIN == OFF_FM, "the grain block ends where the FM block starts");
 _Static_assert(OFF_FM + TILES_DX7_VOICE_BYTES + 1u + 8u == OFF_EXTRA, "the FM block's end");
 _Static_assert(OFF_EXTRA + 4u + 4u * N_EXTRA == OFF_SHAPING, "the extras' end");
-_Static_assert(OFF_SHAPING + 4u * N_SHAPING == RECORD_END, "the shaping block's end");
+_Static_assert(OFF_SHAPING + 4u * N_SHAPING == OFF_PRESSURE, "the shaping block's end");
+_Static_assert(OFF_PRESSURE + 4u * N_PRESSURE == RECORD_END, "the pressure block's end");
 _Static_assert(RECORD_END <= TILES_PRESET_RECORD_BYTES, "a record fits its slot");
 
 static void put_f32(uint8_t *p, float v) {
@@ -158,6 +165,9 @@ static void encode_parts(const synth_patch_t *p, const tiles_grain_params_t *gra
     for (uint32_t i = 0; i < N_SHAPING; i++) {
         put_f32(&out[OFF_SHAPING + 4u * i], *(const float *)((const uint8_t *)p + k_shaping[i].at));
     }
+    for (uint32_t i = 0; i < N_PRESSURE; i++) {
+        put_f32(&out[OFF_PRESSURE + 4u * i], *(const float *)((const uint8_t *)p + k_pressure[i].at));
+    }
 }
 
 void tiles_preset_encode(const tiles_sound_t *s, uint8_t out[TILES_PRESET_RECORD_BYTES]) {
@@ -235,6 +245,11 @@ bool tiles_preset_decode(const uint8_t in[TILES_PRESET_RECORD_BYTES], tiles_soun
     }
     for (uint32_t i = 0; i < N_SHAPING; i++) {
         if (!take_f32(&in[OFF_SHAPING + 4u * i], &k_shaping[i], patch)) {
+            return false;
+        }
+    }
+    for (uint32_t i = 0; i < N_PRESSURE; i++) {
+        if (!take_f32(&in[OFF_PRESSURE + 4u * i], &k_pressure[i], patch)) {
             return false;
         }
     }

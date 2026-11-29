@@ -109,6 +109,7 @@ SMALL void tiles_grain_voice_start(tiles_grain_voice_t *v, const synth_patch_t *
         memset(v, 0, sizeof(*v));
         v->rng = seed | 1u;
         v->oct = UNSET;
+        v->res = UNSET;
         v->semis = UNSET;
         v->pressure_s = in->pressure;
         v->slide_s = in->slide;
@@ -305,10 +306,13 @@ static SMALL void control(tiles_grain_voice_t *v, const synth_patch_t *p,
 
     float oct = p->velocity_oct * in->velocity + p->env_oct * mod + p->pressure_oct * pressure +
                 p->slide_oct * slide + p->lfo_oct * lfo + p->key_track * (1.0f / 12.0f) * (semis - 60.0f);
-    if (oct != v->oct) {
+    float res = p->pressure_res != 0.0f ? synth_clamp(p->resonance + p->pressure_res * pressure, 0.0f, 1.0f)
+                                        : p->resonance;
+    if (oct != v->oct || res != v->res) {
         v->oct = oct;
+        v->res = res;
         float cutoff = synth_clamp(p->cutoff_hz * synth_exp2(synth_clamp(oct, -12.0f, 12.0f)), 20.0f, 20000.0f);
-        synth_svf_set(&v->svf, cutoff, p->resonance);
+        synth_svf_set(&v->svf, cutoff, res);
     }
 
     float vel = 1.0f - p->velocity_level + p->velocity_level * in->velocity * in->velocity;

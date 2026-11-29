@@ -361,6 +361,7 @@ static void test_expression(void) {
 /* ---- the voice's extras: sub, noise, the second LFO, wide unison ---- */
 
 static float s_xl[48000], s_xr[48000];
+static float s_press; /* voice_run's pressure */
 
 static synth_patch_t plain(void) {
     synth_patch_t p;
@@ -378,7 +379,7 @@ static synth_patch_t plain(void) {
 
 static void voice_run(const synth_patch_t *p, float note, uint32_t n) {
     static synth_voice_t v;
-    synth_input_t in = {note, 0.8f, 0.0f, 0.0f};
+    synth_input_t in = {note, 0.8f, s_press, 0.0f};
     memset(&v, 0, sizeof(v));
     synth_voice_start(&v, p, &in, 99u, false);
     memset(s_xl, 0, n * sizeof(float));
@@ -530,7 +531,31 @@ static void test_shaping(void) {
         peak = fabsf(s_xl[i]) > peak ? fabsf(s_xl[i]) : peak;
     }
     CHECK(finite && peak > 0.05f && peak < 2.0f, "all shaping at once: peak %.3f", (double)peak);
-    printf("  shaping: high-pass (fixed, following), band-pass body, envelope on the drive, all at once\n");
+
+    /* Macro 1: pressure drives a sine (its third harmonic) and rings a
+     * saw's filter (the harmonic at the cutoff). */
+    p = plain();
+    p.pressure_drive = 6.0f;
+    voice_run(&p, 57.0f, 24000u);
+    double plain_h3 = goertzel(&s_xl[4800], 9600u, 660.0) / goertzel(&s_xl[4800], 9600u, 220.0);
+    s_press = 0.85f;
+    voice_run(&p, 57.0f, 24000u);
+    double pressed_h3 = goertzel(&s_xl[4800], 9600u, 660.0) / goertzel(&s_xl[4800], 9600u, 220.0);
+    s_press = 0.0f;
+    CHECK(pressed_h3 > 3.0 * plain_h3 + 1e-3, "pressure to drive: third harmonic %.4f -> %.4f", plain_h3, pressed_h3);
+    p = plain();
+    p.wave = 3.0f / 7.0f;
+    p.cutoff_hz = 990.0f;
+    p.pressure_res = 0.9f;
+    voice_run(&p, 45.0f, 24000u);
+    double plain_ring = goertzel(&s_xl[4800], 9600u, 990.0) / goertzel(&s_xl[4800], 9600u, 110.0);
+    s_press = 0.85f;
+    voice_run(&p, 45.0f, 24000u);
+    double pressed_ring = goertzel(&s_xl[4800], 9600u, 990.0) / goertzel(&s_xl[4800], 9600u, 110.0);
+    s_press = 0.0f;
+    CHECK(pressed_ring > 2.0 * plain_ring, "pressure to resonance: 990 Hz %.4f -> %.4f", plain_ring, pressed_ring);
+    printf("  shaping: high-pass (fixed, following), band-pass body, envelope on the drive, all at once;"
+           " pressure drives x%.1f, rings x%.1f\n", pressed_h3 / (plain_h3 + 1e-9), pressed_ring / plain_ring);
 }
 
 int main(void) {

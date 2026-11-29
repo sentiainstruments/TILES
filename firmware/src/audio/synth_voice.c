@@ -270,7 +270,10 @@ INLINE void control(synth_voice_t *v, const synth_context_t *ctx, const synth_in
     if (v->lfo2_used) {
         oct += p->lfo2_oct * lfo2;
     }
-    float res = p->res_env != 0.0f ? synth_clamp(p->resonance + p->res_env * mod, 0.0f, 1.0f) : p->resonance;
+    float res = p->resonance;
+    if (p->res_env != 0.0f || p->pressure_res != 0.0f) {
+        res = synth_clamp(res + p->res_env * mod + p->pressure_res * pressure, 0.0f, 1.0f);
+    }
     if (oct != v->oct || res != v->res) {
         v->oct = oct;
         v->res = res;
@@ -289,8 +292,8 @@ INLINE void control(synth_voice_t *v, const synth_context_t *ctx, const synth_in
             synth_svf_set(&v->hp, hz, p->hp_resonance);
         }
     }
-    v->drive_now = synth_clamp(p->drive + p->drive_env * mod, 0.0f, 8.0f);
-    v->fold_now = synth_clamp(p->fold + p->fold_env * mod, 0.0f, 1.0f);
+    v->drive_now = synth_clamp(p->drive + p->drive_env * mod + p->pressure_drive * pressure, 0.0f, 8.0f);
+    v->fold_now = synth_clamp(p->fold + p->fold_env * mod + p->pressure_fold * pressure, 0.0f, 1.0f);
 
     /* Level: envelope, velocity, pressure. */
     float target = amp * v->level_base * (1.0f + p->pressure_level * pressure);
@@ -724,8 +727,8 @@ void TILES_AUDIO_HOT(synth_voice_render)(synth_voice_t *v, const synth_context_t
     /* Over 3 copies always through their gains: summed bare, 7 Q14
      * samples would overflow. */
     const bool gained = stereo || copies > 3u;
-    const bool folds = p->fold > 0.0f || p->fold_env != 0.0f;
-    const bool shaped = folds || p->drive > 0.0f || p->drive_env != 0.0f;
+    const bool folds = p->fold > 0.0f || p->fold_env != 0.0f || p->pressure_fold != 0.0f;
+    const bool shaped = folds || p->drive > 0.0f || p->drive_env != 0.0f || p->pressure_drive != 0.0f;
     const bool extra = p->sub > 0.0f || p->noise > 0.0f;
     const bool hp = p->hp_hz > 0.0f;
     /* Q14 samples (at half the Q31 gains when gained) in, the bank's scale
