@@ -13,3 +13,14 @@
 #define TILES_AUDIO_HOT(f) f
 #define TILES_AUDIO_COLD
 #endif
+
+/* GCC only: one copy of a function (a constant argument at one call
+ * would clone it, a second copy in RAM), and no scheduling before
+ * register allocation where it fills the stack. */
+#if defined(__GNUC__) && !defined(__clang__)
+#define TILES_AUDIO_ONE_COPY __attribute__((noipa))
+#define TILES_AUDIO_NO_SCHED1 __attribute__((optimize("no-schedule-insns")))
+#else
+#define TILES_AUDIO_ONE_COPY
+#define TILES_AUDIO_NO_SCHED1
+#endif

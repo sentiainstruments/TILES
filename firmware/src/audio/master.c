@@ -29,6 +29,7 @@
 /* Limiter: blocks of STEP; the gain a block needs is held over the
  * look-ahead, then let go over LIMIT_RELEASE_MS. */
 #define LIMIT_BLOCKS (TILES_MASTER_LOOKAHEAD / STEP)
+_Static_assert(TILES_MASTER_LOOKAHEAD % STEP == 0u, "the look-ahead is whole blocks");
 #define LIMIT_RELEASE_MS 80.0f
 
 typedef struct {
@@ -83,7 +84,7 @@ static inline float power_db(float p) {
 
 /* The state in locals across a call: the output writes could alias it,
  * which would reload every field after each sample. */
-void TILES_AUDIO_HOT(tiles_master_process)(float *l, float *r, uint32_t n) {
+TILES_AUDIO_ONE_COPY void TILES_AUDIO_HOT(tiles_master_process)(float *l, float *r, uint32_t n) {
     float sc_x = s.sc_x, sc_y = s.sc_y, pw = s.pow, gr_db = s.gr_db, gain = s.gain, hold = s.hold;
     const float sc_a = s.sc_a, pow_a = s.pow_a, att_a = s.att_a, rel_a = s.rel_a, lim_rel_a = s.lim_rel_a;
     uint32_t wp = s.wp, need_at = s.need_at, limited = s.limited;
@@ -101,7 +102,7 @@ void TILES_AUDIO_HOT(tiles_master_process)(float *l, float *r, uint32_t n) {
         float to = MAKEUP * synth_exp2(-gr_db * (1.0f / 6.0206f));
         float g = gain, dg = (to - gain) * (1.0f / (float)STEP);
         gain = to;
-        float need = 1.0f;
+        float peak = 0.0f;
         for (uint32_t i = 0; i < STEP; i++) {
             /* detector: the mono sum without its lowest bass */
             float m = 0.5f * (bl[i] + br[i]);
@@ -115,11 +116,9 @@ void TILES_AUDIO_HOT(tiles_master_process)(float *l, float *r, uint32_t n) {
             y -= SAT_C * y * y * y;
             bl[i] = x;
             br[i] = y;
-            float a = __builtin_fmaxf(__builtin_fabsf(x), __builtin_fabsf(y));
-            if (a > TILES_MASTER_CEILING) {
-                need = __builtin_fminf(need, TILES_MASTER_CEILING / a);
-            }
+            peak = __builtin_fmaxf(peak, __builtin_fmaxf(__builtin_fabsf(x), __builtin_fabsf(y)));
         }
+        float need = peak > TILES_MASTER_CEILING ? TILES_MASTER_CEILING / peak : 1.0f;
         /* The limiter: this block's need joins the look-ahead window; the
          * gain is the window's least, let go slowly after, and moves in a
          * straight line across the block, so the delayed peak meets a gain
@@ -132,19 +131,20 @@ void TILES_AUDIO_HOT(tiles_master_process)(float *l, float *r, uint32_t n) {
         }
         float released = hold + (1.0f - hold) * lim_rel_a;
         float h = __builtin_fminf(least, released);
-        float lg = hold, dl = (h - hold) * (1.0f / (float)STEP);
+        float hold_was = hold, lg = hold, dl = (h - hold) * (1.0f / (float)STEP);
         hold = h;
-        float *d0 = s.delay[0], *d1 = s.delay[1];
+        /* the look-ahead is whole blocks: a block's stretch of the line never wraps */
+        float *d0 = &s.delay[0][wp], *d1 = &s.delay[1][wp];
         for (uint32_t i = 0; i < STEP; i++) {
-            float dx = d0[wp], dy = d1[wp];
-            d0[wp] = bl[i];
-            d1[wp] = br[i];
-            wp = wp + 1u == TILES_MASTER_LOOKAHEAD ? 0u : wp + 1u;
+            float dx = d0[i], dy = d1[i];
+            d0[i] = bl[i];
+            d1[i] = br[i];
             lg += dl;
-            limited += lg < 1.0f ? 1u : 0u;
             bl[i] = synth_clamp(dx * lg, -TILES_MASTER_CEILING, TILES_MASTER_CEILING);
             br[i] = synth_clamp(dy * lg, -TILES_MASTER_CEILING, TILES_MASTER_CEILING);
         }
+        wp = wp + STEP == TILES_MASTER_LOOKAHEAD ? 0u : wp + STEP;
+        limited += h < 1.0f || hold_was < 1.0f ? STEP : 0u;
     }
     s.sc_x = sc_x;
     s.sc_y = sc_y;

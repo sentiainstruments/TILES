@@ -97,7 +97,7 @@ their returns, the drums and the master's soft clip follow.
 
 | Effect | Design | Cycles a sample (unit 2) |
 |---|---|---|
-| Plate | J. Dattorro's figure-eight tank (*Effect Design*, 1997) at 24 kHz (from 2026-11-23; 48 kHz before), his lengths scaled from 29,761 Hz: four input diffusers, two halves with a modulated allpass (quadrature LFO, his 16-sample excursion), damping, his seven output taps a side. Decay 0.97-2.85 s over the range (1.6 s by default), L/R correlation -0.01, echo density 0.92 (Abel & Huang's measure, 1 = diffuse). | 242 (473 at 48 kHz) |
+| Plate | J. Dattorro's figure-eight tank (*Effect Design*, 1997) at 24 kHz (from 2026-11-23; 48 kHz before), his lengths scaled from 29,761 Hz: four input diffusers, two halves with a modulated allpass (quadrature LFO, his 16-sample excursion), damping, his seven output taps a side. Decay 0.97-2.85 s over the range (1.6 s by default), L/R correlation -0.01, echo density 0.92 (Abel & Huang's measure, 1 = diffuse). | 206 (473 at 48 kHz) |
 | Ping-pong delay | Two lines crossing over, each echo one feedback down, a 120 Hz-2.5..12 kHz band filter in the loop, a 0.75-sample wobble (at 24 kHz) against metallic repeats; time in sixteenths of the tempo (dotted 1/8 by default), halved until it fits 0.5 s; glides to a new tempo's time. Feeds the plate a little. | 71 (118 at 48 kHz) |
 | Ensemble | Three taps 120 degrees apart, each moved by a slow (0.3-1.2 Hz) and a fast (4.5-7.5 Hz) LFO, as the string ensembles' bucket-brigade lines; L/R correlation -0.18. | 103 |
 | Overdrive (insert) | Up to +28 dB into synth_sat's polynomial with first-order antiderivative anti-aliasing (Parker, Zavalishin, Le Bivic 2016): aliases of a hard-driven 4.7 kHz sine -26 dB against -12.5 dB plain; a bias for even harmonics, removed after; a tone low-pass 18 kHz-1.5 kHz; level matched. | 122 a driven track |
@@ -110,7 +110,10 @@ power-of-two rings (4 K and 16 K at 24 kHz, Mutable Instruments' FxEngine approa
 so a wrap is one AND, with every offset a constant; the delay's ramps as
 running sums (a per-sample division hid in one). The plate stays at its
 seven taps a side: they are what makes it wide and dense, and nearly all
-of its cost is its 42 memory accesses a sample.
+of its cost is its 42 memory accesses a sample. Its taps are summed as
+integers (exact, one conversion a side) and the compiler's early
+scheduling is off for it: that pass worked out ~30 ring addresses ahead
+and kept them on the stack (2026-11-29, 247 -> 206).
 
 **At half the rate** (2026-11-23): the plate and the delay run at 24 kHz,
 their sends down and returns up through a 7-tap half-band
@@ -357,8 +360,10 @@ from 15 kHz: the same tone comes back at -58 / -60 dB
 (`test/test_fx.c`, test_resample). It adds 29 samples (0.6 ms) down and
 up; the delay's loop keeps the tempo's time exactly, so every echo is
 that late and they stay evenly spaced. Unit 4 (`synth bench`,
-`fx-resample`): 136 cycles a sample while the sends play (a 35-tap one
-took 190), nothing while a send and its history are silent.
+`fx-resample`): 155 cycles a sample while the sends play (a 35-tap one
+took 190; an earlier 136 was the bench's own copy of the code, specialised
+for it, and the live path now has the only copy), nothing while a send and
+its history are silent.
 
 ## Wide unison, three copies at a time (2026-11-24)
 

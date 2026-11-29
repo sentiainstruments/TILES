@@ -54,8 +54,12 @@ INLINE int16_t q16(float x) {
 #endif
 
 /* The plate's power-of-two rings. */
+INLINE int32_t rmi(const int16_t *buf, uint32_t mask, uint32_t wp, uint32_t off) {
+    return buf[(wp + off) & mask];
+}
+
 INLINE float rm(const int16_t *buf, uint32_t mask, uint32_t wp, uint32_t off) {
-    return (float)buf[(wp + off) & mask];
+    return (float)rmi(buf, mask, wp, off);
 }
 
 INLINE void wm(int16_t *buf, uint32_t mask, uint32_t wp, uint32_t off, float x) {
@@ -167,7 +171,7 @@ static bool s_ready;
 static bool s_delay_lent; /* the granular tape has the delay's line */
 static uint32_t s_generation;
 /* The half-band's history: the two sends going down, the two returns up. */
-#define HB_PAIRS 7u                 /* the half-band's taps at odd offsets 1..13, a side */
+#define HB_PAIRS 7u                 /* the half-band's taps at odd offsets 1..13, a side (written out in down() and up()) */
 #define HB_DOWN_HIST (4u * HB_PAIRS - 2u) /* inputs kept, at 48 kHz */
 #define HB_UP_HIST (2u * HB_PAIRS - 1u) /* inputs kept, at 24 kHz */
 static const float k_hb[HB_PAIRS] = {0.314115768f, -0.094069034f, 0.045230323f, -0.022699933f, 0.010493597f, -0.003969573f, 0.000898852f};
@@ -540,7 +544,8 @@ static void delay_run(const float *in, float *l, float *r, float *to_reverb, uin
 #define FM (REVERB_FRONT - 1u)
 #define TM (REVERB_TANK - 1u)
 
-static void reverb_run(const float *in, float *l, float *r, uint32_t n) {
+/* Scheduled early, the ring addresses went to the stack (247 -> 217 cycles). */
+TILES_AUDIO_NO_SCHED1 static void reverb_run(const float *in, float *l, float *r, uint32_t n) {
     reverb_t *rv = &s_rv;
     if (!awake(&rv->quiet, in, n)) {
         return;
@@ -590,15 +595,17 @@ static void reverb_run(const float *in, float *l, float *r, uint32_t n) {
         wm(tk, TM, wp, DEL2R, y);
         end1 = rm(tk, TM, wp, DEL2R + DAT(3163));
 
-        /* His table 2: seven taps a side, mirrored. */
-        float ol = out_gain * (rm(tk, TM, wp, DEL1R + DAT(266)) + rm(tk, TM, wp, DEL1R + DAT(2974)) -
-                               rm(tk, TM, wp, AP2R + DAT(1913)) + rm(tk, TM, wp, DEL2R + DAT(1996)) -
-                               rm(tk, TM, wp, DEL1L + DAT(1990)) - rm(tk, TM, wp, AP2L + DAT(187)) -
-                               rm(tk, TM, wp, DEL2L + DAT(1066)));
-        float or_ = out_gain * (rm(tk, TM, wp, DEL1L + DAT(353)) + rm(tk, TM, wp, DEL1L + DAT(3627)) -
-                                rm(tk, TM, wp, AP2L + DAT(1228)) + rm(tk, TM, wp, DEL2L + DAT(2673)) -
-                                rm(tk, TM, wp, DEL1R + DAT(2111)) - rm(tk, TM, wp, AP2R + DAT(335)) -
-                                rm(tk, TM, wp, DEL2R + DAT(121)));
+        /* His table 2: seven taps a side, mirrored; summed as integers
+         * (exact), one conversion a side. */
+        int32_t sl = rmi(tk, TM, wp, DEL1R + DAT(266)) + rmi(tk, TM, wp, DEL1R + DAT(2974)) -
+                     rmi(tk, TM, wp, AP2R + DAT(1913)) + rmi(tk, TM, wp, DEL2R + DAT(1996)) -
+                     rmi(tk, TM, wp, DEL1L + DAT(1990)) - rmi(tk, TM, wp, AP2L + DAT(187)) -
+                     rmi(tk, TM, wp, DEL2L + DAT(1066));
+        int32_t sr = rmi(tk, TM, wp, DEL1L + DAT(353)) + rmi(tk, TM, wp, DEL1L + DAT(3627)) -
+                     rmi(tk, TM, wp, AP2L + DAT(1228)) + rmi(tk, TM, wp, DEL2L + DAT(2673)) -
+                     rmi(tk, TM, wp, DEL1R + DAT(2111)) - rmi(tk, TM, wp, AP2R + DAT(335)) -
+                     rmi(tk, TM, wp, DEL2R + DAT(121));
+        float ol = out_gain * (float)sl, or_ = out_gain * (float)sr;
         l[s] += ol;
         r[s] += or_;
         peak = synth_clamp(__builtin_fabsf(ol) + __builtin_fabsf(or_), peak, 1e9f);
@@ -632,34 +639,32 @@ static bool hb_quiet(uint32_t *count, const float *in, uint32_t n, uint32_t hist
 }
 
 /* 48 kHz to 24: n (even) in, n / 2 out; `h` the last HB_DOWN_HIST inputs. */
-static void down(const float *in, uint32_t n, float *out, float *h) {
+TILES_AUDIO_ONE_COPY static void down(const float *in, uint32_t n, float *out, float *h) {
     float b[HB_DOWN_HIST + TILES_FX_BLOCK_MAX];
     memcpy(b, h, HB_DOWN_HIST * sizeof(float));
     memcpy(&b[HB_DOWN_HIST], in, n * sizeof(float));
     for (uint32_t m = 0; m < n / 2u; m++) {
         const float *x = &b[2u * m + 2u * HB_PAIRS - 1u]; /* the centre tap */
-        float y = 0.5f * x[0];
-        for (uint32_t k = 0; k < HB_PAIRS; k++) {
-            y += k_hb[k] * (x[-(int32_t)(2u * k + 1u)] + x[2u * k + 1u]);
-        }
-        out[m] = y;
+        /* two sums side by side: neither waits on the other's adds */
+        float ya = 0.5f * x[0] + k_hb[0] * (x[-1] + x[1]) + k_hb[2] * (x[-5] + x[5]) + k_hb[4] * (x[-9] + x[9]) +
+                   k_hb[6] * (x[-13] + x[13]);
+        float yb = k_hb[1] * (x[-3] + x[3]) + k_hb[3] * (x[-7] + x[7]) + k_hb[5] * (x[-11] + x[11]);
+        out[m] = ya + yb;
     }
     memcpy(h, &b[n], HB_DOWN_HIST * sizeof(float));
 }
 
 /* 24 kHz to 48: n in, 2n added into out; `h` the last HB_UP_HIST inputs.
  * One phase is an input as it was, the other the odd taps between them. */
-static void up(const float *in, uint32_t n, float *out, float *h) {
+TILES_AUDIO_ONE_COPY static void up(const float *in, uint32_t n, float *out, float *h) {
     float c[HB_UP_HIST + TILES_FX_BLOCK_MAX / 2u];
     memcpy(c, h, HB_UP_HIST * sizeof(float));
     memcpy(&c[HB_UP_HIST], in, n * sizeof(float));
     for (uint32_t m = 0; m < n; m++) {
         const float *x = &c[m + HB_PAIRS - 1u]; /* between x[0] and x[1] */
-        float y = 0.0f;
-        for (uint32_t k = 0; k < HB_PAIRS; k++) {
-            y += k_hb[k] * (x[-(int32_t)k] + x[k + 1u]);
-        }
-        out[2u * m] += 2.0f * y;
+        float ya = k_hb[0] * (x[0] + x[1]) + k_hb[2] * (x[-2] + x[3]) + k_hb[4] * (x[-4] + x[5]) + k_hb[6] * (x[-6] + x[7]);
+        float yb = k_hb[1] * (x[-1] + x[2]) + k_hb[3] * (x[-3] + x[4]) + k_hb[5] * (x[-5] + x[6]);
+        out[2u * m] += 2.0f * (ya + yb);
         out[2u * m + 1u] += x[1];
     }
     memcpy(h, &c[n], HB_UP_HIST * sizeof(float));
