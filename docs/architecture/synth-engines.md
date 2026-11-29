@@ -309,6 +309,17 @@ and never out of tune (owner, 2026-11-28). A glide keeps its note's
 offsets. ghost's pressure level 1.016 -> 1.45 to stay
 in the expression rule.
 
+## The supersaw (2026-11-28)
+
+Four or more unison copies are a supersaw after Roland's (A. Szabo's
+measurements of the JP-8000): the copies' detune bunched toward the
+middle (spread^1.56: seven copies at +-0.18, 0.53 and 1 of the detune,
+his 0.18, 0.57, 1) instead of evenly spaced, and the side copies at 0.8
+of the centre, the level kept by power (over 4 s and three notes:
+0 to -0.8 dB). Its high-pass at the note was tried and left out: it
+cleaned up the original's naive saws, aliasing below the note that
+band-limited tables don't make, and here only took 1-6 dB of body.
+
 ## An envelope hold (2026-11-28)
 
 The amp and mod envelopes can hold the top (`hold_ms`, 0-1000) before

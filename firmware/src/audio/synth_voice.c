@@ -30,6 +30,14 @@ static const float k_unison_norm[SYNTH_UNISON_MAX + 1u] = {1.0f, 1.0f, 0.78f, 0.
 /* A voice's own cutoff and envelope times: +-0.03 octaves (2 %), +-3 %. */
 #define VAR_OCT 0.03f
 #define VAR_ENV 0.03f
+/* A supersaw (4+ copies), after Roland's (A. Szabo's measurements): the
+ * copies' detune bunched toward the middle (spread^1.56: +-0.18, 0.53, 1
+ * for seven, against his 0.18, 0.57, 1), the side copies at 0.8 of the
+ * centre. No high-pass: the original's cleaned up its naive saws'
+ * aliasing below the note, which band-limited tables don't have
+ * (measured: a high-pass at the note cost 1-6 dB of body, nothing else). */
+#define SSAW_CURVE 1.56f
+#define SSAW_SIDE 0.8f
 
 static float ms_coef(float ms) {
     if (ms <= 0.0f) {
@@ -54,20 +62,29 @@ void synth_voice_start(synth_voice_t *v, const synth_patch_t *patch, const synth
         uint32_t copies = copies_of(patch);
         copies = v->copies_cap != 0u && v->copies_cap < copies ? v->copies_cap : copies;
         v->copies = (uint8_t)copies;
+        /* A supersaw's side copies quieter: the level kept by power. */
+        float side = copies >= 4u ? SSAW_SIDE : 1.0f, power = 0.0f;
+        for (uint32_t i = 0; i < copies; i++) {
+            bool centre = (copies & 1u) != 0u && 2u * i + 1u == copies;
+            power += centre ? 1.0f : side * side;
+        }
+        float norm_all = k_unison_norm[copies] * sqrtf((float)copies / power);
         for (uint32_t i = 0; i < SYNTH_UNISON_MAX; i++) {
             /* Up to 3: copies at -d, +d and 0 (the centre last: one copy
-             * plays straight); more: evenly from -d to +d (a supersaw). */
+             * plays straight); more: a supersaw, bunched toward the middle. */
+            float lin = copies >= 4u && i < copies ? -1.0f + 2.0f * (float)i / (float)(copies - 1u) : 0.0f;
             float spread = copies == 1u   ? 0.0f
                            : copies <= 3u ? (i == 0u ? -1.0f : i == 1u ? 1.0f : 0.0f)
-                           : i < copies   ? -1.0f + 2.0f * (float)i / (float)(copies - 1u)
+                           : i < copies   ? (lin < 0.0f ? -1.0f : 1.0f) * powf(fabsf(lin), SSAW_CURVE)
                                           : 0.0f;
             v->ratio[i] = exp2f(spread * patch->detune_cents / 1200.0f);
             float pan = 0.5f + 0.5f * spread * patch->width;
-            float norm = i < copies ? k_unison_norm[copies] : 0.0f;
+            float norm = i >= copies ? 0.0f : spread == 0.0f || copies < 4u ? norm_all : norm_all * side;
             v->gain_l[i] = norm * sqrtf(1.0f - pan);
             v->gain_r[i] = norm * sqrtf(pan);
             v->phase[i] = patch->phase_reset ? 0u : synth_rand(&v->rng);
         }
+
         memset(&v->svf, 0, sizeof(v->svf));
         memset(&v->ladder, 0, sizeof(v->ladder));
         memset(v->right, 0, sizeof(v->right));
@@ -560,9 +577,9 @@ INLINE void to_float(synth_voice_t *v, uint32_t ch, const int32_t *acc, float *b
 }
 
 /* The high-pass before the filter, in place. */
-INLINE void hp_run(synth_voice_t *v, bool stereo, float *bl, float *br) {
-    const float a1 = v->hp.a1, a2 = v->hp.a2, a3 = v->hp.a3, k = v->hp.k;
-    float l1 = v->hp.ic[0], l2 = v->hp.ic[1], r1 = v->hp_right[0], r2 = v->hp_right[1];
+INLINE void hp_run(synth_svf_t *f, float *right, bool stereo, float *bl, float *br) {
+    const float a1 = f->a1, a2 = f->a2, a3 = f->a3, k = f->k;
+    float l1 = f->ic[0], l2 = f->ic[1], r1 = right[0], r2 = right[1];
     UNROLL
     for (uint32_t s = 0; s < SYNTH_CTRL; s++) {
         bl[s] = synth_svf_step(a1, a2, a3, k, &l1, &l2, bl[s], SYNTH_SVF_HP);
@@ -570,10 +587,10 @@ INLINE void hp_run(synth_voice_t *v, bool stereo, float *bl, float *br) {
             br[s] = synth_svf_step(a1, a2, a3, k, &r1, &r2, br[s], SYNTH_SVF_HP);
         }
     }
-    v->hp.ic[0] = l1;
-    v->hp.ic[1] = l2;
-    v->hp_right[0] = r1;
-    v->hp_right[1] = r2;
+    f->ic[0] = l1;
+    f->ic[1] = l2;
+    right[0] = r1;
+    right[1] = r2;
 }
 
 /* The filters run with coefficients and state in registers and add their
@@ -742,7 +759,7 @@ void TILES_AUDIO_HOT(synth_voice_render)(synth_voice_t *v, const synth_context_t
             extras(v, ctx, p, stereo, bl, br);
         }
         if (hp) {
-            hp_run(v, stereo, bl, br);
+            hp_run(&v->hp, v->hp_right, stereo, bl, br);
         }
         if (stereo) {
             filter(v, kind, true, bl, br, &l[base], &r[base], &c);
