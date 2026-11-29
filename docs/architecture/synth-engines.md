@@ -352,11 +352,13 @@ returns came up through a 7-tap half-band that cut only 13 dB at 15 kHz
 and sagged 2.2 dB at 9 kHz: a bright sound's top octave folded into the
 tails as inharmonic tones (a 16 kHz tone came back at -17 dB from the
 plate, -21 dB from the delay) and the tails came back up with images.
-Now a 35-tap half-band (Kaiser, beta 6.5), flat to 9 kHz and -66 dB
+Now a 27-tap half-band (Kaiser, beta 5), flat to 9 kHz and -54 dB
 from 15 kHz: the same tone comes back at -58 / -60 dB
-(`test/test_fx.c`, test_resample). It adds 37 samples (0.8 ms) down and
+(`test/test_fx.c`, test_resample). It adds 29 samples (0.6 ms) down and
 up; the delay's loop keeps the tempo's time exactly, so every echo is
-that late and they stay evenly spaced.
+that late and they stay evenly spaced. Unit 4 (`synth bench`,
+`fx-resample`): 136 cycles a sample while the sends play (a 35-tap one
+took 190), nothing while a send and its history are silent.
 
 ## Wide unison, three copies at a time (2026-11-24)
 

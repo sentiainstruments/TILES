@@ -48,7 +48,11 @@ saturation (0.3 % near full level, no anti-aliasing average: that would
 take 2 dB at 10 kHz off the whole mix) and a 1 ms look-ahead limiter at
 -0.5 dBFS: the output never passes it, and a plain clamp behind it never
 engages. It replaced a soft clip that coloured everything above
--20 dBFS (~1 % at -6). Everything is 1 ms later.
+-20 dBFS (~1 % at -6). Everything is 1 ms later. Unit 4 (`synth bench`,
+`fx-master`): 103 cycles a sample, its state kept in registers across a
+call and its dB from a fast log (within 0.015 dB); with the half-band
+(136) the effects and master stay inside the 1,050 reserved (644 the
+most measured live before them).
 
 ## Guardrails
 

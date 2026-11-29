@@ -24,3 +24,6 @@ void tiles_master_process(float *l, float *r, uint32_t n);
 float tiles_master_comp_gr_db(void);
 float tiles_master_limit_gr_db(void);
 uint32_t tiles_master_limited(void);
+
+/* SYNTH BENCH (only while no audio streams): cycles per sample on noise, then a fresh start. */
+uint32_t tiles_master_bench(uint32_t frames, uint32_t (*cycles)(void));

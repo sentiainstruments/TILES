@@ -93,6 +93,7 @@ enum {
     TILES_FX_BENCH_DRIVE,
     TILES_FX_BENCH_CRUSH,
     TILES_FX_BENCH_PUMP,
+    TILES_FX_BENCH_RESAMPLE, /* the plate's and delay's half-band down and up */
     TILES_FX_BENCH_COUNT,
 };
 uint32_t tiles_fx_bench(uint32_t which, uint32_t frames, uint32_t (*cycles)(void));

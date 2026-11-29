@@ -32,6 +32,7 @@
 #include "touch.h"
 #include "audio_engine.h"
 #include "fx.h"
+#include "master.h"
 #include "presets.h"
 #include "kv_store.h"
 #include "flash_staging.h"
@@ -953,13 +954,20 @@ static void handle_synth(void) {
             reply(text);
         }
         /* The effects share core 1's state: only while it isn't rendering. */
-        static const char *const k_fx_bench_names[TILES_FX_BENCH_COUNT] = {"chorus", "delay", "reverb",
-                                                                          "drive",  "crush", "pump"};
+        static const char *const k_fx_bench_names[TILES_FX_BENCH_COUNT] = {"chorus", "delay", "reverb", "drive",
+                                                                          "crush",  "pump",  "resample"};
         for (uint32_t f = 0; f < TILES_FX_BENCH_COUNT && !tiles_usb_audio_get_info().streaming; f++) {
             uint32_t irq = save_and_disable_interrupts();
             uint32_t c = tiles_fx_bench(f, 2400u, bench_cycles);
             restore_interrupts(irq);
             snprintf(text, sizeof(text), "fx-%s %lu", k_fx_bench_names[f], (unsigned long)c);
+            reply(text);
+        }
+        if (!tiles_usb_audio_get_info().streaming) {
+            uint32_t irq = save_and_disable_interrupts();
+            uint32_t c = tiles_master_bench(2400u, bench_cycles);
+            restore_interrupts(irq);
+            snprintf(text, sizeof(text), "fx-master %lu", (unsigned long)c);
             reply(text);
         }
         reply_ok();

@@ -16,10 +16,10 @@
 /* The plate and the delay run at half the rate: half their memory and
  * cycles; the delay's loop filter tops out at 12 kHz anyway and the
  * plate's damping rolls its highs off. Sends go down and returns come up
- * through a 35-tap half-band (Kaiser, beta 6.5): flat to 9 kHz, -66 dB
+ * through a 27-tap half-band (Kaiser, beta 5): flat to 9 kHz, -54 dB
  * from 15 kHz, so a bright sound's top octave neither folds into the
  * tails nor comes back as images (the 7-tap one let both through at
- * -13 dB). */
+ * -13 dB); skipped while a send and its history are silent. */
 #define FS2 (SYNTH_RATE * 0.5f)
 
 /* Delay memory holds 16-bit samples of the signal x 8192: +-4 of headroom,
@@ -167,11 +167,13 @@ static bool s_ready;
 static bool s_delay_lent; /* the granular tape has the delay's line */
 static uint32_t s_generation;
 /* The half-band's history: the two sends going down, the two returns up. */
-#define HB_PAIRS 9u                 /* the half-band's taps at odd offsets 1..17, a side */
+#define HB_PAIRS 7u                 /* the half-band's taps at odd offsets 1..13, a side */
 #define HB_DOWN_HIST (4u * HB_PAIRS - 2u) /* inputs kept, at 48 kHz */
 #define HB_UP_HIST (2u * HB_PAIRS - 1u) /* inputs kept, at 24 kHz */
-static const float k_hb[HB_PAIRS] = {0.315054040f, -0.096616614f, 0.048904048f, -0.026824516f, 0.014392907f, -0.007129708f, 0.003065842f, -0.001022166f, 0.000176168f};
+static const float k_hb[HB_PAIRS] = {0.314115768f, -0.094069034f, 0.045230323f, -0.022699933f, 0.010493597f, -0.003969573f, 0.000898852f};
 static float s_down_delay[HB_DOWN_HIST], s_down_reverb[HB_DOWN_HIST], s_up_l[HB_UP_HIST], s_up_r[HB_UP_HIST];
+/* Samples of silence each has taken in (down: delay, reverb; up: the returns): past its history, its output is silence too. */
+static uint32_t s_hb_quiet[3];
 
 /* The pump: seconds since the last duck. */
 static float s_pump_t = 100.0f;
@@ -465,7 +467,7 @@ static void chorus_run(const float *in, float *l, float *r, uint32_t n) {
 
 /* The echo time for the tempo, halved until it fits the line. The loop
  * keeps it exactly, so echoes stay evenly spaced; each is the half-band's
- * way down and up late (37 samples at 48 kHz, 0.8 ms). */
+ * way down and up late (29 samples at 48 kHz, 0.6 ms). */
 static float delay_target(float beats_per_second) {
     float sixteenths = synth_clamp(s_bus.delay_sixteenths, 0.25f, 16.0f);
     float t = sixteenths * 0.25f / (beats_per_second > 0.1f ? beats_per_second : 2.0f) * FS2;
@@ -611,6 +613,24 @@ static void reverb_run(const float *in, float *l, float *r, uint32_t n) {
     note_output(&rv->quiet, peak);
 }
 
+/* A block of silence counted in (anything else starts the count again):
+ * true once `hist` samples of it have gone through the filter, whose
+ * history is then all silence and so is its output: skipping it changes
+ * nothing, and taking up again is exact. */
+static bool hb_quiet(uint32_t *count, const float *in, uint32_t n, uint32_t hist) {
+    for (uint32_t i = 0; i < n; i++) {
+        if (in[i] != 0.0f) {
+            *count = 0;
+            return false;
+        }
+    }
+    if (*count >= hist) {
+        return true;
+    }
+    *count += n;
+    return false;
+}
+
 /* 48 kHz to 24: n (even) in, n / 2 out; `h` the last HB_DOWN_HIST inputs. */
 static void down(const float *in, uint32_t n, float *out, float *h) {
     float b[HB_DOWN_HIST + TILES_FX_BLOCK_MAX];
@@ -653,12 +673,25 @@ void tiles_fx_busses(const float *chorus_in, const float *delay_in, const float 
     const uint32_t half = n / 2u;
     float dl[TILES_FX_BLOCK_MAX / 2u], rv[TILES_FX_BLOCK_MAX / 2u];
     float ol[TILES_FX_BLOCK_MAX / 2u] = {0}, or_[TILES_FX_BLOCK_MAX / 2u] = {0};
-    down(delay_in, n, dl, s_down_delay);
-    down(reverb_in, n, rv, s_down_reverb);
+    if (hb_quiet(&s_hb_quiet[0], delay_in, n, HB_DOWN_HIST)) {
+        memset(dl, 0, half * sizeof(float));
+    } else {
+        down(delay_in, n, dl, s_down_delay);
+    }
+    if (hb_quiet(&s_hb_quiet[1], reverb_in, n, HB_DOWN_HIST)) {
+        memset(rv, 0, half * sizeof(float));
+    } else {
+        down(reverb_in, n, rv, s_down_reverb);
+    }
     delay_run(dl, ol, or_, rv, half, beats_per_second);
     reverb_run(rv, ol, or_, half);
-    up(ol, half, l, s_up_l);
-    up(or_, half, r, s_up_r);
+    float back[TILES_FX_BLOCK_MAX];
+    memcpy(back, ol, half * sizeof(float));
+    memcpy(&back[half], or_, half * sizeof(float));
+    if (!hb_quiet(&s_hb_quiet[2], back, n, HB_UP_HIST)) {
+        up(ol, half, l, s_up_l);
+        up(or_, half, r, s_up_r);
+    }
     chorus_run(chorus_in, l, r, n);
 }
 
@@ -694,6 +727,14 @@ TILES_AUDIO_COLD uint32_t tiles_fx_bench(uint32_t which, uint32_t frames, uint32
         case TILES_FX_BENCH_REVERB:
             reverb_run(in, l, r, TILES_FX_BLOCK_MAX / 2u);
             break;
+        case TILES_FX_BENCH_RESAMPLE: { /* the live histories: the bench runs only while no audio streams */
+            float dl[TILES_FX_BLOCK_MAX / 2u], rv2[TILES_FX_BLOCK_MAX / 2u];
+            down(in, TILES_FX_BLOCK_MAX, dl, s_down_delay);
+            down(in, TILES_FX_BLOCK_MAX, rv2, s_down_reverb);
+            up(dl, TILES_FX_BLOCK_MAX / 2u, l, s_up_l);
+            up(rv2, TILES_FX_BLOCK_MAX / 2u, r, s_up_r);
+            break;
+        }
         default:
             tiles_fx_block_begin(TILES_FX_BLOCK_MAX, 2.0f);
             tiles_fx_insert(&ins, &a, l, r, TILES_FX_BLOCK_MAX);

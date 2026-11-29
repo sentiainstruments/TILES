@@ -168,12 +168,12 @@ static void test_delay(void) {
     (void)peak_at(s_l, 2u * t - 200u, 2u * t + 200u, &b2);
     (void)b1;
     printf("delay echoes: left at %u (%.3f), right at %u (%.3f)\n", e1, (double)a1, e2, (double)a2);
-    /* Every echo the half-band's way down and up late (37 samples, 0.8 ms),
+    /* Every echo the half-band's way down and up late (29 samples, 0.6 ms),
      * so they stay evenly spaced. */
-    CHECK(abs((int)e1 - (int)(t + 24u + 37u)) < 8, "first echo at %u, not ~%u", e1, t + 24u + 37u);
+    CHECK(abs((int)e1 - (int)(t + 24u + 29u)) < 8, "first echo at %u, not ~%u", e1, t + 24u + 29u);
     CHECK(fabsf(a1) > 0.28f, "first echo %.2f of 0.3", (double)a1);
     CHECK(fabsf(r_at_1) < 0.01f, "the first echo is on the right too (%.3f)", (double)r_at_1);
-    CHECK(abs((int)e2 - (int)(2u * t + 24u + 37u)) < 12, "second echo at %u, not ~%u", e2, 2u * t + 24u + 37u);
+    CHECK(abs((int)e2 - (int)(2u * t + 24u + 29u)) < 12, "second echo at %u, not ~%u", e2, 2u * t + 24u + 29u);
     CHECK(fabsf(a2 / a1) > 0.28f && fabsf(a2 / a1) < 0.4f, "second echo %.2f of the first, feedback 0.38",
           (double)(a2 / a1));
     CHECK(fabsf(b2) < 0.01f, "the second echo is on the left too (%.3f)", (double)b2);
