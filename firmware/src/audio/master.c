@@ -9,23 +9,23 @@
 #define FS 48000.0f
 #define STEP 8u /* the compressor's gain and the limiter's block */
 
-/* Compressor: on the mix before the makeup. A single note's loudest 50 ms
- * is -25 dBFS (the median), -14 for the loudest basses, 2-4 dB more
- * pressed: the threshold sits above them, so a note keeps its dynamics
- * and a full arrangement is glued (measured over every factory sound,
- * 2026-11-29; the rest first guesses, test/test_master.c). */
-#define THRESH_DB (-12.0f)
+/* Compressor: on the mix before the makeup. On the soak's four-track
+ * arrangement (2026-11-29) busy mixes leave at -11 to -12.5 LUFS, peaks
+ * 10-11 dB over that, glued by up to 1.3 dB, the limiter idle. Lower
+ * squeezes a loud sound's pressure under +2.5 dB (pound, test_mpe.c); at
+ * -12 the compressor never worked and the limiter did. */
+#define THRESH_DB (-15.0f)
 #define RATIO 2.0f
 #define KNEE_DB 6.0f
 #define ATTACK_MS 10.0f
 #define RELEASE_MS 200.0f
 #define DETECT_MS 5.0f   /* the detector's power, smoothed */
 #define SIDECHAIN_HZ 90.0f /* the detector's high-pass: the kick doesn't pump the mix */
-#define MAKEUP 2.0f       /* +6 dB */
-/* Saturation y = x - c x^3: 3rd harmonic c A^2 / 4 of a sine of peak A
- * (0.3 % at full level after the makeup, 0.08 % at -6 dB). */
-#define SAT_C 0.04f
-#define SAT_LIMIT 2.5f /* where the curve would turn back: clamped before */
+#define MAKEUP 1.2589f    /* +2 dB */
+/* Saturation y = x - c x^3, the colour: 3rd harmonic c A^2 / 4 of a sine
+ * of peak A (~0.3 % on a loud single sound, 1-3 % on a full mix's peaks). */
+#define SAT_C 0.08f
+#define SAT_LIMIT 2.0f /* the curve turns back at 2.04: clamped before */
 /* Limiter: blocks of STEP; the gain a block needs is held over the
  * look-ahead, then let go over LIMIT_RELEASE_MS. */
 #define LIMIT_BLOCKS (TILES_MASTER_LOOKAHEAD / STEP)

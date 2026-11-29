@@ -61,7 +61,7 @@ static void test_clean(void) {
     double gain = 20.0 * log10(f / 0.03);
     printf("  -30 dBFS: gain %+.2f dB, THD+N %.4f %%, compressor %.2f dB\n", gain, 100.0 * rest / f,
            (double)tiles_master_comp_gr_db());
-    CHECK(fabs(gain - 6.02) < 0.1, "quiet sine gained %.2f dB, want the makeup's +6", gain);
+    CHECK(fabs(gain - 2.0) < 0.1, "quiet sine gained %.2f dB, want the makeup's +2", gain);
     CHECK(rest / f < 1e-4, "quiet sine THD+N %.4f %%", 100.0 * rest / f);
 
     sine(1000.0f, 0.5f); /* -6 dBFS: a loud mix */

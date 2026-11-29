@@ -39,16 +39,27 @@ count: see Guardrails. At most 8 on one track.
 ## The master (2026-11-28)
 
 Everything ends in `master.c`: glue compression (2:1, 6 dB soft knee,
-10 ms attack, 200 ms release, threshold -12 dBFS: a single note's
-loudest 50 ms is -25 dBFS for the median sound and -14 for the loudest
-basses, so a note keeps its dynamics and the expression rule holds,
-while a full arrangement is glued; the detector's 90 Hz high-pass keeps
-the kick from pumping the mix), +6 dB of makeup, a gentle cubic
-saturation (0.3 % near full level, no anti-aliasing average: that would
-take 2 dB at 10 kHz off the whole mix) and a 1 ms look-ahead limiter at
--0.5 dBFS: the output never passes it, and a plain clamp behind it never
-engages. It replaced a soft clip that coloured everything above
--20 dBFS (~1 % at -6). Everything is 1 ms later. Unit 4 (`synth bench`,
+10 ms attack, 200 ms release, threshold -15 dBFS; the detector's 90 Hz
+high-pass keeps the kick from pumping the mix), +2 dB of makeup, a
+gentle cubic saturation for colour (~0.3 % on a loud single sound, 1-3 %
+on a full mix's peaks; no anti-aliasing average: that would take 2 dB at
+10 kHz off the whole mix) and a 1 ms look-ahead limiter at -1 dBFS, the
+usual true-peak margin: the output never passes it, and a plain clamp
+behind it never engages. It replaced a soft clip that coloured
+everything above -20 dBFS (~1 % at -6). Everything is 1 ms later.
+
+The levels follow the usual practice for an instrument's output: the
+dynamics stay open and a limiter is a safety net, not the sound
+(2026-11-29, measured on the computer with the soak's four-track
+arrangement, BS.1770 loudness). Busy four-track mixes leave at -11 to
+-12.5 LUFS with peaks 10-11 dB over that, the compressor gluing by up to
+1.3 dB and the limiter idle; spiky ones (chopped and zipping sounds)
+leave near -16 LUFS, the limiter taking their transients (over 1 dB 3 %
+of the time). A single sound keeps its dynamics: lower than -15 the
+compressor squeezes a loud sound's pressure under the expression test's
++2.5 dB (`test/test_mpe.c`). Tried and dropped: -12 dB with +6 dB of
+makeup, where the compressor never worked and the limiter did (-8 LUFS,
+peaks 8 dB over, 0.3-0.9 dB down on average and up to 4.5). Unit 4 (`synth bench`,
 `fx-master`): 87 cycles a sample, its state kept in registers across a
 call, its peak and delay line handled a block at a time and its dB from a
 fast log (within 0.015 dB); with the half-band (155) the effects and

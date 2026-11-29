@@ -1,18 +1,18 @@
 #pragma once
 
 /* The master: what every track and the drums go through last, built to
- * stay clean. Glue compression (2:1, soft knee, a detector that doesn't
- * hear the lowest bass, above a single note's level so a solo keeps its
- * dynamics), +6 dB of makeup, a gentle cubic saturation (0.3 % near full
- * level, no averaging that would dull the top) and a 1 ms look-ahead
- * limiter at -0.5 dBFS: the output never passes it. Everything is 1 ms
- * late (the look-ahead). Plain C, tested on the computer
- * (test/test_master.c). */
+ * colour a little and stay clean. Glue compression (2:1, soft knee, a
+ * detector that doesn't hear the lowest bass, under a full mix and over a
+ * single sound, which keeps its dynamics), +2 dB of makeup, a gentle cubic
+ * saturation (no averaging that would dull the top) and a 1 ms look-ahead
+ * limiter at -1 dBFS for the peaks that get through: the output never
+ * passes it. Everything is 1 ms late (the look-ahead). Plain C, tested on
+ * the computer (test/test_master.c). */
 
 #include <stdint.h>
 
 #define TILES_MASTER_LOOKAHEAD 48u /* samples, 1 ms */
-#define TILES_MASTER_CEILING 0.944f /* -0.5 dBFS */
+#define TILES_MASTER_CEILING 0.891f /* -1 dBFS: the usual true-peak margin */
 
 void tiles_master_init(void);
 
