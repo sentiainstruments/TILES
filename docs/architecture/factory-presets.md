@@ -1,6 +1,6 @@
 # Factory presets: the sound design (planning)
 
-Status: **pages 2-4 built, 2026-11-23** (below): every page holds factory sounds (95; page 1's last slot is free). The owner's brief: high-quality sounds
+Status: **pages 2-4 built, 2026-11-23** (below): every page holds factory sounds (96, every slot; 2026-11-29 batch below). The owner's brief: high-quality sounds
 for techno, hard techno, EDM, dubstep, pads, plucks, melodic and harmonic
 playing, with a sound of our own. The slots, store and browsing are
 decided in `sound-roadmap.md` ("Presets: 96 slots in 4 pages"); this note
@@ -20,9 +20,9 @@ decided yet unless marked.
   their lows in check), basses are mono or legato with glide, leads
   glide too.
 - **Named in our own words:** one or two plain words, at most 10
-  characters; never an instrument, an artist, a track or a product. Two
-  factory names break this today and get new ones in the preset pass:
-  *hoover* (a brand) and *reese* (an artist's alias).
+  characters; never an instrument, an artist, a track or a product. One
+  factory name breaks this today and gets a new one in the preset pass:
+  *reese* (an artist's alias); *hoover* (a brand) became *swoop*.
 
 ## The pages (proposal)
 
@@ -74,11 +74,42 @@ rows, levels matched by render to pages 1 and 2.
 | Page | Basses | Plucks, leads | Pads, effects | Bells, percussion |
 |---|---|---|---|---|
 | 3: dubstep, bass music | neuro (sixteenth steps), tear (eighth-triplet gate), wub (the first wobble), rip (scoop and tear), snarl (a growl played by pressure and slide), drop (a falling sine) | laser, horn (vowel brass), chop (vocal chop), siren, zap, smash | doom, fall (downlifter), impact (boom), void, ghost (far choir), swell (the build) | glint, spark, musicbox, steel, arp, glow |
-| 4: heavy techno | thump (a tuned kick), gravel (offbeat), burn (acid driven hard), grind, roll (ducked), brawl (big beat: phase modulation folded hard, a narrow honk near 1 kHz over a weak low end, crushed; fitted to a reference recording) | slam, alarm (octaves in sixteenths), scream, clang, gate (chopped chord), ping | dread (four-bar drone), hiss, ritual, fog, cathedral, tide | tick, anvil, glitch, gong, zip, blast |
+| 4: heavy techno | thump (a tuned kick), gravel (offbeat), burn (acid driven hard), grind, roll (ducked), brawl (big beat: phase modulation folded hard, a narrow honk near 1 kHz over a weak low end, crushed; fitted to a reference recording) | slam, alarm (octaves in sixteenths), melt, clang, gate (chopped chord), ping | dread (four-bar drone), yawn, ritual, fog, cathedral, tide | frost, anvil, glitch, gong, zip, blast |
 
 A slot written from the computer takes the factory sound's place;
 clearing it brings it back. The heaviest on the engine's cost: blast and
 swell (seven copies), like super.
+
+## The 2026-11-29 batch
+
+The owner asked for basses and pads in the wonky, pumped future-bass
+style, the classic rave lead (the two hoover-like sounds made one), and
+no two sounds alike. Drafted on the computer, rendered as phrases at
+140 BPM, then placed by the owner:
+
+| Slot | Was | Now |
+|---|---|---|
+| p1 pad 5 | solid (FM bass) | *wonk*: detuned saws wobbling in pitch after the attack, gliding, pumped |
+| p1 pad 10 | hoover | *swoop*: pulse-width-swept saws over a square an octave down, five copies in a deep chorus, swooping up an octave into each note |
+| p1 pad 11 | tine (FM piano) | *bloom*: a pumped chord pad, five saws scooping into each chord, a slow pitch wobble |
+| p1 pad 24 | (empty) | *warble*: a pad off a warped tape, wavering pitch, a little hiss |
+| p4 pad 9 | scream (the second hoover) | *melt*: five wide saws bending up into each note, saturated, the lows in a sub |
+| p4 pad 14 | hiss | *yawn*: a talking bass, pressure opening its vowel |
+| p4 pad 19 | tick | *frost*: long glass grains, octaves and fifths above, a third backwards |
+
+Every one keeps the expression rule (`test/test_mpe.c`); levels by
+render with their kind (basses about -18 dBFS loudest 0.1 s, pads about
+-24, swoop 2 dB over its row). Unit 4 (`synth bench`, cycles a voice):
+wonk 648 (the heaviest sound: its vibrato retunes every copy each step),
+melt 558, swoop 552, frost 526, bloom 474, yawn 474, warble 394. tine and
+solid's FM voices stay in `fm_patches.c` (tine is a test's voice).
+
+**Alike:** a held note's spectrum shape, envelope, pitch movement and
+stereo, compared over every pair (scratch tool). Two drafts were dropped
+as near-copies (a square drop-bass of *yoi*, a vowel pad of *choir* and
+*ghost*). The closest pairs left, for a later pass: smash and slam, riddim
+and neuro, rave and slam, warm and swell, drift and tide, choir and ghost,
+acid and burn, air and halo.
 
 ## Recipes by genre (what makes each work)
 
@@ -170,4 +201,4 @@ the rule.
 1. The page map: genres by page and roles by row, or another order?
 2. Which engine additions first, given the RAM (the store, then noise
    and sub, then the second LFO and the bank library, then unison 7)?
-3. New names for *hoover* and *reese*.
+3. A new name for *reese*.

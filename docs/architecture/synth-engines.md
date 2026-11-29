@@ -74,8 +74,8 @@ Each from a public paper, book or open project, written fresh for TILES.
   sweeps). 38 KB each in RAM, frames interleaved. Six more since, and
   only four in RAM at once ("Wavetable library").
 - `synth_voice.c/.h`, `synth_patches.c`: the voice and 13 factory sounds:
-  acid, pluck, haze, glass, reese, hoover, stab, wobble, air, choir, sub,
-  lead, pure.
+  acid, pluck, haze, glass, reese, hoover (now *swoop*), stab, wobble,
+  air, choir, sub, lead, pure.
 - `audio_engine.c`: a patch per track, MPE (pressure, CC74 slide, bend),
   mono/legato note stacks, click-free steals (a voice given away fades
   over 5 ms), stereo mix.
@@ -200,6 +200,8 @@ How it is built:
   piano, algorithm 5, a x14 strike pair), *solid* (sine plus sub bass,
   algorithm 1, legato with glide), *chime* (bell, inharmonic x3.5 /
   x7.07 / x1.41 pairs). In the sound menu: basses, plucks and bells rows.
+  Of these three only chime keeps a slot since 2026-11-29
+  (`factory-presets.md`).
 - **RAM:** ~21 KB (the sine, the render loop's eight operator variants,
   the voices' larger union); ~22 KB stays free.
 

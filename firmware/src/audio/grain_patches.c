@@ -50,4 +50,13 @@ const tiles_grain_params_t g_grain_factory[TILES_GRAIN_FACTORY_COUNT] = {
         .spread = 1.0f, .skew = 0.4f,
         .size_pressure = 0.5f, .density_pressure = 1.2f, .spray_slide = 0.4f,
     },
+    /* Long glass grains, an octave and a fifth above, a third backwards:
+     * swells that breathe; pressure makes them denser and shorter. */
+    [TILES_GRAIN_FROST] = {
+        .source = TILES_GRAIN_SRC_WAVE,
+        .size_ms = 300.0f, .density = 16.0f, .jitter = 0.5f, .spray = 0.15f,
+        .scatter_cents = 10.0f, .octave_up = 0.3f, .fifth = 0.15f, .reverse = 0.3f,
+        .spread = 1.0f, .skew = 0.1f,
+        .size_pressure = -0.5f, .density_pressure = 1.0f, .spray_pressure = 0.2f, .spray_slide = 0.3f,
+    },
 };
