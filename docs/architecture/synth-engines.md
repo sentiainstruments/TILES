@@ -282,6 +282,16 @@ shorter copies (notes from ~435 Hz) are as they were. The granular
 voice reads the long copies the same way. Each copy carries a guard
 point before and two after. Cost: 4.4 KB more per bank slot.
 
+On the chip a cubic read takes about twice a linear one, so the rule is
+by copies: a single copy reads its long copies with the cubic B-spline,
+unison (2-7 copies, whose detuning masks what slips through) with a
+quadratic one (three points, images as sinc^3: about the old 8x linear
+copies' aliasing, within a few dB, bank by bank), each Horner step one
+SMMLA. Unit 4 (`synth bench`, note 48, 2026-11-28): every sound 5-23 %
+dearer on notes under ~435 Hz (super 390 -> 479, acid 216 -> 250, brawl
+494 -> 518), unchanged above; cubic on every copy had cost the wide
+sounds 50-70 %.
+
 ## The effects' half rate, filtered properly (2026-11-28)
 
 The plate and the delay run at 24 kHz. Their sends went down and the

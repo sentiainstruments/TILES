@@ -322,29 +322,57 @@ INLINE int32_t read_copy(const int16_t *t, uint32_t fs, uint32_t ph, uint32_t w)
 
 /* The same through four table points with a cubic B-spline, for the 4x
  * copies: its images fall as sinc^4 (the table holds each harmonic over
- * the spline's own droop, wavetable.c). A quarter of the scale inside, so
- * no term overflows. */
-#define SIXTH_Q31 357913941 /* 1/6, Q31 */
+ * the spline's own droop, wavetable.c). y = c0 + c1 t + c2 t^2 + c3 t^3 by
+ * Horner, each step one SMMLA: the coefficients are taken at 1/2, 1/4 and
+ * 1/8 so the halving SMMUL does is the scale they need. */
 INLINE int32_t read_copy3(const int16_t *t, uint32_t fs, uint32_t ph, uint32_t w) {
     uint32_t j = ph >> fs;
     const int16_t *q = t + (j >> 14) * TILES_WT_FRAMES;
-    int32_t xm = smuad(frame_pair(q - TILES_WT_FRAMES), w) >> 2;
-    int32_t x0 = smuad(frame_pair(q), w) >> 2;
-    int32_t x1 = smuad(frame_pair(q + TILES_WT_FRAMES), w) >> 2;
-    int32_t x2 = smuad(frame_pair(q + 2u * TILES_WT_FRAMES), w) >> 2;
-    int32_t fr = (int32_t)((j & 0x3FFFu) << 17); /* Q31 */
-    int32_t c0 = (int32_t)((uint32_t)smmul(xm + 4 * x0 + x1, SIXTH_Q31) << 1);
-    int32_t c1 = (x1 - xm) >> 1;
-    int32_t c2 = (xm + x1 - 2 * x0) >> 1;
-    int32_t c3 = (int32_t)((uint32_t)smmul(x2 - xm + 3 * (x0 - x1), SIXTH_Q31) << 1);
-    int32_t y = (int32_t)((uint32_t)smmul(c3, fr) << 1) + c2;
-    y = (int32_t)((uint32_t)smmul(y, fr) << 1) + c1;
-    y = (int32_t)((uint32_t)smmul(y, fr) << 1) + c0;
+    int32_t xm = smuad(frame_pair(q - TILES_WT_FRAMES), w);
+    int32_t x0 = smuad(frame_pair(q), w);
+    int32_t x1 = smuad(frame_pair(q + TILES_WT_FRAMES), w);
+    int32_t x2 = smuad(frame_pair(q + 2u * TILES_WT_FRAMES), w);
+    int32_t fr = (int32_t)((j & 0x3FFFu) << 17); /* t, Q31 */
+    int32_t c3 = smmul(x2 - xm, 715827883) + ((x0 - x1) >> 1);                  /* (x2-xm)/6 + (x0-x1)/2 */
+    int32_t c2h = (((xm >> 1) + (x1 >> 1)) - x0) >> 1;                         /* ((xm+x1)/2 - x0) / 2 */
+    int32_t c1q = (x1 - xm) >> 3;                                              /* (x1-xm)/2 / 4 */
+    int32_t c0e = smmla(x0, 357913941, smmul(xm + x1, 89478485));              /* (xm+4x0+x1)/6 / 8 */
+    int32_t y = smmla(c3, fr, c2h);
+    y = smmla(y, fr, c1q);
+    y = smmla(y, fr, c0e);
+    return (int32_t)((uint32_t)y << 3);
+}
+
+/* A quadratic B-spline through three points, for the wide unison loop:
+ * images fall as sinc^3, about the old 8x linear copies' (its own droop is
+ * a little under the cubic's the tables hold: +0.9 dB at the top
+ * harmonic). Half a table point ahead: the same for every copy. */
+INLINE int32_t read_copy2(const int16_t *t, uint32_t fs, uint32_t ph, uint32_t w) {
+    uint32_t j = ph >> fs;
+    const int16_t *q = t + (j >> 14) * TILES_WT_FRAMES;
+    int32_t x0 = smuad(frame_pair(q), w);
+    int32_t x1 = smuad(frame_pair(q + TILES_WT_FRAMES), w);
+    int32_t x2 = smuad(frame_pair(q + 2u * TILES_WT_FRAMES), w);
+    int32_t fr = (int32_t)((j & 0x3FFFu) << 17); /* t, Q31 */
+    int32_t c2 = ((x0 >> 1) + (x2 >> 1)) - x1;                  /* (x0+x2)/2 - x1 */
+    int32_t y = smmla(c2, fr, (x1 - x0) >> 1);                  /* (c2 t + c1) / 2 */
+    y = smmla(y, fr, ((x0 >> 1) + (x1 >> 1)) >> 2);             /* (y t + c0) / 4 */
     return (int32_t)((uint32_t)y << 2);
 }
 
 INLINE int32_t read_any(const int16_t *t, uint32_t fs, uint32_t ph, uint32_t w, const bool cubic) {
     return cubic ? read_copy3(t, fs, ph, w) : read_copy(t, fs, ph, w);
+}
+
+/* Unison's: two to seven copies, whose detuning masks what the cheaper
+ * spline lets through; a single copy gets the cubic. */
+INLINE int32_t read_wide(const int16_t *t, uint32_t fs, uint32_t ph, uint32_t w, const bool spline) {
+    return spline ? read_copy2(t, fs, ph, w) : read_copy(t, fs, ph, w);
+}
+
+INLINE int32_t read_copies(const int16_t *t, uint32_t fs, uint32_t ph, uint32_t w, const bool spline,
+                           const uint32_t copies) {
+    return copies == 1u ? read_any(t, fs, ph, w, spline) : read_wide(t, fs, ph, w, spline);
 }
 
 /* Every copy's step in one loop, sums in registers, into al (and ar).
@@ -367,16 +395,16 @@ INLINE void osc(synth_voice_t *v, const ctrl_t *c, const int32_t *gl, const int3
     for (uint32_t s = 0; s < SYNTH_CTRL; s++) {
         /* The second frame's share Q14 in the top half, the first's below. */
         uint32_t w = 16384u + (uint32_t)(ffa >> 10) * 65535u;
-        int32_t x = read_any(t, fs, p0, w, cubic);
+        int32_t x = read_copies(t, fs, p0, w, cubic, copies);
         int32_t sl = gained ? smmul(x, gl[0]) : x;
         int32_t sr = stereo ? smmul(x, gr[0]) : 0;
         if (copies > 1u) {
-            x = read_any(t, fs, p1, w, cubic);
+            x = read_copies(t, fs, p1, w, cubic, copies);
             sl = gained ? smmla(x, gl[1], sl) : sl + x;
             sr = stereo ? smmla(x, gr[1], sr) : 0;
         }
         if (copies > 2u) {
-            x = read_any(t, fs, p2, w, cubic);
+            x = read_copies(t, fs, p2, w, cubic, copies);
             sl = gained ? smmla(x, gl[2], sl) : sl + x;
             sr = stereo ? smmla(x, gr[2], sr) : 0;
         }
@@ -422,7 +450,7 @@ INLINE void osc_wide_body(synth_voice_t *v, const ctrl_t *c, const int32_t *gl, 
         const int32_t r0 = gr[u], r1 = gr[u + 1u], r2 = gr[u + 2u];
         for (uint32_t s = 0; s < SYNTH_CTRL; s++) {
             const uint32_t w = wt[s];
-            int32_t x0 = read_any(t, fs, p0, w, cubic), x1 = read_any(t, fs, p1, w, cubic), x2 = read_any(t, fs, p2, w, cubic);
+            int32_t x0 = read_wide(t, fs, p0, w, cubic), x1 = read_wide(t, fs, p1, w, cubic), x2 = read_wide(t, fs, p2, w, cubic);
             al[s] = smmla(x2, l2, smmla(x1, l1, smmla(x0, l0, al[s])));
             if (stereo) {
                 ar[s] = smmla(x2, r2, smmla(x1, r1, smmla(x0, r0, ar[s])));
@@ -441,7 +469,7 @@ INLINE void osc_wide_body(synth_voice_t *v, const ctrl_t *c, const int32_t *gl, 
         const int32_t g_l = gl[u], g_r = gr[u];
         UNROLL
         for (uint32_t s = 0; s < SYNTH_CTRL; s++) {
-            int32_t x = read_any(t, fs, ph, wt[s], cubic);
+            int32_t x = read_wide(t, fs, ph, wt[s], cubic);
             al[s] = smmla(x, g_l, al[s]);
             if (stereo) {
                 ar[s] = smmla(x, g_r, ar[s]);
