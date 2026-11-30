@@ -25,11 +25,13 @@ Not yet, or not as designed:
   half a step in pulses, not 1/96 of a beat.
 - Holding a step (2026-11-24): the grid becomes its layout to set its
   notes, the held step's depth its velocity, the encoder its pitch.
-- The First Edition's controls as the owner described them (2026-11-24):
-  a scroll wheel without a click (rows, pages), one rotary encoder
-  (tempo, a held step's pitch) and the volume pot's click (record; circle
-  + click undoes). Played from the computer until that board exists
-  (`tools/controls/`). Shift + wheel (owner, 2026-11-24): the selected
+- The 2026-11-24 build emulates the old proposed controls from the
+  computer (`tools/controls/`). The actual [First Edition hardware](../hardware/tiles-v1.md)
+  has a scroll wheel with an inward click and a top encoder with a push;
+  its ADC volume pot has no click. The existing simulated volume-click
+  event is not a real hardware input. The design below puts record and
+  undo on the wheel click; implementing that physical input is separate
+  work. Shift + wheel (owner, 2026-11-24): the selected
   track's level, on every screen; not saved yet. Shift + encoder: the
   tempo a tenth of a BPM a detent.
 - Mute and solo: not yet (owner, 2026-11-24: not on shift + "-"/"+",

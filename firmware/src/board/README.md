@@ -4,6 +4,13 @@ Owns every raw pin, bus handle and the pad routing table. Everything
 else addresses hardware through logical pad ids (1-24) or the named
 functions here, never a raw pin number or mux channel.
 
+The current board code is for the pre-production Rev A0 hardware. For
+First Edition PCB1 V2 use the [revision-specific hardware index](../../../docs/hardware/README.md)
+and [actual signal paths](../../../docs/hardware/first-edition-signal-paths.md).
+The released audio, encoder, wheel, ADC volume, TCA9555 inputs and extra
+RGB pixel require explicit First Edition support; current code is not
+proof of that support. Do not overwrite Rev A0's working GPIO definitions.
+
 | File | What it is |
 |---|---|
 | `board_pins.h` | Every GPIO, I2C address and device count as a named constant, transcribed from `docs/hardware/`. |
