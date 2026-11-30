@@ -44,6 +44,18 @@ class Board:
             raise RuntimeError("No TILES found on USB. Plug one in (standalone mode).")
         self.session.drain()
 
+    def _drop(self, exc):
+        """Lets go of a board that stopped answering (a restart, a flash): the
+        old handle must be released, or macOS refuses the new one."""
+        if self.session is not None:
+            try:
+                import usb.util
+                usb.util.dispose_resources(self.session.ep_out.device)
+            except Exception:
+                pass
+        self.session = None
+        self.message = f"TILES stopped answering ({exc}). Unplugged?"
+
     def command(self, line):
         """One line out, one line back (no drain per command: fast enough to follow a wheel)."""
         with self.lock:
@@ -57,8 +69,7 @@ class Board:
             except RuntimeError as exc:
                 self.message = str(exc)
             except (SystemExit, Exception) as exc:  # usb.core.USBError, a board gone
-                self.session = None
-                self.message = f"TILES stopped answering ({exc}). Unplugged?"
+                self._drop(exc)
             return None
 
     def info(self):
@@ -69,8 +80,7 @@ class Board:
                     self._open()
                 lines = self.session.command("INFO", multi_line=True)
             except (SystemExit, Exception) as exc:
-                self.session = None
-                self.message = f"TILES stopped answering ({exc}). Unplugged?"
+                self._drop(exc)
                 return None
         info = {}
         for line in lines or []:
