@@ -3,8 +3,9 @@
 Host-side helper scripts: `flash.sh` (flash a running board),
 `tiles_control.py` (the settings CLI over USB), `studio/` (the calibration
 studio), `controls/` (the First Edition's wheel, encoder and volume knob,
-played from a page until that board exists), `current_test.py` (guided
-current measurement) and
+played from a page until that board exists, and TILES's USB audio heard
+there), `sound_clips/` (the factory sounds rendered as audio files by
+TILES's own engine), `current_test.py` (guided current measurement) and
 `bootloader_watchdog.sh`. Planned: codegen from `shared/board-map/` and
 `shared/protocol/` into the firmware's C headers and the companion app's
 TypeScript types, and manufacturing scripts once they're needed.
@@ -228,6 +229,16 @@ simulated key (no hardware), or a capture file. Its state is also JSON at
 
 ```
 ~/.venvs/tiles-tools/bin/python tools/studio/studio.py
+```
+
+## sound_clips/
+
+Every factory sound played through a short phrase by TILES's own engine on
+the computer, as WAV and MP3, with a page to audition them: for the
+website. See `sound_clips/README.md`.
+
+```
+tools/sound_clips/make_clips.sh
 ```
 
 ## current_test.py
