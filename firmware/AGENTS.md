@@ -4,6 +4,16 @@ Raspberry Pi Pico 2 (RP2350) firmware, Pico SDK C + TinyUSB. Nearly all
 active work in this repo happens here, iteratively against real
 hardware. Start with `README.md` (module map, non-negotiables, status).
 
+## Hardware revision
+
+Before touching GPIO, buses, controls, audio or lighting, select the physical
+revision and read [the hardware index](../docs/hardware/README.md). The
+First Edition PCB1 V2 / PCB2 Rev A1 uses the [released pin and signal map](../docs/hardware/first-edition-signal-paths.md),
+not Rev A0 or the older hardware proposals. Current prototype firmware
+and simulated controls must continue to work on Rev A0. Do not flash
+an assumed First Edition target without explicit revision support and
+qualification; implementation and gesture changes are separate work.
+
 ## Build
 
 ```bash

@@ -1,0 +1,216 @@
+{
+  "hardware_revision": "TILES-PAD Rev A1 (2026-11-27)",
+  "source": {
+    "filename": "Gerber_PCB2_2026-11-27.zip",
+    "sha256": "9ce5c3c4555f76d23861e82b9e7b99a1c881a1a77c9af31bcfcb34c9ec044e36"
+  },
+  "validation": {
+    "copper_groups": 9,
+    "component_refs": 6,
+    "component_pin_keys": 20,
+    "physical_opens": 0,
+    "physical_shorts": 0,
+    "missing_pins": 0
+  },
+  "nets": [
+    {
+      "net": "$1N10",
+      "pins": [
+        "FPC25_1",
+        "R3_2",
+        "PAD30_1",
+        "PAD45_2"
+      ],
+      "routing": {
+        "length_mm": 8.04355199448645,
+        "widths_mm": [
+          0.254
+        ],
+        "ohm_1oz_sum": 0.015598519278396667,
+        "segments": 4
+      }
+    },
+    {
+      "net": "$1N3",
+      "pins": [
+        "C1_1",
+        "FPC25_4",
+        "LED1_2",
+        "PAD29_1",
+        "PAD33_4",
+        "PAD40_2"
+      ],
+      "routing": {
+        "length_mm": 7.944652217370321,
+        "widths_mm": [
+          0.254,
+          0.3
+        ],
+        "ohm_1oz_sum": 0.014101213066975038,
+        "segments": 8
+      }
+    },
+    {
+      "net": "$1N4",
+      "pins": [
+        "C1_2",
+        "FPC25_2",
+        "FPC25_7",
+        "FPC25_8",
+        "LED1_4",
+        "R2_2",
+        "PAD28_2",
+        "PAD31_2",
+        "PAD36_7",
+        "PAD37_8",
+        "PAD38_4",
+        "PAD43_2"
+      ],
+      "routing": {
+        "length_mm": 21.01637532291704,
+        "widths_mm": [
+          0.254,
+          0.3,
+          0.4
+        ],
+        "ohm_1oz_sum": 0.028952556801706057,
+        "segments": 20
+      }
+    },
+    {
+      "net": "$1N7",
+      "pins": [
+        "LED1_1",
+        "R1_1",
+        "R2_1",
+        "PAD39_1",
+        "PAD42_1",
+        "PAD44_1"
+      ],
+      "routing": {
+        "length_mm": 4.282920979371067,
+        "widths_mm": [
+          0.3
+        ],
+        "ohm_1oz_sum": 0.007032148350891161,
+        "segments": 6
+      }
+    },
+    {
+      "net": "$1N8",
+      "pins": [
+        "FPC25_3",
+        "R1_2",
+        "PAD32_3",
+        "PAD41_2"
+      ],
+      "routing": {
+        "length_mm": 6.8274889656366575,
+        "widths_mm": [
+          0.254
+        ],
+        "ohm_1oz_sum": 0.013240259816375248,
+        "segments": 5
+      }
+    },
+    {
+      "net": "MOTOR01-",
+      "pins": [
+        "FPC25_6",
+        "PAD2_2",
+        "PAD35_6"
+      ],
+      "routing": {
+        "length_mm": 7.194345427410355,
+        "widths_mm": [
+          0.3
+        ],
+        "ohm_1oz_sum": 0.011812430016052812,
+        "segments": 3
+      }
+    },
+    {
+      "net": "MOTOR_V+",
+      "pins": [
+        "FPC25_5",
+        "PAD1_1",
+        "PAD34_5"
+      ],
+      "routing": {
+        "length_mm": 10.803091710626973,
+        "widths_mm": [
+          0.3
+        ],
+        "ohm_1oz_sum": 0.01773764772297228,
+        "segments": 5
+      }
+    },
+    {
+      "net": "NET_1",
+      "pins": [
+        "LED1_3"
+      ]
+    },
+    {
+      "net": "TOUCH01",
+      "pins": [
+        "PAD3_1",
+        "PAD4_1",
+        "PAD5_1",
+        "PAD6_1",
+        "PAD7_1",
+        "PAD8_1",
+        "PAD9_1",
+        "PAD10_1",
+        "PAD11_1",
+        "PAD12_1",
+        "PAD13_1",
+        "PAD14_1",
+        "PAD15_1",
+        "PAD16_1",
+        "PAD17_1",
+        "PAD18_1",
+        "PAD19_1",
+        "PAD20_1",
+        "PAD21_1",
+        "PAD22_1",
+        "PAD23_1",
+        "PAD24_1",
+        "PAD25_1",
+        "PAD26_1",
+        "PAD27_1",
+        "R3_1",
+        "PAD46_1"
+      ],
+      "routing": {
+        "length_mm": 80.53928990447505,
+        "widths_mm": [
+          0.254
+        ],
+        "ohm_1oz_sum": 0.15618642946604608,
+        "segments": 31
+      }
+    }
+  ],
+  "motor_pads": [
+    {
+      "name": "PAD1_1",
+      "xy": [
+        8.60874072,
+        -20.109256199999997
+      ],
+      "layer": "B",
+      "net": "MOTOR_V+"
+    },
+    {
+      "name": "PAD2_2",
+      "xy": [
+        10.38674072,
+        -20.109256199999997
+      ],
+      "layer": "B",
+      "net": "MOTOR01-"
+    }
+  ],
+  "notes": "PADn are exported copper/test-pad identifiers, LED1_3 is isolated DOUT. Same board on 24 positions; TOUCH01 and MOTOR01- are local daughterboard CAD names. Trace lengths/resistance estimates are CAD values, not measured."
+}
