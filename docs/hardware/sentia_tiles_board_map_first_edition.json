@@ -16,7 +16,9 @@
       "filename": "Gerber_PCB2_2026-11-27.zip",
       "sha256": "9ce5c3c4555f76d23861e82b9e7b99a1c881a1a77c9af31bcfcb34c9ec044e36"
     },
-    "component_bom": "first-edition-bom.json"
+    "component_bom": "first-edition-bom.json",
+    "main_netlist": "first-edition-netlist.json",
+    "pad_netlist": "first-edition-pad-netlist.json"
   },
   "controller": {
     "module": "Raspberry Pi Pico 2 (RP2350)",
@@ -25,7 +27,7 @@
         "gpio": 0,
         "pico_pin": 1,
         "net": "MIDI_OUT_GP0",
-        "role": "DIN MIDI OUT line A",
+        "role": "TRS MIDI OUT line A",
         "direction": "output",
         "boot": "high before enabling MIDI OUT"
       },
@@ -33,7 +35,7 @@
         "gpio": 1,
         "pico_pin": 2,
         "net": "MIDI IN RX",
-        "role": "DIN MIDI IN (optoisolated)",
+        "role": "TRS MIDI IN (optoisolated)",
         "direction": "input",
         "boot": "input"
       },
@@ -41,7 +43,7 @@
         "gpio": 2,
         "pico_pin": 4,
         "net": "MIDI_OUT_GP2",
-        "role": "DIN MIDI OUT line B",
+        "role": "TRS MIDI OUT line B",
         "direction": "output",
         "boot": "high before enabling MIDI OUT"
       },

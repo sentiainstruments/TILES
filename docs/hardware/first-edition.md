@@ -6,11 +6,11 @@
 
 **Evidence:** production EasyEDA project, Gerber, BOM, CPL and schematic/netlist review; JLCPCB order/placement review. Assembly and performance remain to be qualified on physical First Edition units.
 
-This is the hardware authority for the First Edition board. The [machine-readable board map](sentia_tiles_board_map_first_edition.json) includes the exact 24-pad routing, GPIO/net names, I2C addresses, manufacturing dimensions and source-file SHA-256 hashes. The [component BOM](first-edition-bom.json) records all 434 main-board designator placements (82 distinct BOM lines) and all six populated components per pad board. The [Rev A0 handoff](SENTIA_TILES_FIRMWARE_HANDOFF.md) and [Rev A0 map](sentia_tiles_board_map_v1.json) remain valid only for the preceding prototype; [prototype current measurements](current-measurements.md) are historical baselines, not First Edition measurements.
+This is the hardware authority for the First Edition board. The [machine-readable board map](sentia_tiles_board_map_first_edition.json) includes the exact 24-pad routing, GPIO/net names, I2C addresses, manufacturing dimensions and source-file SHA-256 hashes. The [component BOM](first-edition-bom.json) records all 434 main-board designator placements (82 distinct BOM lines) and all six populated components per pad board. The [physical signal paths](first-edition-signal-paths.md) document the hardware revision delta and wiring for every subsystem; the [main netlist](first-edition-netlist.json) records all 1,591 main-board pins, 313 connected nets and per-net layer/width/via routing metrics. The [pad netlist](first-edition-pad-netlist.json) records the nine daughterboard copper groups. The [Rev A0 handoff](SENTIA_TILES_FIRMWARE_HANDOFF.md) and [Rev A0 map](sentia_tiles_board_map_v1.json) remain valid only for the preceding prototype; [prototype current measurements](current-measurements.md) are historical baselines, not First Edition measurements.
 
 ## 1. Product architecture
 
-TILES is a 24-pad multidimensional performance instrument, with a 6-column × 4-row grid, individual Hall position sensing, capacitive touch, per-pad RGB and independently driven haptic motors. It retains USB MIDI/MPE, DIN MIDI input/output, pitch and modulation CV, gate and an analog pedal input. The First Edition adds native stereo audio output, a pushable Shift/BPM rotary encoder, a low-profile lateral scroll-and-click wheel and a dedicated analog volume control. The transparent layered enclosure, white PCBs, translucent 20 mm pads and black hardware are industrial-design intentions, not evidence of completed enclosure qualification.
+TILES is a 24-pad multidimensional performance instrument, with a 6-column × 4-row grid, individual Hall position sensing, capacitive touch, per-pad RGB and independently driven haptic motors. It retains USB MIDI/MPE, 3.5 mm TRS MIDI input/output, pitch and modulation CV, gate and an analog pedal input. The First Edition adds native stereo audio output, a pushable Shift/BPM rotary encoder, a lateral scroll-and-click wheel and a dedicated analog volume control. The transparent layered enclosure, white PCBs, translucent 20 mm pads and black hardware are industrial-design intentions, not evidence of completed enclosure qualification.
 
 | Change from Rev A0 | Released implementation |
 |---|---|
@@ -132,7 +132,7 @@ RP2350 I2S (GP9 DIN, GP18 BCK, GP19 LRCK)
 |---|---|---|
 | U17 | PCM5102APWR, C107671 | CPVDD/AVDD = AUDIO_3V3; DVDD = Pico 3V3_OUT; SCK, FMT, FLT and DEMP tied to GND; XSMT on GP28 |
 | U18 | TPS7A2033PDBVR, C2862740 | +5 V → dedicated 3.3 V audio analog rail |
-| U19 | PAM8908JER, C33233 | PVDD/HPVDD = +5 V, EN = GP28, G0/G1 high (+6 dB), exposed pad grounded |
+| U19 | PAM8908JER, C33233 | PVDD pin 14 = +5 V; HPVDD pin 12 and HPVSS pin 8 are internal charge-pump outputs with C90/C89; EN = GP28, G0/G1 high (+6 dB), exposed pad grounded |
 | R173/R174, C84/C85 | 470 Ω, 2.2 nF | DAC output low-pass stage |
 | R175–R178 | 4.7 kΩ | Per-channel attenuating dividers |
 | C91–C94, R179/R180 | 2.2 µF, 2.49 kΩ | AC-coupled differential amplifier input network |
@@ -147,7 +147,7 @@ GP28 low means DAC muted **and** amplifier disabled; there is no separate enable
 
 ## 7. MIDI, pedal, CV and power
 
-The original DIN MIDI input/output and CV architecture is retained: H11L1M optoisolator at MIDI input, U_CV_DAC DAC80502DRXR (dual 16-bit SPI) and U10 OPA2990IDR output amplifier. GP10/11/13 are SPI clock/data/chip-select; both CV outputs are nominally 0–10 V (0–2.5 V DAC followed by 4× gain). GP12 drives the active-high gate. The existing 3.5 mm PJ-342CB-TG-SMT jack family is used for pedal, gate and CV, with pedal on GP26/ADC0. Calibrate pedal range and verify jack compatibility; CV and gate must remain off without external 12 V.
+The original MIDI input/output and CV architecture is retained: H11L1M optoisolator at TRS MIDI input, U_CV_DAC DAC80502DRXR (dual 16-bit SPI) and U10 OPA2990IDR output amplifier. GP10/11/13 are SPI clock/data/chip-select; both CV outputs are nominally 0–10 V (0–2.5 V DAC followed by 4× gain). GP12 drives the active-high gate. The existing 3.5 mm PJ-342CB-TG-SMT jack family is used for MIDI, pedal, gate and CV, with pedal on GP26/ADC0. Calibrate pedal range and verify jack compatibility; CV and gate must remain off without external 12 V.
 
 | Supply / selection | Released hardware |
 |---|---|
@@ -187,7 +187,7 @@ This release is an electrical design record; it does not assert that the new har
 2. Verify safe boot defaults, I2C device identities, all eight TCA9555 inputs and the actual Shift/scroll directions and click counts; confirm audio jack sense and volume ADC endpoints.
 3. Run the full 24-pad Hall/touch/LED/haptic mapping test, one pad at a time; calibrate magnetic travel and touch with the real enclosure.
 4. Measure I2S and audio output with zero, sine and dynamic test signals; qualify both stereo line and headphones, noise at load, mute/pop behavior and USB/external transition. Establish safe volume ceilings.
-5. Measure thermal/current headroom with lighting/haptic/audio simultaneous; confirm motor contact/flex limits, and only then expand performance/demo budgets. Separately verify CV/gate calibration, DIN MIDI, pedal and USB.
+5. Measure thermal/current headroom with lighting/haptic/audio simultaneous; confirm motor contact/flex limits, and only then expand performance/demo budgets. Separately verify CV/gate calibration, TRS MIDI, pedal and USB.
 
 Keep revision selection explicit in firmware so Rev A0 can continue working without these new pin/expander assignments. Drivers/services for the new encoder, wheel, audio, volume and detection can be developed modularly with independent feature switches. No change to the firmware or shared wire protocol is implied by this hardware documentation alone.
 

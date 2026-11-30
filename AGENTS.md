@@ -52,7 +52,7 @@ form of how the team works is `CONTRIBUTING.md`.
 | `manuals/` | sebastianruedac, Mats2000 | On-demand manuals for custom mappings, in the Sentia style. | Touching manuals — start with `manuals/AGENTS.md`. |
 | `shared/` | Mats2000 (`mapping/`: also Samrepasky4) | The contracts: USB settings protocol, the mapping file, TILES' footprint; later the canonical board map. | Changing anything two parts must agree on. |
 | `daw-integration/` | Mats2000 | Ableton Live Control Surface script and the TILES DISPLAY Max for Live device. | Changing how TILES talks to a DAW — see `daw-integration/README.md`. |
-| `docs/hardware/` | Mats2000 | Ground truth for GPIO, bus addresses, and the pad routing table for Rev A0. | Anything touching a physical pin, channel, or address. |
+| `docs/hardware/` | Mats2000 | Revision-specific hardware authority: [First Edition](docs/hardware/first-edition.md) released board, [signal paths](docs/hardware/first-edition-signal-paths.md), BOM, maps and netlist; separate Rev A0 prototype. | Anything touching a physical pin, channel, part, or address. |
 | `docs/style/` | Mats2000 | How a Sentia manual looks and reads. | Making anything a TILES player reads. |
 | `docs/architecture/`, `docs/protocol/` | Mats2000 | Cross-cutting design notes not owned by one module. | Rare — check before a big structural change. |
 | `docs/reference/legacy-prototype-v1/` | Mats2000 | First prototype's Arduino sketch. Behavior reference only, none of it reused. | Looking for prior art on a feature (scale modes, voice stealing, standby animation). |
