@@ -2,7 +2,8 @@
 """The First Edition's side wheel (turn, click), encoder (turn, push: shift)
 and volume knob on the computer, for the pre-production units that have
 none: a page that plays them on a TILES over USB (INPUT, usb_vendor.c),
-with the shift light and the Deck's state beside them (TEST DECK STATE).
+with the shift light, the Deck's state (TEST DECK STATE) and the screen
+(INFO) beside them, and TILES's USB audio played on the computer.
 
     ~/.venvs/tiles-tools/bin/python tools/controls/controls.py    # then open http://localhost:8771
 
@@ -60,8 +61,29 @@ class Board:
                 self.message = f"TILES stopped answering ({exc}). Unplugged?"
             return None
 
+    def info(self):
+        """INFO as key=value pairs (the nav line split into its own), or None."""
+        with self.lock:
+            try:
+                if self.session is None:
+                    self._open()
+                lines = self.session.command("INFO", multi_line=True)
+            except (SystemExit, Exception) as exc:
+                self.session = None
+                self.message = f"TILES stopped answering ({exc}). Unplugged?"
+                return None
+        info = {}
+        for line in lines or []:
+            for word in line.split() if line.startswith("nav=") else [line]:
+                if "=" in word:
+                    key, value = word.split("=", 1)
+                    info[key] = value
+        return info
+
 
 BOARD = Board()
+INFO_KEYS = ("nav", "wheel", "track", "preview", "device.mode", "audio.streaming", "audio.packets",
+             "audio.underruns", "audio.late_frames", "audio.load_pct", "audio.voices")
 
 
 def deck_state():
@@ -99,6 +121,9 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path == "/api/state":
             deck = deck_state()
             self._json({"connected": deck is not None, "message": BOARD.message, "deck": deck})
+        elif self.path == "/api/info":
+            info = BOARD.info()
+            self._json({"info": None if info is None else {k: info.get(k) for k in INFO_KEYS}})
         else:
             self.send_error(404)
 

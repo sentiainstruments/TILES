@@ -20,13 +20,13 @@
   * { box-sizing: border-box; }
   body {
     margin: 0; background: var(--ink); color: var(--ink-light);
-    font: 300 14px/1.5 Sora, system-ui, sans-serif; min-width: 900px;
+    font: 300 14px/1.5 Sora, system-ui, sans-serif; min-width: 1040px;
   }
   header { padding: 28px 40px 8px; display: flex; align-items: baseline; gap: 18px; }
   h1 { font: 700 26px "Exo 2", sans-serif; margin: 0; letter-spacing: .02em; }
   .status { color: var(--ink-2); }
   .status.bad { color: #ffb3c7; }
-  main { display: grid; grid-template-columns: 180px 220px 180px 320px; gap: 28px; padding: 24px 40px 40px; }
+  main { display: grid; grid-template-columns: 180px 220px 220px 320px; gap: 28px; padding: 24px 40px 40px; }
   h2 { font: 600 13px "Exo 2", sans-serif; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-2); margin: 0 0 14px; }
   .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 20px; }
   .hint { color: var(--ink-2); font-size: 12px; text-align: center; margin-top: 14px; }
@@ -75,6 +75,16 @@
   .track i { font-style: normal; color: var(--peri); font-size: 11px; }
   .keys { margin-top: 24px; color: var(--ink-2); font-size: 12px; line-height: 2; }
   kbd { font: 600 11px "Exo 2", sans-serif; border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; color: var(--ink-light); }
+  .listen { margin-top: 28px; }
+  .pill {
+    width: 100%; padding: 10px 0; border-radius: 999px; border: 1px solid var(--line); cursor: pointer;
+    background: #2a3366; color: var(--ink-light); font: 600 14px "Exo 2", sans-serif; letter-spacing: .04em;
+  }
+  .pill.on { background: var(--magenta); border-color: var(--magenta); color: #fff; }
+  select { width: 100%; margin-top: 12px; background: var(--ink); color: var(--ink-light); border: 1px solid var(--line);
+    border-radius: 8px; padding: 6px; font: 300 12px Sora, sans-serif; }
+  .meter { height: 8px; border-radius: 4px; background: #0f1430; margin-top: 10px; overflow: hidden; }
+  .meter b { display: block; height: 100%; width: 0; background: var(--peri); transition: width 60ms linear; }
 </style>
 </head>
 <body>
@@ -110,12 +120,22 @@
       <div class="hint" id="pot-t">100 %</div>
       <div class="hint">The volume knob: what you hear (USB on the pre-production units). Record is shift + "+".</div>
     </div>
+    <h2 class="listen">Listen</h2>
+    <div class="card">
+      <button class="pill" id="listen" type="button">Listen</button>
+      <select id="input" aria-label="Audio input"><option value="">TILES's USB audio</option></select>
+      <div class="meter"><b id="meter-l"></b></div>
+      <div class="meter"><b id="meter-r"></b></div>
+      <div class="hint" id="listen-t">TILES's sound through this computer, in standalone mode. The browser asks to use it as a microphone once.</div>
+    </div>
   </section>
   <section>
     <h2>The Deck</h2>
     <div class="card">
       <dl>
         <dt>Screen</dt><dd id="screen">-</dd>
+        <dt>Wheel</dt><dd id="wheelmode">-</dd>
+        <dt>Track</dt><dd id="track">-</dd>
         <dt>Rows</dt><dd id="rows">-</dd>
         <dt>Page</dt><dd id="page">-</dd>
         <dt>Tempo</dt><dd id="bpm">-</dd>
@@ -129,7 +149,10 @@
   </section>
 </main>
 <script>
-const SCREENS = ["home", "steps", "drum pads"];
+const SCREENS = ["home", "steps", "drum pads", "mix", "clock"];
+const NAV = {play: "Play", home: "Home", mix: "Mix", sound: "Sound", effects: "Effects", clock: "Clock"};
+let nav = null; // INFO's screen, wheel, track and audio, every second
+let ctx = null, stream = null, meters = null; // Listen's
 const TAKES = ["none", "count-in", "waiting for the bar", "recording"];
 const TRACKS = ["1", "2", "3", "4", "drums"];
 // The shift light's colours at full (shift_light.c); between beats it dims.
@@ -231,7 +254,14 @@ async function refresh() {
     status.textContent = "TILES connected";
     status.classList.remove("bad");
     const d = s.deck;
-    document.getElementById("screen").textContent = SCREENS[+d.screen] || d.screen;
+    let screen = SCREENS[+d.screen] || d.screen;
+    if (nav && NAV[nav.nav]) {
+      screen = nav.nav === "home" && d.screen === "1" ? "Home: a tape's steps" : NAV[nav.nav];
+      if (nav.preview && nav.preview !== "-") screen += ` (let go: ${NAV[nav.preview] || nav.preview})`;
+    }
+    document.getElementById("screen").textContent = screen;
+    document.getElementById("wheelmode").textContent = nav ? (nav.wheel === "select" ? "Select (blinking)" : "Change") : "-";
+    document.getElementById("track").textContent = nav && nav.track ? TRACKS[+nav.track - 1] || nav.track : "-";
     document.getElementById("rows").textContent = `${d.rows}-${+d.rows + 3}`;
     document.getElementById("page").textContent = d.page;
     document.getElementById("bpm").textContent = d.bpm;
@@ -253,6 +283,93 @@ async function refresh() {
   setTimeout(refresh, 400);
 }
 refresh();
+
+async function refreshInfo() {
+  try { nav = (await (await fetch("/api/info")).json()).info; } catch (e) { nav = null; }
+  if (ctx) showListening();
+  setTimeout(refreshInfo, 1000);
+}
+refreshInfo();
+
+// Listen: TILES is a USB audio input; the browser plays it out (localhost
+// may open inputs). No processing, so it sounds as TILES sends it.
+const listenBtn = document.getElementById("listen"), inputSel = document.getElementById("input");
+const listenT = document.getElementById("listen-t");
+
+async function fillInputs() {
+  let devices = await navigator.mediaDevices.enumerateDevices();
+  if (!devices.some(d => d.kind === "audioinput" && d.label)) {
+    // Names come only after a first yes: ask once, close it at once.
+    const probe = await navigator.mediaDevices.getUserMedia({audio: true});
+    probe.getTracks().forEach(t => t.stop());
+    devices = await navigator.mediaDevices.enumerateDevices();
+  }
+  const inputs = devices.filter(d => d.kind === "audioinput");
+  const keep = inputSel.value;
+  inputSel.replaceChildren(...inputs.map(d => new Option(d.label || "Audio input", d.deviceId)));
+  const tiles = inputs.find(d => /tiles/i.test(d.label));
+  inputSel.value = keep && inputs.some(d => d.deviceId === keep) ? keep : tiles ? tiles.deviceId : inputs.length ? inputs[0].deviceId : "";
+  return tiles !== undefined;
+}
+
+async function listenStart() {
+  const found = await fillInputs();
+  stream = await navigator.mediaDevices.getUserMedia({audio: {
+    deviceId: inputSel.value ? {exact: inputSel.value} : undefined,
+    echoCancellation: false, noiseSuppression: false, autoGainControl: false,
+    channelCount: {ideal: 2}, sampleRate: {ideal: 48000}, latency: {ideal: 0}}});
+  try { ctx = new AudioContext({latencyHint: "interactive", sampleRate: 48000}); }
+  catch (e) { ctx = new AudioContext({latencyHint: "interactive"}); }
+  const src = ctx.createMediaStreamSource(stream), split = ctx.createChannelSplitter(2);
+  meters = [ctx.createAnalyser(), ctx.createAnalyser()];
+  src.connect(ctx.destination);
+  src.connect(split);
+  meters.forEach((a, i) => { a.fftSize = 512; split.connect(a, i); });
+  listenBtn.classList.add("on");
+  listenBtn.textContent = "Listening";
+  if (!found) listenT.textContent = "No input named TILES: is it plugged in and in standalone mode? Pick it above.";
+  showListening();
+  drawMeters();
+}
+
+function listenStop() {
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  if (ctx) ctx.close();
+  stream = ctx = meters = null;
+  listenBtn.classList.remove("on");
+  listenBtn.textContent = "Listen";
+  document.getElementById("meter-l").style.width = document.getElementById("meter-r").style.width = "0";
+}
+
+function showListening() {
+  const ms = Math.round(((ctx.baseLatency || 0) + (ctx.outputLatency || 0)) * 1000);
+  const ch = stream.getAudioTracks()[0].getSettings().channelCount || 1;
+  let t = `Playing ${ch === 1 ? "mono" : "stereo"}, ${ms ? "~" + ms + " ms behind TILES's output plus the input's buffer" : "the browser's delay"}.`;
+  if (nav && nav["device.mode"] === "controller") t = "TILES is in controller mode: no USB audio. Switch it to standalone.";
+  else if (nav && nav["audio.underruns"] && nav["audio.underruns"] !== "0") t += ` TILES underruns: ${nav["audio.underruns"]}.`;
+  listenT.textContent = t;
+}
+
+function drawMeters() {
+  if (!meters) return;
+  const buf = new Float32Array(512);
+  ["meter-l", "meter-r"].forEach((id, i) => {
+    meters[i].getFloatTimeDomainData(buf);
+    let peak = 0;
+    for (const v of buf) peak = Math.max(peak, Math.abs(v));
+    const db = 20 * Math.log10(peak || 1e-6); // -60 dB empty, 0 dB full
+    document.getElementById(id).style.width = Math.max(0, Math.min(100, (db + 60) / 60 * 100)) + "%";
+  });
+  requestAnimationFrame(drawMeters);
+}
+
+listenBtn.addEventListener("click", async () => {
+  if (ctx) { listenStop(); return; }
+  try { await listenStart(); }
+  catch (e) { listenStop(); listenT.textContent = "Couldn't open the input: " + (e.message || e.name) + "."; }
+});
+inputSel.addEventListener("change", async () => { if (ctx) { listenStop(); await listenStart().catch(() => listenStop()); } });
+navigator.mediaDevices.addEventListener("devicechange", () => { if (ctx) fillInputs().catch(() => {}); });
 </script>
 </body>
 </html>
