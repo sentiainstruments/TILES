@@ -426,7 +426,7 @@ static void take_queued(uint8_t track) {
 
 void tiles_deck_pulse(uint32_t song_pulse) {
     bool bar = song_pulse % TILES_DECK_BAR_PULSES == 0u;
-    if (song_pulse % TILES_DECK_STEP_PULSES == 0u) {
+    if (song_pulse % TILES_DECK_SNAP_PULSES == 0u) {
         for (uint8_t t = 0; t < TILES_DECK_TRACKS; t++) {
             if (s_track[t].queued != TILES_DECK_NONE && (bar || s_track[t].soon)) {
                 take_queued(t);
@@ -503,9 +503,9 @@ void tiles_deck_stop_now(uint8_t tape) {
         finish_take();
     }
     uint32_t loop = loop_pulses(&s_tape[tape]);
-    /* From the next step: one already played isn't played twice. */
-    uint32_t from = (s_track[track].head + TILES_DECK_STEP_PULSES - 1u) / TILES_DECK_STEP_PULSES *
-                    TILES_DECK_STEP_PULSES;
+    /* From the next thirty-second: what already played isn't played twice. */
+    uint32_t from = (s_track[track].head + TILES_DECK_SNAP_PULSES - 1u) / TILES_DECK_SNAP_PULSES *
+                    TILES_DECK_SNAP_PULSES;
     stop_track_now(track);
     if (from > 0u && from < loop) {
         s_track[track].paused = row;

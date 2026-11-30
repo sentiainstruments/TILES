@@ -54,7 +54,7 @@ before re-tuning a constant or reviving an approach that was dropped.
 | `lighting` | Pad LEDs and underglow; power-derived brightness ceiling; idle colors by note role; indicator priority on the underglow; on touched pads, every mode: hue turns toward Sentia blue with pressure, brightness swells down with bend; LED intensity (Feel menu row 4) scales pads, underglow and button LEDs. |
 | `standby` | Screensaver animations and deep sleep; circle holds. |
 | `sound_menu` | Standalone mode's sound and effects menus on the diamond (see "Sound menus"). |
-| `deck`, `deck_core` | Standalone's home, the Deck: a tape recorder of four synth tracks and a drum track (see "The Deck"). The tapes, their playback (launches on the bar, the steps' stop and play on the sixteenth) and the takes are `deck_core` (no hardware; tested); the board side, screens, keys, saving, is `deck`. |
+| `deck`, `deck_core` | Standalone's home, the Deck: a tape recorder of four synth tracks and a drum track (see "The Deck"). The tapes, their playback (launches on the bar, the steps' stop and play on thirty-seconds) and the takes are `deck_core` (no hardware; tested); the board side, screens, keys, saving, is `deck`. |
 | `show_link` | Show takeover: a computer's light show (Show Control) streams the music as SysEx and, while it does, owns every LED (see "Show link"). |
 | `boot_sequence` | Power-on animation (+ a Hall baseline recapture); its last pulse shows the device mode, and triangle during it switches it. |
 | `device_mode` | Controller or standalone mode (below): read before USB starts; a switch saves and restarts. |
@@ -196,8 +196,8 @@ rows, a tape's pages, else the track); shift + wheel the tempo. The
 encoder is Macro 3 (the track's reverb and delay sends; on Clock 1 BPM; a
 held step's pitch). Shift + "+"/"-" record and undo; in a tape's steps
 "-" stops at once and keeps the place ("-" twice: back to the
-start), "+" plays from it on the next sixteenth (playing: from the start
-again); launches from Home still wait for the bar. Mix: a pad sets its column's level in
+start), "+" plays from it on the next thirty-second (playing: from the
+start again); launches from Home still wait for the bar. Mix: a pad sets its column's level in
 quarters, shift + a column mutes. Clock: a tap-tempo pad and the
 metronome's. The shift light: white shift, orange count-in, red
 recording, green playing (on the beat), magenta asleep. Rev A0 takes the

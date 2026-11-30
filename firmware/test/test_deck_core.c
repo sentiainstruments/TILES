@@ -2,7 +2,7 @@
  * that are on; launches and stops land on the bar; scenes; a take lands
  * notes on the nearest step with their offset and length, grows a new tape
  * a page at a time and closes at the bar; undo; copy; the steps' own stop
- * and play on the step. Run with test/run.sh. */
+ * and play on thirty-seconds. Run with test/run.sh. */
 
 #include <assert.h>
 #include <stdio.h>
@@ -222,27 +222,28 @@ static void test_step_transport(void) {
     assert(tiles_deck_playing(1) == 2);
     tiles_deck_stop_now(tape); /* at once, its notes ended */
     assert(tiles_deck_playing(1) == TILES_DECK_NONE && sounding(50) == 0);
-    assert(tiles_deck_paused_step(tape) == 6); /* picks up at the next step */
-    run(20);
+    assert(tiles_deck_paused_step(tape) == 5); /* picks up at the next thirty-second, 33 */
+    run(19);
     assert(count_on(50, 31, s_now) == 0);
-    assert(tiles_deck_play_soon(tape)); /* pulse 51: waits for the step at 54 */
-    run(3);
+    assert(tiles_deck_play_soon(tape)); /* pulse 50: waits for the thirty-second at 51 */
+    run(1);
     assert(tiles_deck_playing(1) == TILES_DECK_NONE);
     run(1);
-    assert(tiles_deck_playing(1) == 2 && tiles_deck_head_step(1) == 6 && count_on(50, 54, 55) == 1);
-    run(10); /* 65: play again starts over at the step, 66 */
-    assert(tiles_deck_play_soon(tape));
+    assert(tiles_deck_playing(1) == 2 && tiles_deck_head_step(1) == 5);
+    run(3);
+    assert(tiles_deck_head_step(1) == 6 && count_on(50, 54, 55) == 1); /* step 6 on its time */
+    assert(tiles_deck_play_soon(tape)); /* 55: playing, it starts over at 57 */
+    run(2);
+    assert(tiles_deck_head_step(1) == 6);
     run(1);
-    assert(tiles_deck_head_step(1) == 7);
-    run(1);
-    assert(tiles_deck_head_step(1) == 0 && count_on(50, 66, 67) == 1);
+    assert(tiles_deck_head_step(1) == 0 && count_on(50, 57, 58) == 1);
     run(7); /* stop twice: back to the top */
     tiles_deck_stop_now(tape);
-    assert(tiles_deck_paused_step(tape) == 2);
+    assert(tiles_deck_paused_step(tape) == 1);
     tiles_deck_stop_now(tape);
     assert(tiles_deck_paused_step(tape) == TILES_DECK_NONE);
     assert(tiles_deck_play_soon(tape));
-    run(6);
+    run(2);
     assert(tiles_deck_head_step(1) == 0);
     /* The clock stopping keeps the place; starting, play picks it up. */
     run(40);
@@ -266,7 +267,7 @@ static void test_step_transport(void) {
            tiles_deck_paused_step(tape) == TILES_DECK_NONE);
     /* An empty tape doesn't start. */
     assert(!tiles_deck_play_soon(tiles_deck_tape_of(1, 3)));
-    printf("  in the steps: stop at once and keep the place, play on the step from it, again from the top\n");
+    printf("  in the steps: stop at once and keep the place, play on the thirty-second from it, again from the top\n");
 }
 
 static void test_halt(void) {

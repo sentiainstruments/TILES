@@ -24,6 +24,7 @@
 #define TILES_DECK_PAGE_STEPS 16u
 #define TILES_DECK_STEPS (TILES_DECK_PAGES * TILES_DECK_PAGE_STEPS)
 #define TILES_DECK_STEP_PULSES 6u
+#define TILES_DECK_SNAP_PULSES 3u /* the steps' stop and play: a thirty-second */
 #define TILES_DECK_BAR_PULSES 96u
 /* Every tape's notes share one pool (12 KB). */
 #define TILES_DECK_NOTES 1536u
@@ -103,12 +104,12 @@ void tiles_deck_launch(uint8_t tape);
 void tiles_deck_launch_scene(uint8_t row);
 /* At the next bar, everything stops. */
 void tiles_deck_stop_all(void);
-/* The sequencer's transport, on the step grid. Stop: the tape stops now and
- * keeps its place (from the next step); stopped, it goes back to its top;
- * starting, the start is called off. */
+/* The sequencer's transport, on thirty-seconds. Stop: the tape stops now and
+ * keeps its place (the next thirty-second); stopped, it goes back to its
+ * top; starting, the start is called off. */
 void tiles_deck_stop_now(uint8_t tape);
-/* At the next step the tape plays from its kept place or its top; playing,
- * it starts over from its top. False if it's empty or its track records. */
+/* On the next thirty-second the tape plays from its kept place or its top;
+ * playing, it starts over from its top. False if it's empty or its track records. */
 bool tiles_deck_play_soon(uint8_t tape);
 /* The step a stopped tape picks up from, or TILES_DECK_NONE at its top. */
 uint8_t tiles_deck_paused_step(uint8_t tape);
