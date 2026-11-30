@@ -353,14 +353,17 @@ void tiles_deck_mode_keys(uint32_t now, bool deck_shown) {
     s_shift_plus_was = shift && plus;
     s_shift_minus_was = shift && minus;
     if (deck_shown && !shift && s_screen == SCREEN_STEPS && s_open != TILES_DECK_NONE) {
-        /* "-"/"+" in a tape's steps: its head, as in the sequencer. */
-        uint8_t track = s_open / TILES_DECK_ROWS, row = s_open % TILES_DECK_ROWS;
-        bool plays = tiles_deck_playing(track) == row;
-        if (minus && !s_minus_was && plays) {
-            tiles_deck_launch(s_open); /* playing: it stops at the bar */
+        /* "-"/"+" in a tape's steps: stop now, play or start over on the step. */
+        if (minus && !s_minus_was) {
+            tiles_deck_stop_now(s_open);
+            if (s_rec == REC_ON && tiles_deck_recording() == TILES_DECK_NONE) {
+                s_rec = REC_IDLE; /* the take ended with it */
+            }
+            if (!tiles_deck_any_playing() && s_rec == REC_IDLE) {
+                s_went_idle = true;
+            }
         }
-        if (plus && !s_plus_was && !plays && tiles_deck_queued(track) != row) {
-            tiles_deck_launch(s_open);
+        if (plus && !s_plus_was && tiles_deck_play_soon(s_open)) {
             start_clock_if_stopped();
         }
     }
@@ -849,12 +852,14 @@ static void render_steps(float frame[][3], uint32_t now) {
     bool page_on = (t->pages_on >> s_page) & 1u;
     bool mine = tiles_deck_playing(track) == s_open % TILES_DECK_ROWS;
     uint8_t head = mine ? tiles_deck_head_step(track) : TILES_DECK_NONE;
+    uint8_t kept = mine ? TILES_DECK_NONE : tiles_deck_paused_step(s_open); /* where play picks up */
     for (uint8_t r = 0; r < ROWS; r++) {
         for (uint8_t c = 0; c < 4u; c++) {
             uint8_t step = (uint8_t)(s_page * TILES_DECK_PAGE_STEPS + r * 4u + c);
             bool on = tiles_deck_step_on(s_open, step);
             float level = on ? (page_on ? 1.0f : 0.25f) : 0.0f;
-            set_px(frame, r, c, step == head ? k_white : k_track_rgb[track], step == head ? 0.5f : level);
+            level = step == head ? 0.5f : step == kept ? 0.2f : level;
+            set_px(frame, r, c, step == head || step == kept ? k_white : k_track_rgb[track], level);
         }
         for (uint8_t c = 4u; c < COLS; c++) {
             uint8_t page = (uint8_t)(r * 2u + (c - 4u));

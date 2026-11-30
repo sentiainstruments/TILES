@@ -133,7 +133,7 @@ press away.
 | Triangle, hold | the layout menu for the selected track | - |
 | Diamond | the sound menu | the effects menu |
 | Sentia (square) | bend, the Feel menu | MPE on or off |
-| "-" / "+" | octave; in a tape's steps: stop / start its head ("-" twice: back to the start), as in the sequencer | undo / record |
+| "-" / "+" | octave; in a tape's steps: stop at once, keeping the place ("-" twice: back to the start) / play from the place on the next step (playing: start over from the start) | undo / record |
 | Pressure | **Macro 1** | - |
 | Volume knob | the output level (read by the chip, applied before I2S) | - |
 

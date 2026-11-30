@@ -103,6 +103,15 @@ void tiles_deck_launch(uint8_t tape);
 void tiles_deck_launch_scene(uint8_t row);
 /* At the next bar, everything stops. */
 void tiles_deck_stop_all(void);
+/* The sequencer's transport, on the step grid. Stop: the tape stops now and
+ * keeps its place (from the next step); stopped, it goes back to its top;
+ * starting, the start is called off. */
+void tiles_deck_stop_now(uint8_t tape);
+/* At the next step the tape plays from its kept place or its top; playing,
+ * it starts over from its top. False if it's empty or its track records. */
+bool tiles_deck_play_soon(uint8_t tape);
+/* The step a stopped tape picks up from, or TILES_DECK_NONE at its top. */
+uint8_t tiles_deck_paused_step(uint8_t tape);
 /* The row playing on a track, or TILES_DECK_NONE. */
 uint8_t tiles_deck_playing(uint8_t track);
 /* What the next bar brings a track: a row, TILES_DECK_STOP, or NONE. */

@@ -24,9 +24,12 @@ typedef struct {
 
 static struct {
     uint8_t row, queued;
-    uint32_t head; /* the next pulse to play, in the loop */
+    uint8_t paused; /* the row stopped mid-loop, its place in from */
+    bool soon;      /* the queued row starts at the next step, at from */
+    uint32_t head;  /* the next pulse to play, in the loop */
     sounding_t on[SOUNDING];
     uint8_t on_count;
+    uint16_t from;
 } s_track[TILES_DECK_TRACKS];
 
 static struct {
@@ -146,6 +149,8 @@ void tiles_deck_init(const tiles_deck_out_t *out) {
     for (uint8_t t = 0; t < TILES_DECK_TRACKS; t++) {
         s_track[t].row = TILES_DECK_NONE;
         s_track[t].queued = TILES_DECK_NONE;
+        s_track[t].paused = TILES_DECK_NONE;
+        s_track[t].soon = false;
         s_track[t].head = 0u;
         s_track[t].on_count = 0u;
     }
@@ -287,6 +292,8 @@ static void stop_track_now(uint8_t track) {
     all_off(track);
     s_track[track].row = TILES_DECK_NONE;
     s_track[track].queued = TILES_DECK_NONE;
+    s_track[track].paused = TILES_DECK_NONE;
+    s_track[track].soon = false;
     s_track[track].head = 0u;
 }
 
@@ -306,7 +313,7 @@ void tiles_deck_clear_tape(uint8_t tape) {
         tiles_deck_record_stop(false);
     }
     uint8_t track = tape / TILES_DECK_ROWS;
-    if (s_track[track].row == tape % TILES_DECK_ROWS) {
+    if (s_track[track].row == tape % TILES_DECK_ROWS || s_track[track].paused == tape % TILES_DECK_ROWS) {
         stop_track_now(track);
     }
     free_notes_of(tape);
@@ -401,17 +408,28 @@ static void play_pulse(uint8_t track) {
     s_track[track].head = head >= loop ? 0u : head;
 }
 
+/* The queued row takes the track: from its top, or a soon start's place. */
+static void take_queued(uint8_t track) {
+    uint8_t q = s_track[track].queued;
+    if (q == TILES_DECK_STOP) {
+        stop_track_now(track);
+        return;
+    }
+    all_off(track);
+    uint32_t loop = loop_pulses(&s_tape[tiles_deck_tape_of(track, q)]);
+    s_track[track].row = q;
+    s_track[track].head = s_track[track].soon && s_track[track].from < loop ? s_track[track].from : 0u;
+    s_track[track].queued = TILES_DECK_NONE;
+    s_track[track].paused = TILES_DECK_NONE;
+    s_track[track].soon = false;
+}
+
 void tiles_deck_pulse(uint32_t song_pulse) {
-    if (song_pulse % TILES_DECK_BAR_PULSES == 0u) {
+    bool bar = song_pulse % TILES_DECK_BAR_PULSES == 0u;
+    if (song_pulse % TILES_DECK_STEP_PULSES == 0u) {
         for (uint8_t t = 0; t < TILES_DECK_TRACKS; t++) {
-            uint8_t q = s_track[t].queued;
-            if (q == TILES_DECK_STOP) {
-                stop_track_now(t);
-            } else if (q != TILES_DECK_NONE) {
-                all_off(t);
-                s_track[t].row = q;
-                s_track[t].head = 0u;
-                s_track[t].queued = TILES_DECK_NONE;
+            if (s_track[t].queued != TILES_DECK_NONE && (bar || s_track[t].soon)) {
+                take_queued(t);
             }
         }
     }
@@ -428,12 +446,9 @@ void tiles_deck_halt(void) {
     for (uint8_t t = 0; t < TILES_DECK_TRACKS; t++) {
         all_off(t);
         s_track[t].head = 0u;
-        if (s_track[t].queued == TILES_DECK_STOP) {
-            s_track[t].row = TILES_DECK_NONE;
-        } else if (s_track[t].queued != TILES_DECK_NONE) {
-            s_track[t].row = s_track[t].queued;
+        if (s_track[t].queued != TILES_DECK_NONE) {
+            take_queued(t);
         }
-        s_track[t].queued = TILES_DECK_NONE;
     }
 }
 
@@ -449,6 +464,7 @@ void tiles_deck_launch(uint8_t tape) {
     } else {
         s_track[track].queued = row;
     }
+    s_track[track].soon = false;
 }
 
 void tiles_deck_launch_scene(uint8_t row) {
@@ -458,13 +474,72 @@ void tiles_deck_launch_scene(uint8_t row) {
         } else {
             s_track[t].queued = s_track[t].row == TILES_DECK_NONE ? TILES_DECK_NONE : TILES_DECK_STOP;
         }
+        s_track[t].soon = false;
     }
 }
 
 void tiles_deck_stop_all(void) {
     for (uint8_t t = 0; t < TILES_DECK_TRACKS; t++) {
         s_track[t].queued = s_track[t].row == TILES_DECK_NONE ? TILES_DECK_NONE : TILES_DECK_STOP;
+        s_track[t].soon = false;
     }
+}
+
+void tiles_deck_stop_now(uint8_t tape) {
+    if (tape >= TILES_DECK_TAPES) {
+        return;
+    }
+    uint8_t track = tape / TILES_DECK_ROWS, row = tape % TILES_DECK_ROWS;
+    if (s_track[track].row != row) {
+        if (s_track[track].queued == row) {
+            s_track[track].queued = TILES_DECK_NONE; /* a start called off: the place kept */
+            s_track[track].soon = false;
+        } else if (s_track[track].paused == row) {
+            s_track[track].paused = TILES_DECK_NONE; /* stopped twice: the top */
+        }
+        return;
+    }
+    if (s_rec.tape == tape) {
+        finish_take();
+    }
+    uint32_t loop = loop_pulses(&s_tape[tape]);
+    /* From the next step: one already played isn't played twice. */
+    uint32_t from = (s_track[track].head + TILES_DECK_STEP_PULSES - 1u) / TILES_DECK_STEP_PULSES *
+                    TILES_DECK_STEP_PULSES;
+    stop_track_now(track);
+    if (from > 0u && from < loop) {
+        s_track[track].paused = row;
+        s_track[track].from = (uint16_t)from;
+    }
+}
+
+bool tiles_deck_play_soon(uint8_t tape) {
+    if (tape >= TILES_DECK_TAPES || !tiles_deck_tape_exists(tape)) {
+        return false;
+    }
+    uint8_t track = tape / TILES_DECK_ROWS, row = tape % TILES_DECK_ROWS;
+    if (s_rec.tape != TILES_DECK_NONE && s_rec.tape / TILES_DECK_ROWS == track) {
+        return false; /* a take keeps its track */
+    }
+    if (s_track[track].paused != row || s_track[track].row != TILES_DECK_NONE) {
+        s_track[track].from = 0u; /* playing: it starts over */
+    }
+    s_track[track].queued = row;
+    s_track[track].soon = true;
+    return true;
+}
+
+uint8_t tiles_deck_paused_step(uint8_t tape) {
+    if (tape >= TILES_DECK_TAPES) {
+        return TILES_DECK_NONE;
+    }
+    uint8_t track = tape / TILES_DECK_ROWS;
+    const tiles_deck_tape_t *t = &s_tape[tape];
+    if (s_track[track].paused != tape % TILES_DECK_ROWS || s_track[track].row != TILES_DECK_NONE ||
+        s_track[track].from >= loop_pulses(t)) {
+        return TILES_DECK_NONE;
+    }
+    return actual_step(t->pages_on, s_track[track].from / TILES_DECK_STEP_PULSES);
 }
 
 uint8_t tiles_deck_playing(uint8_t track) {
@@ -523,6 +598,8 @@ bool tiles_deck_record_start(uint8_t tape) {
     all_off(track);
     s_track[track].row = tape % TILES_DECK_ROWS;
     s_track[track].queued = TILES_DECK_NONE;
+    s_track[track].paused = TILES_DECK_NONE;
+    s_track[track].soon = false;
     s_track[track].head = 0u;
     return true;
 }
