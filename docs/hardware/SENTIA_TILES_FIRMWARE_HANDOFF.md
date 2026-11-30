@@ -1,5 +1,7 @@
 # SENTIA TILES Core — firmware/hardware handoff
 
+> **Revision notice:** this document describes the Rev A0 prototype only. For the First Edition PCB1 V2 / PCB2 Rev A1 ordered 2026-11-29, use the [production hardware specification](first-edition.md) and [First Edition board map](sentia_tiles_board_map_first_edition.json). Do not reuse Rev A0 GPIO or expander assignments on the new board.
+
 **Canonical hardware:** TILES PRE-PRODUCTION Rev A0 / production export 2026-08-01  
 **Purpose:** starting point for Pico 2 firmware, bring-up, demo profiles, calibration, and manufacturing tests.  
 **Machine-readable companion:** `sentia_tiles_board_map_v1.json`

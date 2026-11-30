@@ -1,9 +1,11 @@
-# Controls: the First Edition's wheel, encoder and pot click, on the computer
+# Controls: Rev A0 host simulation of proposed controls
 
-Until the First Edition board exists, this page plays its scroll wheel,
-rotary encoder and the volume pot's click on a Rev A0 TILES over USB, so
-the Deck and anything else that will use them can be built and tried now.
-A desktop page in the browser.
+This host page simulates the original control proposal over USB on Rev A0
+TILES, so the Deck can be tested before the new board is available. It
+still exposes an artificial volume-click event. The [released First Edition hardware](../../docs/hardware/tiles-v1.md)
+has a clicking wheel and Shift encoder, with a no-click ADC volume pot.
+Do not use the simulation as a physical input specification. A desktop
+page in the browser.
 
 ```
 ~/.venvs/tiles-tools/bin/python tools/controls/controls.py      # then open http://localhost:8771
@@ -16,14 +18,14 @@ picks another port; `TILES_SERIAL` a board when several are connected.
 
 | Control | Does |
 |---|---|
-| Scroll wheel (turns, no click) | the Deck's rows at home, a tape's pages |
+| Simulated wheel (turns only in this UI) | the Deck's rows at home, a tape's pages |
 | Scroll wheel with shift | the selected track's level |
 | Rotary encoder (turns) | tempo, a BPM a detent (with shift a tenth), or a held step's pitch in the scale |
 | The encoder's push | shift, held; a double click is the metronome |
-| The volume pot's click (a button here) | records into the selected tape; with shift, undoes |
+| Legacy simulated pot-click event (a button here) | records into the selected tape; with shift, undoes |
 
-The pot's turn is analog volume on the audio out, so only its click is
-here. Scroll or drag on the wheel or the knob to turn it; click the knob
+The hardware volume control is an ADC voltage for digital gain, and has
+no push switch. This simulation does not read its turn. Scroll or drag on the wheel or the knob to turn it; click the knob
 for its push; click the button. Keys: up/down the wheel, `[` `]` the
 encoder, `\` its push, Shift held the push held, Enter the pot's click.
 Turns are summed and sent every 60 ms. The right column shows the Deck

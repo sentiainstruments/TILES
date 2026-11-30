@@ -19,10 +19,11 @@ the shared definitions that keep them in sync.
   agree on: the USB vendor protocol definition, the mapping file, TILES'
   footprint for drawings, and later the canonical 24-pad board map. Firmware and companion app both consume this instead of
   duplicating hardware/protocol knowledge.
-- **`docs/hardware/`** — Canonical hardware authority for Rev A0: the
-  firmware handoff doc, the machine-readable board map, and the firmware
-  bring-up guide. Treat these as ground truth for GPIO, bus addresses, and
-  the 24-pad routing table.
+- **`docs/hardware/`** — [Revision-specific hardware authority](docs/hardware/README.md):
+  the [First Edition production specification](docs/hardware/first-edition.md),
+  board map and component BOM, plus the retained Rev A0 firmware handoff
+  and bring-up guide. Select the physical revision before relying on GPIO,
+  bus addresses or routing.
 - **`docs/reference/legacy-prototype-v1/`** — The first prototype's Arduino
   sketch (16-pad, Teensy-class board). Kept for feature/behavior reference
   only (scale modes, voice stealing, standby animation, haptic confirm
@@ -52,6 +53,9 @@ companion-app UI, diagnostics — hand-rolls its own copy of either.
 - **`firmware/`** — running on Rev A0 hardware, under active development.
   Current state: `firmware/README.md`; development history: the
   `HISTORY.md` files under `firmware/`.
+- **First Edition hardware** — PCB1 V2 and PCB2 Rev A1 ordered 2026-11-29;
+  production hardware documented, physical qualification and firmware
+  adaptation pending.
 - **`daw-integration/`** — the Ableton Live Control Surface script and
   the TILES DISPLAY Max for Live device, both in use.
 - **`tools/`** — flash script, settings CLI (`tiles_control.py`) and the

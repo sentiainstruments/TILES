@@ -306,21 +306,26 @@ settling a voice count.
 - **USB audio** (built): stereo 48 kHz / 24-bit input. On Rev A0 it
   follows the computer: each packet carries the frames the USB frames
   since the last one call for.
-- **DAC on v1:** PIO I2S fed by DMA. The crystal becomes the audio
+- **DAC on v1 (planned firmware):** GP9 data, GP18 BCK, GP19 LRCK, GP28
+  shared mute and U16 P07 jack detect; see the [released audio circuit](../hardware/audio-output.md).
+  PIO I2S fed by DMA. The crystal becomes the audio
   clock: I2S paces core 1, and USB audio switches to true asynchronous
   packets (48 +- 1 frames by the ring level, TinyUSB's flow control), so
   the jack and the recording stay in step. Both get the same mix.
-- **System clock: 230.4 MHz** (48 kHz x 4,800) on Rev A0 and v1, the
-  build's default: an exact I2S divider and twice the voices' budget;
-  **153.6 MHz** the fallback (also exact). They are the only two exact
-  clocks from 150 to 300 MHz (`../hardware/audio-output.md`, "Firmware").
-  The RP2350 is rated 150 MHz; 230.4 was qualified on unit 2 with margin
+- **System clock: 230.4 MHz** (48 kHz x 4,800), the Rev A0 build's default
+  and First Edition qualification target; **153.6 MHz** is another proposed
+  clock, still above the rated 150 MHz. Use a supported I2S frame ratio;
+  at 64fs the 230.4 MHz clock gives 75 sysclk periods per bit, not a
+  symmetric integer half-period by itself. Test the actual clock on the
+  new board and retain a rated-clock fallback. The RP2350 is rated
+  150 MHz; 230.4 was qualified on unit 2 with margin
   to 288 MHz (`synth-engines.md`, "Next"). DIN MIDI, the LED chains, I2C, SPI and the UART
   compute their dividers from `clock_get_hz()` and follow; timers run
   from the 1 MHz reference, USB and the ADC from their own PLL.
 - **Volume** is digital, before the DAC, and starts low at power-up for
-  headphones. The encoders have no function yet, so volume is a setting
-  until they are mapped.
+  headphones. First Edition R181 is a no-click 10 kΩ linear pot on GP27/ADC1;
+  use its filtered ADC value when the new HAL is implemented. Rev A0
+  retains its software volume setting.
 
 ## Order of work
 
