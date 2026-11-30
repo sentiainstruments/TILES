@@ -195,6 +195,12 @@ class DeviceSource:
                 "can_tune": self.tune is not None, "message": "" if connected else self.message}
 
     def _fail(self, exc):
+        if self.session is not None:
+            try:  # released, or macOS refuses the next claim after a restart
+                import usb.util
+                usb.util.dispose_resources(self.session.ep_out.device)
+            except Exception:
+                pass
         self.session = None
         self.message = str(exc)
         return {"status": self.status()}
