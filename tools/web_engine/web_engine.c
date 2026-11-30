@@ -15,13 +15,16 @@
 #define EXPORT(name) __attribute__((export_name(name)))
 #define MAX_FRAMES 128u /* an AudioWorklet's block */
 #define BEND_RANGE 12u  /* TILES_MIDI_MPE_PITCH_BEND_RANGE_SEMITONES */
+/* The voice budget's clock: a browser runs the engine ~100x faster than
+ * the board, whose 230 MHz budget sheds releasing voices for new ones. */
+#define WEB_CLK_MHZ 2000u
 
 static int32_t s_raw[2u * MAX_FRAMES];
 static float s_out[2u * MAX_FRAMES];
 static char s_name[TILES_PRESET_NAME_MAX + 1u];
 
 EXPORT("te_init") void te_init(void) {
-    tiles_audio_engine_init(BEND_RANGE, 230u, 0);
+    tiles_audio_engine_init(BEND_RANGE, WEB_CLK_MHZ, 0);
     tiles_audio_engine_set_tempo(120.0f);
 }
 
