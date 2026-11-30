@@ -764,11 +764,8 @@ static void write_debug_underglow(void) {
     }
     /* Same 'w'/'x' marks as write_pad() (one character for pad and underglow
      * writes, to save trace space). */
-#if TILES_BOARD_FIRST_EDITION
-    pixels[TILES_LIGHTING_NUM_UNDERGLOW_PIXELS] = s_shift_pixel;
-#endif
     tiles_debug_trace('w');
-    tiles_sk6805_write(&s_underglow_chain, pixels, TILES_NUM_UNDERGLOW_CHAIN_PIXELS);
+    tiles_sk6805_write(&s_underglow_chain, pixels, TILES_LIGHTING_NUM_UNDERGLOW_PIXELS);
     tiles_debug_trace('x');
 }
 
@@ -838,9 +835,12 @@ static void write_underglow(void) {
         pixels[i] = tiles_sk6805_pack_rgb(underglow_channel_level(c->r * k), underglow_channel_level(c->g * k),
                                            underglow_channel_level(c->b * k));
     }
+#if TILES_BOARD_FIRST_EDITION
+    pixels[TILES_LIGHTING_NUM_UNDERGLOW_PIXELS] = s_shift_pixel;
+#endif
     /* Same 'w'/'x' marks as write_pad(). */
     tiles_debug_trace('w');
-    tiles_sk6805_write(&s_underglow_chain, pixels, TILES_LIGHTING_NUM_UNDERGLOW_PIXELS);
+    tiles_sk6805_write(&s_underglow_chain, pixels, TILES_NUM_UNDERGLOW_CHAIN_PIXELS);
     tiles_debug_trace('x');
 }
 
