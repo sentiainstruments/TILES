@@ -8,6 +8,7 @@
 
 static tiles_deck_tape_t s_tape[TILES_DECK_TAPES];
 static tiles_deck_note_t s_note[TILES_DECK_NOTES];
+_Static_assert(sizeof(tiles_deck_note_t) == 6u, "a note in six bytes");
 static uint16_t s_used;
 static const tiles_deck_out_t *s_out;
 static uint32_t s_abs; /* pulses played since init */
@@ -90,7 +91,12 @@ static tiles_deck_note_t *add_note(uint8_t tape, uint8_t step, int8_t offset, ui
     for (uint16_t i = 0; i < TILES_DECK_NOTES; i++) {
         if (s_note[i].tape == TILES_DECK_NONE) {
             tiles_deck_note_t *n = &s_note[i];
-            *n = (tiles_deck_note_t){tape, step, offset, pitch, velocity, 0u, length};
+            *n = (tiles_deck_note_t){.tape = tape,
+                                     .step = step,
+                                     .pitch = pitch,
+                                     .velocity = velocity,
+                                     .length = length < TILES_DECK_NOTE_LENGTH_MAX ? length : TILES_DECK_NOTE_LENGTH_MAX,
+                                     .offset = offset};
             s_tape[tape].notes++;
             s_used++;
             if (index != NULL) {
@@ -352,7 +358,7 @@ static void finish_take(void) {
     for (uint8_t i = 0; i < s_rec.held_count; i++) {
         tiles_deck_note_t *n = &s_note[s_rec.held[i].note];
         uint32_t len = s_abs - s_rec.held[i].start;
-        n->length = (uint16_t)(len > 0u ? (len < 0xFFFFu ? len : 0xFFFFu) : 1u);
+        n->length = (uint16_t)(len > 0u ? (len < TILES_DECK_NOTE_LENGTH_MAX ? len : TILES_DECK_NOTE_LENGTH_MAX) : 1u);
         n->held = 0u;
     }
     s_rec.held_count = 0u;
@@ -644,7 +650,7 @@ void tiles_deck_record_note_off(uint8_t pitch) {
         if (s_rec.held[i].pitch == pitch) {
             tiles_deck_note_t *n = &s_note[s_rec.held[i].note];
             uint32_t len = s_abs - s_rec.held[i].start;
-            n->length = (uint16_t)(len > 0u ? (len < 0xFFFFu ? len : 0xFFFFu) : 1u);
+            n->length = (uint16_t)(len > 0u ? (len < TILES_DECK_NOTE_LENGTH_MAX ? len : TILES_DECK_NOTE_LENGTH_MAX) : 1u);
             n->held = 0u;
             s_rec.held[i] = s_rec.held[--s_rec.held_count];
             return;

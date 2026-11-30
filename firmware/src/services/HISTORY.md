@@ -10720,3 +10720,14 @@ that menu opens with 2 seconds of hold not more."
   ended at 119.8 from 120. Now it rounds to the nearest tenth (unit 4:
   back to 120.0).
 
+## 2026-11-30: the Deck's notes in six bytes
+
+- A note was 8 bytes (an int8 offset, a held byte, a 16-bit length); now
+  6: the length 12 bits (to 4,095 pulses, ~42 bars; a save keeps 1,023
+  as before), the offset 3 and held 1 bit in one 16-bit word. The pool
+  of 1,536 is 9 KB instead of 12 and the take's undo 1.5 KB instead of
+  2: ~3.5 KB. Same save format; unit 4's 16 notes loaded after the flash.
+- Not done: the FM sine as a quarter wave. It would free 6 KB but cost
+  ~5 cycles an operator-sample (~16 now), ~7 % of core 1 at full FM
+  polyphony.
+

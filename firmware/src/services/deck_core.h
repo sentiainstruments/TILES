@@ -26,7 +26,7 @@
 #define TILES_DECK_STEP_PULSES 6u
 #define TILES_DECK_SNAP_PULSES 3u /* the steps' stop and play: a thirty-second */
 #define TILES_DECK_BAR_PULSES 96u
-/* Every tape's notes share one pool (12 KB). */
+/* Every tape's notes share one pool (9 KB). */
 #define TILES_DECK_NOTES 1536u
 #define TILES_DECK_BRUSH 4u
 #define TILES_DECK_NONE 0xFFu
@@ -35,14 +35,16 @@ static inline uint8_t tiles_deck_tape_of(uint8_t track, uint8_t row) {
     return (uint8_t)(track * TILES_DECK_ROWS + row);
 }
 
+/* Six bytes: the pool is RAM's biggest list outside the sound. */
+#define TILES_DECK_NOTE_LENGTH_MAX 4095u /* pulses, ~42 bars (a save keeps 1,023) */
 typedef struct {
-    uint8_t tape;     /* the tape it belongs to; TILES_DECK_NONE: free */
-    uint8_t step;     /* 0-127: page * 16 + step */
-    int8_t offset;    /* pulses from the step, -3..2 */
+    uint8_t tape;          /* the tape it belongs to; TILES_DECK_NONE: free */
+    uint8_t step;          /* 0-127: page * 16 + step */
     uint8_t pitch;
     uint8_t velocity;
-    uint8_t held;     /* being recorded: not played until it ends */
-    uint16_t length;  /* pulses */
+    uint16_t length : 12;  /* pulses */
+    int16_t offset : 3;    /* pulses from the step, -3..2 */
+    uint16_t held : 1;     /* being recorded: not played until it ends */
 } tiles_deck_note_t;
 
 typedef struct {
