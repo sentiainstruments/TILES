@@ -20,6 +20,11 @@ block, reading interleaved stereo floats from the returned pointer.
 | `te_set_patch(track, slot)` | track 0-3 plays factory slot 0-95 (its wavetable built at once) |
 | `te_midi(status, d1, d2)` | one channel message as TILES sends them: MPE notes on channels 2-9 (`0x91`...) with per-note pressure (`0xD_`) and bend (`0xE_`, 12 semitones), on the live track |
 | `te_name(slot)` | a pointer to the slot's name (empty: no sound) |
+| `te_engine(slot)` | its engine: 0 wavetable, 1 FM, 2 granular |
+| `te_frames(slot)` | its wavetable's 8 frames, 96 points each, -1..1 (the picture) |
+| `te_wave(slot)` | {wave, wave_pressure}: where it plays in them, how far pressure moves it |
+| `te_fm_ops(slot)` | an FM sound's six operators, {ratio, level} each |
+| `te_grain(slot)` | a granular sound's grains: size, density, spray, scan, jitter, and pressure's moves |
 | `te_set_fx(target, param, v)` | an effect send or setting, 0-1 (`fx.h`) |
 | `te_voices()` | voices sounding |
 

@@ -4,7 +4,12 @@
 
 #include "audio_engine.h"
 #include "presets.h"
+#include "fm_voice.h"
+#include "grain_voice.h"
+#include "synth_voice.h"
+#include "wavetable.h"
 
+#include <math.h>
 #include <stdint.h>
 
 #define EXPORT(name) __attribute__((export_name(name)))
@@ -35,6 +40,79 @@ EXPORT("te_name") const char *te_name(uint32_t slot) {
         tiles_preset_name((uint8_t)slot, s_name);
     }
     return s_name;
+}
+
+/* Slot 0-95's engine: 0 wavetable, 1 FM, 2 granular (SYNTH_ENGINE_*). */
+EXPORT("te_engine") uint32_t te_engine(uint32_t slot) {
+    return slot < TILES_PRESET_FACTORY_SLOTS ? g_factory_presets[slot].engine : SYNTH_ENGINE_WAVETABLE;
+}
+
+/* ---- What the page draws: each engine's own picture ---- */
+#define FRAME_POINTS 96u
+#define FRAME_HARMONICS 48u /* enough for the picture's 96 points */
+static float s_frames[TILES_WT_FRAMES * FRAME_POINTS];
+static float s_scratch[TILES_WT_SCRATCH_FLOATS];
+static tiles_wt_spectrum_t s_spectrum;
+static float s_info[24];
+
+/* The 8 frames of the slot's wavetable (a granular sound's source too),
+ * FRAME_POINTS each, -1..1 over the bank. */
+EXPORT("te_frames") const float *te_frames(uint32_t slot) {
+    uint32_t bank = slot < TILES_PRESET_FACTORY_SLOTS ? g_factory_presets[slot].bank : 0u;
+    float peak = 1e-6f;
+    for (uint32_t f = 0; f < TILES_WT_FRAMES; f++) {
+        tiles_wt_design(bank, f, &s_spectrum, s_scratch);
+        for (uint32_t i = 0; i < FRAME_POINTS; i++) {
+            float x = 6.2831853f * (float)i / (float)FRAME_POINTS, v = 0.0f;
+            for (uint32_t h = 0; h < FRAME_HARMONICS; h++) {
+                v += s_spectrum.amp[h] * sinf((float)(h + 1u) * x + s_spectrum.phase[h]);
+            }
+            s_frames[f * FRAME_POINTS + i] = v;
+            peak = fabsf(v) > peak ? fabsf(v) : peak;
+        }
+    }
+    for (uint32_t i = 0; i < TILES_WT_FRAMES * FRAME_POINTS; i++) {
+        s_frames[i] /= peak;
+    }
+    return s_frames;
+}
+
+/* Where in its wavetable the slot plays, and how far full pressure moves
+ * it: {wave, wave_pressure}. */
+EXPORT("te_wave") const float *te_wave(uint32_t slot) {
+    const synth_patch_t *p = &g_factory_presets[slot < TILES_PRESET_FACTORY_SLOTS ? slot : 0u];
+    s_info[0] = p->wave;
+    s_info[1] = p->wave_pressure;
+    return s_info;
+}
+
+/* An FM slot's six operators, the voice's order (operator 6 first): {ratio,
+ * output level 0-1} each. */
+EXPORT("te_fm_ops") const float *te_fm_ops(uint32_t slot) {
+    const synth_patch_t *p = &g_factory_presets[slot < TILES_PRESET_FACTORY_SLOTS ? slot : 0u];
+    for (uint32_t k = 0; k < 6u; k++) {
+        const uint8_t *op = p->fm != 0 ? &p->fm->dx7[k * 21u] : 0;
+        float coarse = op != 0 ? (op[18] == 0u ? 0.5f : (float)op[18]) : 1.0f;
+        s_info[2u * k] = op != 0 ? coarse * (1.0f + (float)op[19] / 100.0f) : 1.0f;
+        s_info[2u * k + 1u] = op != 0 ? (float)op[16] / 99.0f : 0.0f;
+    }
+    return s_info;
+}
+
+/* A granular slot's grains: {size_ms, density, spray, scan, jitter,
+ * size_pressure, density_pressure, spray_pressure}. */
+EXPORT("te_grain") const float *te_grain(uint32_t slot) {
+    const synth_patch_t *p = &g_factory_presets[slot < TILES_PRESET_FACTORY_SLOTS ? slot : 0u];
+    const tiles_grain_params_t *g = p->grain;
+    float v[8] = {120.0f, 30.0f, 0.2f, 0.0f, 0.5f, 0.0f, 0.0f, 0.0f};
+    if (g != 0) {
+        v[0] = g->size_ms, v[1] = g->density, v[2] = g->spray, v[3] = g->scan;
+        v[4] = g->jitter, v[5] = g->size_pressure, v[6] = g->density_pressure, v[7] = g->spray_pressure;
+    }
+    for (uint32_t i = 0; i < 8u; i++) {
+        s_info[i] = v[i];
+    }
+    return s_info;
 }
 
 /* Track 0-3 plays slot 0-95 (its wavetable built at once if needed). */
