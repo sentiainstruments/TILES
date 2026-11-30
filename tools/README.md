@@ -2,7 +2,7 @@
 
 Host-side helper scripts: `flash.sh` (flash a running board),
 `tiles_control.py` (the settings CLI over USB), `studio/` (the calibration
-studio), `controls/` (the First Edition's wheel, encoder and pot click,
+studio), `controls/` (the First Edition's wheel, encoder and volume knob,
 played from a page until that board exists), `current_test.py` (guided
 current measurement) and
 `bootloader_watchdog.sh`. Planned: codegen from `shared/board-map/` and

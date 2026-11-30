@@ -4,6 +4,8 @@ The pre-production units (Rev A0, units 1-4) have no side wheel, no
 encoder and no volume knob. This page plays them on one over USB, so they
 run the same firmware behaviour as the First Edition, and shows the shift
 light the First Edition has by its encoder. A desktop page in the browser.
+It stands in for the controls; what they physically are is in the
+[released hardware](../../docs/hardware/first-edition.md).
 
 ```
 ~/.venvs/tiles-tools/bin/python tools/controls/controls.py      # then open http://localhost:8771

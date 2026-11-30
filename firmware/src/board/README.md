@@ -4,6 +4,14 @@ Owns every raw pin, bus handle and the pad routing table. Everything
 else addresses hardware through logical pad ids (1-24) or the named
 functions here, never a raw pin number or mux channel.
 
+Two boards, picked at build time: `-DTILES_BOARD=rev_a0` (the default,
+the pre-production units 1-4) and `first_edition` (PCB1 V2), each its own
+block in `board_pins.h`. For First Edition use the [revision-specific hardware index](../../../docs/hardware/README.md)
+and [actual signal paths](../../../docs/hardware/first-edition-signal-paths.md).
+Its audio, encoder, wheel, ADC volume, TCA9555 inputs and extra RGB pixel
+are built but not yet qualified on a board: don't flash it to one until
+they are. Do not overwrite Rev A0's working GPIO definitions.
+
 | File | What it is |
 |---|---|
 | `board_pins.h` | Every GPIO, I2C address and device count as a named constant, transcribed from `docs/hardware/`. |
