@@ -1,6 +1,8 @@
 # Standalone mode: the Deck, a tape recorder (design)
 
-Status: **design 2026-11-21; first build 2026-11-24** (below: "Built").
+Status: **design 2026-11-21; first build 2026-11-24** (below: "Built");
+**controls and navigation redesigned 2026-11-29** ("Controls and
+navigation", which replaces the earlier key tables).
 "Owner" marks the owner's decisions; the rest is proposed and open to
 change. Controller mode stays as it is.
 
@@ -25,13 +27,10 @@ Not yet, or not as designed:
   half a step in pulses, not 1/96 of a beat.
 - Holding a step (2026-11-24): the grid becomes its layout to set its
   notes, the held step's depth its velocity, the encoder its pitch.
-- The First Edition's controls as the owner described them (2026-11-24):
-  a scroll wheel without a click (rows, pages), one rotary encoder
-  (tempo, a held step's pitch) and the volume pot's click (record; circle
-  + click undoes). Played from the computer until that board exists
-  (`tools/controls/`). Shift + wheel (owner, 2026-11-24): the selected
-  track's level, on every screen; not saved yet. Shift + encoder: the
-  tempo a tenth of a BPM a detent.
+- The First Edition's controls as built 2026-11-24 (wheel: rows and
+  pages; encoder: tempo; a volume-pot click that records) are replaced
+  by "Controls and navigation" below: the released board's pot has no
+  click (`../hardware/first-edition.md`).
 - Mute and solo: not yet (owner, 2026-11-24: not on shift + "-"/"+",
   which stay record and undo everywhere; a key keeps one job). Copying a
   page, swing: not built.
@@ -63,7 +62,7 @@ end). User-facing text describes TILES in its own terms.
 
 | Columns | 1-4: synth tracks 1-4 · 5: drums · 6: scenes |
 |---|---|
-| Rows | tape slots 1-4; the wheel scrolls to rows 5-8 |
+| Rows | tape slots 1-4; the wheel in Select scrolls to rows 5-8 |
 
 The pads are the transport: there is no play key (owner, 2026-11-21: no
 keys added for it).
@@ -75,8 +74,8 @@ keys added for it).
   stops); tap it again and it stops at the bar end. When nothing plays,
   a tap starts the clock with it.
 - **Hold a tape** (or an empty slot) **½ s:** open it.
-- **Touch any pad:** it's the selected slot (a white edge): the wheel's
-  click records into it, the sound menu sets its track.
+- **Touch any pad:** it's the selected slot (a white edge): shift + "+"
+  records into it, the sound menu and the macros set its track.
 - **Scene pad (column 6):** starts that row on every track at the next
   bar; a track whose pad in the row is empty stops. **Shift + a scene
   pad:** everything stops.
@@ -96,8 +95,8 @@ keys added for it).
   switches it on too (owner). A page switched off keeps its notes and
   they're back when it's on again (owner). The tape plays only the pages
   that are on.
-- **Tap a page pad** to show it; **the wheel** steps through the pages
-  (owner).
+- **Tap a page pad** to show it; **the wheel** in Select steps through
+  the pages (owner).
 - **Tap a step:** on or off. A new step plays the **brush**: the last
   note or chord played in this tape's layout (a new tape: the track's
   root; the drum track: the last drum played).
@@ -109,80 +108,119 @@ keys added for it).
 
 ### A tape: playing a layout (owner)
 
-**Triangle** opens the menu: the Deck first (home), then the layouts for
-the tape: steps, or a way to play its track (synth tracks: melodic,
-Duet, bass guitar, Prism; the drum track: drum pads). In a layout the
-whole grid plays, "-"/"+" stay octave (owner) and the wheel's click
-records what you play into the tape.
+A layout plays the selected track: melodic, Duet, bass guitar, Prism, the
+physics modes (Ripples, Sand, Orbits, Newton's cradle, bouncing notes,
+recording into the tape once built), the drum track's drum pads, or its
+synthesized kit. Each track remembers its layout. In a layout the whole
+grid plays and "-"/"+" are octave (owner).
 
-## Recording: the wheel's click (owner, 2026-11-21)
+## Controls and navigation (owner, 2026-11-29)
 
-No keys are added: the wheel the First Edition already has is the tape.
-Roll it through the pages (or the Deck's rows), click it to record
-(`../hardware/tiles-v1.md`).
+One job per control, the same on every screen; shift (the encoder's push,
+held) is the second layer. Instrument (standalone) mode boots into Play,
+the selected track in melodic, as before; Home, the recorder, is one
+press away.
 
-| | Does |
+### The controls
+
+| Control | Plain | With shift |
+|---|---|---|
+| Top encoder, turn | **Macro 3** of the selected track | **browse the screens**: each detent previews the next (it sweeps the pads in its colour), letting go of shift lands there |
+| Top encoder, push | shift, held (never latched); a double click: metronome | - |
+| Side wheel, turn | **Change**: Macro 2 of the selected track (its level unless remapped) | tempo, 1 BPM a detent |
+| Side wheel, click | **Select**: the turn now moves the screen's selection (the track; Home: its rows; a tape's steps: its pages); click again: back to Change | - |
+| Triangle, click | Home; again: back to where you were | the scale picker |
+| Triangle, hold | the layout menu for the selected track | - |
+| Diamond | the sound menu | the effects menu |
+| Sentia (square) | bend, the Feel menu | MPE on or off |
+| "-" / "+" | octave; in a tape's steps: stop / start its head ("-" twice: back to the start), as in the sequencer | undo / record |
+| Pressure | **Macro 1** | - |
+| Volume knob | the output level (read by the chip, applied before I2S) | - |
+
+Select shows its selection blinking, like an old phone's cursor. The
+selected track is one choice everywhere: Select in any screen, or a touch
+on Home, and the layouts, the sound menu and the macros follow it.
+
+### The screens
+
+Shift + encoder steps through them in this order:
+
+| Screen | What it is |
 |---|---|
-| Wheel click | Records into the open tape, or in the Deck into the selected slot (opening it in its layout). Stopped: one bar of count-in clicks first, then the clock starts; playing: it starts at the next bar. Click again to end the take. The underglow blinks red while it waits and stays red while recording. |
-| Shift + wheel click | Undo the last take. |
+| **Play** | the selected track in its layout (boot lands here, in melodic) |
+| **Home** | the recorder: tapes, scenes (below); hold a tape for its steps |
+| **Mix** | columns 1-4 the synth tracks, 5 the drums, each column its level as a bar: a pad sets it in four steps by row, the wheel finely; shift + a column mutes it; column 6 is free (later: the shared effects' returns) |
+| **Sound** | the sound menu (diamond's) |
+| **Effects** | the effects menu (shift + diamond's) |
+| **Clock** | the tempo in the pixel font: the encoder 1 BPM a detent, the wheel 0.1; a pad for tap tempo, one for the metronome |
 
-**A new tape grows as it rolls** (owner): page 1 switches on when the
-take starts, the next page as the head reaches it, up to 8. A click
-closes the loop at the end of that bar and the tape plays on. On a tape
-that already has pages on, a take overdubs inside them, pass after pass,
-until the next click.
+### The macros
+
+Every sound has three, each mappable from the companion app to any of
+the engine's parameters (stored in the sound's preset):
+
+- **Macro 1**, pressure: the level always, and the sound's own tone moves
+  (`factory-presets.md`, "Macro 1 is pressure").
+- **Macro 2**, the side wheel: by default the track's level.
+- **Macro 3**, the top encoder: by default its space (the reverb and delay
+  sends).
+
+Steps are relative, so a macro moved to another parameter never jumps.
+In controller mode the wheel and the encoder send MIDI CCs (proposed:
+CC 1 and CC 2, settable).
+
+### Recording
+
+Shift + "+" records into the open tape, or on Home into the selected slot
+(opening it in its layout): stopped, a bar of count-in clicks first and
+the clock starts; playing, from the next bar. Again: the take ends at
+that bar. Shift + "-": undo the last take. A new tape grows a page a bar
+as it rolls (owner, 2026-11-21); on a tape with pages on, a take
+overdubs inside them until it's ended.
 
 **What a take keeps** (owner): each note lands on its step but keeps its
-timing offset (up to half a step either way, 1/96 of a beat), its
-length and its velocity. It edits like steps and still sounds played.
-Bend, pressure and slide aren't kept for now.
+timing offset (up to half a step either way, 1/96 of a beat), its length
+and its velocity. Bend, pressure and slide aren't kept for now. Each
+track's head runs on its own.
 
-Each track's head runs on its own: tapes of different lengths drift
-against each other and meet again, and a track stops when its tape is
-tapped in the Deck.
+While a step is held, the encoder sets its pitch in the scale and the
+held step's depth its velocity (owner, 2026-11-29: the one place the
+encoder isn't Macro 3).
 
-## Shift: circle or encoder 1's push, held (owner)
-
-On every screen and in every mode, shift is circle or encoder 1's push
-**held** while pressing. The latch first designed here (a click latching
-shift for the next press) is out (owner, 2026-11-24).
-
-Encoder 1 is the time knob: **turn it to set the tempo** (one BPM a
-detent; shift + turn: a tenth of a BPM, owner 2026-11-24, in place of
-swing), **double-click it for the metronome**. Tap
-tempo leaves circle.
-
-## Metronome (owner)
+### The metronome (owner)
 
 - Two clicks made on core 1, outside the tracks and the effects: beat 1
   higher and brighter, beats 2-4 lower and softer (4/4).
-- A double click on encoder 1 turns it on or off; it's remembered.
-  Circle's light flashes each beat while it's on. The count-in before a
-  take always clicks, metronome on or not.
-- It goes to the phones / line out and to USB audio. Tapes record notes,
-  not sound, so it never ends up on a tape.
-- Its level: a setting (`metronome.level`) for now.
+- A double click of the encoder's push, or its pad on Clock: on or off,
+  remembered. The count-in always clicks.
+- To the phones / line out and USB audio; never onto a tape (tapes keep
+  notes, not sound). Its level: the setting `metronome.level`.
 
-## The keys in standalone
+### The shift light (owner, 2026-11-29)
 
-| Key | Deck | Tape: steps | Tape: layout |
-|---|---|---|---|
-| Triangle | menu: the Deck, the layouts | same | same |
-| Diamond | sound menu (owner) for the selected track | sound menu | sound menu |
-| Shift + diamond | effects menu | effects menu | effects menu |
-| Square | bend, Feel menu (as everywhere) | same | same |
-| Circle / encoder 1 (push) | shift, held; double click: metronome | same | same |
-| Encoder 1 (turn) | tempo | held step: pitch; else tempo | tempo, or the assigned parameter |
-| Wheel (turn) | rows | pages | - |
-| Wheel (click) | record into the selected slot | record | record |
-| "-" / "+" | - | - | octave (owner) |
-| Pads | start, stop, open tapes; scenes | steps, pages | play |
+The First Edition's RGB pixel by the encoder (the fifth on the underglow
+chain), dim, the first that applies:
 
-**Rev A0** (four units, no wheel or encoder): shift + "+" records,
-"-"/"+" scroll the Deck's rows, page pads only by touch, circle clicks
-keep tap tempo and the metronome sits in the Feel menu. A bench
-fallback, not designed for playing (in Duet, shift + "-"/"+" is the
-chord strip's octave; Rev A0 loses it there).
+| State | Light |
+|---|---|
+| Shift held | white |
+| Count-in | orange, flashing on the beat |
+| Recording | red, flashing on the beat |
+| Playing | green, flashing on the beat |
+| Asleep | Sentia magenta, pulsing slowly |
+| Otherwise | off |
+
+The virtual control page and the companion app show the same colour.
+
+### Rev A0 (the pre-production units 1-4)
+
+The same firmware behaviour, built for Rev A0's pins: the encoder, the
+wheel and the volume knob come from the virtual control page
+(`tools/controls/`), circle is the encoder's push, and circle's
+single-colour LED shows the shift light by brightness (lit while shift
+is held, flashing on the beat while counting in, recording or playing, a
+slow pulse asleep). Rev A0 keeps its own GPIO map; the First Edition has
+its own build (`../../firmware/README.md`, "Two builds").
 
 ## Storage
 
@@ -199,31 +237,25 @@ chord strip's octave; Rev A0 loses it there).
 
 ## Open questions
 
-1. What the wheel's turn does while a layout is open (nothing yet).
-2. Encoder 1's double click: two clicks within ~300 ms (first guess, to
-   try on the board).
-3. The physics modes (Ripples, Sand, Orbits, Newton's cradle, bouncing
-   notes) as layouts that play into a tape?
-4. Projects: how many Decks, how you pick one, auto-save.
-5. Song: chaining scenes into a song (repeat counts, or scene launches
+1. Projects: how many recorders, how you pick one, auto-save.
+2. Song: chaining scenes into a song (repeat counts, or scene launches
    recorded as you play them).
-6. Mute and solo per track, and track volume (encoder 1 in the Deck is
-   the tempo).
-7. The companion app: Decks to and from the computer (a `shared/` file
-   format, with Sam).
+3. The companion app: recorders to and from the computer (a `shared/`
+   file format, with Sam).
+4. The double click: two clicks within ~300 ms (to try on the board).
 
-## Order of work
+## Order of work (2026-11-29)
 
-1. Shift held, the same everywhere (the latch is out, owner 2026-11-24).
-2. The tape format and engine on core 0: play, loop, pages on and off,
-   record, overdub, undo; tests on the computer.
-3. The Deck: tapes, scenes, launch and stop at the bar, copy, delete;
-   the sequencer, drums, Ableton and Volca off standalone's menu
-   (`MENU_SLOTS` in `op_mode.c`).
-4. A tape's steps: steps, pages, the brush, held-step notes.
-5. Layouts into a tape; recording, count-in, the metronome.
-6. The First Edition's wheel and encoder (once the board exists); Rev
-   A0's fallback keys meanwhile.
+1. The board layer: the First Edition build (its pins, the TCA9555 keys,
+   the encoder and the wheel, the volume knob, the jack sense, the shift
+   pixel, the stereo output), Rev A0 kept on its own.
+2. The shift light on both boards and the virtual control page.
+3. Navigation: triangle, the screens and the ring, the wheel's Change and
+   Select, recording on shift + "+".
+4. Macros 2 and 3; Mix and Clock.
+5. The macros' mapping in the preset record and the companion app.
+6. Then: the synthesized drum kit (a drum track layout), physics modes
+   into tapes, a bowed string engine, capture to tape.
 
 ## The reference, in short (internal: Ableton Move manual, 2026-11)
 

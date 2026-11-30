@@ -1,9 +1,22 @@
 # firmware/
 
-Raspberry Pi Pico 2 (RP2350) firmware for SENTIA TILES Rev A0, in C on
-the Pico SDK with TinyUSB. Hardware truth for this revision lives in
-`../docs/hardware/`; nothing here hard-codes a GPIO, I2C address or
-channel that isn't in that board map.
+Raspberry Pi Pico 2 (RP2350) firmware for SENTIA TILES, in C on the Pico
+SDK with TinyUSB. Hardware truth lives in `../docs/hardware/` (its README
+picks the revision); nothing here hard-codes a GPIO, I2C address or
+channel that isn't in that revision's board map.
+
+## Two builds
+
+One source, a build per board, chosen with `-DTILES_BOARD=`:
+
+| `TILES_BOARD` | Board | Notes |
+|---|---|---|
+| `rev_a0` (the default) | Rev A0, the pre-production units 1-4 | its GPIO map; the encoder, wheel and volume knob from the virtual control page (`../tools/controls/`); circle is the encoder's push and its LED the shift light |
+| `first_edition` | First Edition, PCB1 V2 | its GPIO map (`../docs/hardware/first-edition.md`): keys on the TCA9555, the encoder and wheel by PIO, the volume knob on ADC1, the jack sense, the shift pixel, the stereo DAC; not yet qualified on a board |
+
+`-DTILES_UNIT=N` names the unit as before. INFO says which board a build
+is for (`board=`). The behaviour is the same on both: the design is
+`../docs/architecture/standalone-recorder.md`, "Controls and navigation".
 
 Build and flash: `BUILD.md`. Working on this code (conventions, flashing
 several boards, the feedback loop): `AGENTS.md`. Tests: `test/README.md`.
