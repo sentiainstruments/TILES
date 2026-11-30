@@ -1,5 +1,7 @@
 # Start the SENTIA TILES Pico 2 firmware
 
+> **Rev A0 only.** The First Edition uses a different control/audio pin assignment and button expander. For the new ordered hardware, start with the [First Edition specification](first-edition.md) and [board map](sentia_tiles_board_map_first_edition.json).
+
 Use these two files as the only hardware authority for the pre-production Rev A0 board:
 
 - `SENTIA_TILES_FIRMWARE_HANDOFF.md`
