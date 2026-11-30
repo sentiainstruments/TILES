@@ -1,0 +1,1307 @@
+{
+  "schema": "sentia.tiles.board-map",
+  "schema_version": 2,
+  "hardware_revision": "TILES First Edition; PCB1 V2 (2026-11-29), PCB2 Rev A1 (2026-11-27)",
+  "validation_status": "Production CAD/PCB netlist checked; assembled hardware not yet measured",
+  "sources": {
+    "main_project": {
+      "filename": "ProPrj_Tiles Main V2_FIRST RELEASE_2026-11-29.epro2",
+      "sha256": "415111fd56a7ec4fad661dff522caad0312482f112068c1c0ad311a5bd21b8df"
+    },
+    "main_gerber": {
+      "filename": "Gerber_PCB1_2026-11-29.zip",
+      "sha256": "8fe368f94472d156c24ac6469651a588ada086e3b495c043f380458e16a70e6c"
+    },
+    "pad_gerber": {
+      "filename": "Gerber_PCB2_2026-11-27.zip",
+      "sha256": "9ce5c3c4555f76d23861e82b9e7b99a1c881a1a77c9af31bcfcb34c9ec044e36"
+    },
+    "component_bom": "first-edition-bom.json",
+    "main_netlist": "first-edition-netlist.json",
+    "pad_netlist": "first-edition-pad-netlist.json"
+  },
+  "controller": {
+    "module": "Raspberry Pi Pico 2 (RP2350)",
+    "gpio": [
+      {
+        "gpio": 0,
+        "pico_pin": 1,
+        "net": "MIDI_OUT_GP0",
+        "role": "TRS MIDI OUT line A",
+        "direction": "output",
+        "boot": "high before enabling MIDI OUT"
+      },
+      {
+        "gpio": 1,
+        "pico_pin": 2,
+        "net": "MIDI IN RX",
+        "role": "TRS MIDI IN (optoisolated)",
+        "direction": "input",
+        "boot": "input"
+      },
+      {
+        "gpio": 2,
+        "pico_pin": 4,
+        "net": "MIDI_OUT_GP2",
+        "role": "TRS MIDI OUT line B",
+        "direction": "output",
+        "boot": "high before enabling MIDI OUT"
+      },
+      {
+        "gpio": 3,
+        "pico_pin": 5,
+        "net": "PAD_LED_DATA",
+        "role": "pad RGB serialized data",
+        "direction": "output",
+        "boot": "low"
+      },
+      {
+        "gpio": 4,
+        "pico_pin": 6,
+        "net": "I2C0_SDA",
+        "role": "I2C0 SDA: Hall muxes and touch",
+        "direction": "i2c",
+        "boot": "input"
+      },
+      {
+        "gpio": 5,
+        "pico_pin": 7,
+        "net": "I2C0_SCL",
+        "role": "I2C0 SCL: Hall muxes and touch",
+        "direction": "i2c",
+        "boot": "input"
+      },
+      {
+        "gpio": 6,
+        "pico_pin": 9,
+        "net": "I2C1_SDA",
+        "role": "I2C1 SDA: haptics and both expanders",
+        "direction": "i2c",
+        "boot": "input"
+      },
+      {
+        "gpio": 7,
+        "pico_pin": 10,
+        "net": "I2C1_SCL",
+        "role": "I2C1 SCL: haptics and both expanders",
+        "direction": "i2c",
+        "boot": "input"
+      },
+      {
+        "gpio": 8,
+        "pico_pin": 11,
+        "net": "UNDERGLOW",
+        "role": "underglow plus Shift RGB chain",
+        "direction": "output",
+        "boot": "low"
+      },
+      {
+        "gpio": 9,
+        "pico_pin": 12,
+        "net": "DAC_DIN",
+        "role": "stereo audio I2S DIN",
+        "direction": "pio output",
+        "boot": "low while muted"
+      },
+      {
+        "gpio": 10,
+        "pico_pin": 14,
+        "net": "SCLK",
+        "role": "CV DAC80502 SPI clock",
+        "direction": "spi",
+        "boot": "input until configured"
+      },
+      {
+        "gpio": 11,
+        "pico_pin": 15,
+        "net": "SDIN",
+        "role": "CV DAC80502 SPI MOSI",
+        "direction": "spi",
+        "boot": "input until configured"
+      },
+      {
+        "gpio": 12,
+        "pico_pin": 16,
+        "net": "GATE_PWM",
+        "role": "gate output driver PWM",
+        "direction": "output",
+        "boot": "low"
+      },
+      {
+        "gpio": 13,
+        "pico_pin": 17,
+        "net": "SYNC",
+        "role": "CV DAC80502 active-low chip select",
+        "direction": "output",
+        "boot": "high"
+      },
+      {
+        "gpio": 14,
+        "pico_pin": 19,
+        "net": "SHIFT_A",
+        "role": "Shift encoder A",
+        "direction": "input",
+        "boot": "external 2.2k pull-up"
+      },
+      {
+        "gpio": 15,
+        "pico_pin": 20,
+        "net": "SHIFT_B",
+        "role": "Shift encoder B",
+        "direction": "input",
+        "boot": "external 2.2k pull-up"
+      },
+      {
+        "gpio": 16,
+        "pico_pin": 21,
+        "net": "SCROLL1",
+        "role": "side wheel phase 1",
+        "direction": "input",
+        "boot": "external 10k pull-up"
+      },
+      {
+        "gpio": 17,
+        "pico_pin": 22,
+        "net": "SCROLL4",
+        "role": "side wheel phase 4",
+        "direction": "input",
+        "boot": "external 10k pull-up"
+      },
+      {
+        "gpio": 18,
+        "pico_pin": 24,
+        "net": "DAC_BCK",
+        "role": "stereo audio I2S BCK",
+        "direction": "pio output",
+        "boot": "low while muted"
+      },
+      {
+        "gpio": 19,
+        "pico_pin": 25,
+        "net": "DAC_LRCK",
+        "role": "stereo audio I2S LRCK",
+        "direction": "pio output",
+        "boot": "low while muted"
+      },
+      {
+        "gpio": 20,
+        "pico_pin": 26,
+        "net": "HAPTIC_OE_N",
+        "role": "PCA9685 shared OE (active low)",
+        "direction": "output low or high impedance",
+        "boot": "high impedance; hardware 10k pull-up keeps outputs off"
+      },
+      {
+        "gpio": 21,
+        "pico_pin": 27,
+        "net": "TOUCH_IRQ",
+        "role": "MPR121 shared active-low IRQ",
+        "direction": "input",
+        "boot": "input"
+      },
+      {
+        "gpio": 22,
+        "pico_pin": 29,
+        "net": "GP22",
+        "role": "TPS2121 ST power-source status",
+        "direction": "input",
+        "boot": "low indicates external IN2"
+      },
+      {
+        "gpio": 26,
+        "pico_pin": 31,
+        "net": "PEDAL_ADC",
+        "role": "pedal analog input ADC0",
+        "direction": "adc",
+        "boot": "analog input"
+      },
+      {
+        "gpio": 27,
+        "pico_pin": 32,
+        "net": "VOLUME",
+        "role": "volume potentiometer ADC1",
+        "direction": "adc",
+        "boot": "analog input"
+      },
+      {
+        "gpio": 28,
+        "pico_pin": 34,
+        "net": "DAC_XSMT",
+        "role": "audio DAC XSMT and amplifier EN",
+        "direction": "output",
+        "boot": "low/muted; external 4.7k pull-down"
+      }
+    ],
+    "module_pins": {
+      "VSYS_39": "+5V",
+      "VBUS_40": "NC",
+      "3V3_OUT_36": "3V3_OUT",
+      "ADC_VREF_35": "NC externally",
+      "TP2": "USB D-",
+      "TP3": "USB D+"
+    }
+  },
+  "i2c": {
+    "I2C0": {
+      "gpio_sda": 4,
+      "gpio_scl": 5,
+      "frequency_hz_max": 400000,
+      "hall_muxes": [
+        {
+          "ref": "U3",
+          "address": 112
+        },
+        {
+          "ref": "U4",
+          "address": 113
+        },
+        {
+          "ref": "U5",
+          "address": 114
+        }
+      ],
+      "hall_sensor_address": 53,
+      "touch": [
+        {
+          "ref": "U_TOUCH1",
+          "address": 90
+        },
+        {
+          "ref": "U_TOUCH2",
+          "address": 91
+        }
+      ],
+      "touch_irq_gpio": 21,
+      "rules": [
+        "At most one Hall branch enabled across all three multiplexers",
+        "TCA_RESET is pulled high, not GPIO-controlled"
+      ]
+    },
+    "I2C1": {
+      "gpio_sda": 6,
+      "gpio_scl": 7,
+      "frequency_hz_max": 400000,
+      "haptics": [
+        {
+          "ref": "U_HAPTIC1",
+          "address": 64
+        },
+        {
+          "ref": "U_HAPTIC2",
+          "address": 65
+        }
+      ],
+      "led_mux_control": {
+        "ref": "U12",
+        "part": "TCA9554PWR",
+        "address": 32,
+        "selector_ports": [
+          0,
+          1,
+          2
+        ],
+        "enable_ports_active_low": [
+          3,
+          4,
+          5
+        ]
+      },
+      "button_expander": {
+        "ref": "U16",
+        "part": "TCA9555PWR",
+        "address": 33,
+        "int_connected": false,
+        "port0": [
+          {
+            "bit": 0,
+            "net": "BTN_MINUS_LED",
+            "role": "minus",
+            "active": "low"
+          },
+          {
+            "bit": 1,
+            "net": "BTN_PLUS_LED",
+            "role": "plus",
+            "active": "low"
+          },
+          {
+            "bit": 2,
+            "net": "BTN_TRIANGLE_LED",
+            "role": "triangle",
+            "active": "low"
+          },
+          {
+            "bit": 3,
+            "net": "BTN_ROMBUS_LED",
+            "role": "diamond",
+            "active": "low"
+          },
+          {
+            "bit": 4,
+            "net": "BTN_SENTIA_LED",
+            "role": "Sentia",
+            "active": "low"
+          },
+          {
+            "bit": 5,
+            "net": "BTN_CIRCLE_LED",
+            "role": "Shift encoder push",
+            "active": "low"
+          },
+          {
+            "bit": 6,
+            "net": "BTN_WHEEL",
+            "role": "side wheel push",
+            "active": "low"
+          },
+          {
+            "bit": 7,
+            "net": "AUDIO_DTCT",
+            "role": "audio jack detect",
+            "active": "insertion polarity to verify on hardware"
+          }
+        ],
+        "port1_unused": true,
+        "input_register_port0": 0,
+        "configuration_registers": [
+          6,
+          7
+        ]
+      }
+    }
+  },
+  "pads": [
+    {
+      "pad": 1,
+      "row": 1,
+      "column": 1,
+      "center_mm": {
+        "x": -65.0,
+        "y": 38.886
+      },
+      "fpc": 1,
+      "touch": {
+        "mpr121_address": 90,
+        "electrode": 11
+      },
+      "hall": {
+        "mux_address": 112,
+        "channel": 4,
+        "sensor_address": 53
+      },
+      "led": {
+        "mux": 1,
+        "channel": 4,
+        "tca9554_enable_port": 3,
+        "active_enable": "low"
+      },
+      "haptic": {
+        "pca9685_address": 64,
+        "channel": 3,
+        "active": "high"
+      }
+    },
+    {
+      "pad": 2,
+      "row": 1,
+      "column": 2,
+      "center_mm": {
+        "x": -39.0,
+        "y": 38.886
+      },
+      "fpc": 2,
+      "touch": {
+        "mpr121_address": 90,
+        "electrode": 10
+      },
+      "hall": {
+        "mux_address": 112,
+        "channel": 3,
+        "sensor_address": 53
+      },
+      "led": {
+        "mux": 1,
+        "channel": 2,
+        "tca9554_enable_port": 3,
+        "active_enable": "low"
+      },
+      "haptic": {
+        "pca9685_address": 64,
+        "channel": 4,
+        "active": "high"
+      }
+    },
+    {
+      "pad": 3,
+      "row": 1,
+      "column": 3,
+      "center_mm": {
+        "x": -13.0,
+        "y": 38.886
+      },
+      "fpc": 3,
+      "touch": {
+        "mpr121_address": 90,
+        "electrode": 8
+      },
+      "hall": {
+        "mux_address": 113,
+        "channel": 4,
+        "sensor_address": 53
+      },
+      "led": {
+        "mux": 2,
+        "channel": 4,
+        "tca9554_enable_port": 4,
+        "active_enable": "low"
+      },
+      "haptic": {
+        "pca9685_address": 64,
+        "channel": 5,
+        "active": "high"
+      }
+    },
+    {
+      "pad": 4,
+      "row": 1,
+      "column": 4,
+      "center_mm": {
+        "x": 13.0,
+        "y": 38.886
+      },
+      "fpc": 4,
+      "touch": {
+        "mpr121_address": 91,
+        "electrode": 3
+      },
+      "hall": {
+        "mux_address": 113,
+        "channel": 3,
+        "sensor_address": 53
+      },
+      "led": {
+        "mux": 2,
+        "channel": 2,
+        "tca9554_enable_port": 4,
+        "active_enable": "low"
+      },
+      "haptic": {
+        "pca9685_address": 65,
+        "channel": 0,
+        "active": "high"
+      }
+    },
+    {
+      "pad": 5,
+      "row": 1,
+      "column": 5,
+      "center_mm": {
+        "x": 39.0,
+        "y": 38.886
+      },
+      "fpc": 5,
+      "touch": {
+        "mpr121_address": 91,
+        "electrode": 2
+      },
+      "hall": {
+        "mux_address": 114,
+        "channel": 4,
+        "sensor_address": 53
+      },
+      "led": {
+        "mux": 3,
+        "channel": 4,
+        "tca9554_enable_port": 5,
+        "active_enable": "low"
+      },
+      "haptic": {
+        "pca9685_address": 65,
+        "channel": 1,
+        "active": "high"
+      }
+    },
+    {
+      "pad": 6,
+      "row": 1,
+      "column": 6,
+      "center_mm": {
+        "x": 65.0,
+        "y": 38.886
+      },
+      "fpc": 6,
+      "touch": {
+        "mpr121_address": 91,
+        "electrode": 1
+      },
+      "hall": {
+        "mux_address": 114,
+        "channel": 3,
+        "sensor_address": 53
+      },
+      "led": {
+        "mux": 3,
+        "channel": 2,
+        "tca9554_enable_port": 5,
+        "active_enable": "low"
+      },
+      "haptic": {
+        "pca9685_address": 65,
+        "channel": 6,
+        "active": "high"
+      }
+    },
+    {
+      "pad": 7,
+      "row": 2,
+      "column": 1,
+      "center_mm": {
+        "x": -65.0,
+        "y": 12.886
+      },
+      "fpc": 7,
+      "touch": {
+        "mpr121_address": 90,
+        "electrode": 9
+      },
+      "hall": {
+        "mux_address": 112,
+        "channel": 5,
+        "sensor_address": 53
+      },
+      "led": {
+        "mux": 1,
+        "channel": 6,
+        "tca9554_enable_port": 3,
+        "active_enable": "low"
+      },
+      "haptic": {
+        "pca9685_address": 64,
+        "channel": 2,
+        "active": "high"
+      }
+    },
+    {
+      "pad": 8,
+      "row": 2,
+      "column": 2,
+      "center_mm": {
+        "x": -39.0,
+        "y": 12.886
+      },
+      "fpc": 8,
+      "touch": {
+        "mpr121_address": 90,
+        "electrode": 6
+      },
+      "hall": {
+        "mux_address": 112,
+        "channel": 2,
+        "sensor_address": 53
+      },
+      "led": {
+        "mux": 1,
+        "channel": 1,
+        "tca9554_enable_port": 3,
+        "active_enable": "low"
+      },
+      "haptic": {
+        "pca9685_address": 64,
+        "channel": 15,
+        "active": "high"
+      }
+    },
+    {
+      "pad": 9,
+      "row": 2,
+      "column": 3,
+      "center_mm": {
+        "x": -13.0,
+        "y": 12.886
+      },
+      "fpc": 9,
+      "touch": {
+        "mpr121_address": 90,
+        "electrode": 7
+      },
+      "hall": {
+        "mux_address": 113,
+        "channel": 5,
+        "sensor_address": 53
+      },
+      "led": {
+        "mux": 2,
+        "channel": 6,
+        "tca9554_enable_port": 4,
+        "active_enable": "low"
+      },
+      "haptic": {
+        "pca9685_address": 64,
+        "channel": 7,
+        "active": "high"
+      }
+    },
+    {
+      "pad": 10,
+      "row": 2,
+      "column": 4,
+      "center_mm": {
+        "x": 13.0,
+        "y": 12.886
+      },
+      "fpc": 10,
+      "touch": {
+        "mpr121_address": 91,
+        "electrode": 5
+      },
+      "hall": {
+        "mux_address": 113,
+        "channel": 2,
+        "sensor_address": 53
+      },
+      "led": {
+        "mux": 2,
+        "channel": 1,
+        "tca9554_enable_port": 4,
+        "active_enable": "low"
+      },
+      "haptic": {
+        "pca9685_address": 65,
+        "channel": 15,
+        "active": "high"
+      }
+    },
+    {
+      "pad": 11,
+      "row": 2,
+      "column": 5,
+      "center_mm": {
+        "x": 39.0,
+        "y": 12.886
+      },
+      "fpc": 11,
+      "touch": {
+        "mpr121_address": 91,
+        "electrode": 4
+      },
+      "hall": {
+        "mux_address": 114,
+        "channel": 5,
+        "sensor_address": 53
+      },
+      "led": {
+        "mux": 3,
+        "channel": 6,
+        "tca9554_enable_port": 5,
+        "active_enable": "low"
+      },
+      "haptic": {
+        "pca9685_address": 65,
+        "channel": 14,
+        "active": "high"
+      }
+    },
+    {
+      "pad": 12,
+      "row": 2,
+      "column": 6,
+      "center_mm": {
+        "x": 65.0,
+        "y": 12.886
+      },
+      "fpc": 12,
+      "touch": {
+        "mpr121_address": 91,
+        "electrode": 0
+      },
+      "hall": {
+        "mux_address": 114,
+        "channel": 2,
+        "sensor_address": 53
+      },
+      "led": {
+        "mux": 3,
+        "channel": 1,
+        "tca9554_enable_port": 5,
+        "active_enable": "low"
+      },
+      "haptic": {
+        "pca9685_address": 65,
+        "channel": 7,
+        "active": "high"
+      }
+    },
+    {
+      "pad": 13,
+      "row": 3,
+      "column": 1,
+      "center_mm": {
+        "x": -65.0,
+        "y": -13.114
+      },
+      "fpc": 13,
+      "touch": {
+        "mpr121_address": 90,
+        "electrode": 3
+      },
+      "hall": {
+        "mux_address": 112,
+        "channel": 6,
+        "sensor_address": 53
+      },
+      "led": {
+        "mux": 1,
+        "channel": 7,
+        "tca9554_enable_port": 3,
+        "active_enable": "low"
+      },
+      "haptic": {
+        "pca9685_address": 64,
+        "channel": 14,
+        "active": "high"
+      }
+    },
+    {
+      "pad": 14,
+      "row": 3,
+      "column": 2,
+      "center_mm": {
+        "x": -39.0,
+        "y": -13.114
+      },
+      "fpc": 14,
+      "touch": {
+        "mpr121_address": 90,
+        "electrode": 4
+      },
+      "hall": {
+        "mux_address": 112,
+        "channel": 1,
+        "sensor_address": 53
+      },
+      "led": {
+        "mux": 1,
+        "channel": 0,
+        "tca9554_enable_port": 3,
+        "active_enable": "low"
+      },
+      "haptic": {
+        "pca9685_address": 64,
+        "channel": 13,
+        "active": "high"
+      }
+    },
+    {
+      "pad": 15,
+      "row": 3,
+      "column": 3,
+      "center_mm": {
+        "x": -13.0,
+        "y": -13.114
+      },
+      "fpc": 15,
+      "touch": {
+        "mpr121_address": 90,
+        "electrode": 5
+      },
+      "hall": {
+        "mux_address": 113,
+        "channel": 6,
+        "sensor_address": 53
+      },
+      "led": {
+        "mux": 2,
+        "channel": 7,
+        "tca9554_enable_port": 4,
+        "active_enable": "low"
+      },
+      "haptic": {
+        "pca9685_address": 64,
+        "channel": 8,
+        "active": "high"
+      }
+    },
+    {
+      "pad": 16,
+      "row": 3,
+      "column": 4,
+      "center_mm": {
+        "x": 13.0,
+        "y": -13.114
+      },
+      "fpc": 16,
+      "touch": {
+        "mpr121_address": 91,
+        "electrode": 6
+      },
+      "hall": {
+        "mux_address": 113,
+        "channel": 1,
+        "sensor_address": 53
+      },
+      "led": {
+        "mux": 2,
+        "channel": 0,
+        "tca9554_enable_port": 4,
+        "active_enable": "low"
+      },
+      "haptic": {
+        "pca9685_address": 65,
+        "channel": 13,
+        "active": "high"
+      }
+    },
+    {
+      "pad": 17,
+      "row": 3,
+      "column": 5,
+      "center_mm": {
+        "x": 39.0,
+        "y": -13.114
+      },
+      "fpc": 17,
+      "touch": {
+        "mpr121_address": 91,
+        "electrode": 8
+      },
+      "hall": {
+        "mux_address": 114,
+        "channel": 6,
+        "sensor_address": 53
+      },
+      "led": {
+        "mux": 3,
+        "channel": 7,
+        "tca9554_enable_port": 5,
+        "active_enable": "low"
+      },
+      "haptic": {
+        "pca9685_address": 65,
+        "channel": 11,
+        "active": "high"
+      }
+    },
+    {
+      "pad": 18,
+      "row": 3,
+      "column": 6,
+      "center_mm": {
+        "x": 65.0,
+        "y": -13.114
+      },
+      "fpc": 18,
+      "touch": {
+        "mpr121_address": 91,
+        "electrode": 10
+      },
+      "hall": {
+        "mux_address": 114,
+        "channel": 1,
+        "sensor_address": 53
+      },
+      "led": {
+        "mux": 3,
+        "channel": 0,
+        "tca9554_enable_port": 5,
+        "active_enable": "low"
+      },
+      "haptic": {
+        "pca9685_address": 65,
+        "channel": 9,
+        "active": "high"
+      }
+    },
+    {
+      "pad": 19,
+      "row": 4,
+      "column": 1,
+      "center_mm": {
+        "x": -65.0,
+        "y": -39.114
+      },
+      "fpc": 19,
+      "touch": {
+        "mpr121_address": 90,
+        "electrode": 0
+      },
+      "hall": {
+        "mux_address": 112,
+        "channel": 7,
+        "sensor_address": 53
+      },
+      "led": {
+        "mux": 1,
+        "channel": 5,
+        "tca9554_enable_port": 3,
+        "active_enable": "low"
+      },
+      "haptic": {
+        "pca9685_address": 64,
+        "channel": 12,
+        "active": "high"
+      }
+    },
+    {
+      "pad": 20,
+      "row": 4,
+      "column": 2,
+      "center_mm": {
+        "x": -39.0,
+        "y": -39.114
+      },
+      "fpc": 20,
+      "touch": {
+        "mpr121_address": 90,
+        "electrode": 1
+      },
+      "hall": {
+        "mux_address": 112,
+        "channel": 0,
+        "sensor_address": 53
+      },
+      "led": {
+        "mux": 1,
+        "channel": 3,
+        "tca9554_enable_port": 3,
+        "active_enable": "low"
+      },
+      "haptic": {
+        "pca9685_address": 64,
+        "channel": 11,
+        "active": "high"
+      }
+    },
+    {
+      "pad": 21,
+      "row": 4,
+      "column": 3,
+      "center_mm": {
+        "x": -13.0,
+        "y": -39.114
+      },
+      "fpc": 21,
+      "touch": {
+        "mpr121_address": 90,
+        "electrode": 2
+      },
+      "hall": {
+        "mux_address": 113,
+        "channel": 7,
+        "sensor_address": 53
+      },
+      "led": {
+        "mux": 2,
+        "channel": 5,
+        "tca9554_enable_port": 4,
+        "active_enable": "low"
+      },
+      "haptic": {
+        "pca9685_address": 64,
+        "channel": 9,
+        "active": "high"
+      }
+    },
+    {
+      "pad": 22,
+      "row": 4,
+      "column": 4,
+      "center_mm": {
+        "x": 13.0,
+        "y": -39.114
+      },
+      "fpc": 22,
+      "touch": {
+        "mpr121_address": 91,
+        "electrode": 7
+      },
+      "hall": {
+        "mux_address": 113,
+        "channel": 0,
+        "sensor_address": 53
+      },
+      "led": {
+        "mux": 2,
+        "channel": 3,
+        "tca9554_enable_port": 4,
+        "active_enable": "low"
+      },
+      "haptic": {
+        "pca9685_address": 65,
+        "channel": 12,
+        "active": "high"
+      }
+    },
+    {
+      "pad": 23,
+      "row": 4,
+      "column": 5,
+      "center_mm": {
+        "x": 39.0,
+        "y": -39.114
+      },
+      "fpc": 23,
+      "touch": {
+        "mpr121_address": 91,
+        "electrode": 9
+      },
+      "hall": {
+        "mux_address": 114,
+        "channel": 7,
+        "sensor_address": 53
+      },
+      "led": {
+        "mux": 3,
+        "channel": 5,
+        "tca9554_enable_port": 5,
+        "active_enable": "low"
+      },
+      "haptic": {
+        "pca9685_address": 65,
+        "channel": 10,
+        "active": "high"
+      }
+    },
+    {
+      "pad": 24,
+      "row": 4,
+      "column": 6,
+      "center_mm": {
+        "x": 65.0,
+        "y": -39.114
+      },
+      "fpc": 24,
+      "touch": {
+        "mpr121_address": 91,
+        "electrode": 11
+      },
+      "hall": {
+        "mux_address": 114,
+        "channel": 0,
+        "sensor_address": 53
+      },
+      "led": {
+        "mux": 3,
+        "channel": 3,
+        "tca9554_enable_port": 5,
+        "active_enable": "low"
+      },
+      "haptic": {
+        "pca9685_address": 65,
+        "channel": 8,
+        "active": "high"
+      }
+    }
+  ],
+  "fpc_pinout": {
+    "1": "TOUCHxx",
+    "2": "GND",
+    "3": "Lxx (pad LED data)",
+    "4": "+5V",
+    "5": "MOTOR_V+ (nominal 3.3 V)",
+    "6": "MOTORxx- (switched low side)",
+    "7": "GND shell",
+    "8": "GND shell"
+  },
+  "controls": {
+    "shift": {
+      "ref": "SHIFT",
+      "part": "EC12D1524403",
+      "phase_gpio": [
+        14,
+        15
+      ],
+      "detents_per_revolution": 30,
+      "pulses_per_revolution": 15,
+      "pullup_ohm": 2200,
+      "push_port0_bit": 5
+    },
+    "wheel": {
+      "ref": "SCROLL",
+      "part": "SRBE110301",
+      "phase_gpio": [
+        16,
+        17
+      ],
+      "detents_per_revolution": 12,
+      "pulses_per_revolution": 6,
+      "pullup_ohm": 10000,
+      "push_port0_bit": 6
+    },
+    "volume": {
+      "ref": "R181",
+      "part": "RK09K1110A0J",
+      "resistance_ohm": 10000,
+      "taper": "linear",
+      "adc_gpio": 27,
+      "adc_channel": 1,
+      "has_push": false,
+      "filter_series_ohm": 1000,
+      "filter_cap_f": 1e-07
+    },
+    "function_leds_active_low": [
+      {
+        "ref": "SW1",
+        "label": "plus",
+        "expander_port0_bit": 1,
+        "pca9685_address": 64,
+        "channel": 0
+      },
+      {
+        "ref": "SW2",
+        "label": "minus",
+        "expander_port0_bit": 0,
+        "pca9685_address": 64,
+        "channel": 1
+      },
+      {
+        "ref": "SW3",
+        "label": "triangle",
+        "expander_port0_bit": 2,
+        "pca9685_address": 65,
+        "channel": 2
+      },
+      {
+        "ref": "SW4",
+        "label": "diamond",
+        "expander_port0_bit": 3,
+        "pca9685_address": 65,
+        "channel": 3
+      },
+      {
+        "ref": "SW5",
+        "label": "Sentia",
+        "expander_port0_bit": 4,
+        "pca9685_address": 65,
+        "channel": 4
+      }
+    ]
+  },
+  "lighting": {
+    "pad_count": 24,
+    "pad_data_gpio": 3,
+    "pad_muxes": 3,
+    "aux_data_gpio": 8,
+    "aux_chain": [
+      "LED1",
+      "LED2",
+      "LED3",
+      "LED4",
+      "LED5 (Shift)"
+    ],
+    "aux_rgb_count": 5,
+    "total_rgb_count": 29,
+    "part": "SK6805-EC15",
+    "function_button_leds": 5,
+    "serial_bit_rate_nominal": 800000
+  },
+  "audio": {
+    "dac": {
+      "ref": "U17",
+      "part": "PCM5102APWR",
+      "din_gpio": 9,
+      "bck_gpio": 18,
+      "lrck_gpio": 19,
+      "xsmt_gpio": 28,
+      "cpvdd": "AUDIO_3V3",
+      "avdd": "AUDIO_3V3",
+      "dvdd": "3V3_OUT",
+      "sck_fmt_flt_demp": "GND"
+    },
+    "regulator": {
+      "ref": "U18",
+      "part": "TPS7A2033PDBVR",
+      "input": "+5V",
+      "output": "AUDIO_3V3"
+    },
+    "amp": {
+      "ref": "U19",
+      "part": "PAM8908JER",
+      "supply": "+5V",
+      "enable_gpio": 28,
+      "gain_db": 6,
+      "input_filter_ohm": 470,
+      "input_filter_cap_f": 2.2e-09,
+      "input_divider_ohm_each": 4700
+    },
+    "jack": {
+      "ref": "J1",
+      "part": "PJ-611E",
+      "size_mm_nominal": 6.35,
+      "pin2": "GND",
+      "pin3": "AUDIO_DTCT",
+      "pin4": "OUT_R",
+      "pin6": "OUR_L",
+      "detect_expander_port0_bit": 7,
+      "detect_pullup_ohm": 10000
+    },
+    "mute": {
+      "gpio": 28,
+      "active": "low",
+      "pulldown_ohm": 4700
+    }
+  },
+  "power": {
+    "external_adapter": "12 V DC, 3 A, center positive",
+    "selected_5v": "TPS2121 OUT to Pico VSYS and loads",
+    "external_buck": "TPS563201 nominal 4.984 V, 3 A rated",
+    "motor_buck": "TPS563201 nominal 3.302 V, 3 A rated",
+    "usb_efuse": "TPS259470A nominal current limit 2.95 A (fault protection, not host budget)",
+    "status_gpio": 22,
+    "status_external_selected": "low",
+    "usb_operating_budget_a_default": 0.5,
+    "main_5v_design_target_a": 2.5,
+    "flex_contact_continuous_a": 0.35,
+    "boot_safety": [
+      "Keep shared PCA9685 OE high-Z until every output is initialized",
+      "Drive GP3, GP8, GP12 low and GP28 muted at boot",
+      "Keep CV and gate off without external 12 V",
+      "Requalify USB and combined motor/lighting/audio budgets on First Edition; prototype measurements are not production measurements"
+    ]
+  },
+  "mechanical": {
+    "main_pcb_mm": [
+      171.577,
+      143.828,
+      1.6
+    ],
+    "pad_board_mm": [
+      17.6,
+      17.6,
+      1.6
+    ],
+    "grid": {
+      "rows": 4,
+      "columns": 6,
+      "pitch_mm": 26
+    },
+    "keycap_nominal_mm": [
+      20,
+      20
+    ],
+    "switch": "Gateron KS-20 Dual-rail Magnetic Orange",
+    "switch_total_travel_mm_nominal": 4.1,
+    "enclosure_and_flex": "Carry-over design inputs; confirm final stack and magnetic travel on assembled First Edition hardware."
+  },
+  "production": {
+    "main_qty": 10,
+    "pad_qty_nominal": 240,
+    "main_layers": 4,
+    "pad_layers": 2,
+    "outer_copper_oz": 1,
+    "main_inner_copper_oz": 0.5,
+    "soldermask": "white",
+    "silkscreen": "black",
+    "finish": "ENIG",
+    "main_layer_order": [
+      "GTL",
+      "G1 (ground)",
+      "G2",
+      "GBL"
+    ],
+    "placement_corrections_in_jlc_preview": [
+      "U6 180 degrees",
+      "D6 180 degrees"
+    ],
+    "confirm_production_and_main_placement": true
+  }
+}

@@ -1,0 +1,1166 @@
+{
+  "hardware_revision": "TILES First Edition; PCB1 V2 (2026-11-29), PCB2 Rev A1 (2026-11-27)",
+  "main_board": {
+    "placements": 434,
+    "unique_lines": 82,
+    "source": "EasyEDA component metadata, checked against production BOM and CPL",
+    "parts": [
+      {
+        "mpn": "CS2012X7R106K100NRE",
+        "lcsc": "C1222438",
+        "value": "10uF",
+        "qty": 11,
+        "refs": [
+          "C1",
+          "C2",
+          "C3",
+          "C39",
+          "C53",
+          "C77",
+          "C80",
+          "C82",
+          "C_HALL_BULK_1",
+          "C_HALL_BULK_2",
+          "C_HALL_BULK_3"
+        ]
+      },
+      {
+        "mpn": "CT1H101M1010",
+        "lcsc": "C48937553",
+        "value": "100uF",
+        "qty": 1,
+        "refs": [
+          "C4"
+        ]
+      },
+      {
+        "mpn": "TCC0201X7R104K100ZT",
+        "lcsc": "C7393837",
+        "value": "100nF",
+        "qty": 56,
+        "refs": [
+          "C5",
+          "C6",
+          "C7",
+          "C8",
+          "C9",
+          "C10",
+          "C11",
+          "C12",
+          "C13",
+          "C14",
+          "C15",
+          "C16",
+          "C17",
+          "C18",
+          "C19",
+          "C20",
+          "C21",
+          "C22",
+          "C23",
+          "C24",
+          "C25",
+          "C26",
+          "C27",
+          "C28",
+          "C29",
+          "C30",
+          "C31",
+          "C32",
+          "C33",
+          "C34",
+          "C35",
+          "C36",
+          "C37",
+          "C38",
+          "C52",
+          "C56",
+          "C57",
+          "C58",
+          "C59",
+          "C60",
+          "C61",
+          "C63",
+          "C64",
+          "C65",
+          "C66",
+          "C67",
+          "C68",
+          "C70",
+          "C71",
+          "C72",
+          "C75",
+          "C76",
+          "C81",
+          "C87",
+          "C95",
+          "C96"
+        ]
+      },
+      {
+        "mpn": "CL05A105KO5NNNC",
+        "lcsc": "C29266",
+        "value": "1uF",
+        "qty": 1,
+        "refs": [
+          "C40"
+        ]
+      },
+      {
+        "mpn": "CC0603KRX7R9BB332",
+        "lcsc": "C107088",
+        "value": "3.3nF",
+        "qty": 1,
+        "refs": [
+          "C41"
+        ]
+      },
+      {
+        "mpn": "CC0603KRX7R9BB104",
+        "lcsc": "C14663",
+        "value": "100nF",
+        "qty": 5,
+        "refs": [
+          "C42",
+          "C46",
+          "C47",
+          "C49",
+          "C55"
+        ]
+      },
+      {
+        "mpn": "CL21A226MAYNNNE",
+        "lcsc": "C602037",
+        "value": "22uF",
+        "qty": 4,
+        "refs": [
+          "C43",
+          "C44",
+          "C45",
+          "C69"
+        ]
+      },
+      {
+        "mpn": "CL10A226MP8NUNE",
+        "lcsc": "C86295",
+        "value": "22uF",
+        "qty": 2,
+        "refs": [
+          "C48",
+          "C62"
+        ]
+      },
+      {
+        "mpn": "RST25V470M8X10",
+        "lcsc": "C48935394",
+        "value": "470uF",
+        "qty": 1,
+        "refs": [
+          "C50"
+        ]
+      },
+      {
+        "mpn": "UMK105BJ224KV-F",
+        "lcsc": "C268018",
+        "value": "220nF",
+        "qty": 1,
+        "refs": [
+          "C51"
+        ]
+      },
+      {
+        "mpn": "CL21A106KAYNNNE",
+        "lcsc": "C15850",
+        "value": "10uF",
+        "qty": 1,
+        "refs": [
+          "C54"
+        ]
+      },
+      {
+        "mpn": "CL21B225KAFNNNE",
+        "lcsc": "C19110",
+        "value": "2.2uF",
+        "qty": 10,
+        "refs": [
+          "C73",
+          "C74",
+          "C86",
+          "C88",
+          "C89",
+          "C90",
+          "C91",
+          "C92",
+          "C93",
+          "C94"
+        ]
+      },
+      {
+        "mpn": "CL31B475KBHNNNE",
+        "lcsc": "C51205",
+        "value": "4.7uF",
+        "qty": 2,
+        "refs": [
+          "C78",
+          "C79"
+        ]
+      },
+      {
+        "mpn": "0603CG222J500NT",
+        "lcsc": "C2991172",
+        "value": "2.2nF",
+        "qty": 2,
+        "refs": [
+          "C84",
+          "C85"
+        ]
+      },
+      {
+        "mpn": "SS14",
+        "lcsc": "C2837270",
+        "value": null,
+        "qty": 24,
+        "refs": [
+          "D1",
+          "D2",
+          "D3",
+          "D4",
+          "D5",
+          "D6",
+          "D7",
+          "D8",
+          "D9",
+          "D10",
+          "D11",
+          "D12",
+          "D13",
+          "D14",
+          "D15",
+          "D16",
+          "D17",
+          "D18",
+          "D19",
+          "D20",
+          "D21",
+          "D22",
+          "D23",
+          "D24"
+        ]
+      },
+      {
+        "mpn": "MB6S",
+        "lcsc": "C2886734",
+        "value": null,
+        "qty": 1,
+        "refs": [
+          "D25"
+        ]
+      },
+      {
+        "mpn": "TPD2EUSB30DRTR",
+        "lcsc": "C97502",
+        "value": null,
+        "qty": 1,
+        "refs": [
+          "D26"
+        ]
+      },
+      {
+        "mpn": "PJ-002AH",
+        "lcsc": "C2961147",
+        "value": null,
+        "qty": 1,
+        "refs": [
+          "DC1"
+        ]
+      },
+      {
+        "mpn": "SRF2920P300/24",
+        "lcsc": "C21261159",
+        "value": null,
+        "qty": 1,
+        "refs": [
+          "F3"
+        ]
+      },
+      {
+        "mpn": "FH34SRJ-6S-0.5SH(50)",
+        "lcsc": "C224194",
+        "value": null,
+        "qty": 24,
+        "refs": [
+          "FPC1",
+          "FPC2",
+          "FPC3",
+          "FPC4",
+          "FPC5",
+          "FPC6",
+          "FPC7",
+          "FPC8",
+          "FPC9",
+          "FPC10",
+          "FPC11",
+          "FPC12",
+          "FPC13",
+          "FPC14",
+          "FPC15",
+          "FPC16",
+          "FPC17",
+          "FPC18",
+          "FPC19",
+          "FPC20",
+          "FPC21",
+          "FPC22",
+          "FPC23",
+          "FPC24"
+        ]
+      },
+      {
+        "mpn": "PJ-611E",
+        "lcsc": "C309282",
+        "value": null,
+        "qty": 1,
+        "refs": [
+          "J1"
+        ]
+      },
+      {
+        "mpn": "PJ-342CB-TG-SMT",
+        "lcsc": "C2885048",
+        "value": null,
+        "qty": 6,
+        "refs": [
+          "J_GATE",
+          "J_PEDAL",
+          "J_PITCH_CV",
+          "J_PRESSURE_EXPR_CV",
+          "MIDI_IN",
+          "MIDI_OUT"
+        ]
+      },
+      {
+        "mpn": "MPZ2012S601AT000",
+        "lcsc": "C21519",
+        "value": null,
+        "qty": 1,
+        "refs": [
+          "L1"
+        ]
+      },
+      {
+        "mpn": "SLO0530H3R3MTT",
+        "lcsc": "C325963",
+        "value": "3.3uH",
+        "qty": 2,
+        "refs": [
+          "L2",
+          "L3"
+        ]
+      },
+      {
+        "mpn": "MH2029-601Y",
+        "lcsc": "C840592",
+        "value": null,
+        "qty": 1,
+        "refs": [
+          "L4"
+        ]
+      },
+      {
+        "mpn": "SK6805-EC15",
+        "lcsc": "C2890035",
+        "value": null,
+        "qty": 5,
+        "refs": [
+          "LED1",
+          "LED2",
+          "LED3",
+          "LED4",
+          "LED5"
+        ]
+      },
+      {
+        "mpn": "CD74HCT4051M96",
+        "lcsc": "C406862",
+        "value": null,
+        "qty": 3,
+        "refs": [
+          "MUX_LED_1",
+          "MUX_LED_2",
+          "MUX_LED_3"
+        ]
+      },
+      {
+        "mpn": "AO3400A",
+        "lcsc": "C20917",
+        "value": null,
+        "qty": 24,
+        "refs": [
+          "Q1",
+          "Q2",
+          "Q3",
+          "Q4",
+          "Q5",
+          "Q6",
+          "Q7",
+          "Q8",
+          "Q9",
+          "Q10",
+          "Q11",
+          "Q12",
+          "Q13",
+          "Q14",
+          "Q15",
+          "Q16",
+          "Q17",
+          "Q18",
+          "Q19",
+          "Q20",
+          "Q21",
+          "Q22",
+          "Q23",
+          "Q24"
+        ]
+      },
+      {
+        "mpn": "2N7002",
+        "lcsc": "C916396",
+        "value": null,
+        "qty": 2,
+        "refs": [
+          "Q_GATE1",
+          "Q_GATE2"
+        ]
+      },
+      {
+        "mpn": "ARG03BTC2982N",
+        "lcsc": "C2681623",
+        "value": "29.8kΩ",
+        "qty": 1,
+        "refs": [
+          "R1"
+        ]
+      },
+      {
+        "mpn": "FRC0603F5101TS",
+        "lcsc": "C2907044",
+        "value": "5.1kΩ",
+        "qty": 2,
+        "refs": [
+          "R2",
+          "R3"
+        ]
+      },
+      {
+        "mpn": "FRC0805F1002TS",
+        "lcsc": "C2907219",
+        "value": "10kΩ",
+        "qty": 27,
+        "refs": [
+          "R4",
+          "R7",
+          "R8",
+          "R10",
+          "R63",
+          "R66",
+          "R121",
+          "R123",
+          "R125",
+          "R131",
+          "R132",
+          "R138",
+          "R140",
+          "R142",
+          "R144",
+          "R146",
+          "R148",
+          "R149",
+          "R153",
+          "R154",
+          "R155",
+          "R159",
+          "R165",
+          "R166",
+          "R167",
+          "R171",
+          "R183"
+        ]
+      },
+      {
+        "mpn": "RT0402BRD0710K2L",
+        "lcsc": "C852479",
+        "value": "10.2kΩ",
+        "qty": 1,
+        "refs": [
+          "R5"
+        ]
+      },
+      {
+        "mpn": "TR0603B5K00P0525Z",
+        "lcsc": "C3202451",
+        "value": "5kΩ",
+        "qty": 1,
+        "refs": [
+          "R6"
+        ]
+      },
+      {
+        "mpn": "RC0805JR-7W1KL",
+        "lcsc": "C5445393",
+        "value": "1kΩ",
+        "qty": 2,
+        "refs": [
+          "R9",
+          "R126"
+        ]
+      },
+      {
+        "mpn": "FRC1206J472 TS",
+        "lcsc": "C2907499",
+        "value": "4.7kΩ",
+        "qty": 2,
+        "refs": [
+          "R11",
+          "R14"
+        ]
+      },
+      {
+        "mpn": "FRC0603F2201TS",
+        "lcsc": "C2907005",
+        "value": "2.2kΩ",
+        "qty": 51,
+        "refs": [
+          "R12",
+          "R13",
+          "R15",
+          "R16",
+          "R17",
+          "R18",
+          "R19",
+          "R20",
+          "R21",
+          "R22",
+          "R23",
+          "R24",
+          "R25",
+          "R26",
+          "R27",
+          "R28",
+          "R29",
+          "R30",
+          "R31",
+          "R32",
+          "R33",
+          "R34",
+          "R35",
+          "R36",
+          "R37",
+          "R38",
+          "R39",
+          "R40",
+          "R41",
+          "R42",
+          "R43",
+          "R44",
+          "R45",
+          "R46",
+          "R47",
+          "R48",
+          "R49",
+          "R50",
+          "R51",
+          "R52",
+          "R53",
+          "R54",
+          "R55",
+          "R56",
+          "R57",
+          "R58",
+          "R59",
+          "R60",
+          "R168",
+          "R169",
+          "R170"
+        ]
+      },
+      {
+        "mpn": "FRC0603F7502TS",
+        "lcsc": "C2907067",
+        "value": "75kΩ",
+        "qty": 2,
+        "refs": [
+          "R61",
+          "R62"
+        ]
+      },
+      {
+        "mpn": "RC0805FR-072K2L",
+        "lcsc": "C114561",
+        "value": "2.2kΩ",
+        "qty": 2,
+        "refs": [
+          "R64",
+          "R65"
+        ]
+      },
+      {
+        "mpn": "FRC0603J104 TS",
+        "lcsc": "C2907088",
+        "value": "100kΩ",
+        "qty": 27,
+        "refs": [
+          "R67",
+          "R69",
+          "R71",
+          "R73",
+          "R75",
+          "R77",
+          "R79",
+          "R81",
+          "R83",
+          "R85",
+          "R87",
+          "R89",
+          "R91",
+          "R93",
+          "R95",
+          "R97",
+          "R99",
+          "R101",
+          "R103",
+          "R105",
+          "R107",
+          "R109",
+          "R111",
+          "R113",
+          "R151",
+          "R163",
+          "R164"
+        ]
+      },
+      {
+        "mpn": "FRC0805F1000TS",
+        "lcsc": "C2907218",
+        "value": "100Ω",
+        "qty": 24,
+        "refs": [
+          "R68",
+          "R70",
+          "R72",
+          "R74",
+          "R76",
+          "R78",
+          "R80",
+          "R82",
+          "R84",
+          "R86",
+          "R88",
+          "R90",
+          "R92",
+          "R94",
+          "R96",
+          "R98",
+          "R100",
+          "R102",
+          "R104",
+          "R106",
+          "R108",
+          "R110",
+          "R112",
+          "R114"
+        ]
+      },
+      {
+        "mpn": "RC0805FR-07470KL",
+        "lcsc": "C89104",
+        "value": "470kΩ",
+        "qty": 1,
+        "refs": [
+          "R115"
+        ]
+      },
+      {
+        "mpn": "RT1206BRD07402KL",
+        "lcsc": "C870720",
+        "value": "402kΩ",
+        "qty": 1,
+        "refs": [
+          "R116"
+        ]
+      },
+      {
+        "mpn": "FRC0603F3300TS",
+        "lcsc": "C2933198",
+        "value": "330Ω",
+        "qty": 2,
+        "refs": [
+          "R117",
+          "R156"
+        ]
+      },
+      {
+        "mpn": "FRC0603F1131TS",
+        "lcsc": "C5154019",
+        "value": "1.13kΩ",
+        "qty": 1,
+        "refs": [
+          "R118"
+        ]
+      },
+      {
+        "mpn": "FRC0402F5492TS",
+        "lcsc": "C5126159",
+        "value": "54.9kΩ",
+        "qty": 1,
+        "refs": [
+          "R119"
+        ]
+      },
+      {
+        "mpn": "0805W8F4701T5E",
+        "lcsc": "C17673",
+        "value": "4.7kΩ",
+        "qty": 8,
+        "refs": [
+          "R120",
+          "R127",
+          "R130",
+          "R172",
+          "R175",
+          "R176",
+          "R177",
+          "R178"
+        ]
+      },
+      {
+        "mpn": "RC0402FR-0733KL",
+        "lcsc": "C138003",
+        "value": "33kΩ",
+        "qty": 1,
+        "refs": [
+          "R122"
+        ]
+      },
+      {
+        "mpn": "FRC0603F1001TS",
+        "lcsc": "C2907002",
+        "value": "1kΩ",
+        "qty": 4,
+        "refs": [
+          "R124",
+          "R150",
+          "R152",
+          "R182"
+        ]
+      },
+      {
+        "mpn": "RT0402BRD0730KL",
+        "lcsc": "C728558",
+        "value": "30kΩ",
+        "qty": 2,
+        "refs": [
+          "R128",
+          "R135"
+        ]
+      },
+      {
+        "mpn": "RT1206BRD0710KL",
+        "lcsc": "C136889",
+        "value": "10kΩ",
+        "qty": 2,
+        "refs": [
+          "R129",
+          "R158"
+        ]
+      },
+      {
+        "mpn": "FRC0805J472 TS",
+        "lcsc": "C2907326",
+        "value": "4.7kΩ",
+        "qty": 1,
+        "refs": [
+          "R133"
+        ]
+      },
+      {
+        "mpn": "RC0805FR-07220RL",
+        "lcsc": "C114519",
+        "value": "220Ω",
+        "qty": 3,
+        "refs": [
+          "R134",
+          "R136",
+          "R137"
+        ]
+      },
+      {
+        "mpn": "FRC1206F1500TS",
+        "lcsc": "C2933598",
+        "value": "150Ω",
+        "qty": 5,
+        "refs": [
+          "R139",
+          "R141",
+          "R143",
+          "R145",
+          "R147"
+        ]
+      },
+      {
+        "mpn": "RC0402FR-07100KL",
+        "lcsc": "C60491",
+        "value": "100kΩ",
+        "qty": 1,
+        "refs": [
+          "R157"
+        ]
+      },
+      {
+        "mpn": "CRCW08050000Z0EAHP",
+        "lcsc": "C844811",
+        "value": "0Ω",
+        "qty": 3,
+        "refs": [
+          "R160",
+          "R161",
+          "R162"
+        ]
+      },
+      {
+        "mpn": "RC0603FR-07470RL",
+        "lcsc": "C114669",
+        "value": "470Ω",
+        "qty": 2,
+        "refs": [
+          "R173",
+          "R174"
+        ]
+      },
+      {
+        "mpn": "FRC0603F2491TS",
+        "lcsc": "C2930072",
+        "value": "2.49kΩ",
+        "qty": 2,
+        "refs": [
+          "R179",
+          "R180"
+        ]
+      },
+      {
+        "mpn": "RK09K1110A0J",
+        "lcsc": "C209767",
+        "value": "10kΩ",
+        "qty": 1,
+        "refs": [
+          "R181"
+        ]
+      },
+      {
+        "mpn": "SRBE110301",
+        "lcsc": "C160861",
+        "value": null,
+        "qty": 1,
+        "refs": [
+          "SCROLL"
+        ]
+      },
+      {
+        "mpn": "EC12D1524403",
+        "lcsc": "C112349",
+        "value": null,
+        "qty": 1,
+        "refs": [
+          "SHIFT"
+        ]
+      },
+      {
+        "mpn": "TPB01-140L50",
+        "lcsc": "C2761317",
+        "value": null,
+        "qty": 5,
+        "refs": [
+          "SW1",
+          "SW2",
+          "SW3",
+          "SW4",
+          "SW5"
+        ]
+      },
+      {
+        "mpn": "TPS2121RUXR",
+        "lcsc": "C485916",
+        "value": null,
+        "qty": 1,
+        "refs": [
+          "U1"
+        ]
+      },
+      {
+        "mpn": "Pico 2",
+        "lcsc": "C41407547",
+        "value": null,
+        "qty": 1,
+        "refs": [
+          "U2"
+        ]
+      },
+      {
+        "mpn": "TCA9548APWR",
+        "lcsc": "C130026",
+        "value": null,
+        "qty": 3,
+        "refs": [
+          "U3",
+          "U4",
+          "U5"
+        ]
+      },
+      {
+        "mpn": "TPS259470ARPWR",
+        "lcsc": "C3662799",
+        "value": null,
+        "qty": 1,
+        "refs": [
+          "U6"
+        ]
+      },
+      {
+        "mpn": "TPS563201DDCR",
+        "lcsc": "C116592",
+        "value": null,
+        "qty": 2,
+        "refs": [
+          "U7",
+          "U9"
+        ]
+      },
+      {
+        "mpn": "SMBJ15A",
+        "lcsc": "C2925466",
+        "value": null,
+        "qty": 1,
+        "refs": [
+          "U8"
+        ]
+      },
+      {
+        "mpn": "OPA2990IDR",
+        "lcsc": "C2058283",
+        "value": null,
+        "qty": 1,
+        "refs": [
+          "U10"
+        ]
+      },
+      {
+        "mpn": "H11L1M",
+        "lcsc": "C16587",
+        "value": null,
+        "qty": 1,
+        "refs": [
+          "U11"
+        ]
+      },
+      {
+        "mpn": "TCA9554PWR",
+        "lcsc": "C477924",
+        "value": null,
+        "qty": 1,
+        "refs": [
+          "U12"
+        ]
+      },
+      {
+        "mpn": "74AHCT1G126GV",
+        "lcsc": "C52140416",
+        "value": null,
+        "qty": 2,
+        "refs": [
+          "U13",
+          "U14"
+        ]
+      },
+      {
+        "mpn": "74AHCT2G125DC,125",
+        "lcsc": "C554633",
+        "value": null,
+        "qty": 1,
+        "refs": [
+          "U15"
+        ]
+      },
+      {
+        "mpn": "TCA9555PWR",
+        "lcsc": "C465732",
+        "value": null,
+        "qty": 1,
+        "refs": [
+          "U16"
+        ]
+      },
+      {
+        "mpn": "PCM5102APWR",
+        "lcsc": "C107671",
+        "value": null,
+        "qty": 1,
+        "refs": [
+          "U17"
+        ]
+      },
+      {
+        "mpn": "TPS7A2033PDBVR",
+        "lcsc": "C2862740",
+        "value": null,
+        "qty": 1,
+        "refs": [
+          "U18"
+        ]
+      },
+      {
+        "mpn": "PAM8908JER",
+        "lcsc": "C33233",
+        "value": null,
+        "qty": 1,
+        "refs": [
+          "U19"
+        ]
+      },
+      {
+        "mpn": "TYPE-C 16PIN 2MD(073)",
+        "lcsc": "C2765186",
+        "value": null,
+        "qty": 1,
+        "refs": [
+          "USB2"
+        ]
+      },
+      {
+        "mpn": "DAC80502DRXR",
+        "lcsc": "C1880990",
+        "value": null,
+        "qty": 1,
+        "refs": [
+          "U_CV_DAC"
+        ]
+      },
+      {
+        "mpn": "TMAG5273A1QDBVR",
+        "lcsc": "C3716049",
+        "value": null,
+        "qty": 24,
+        "refs": [
+          "U_HALL01",
+          "U_HALL02",
+          "U_HALL03",
+          "U_HALL04",
+          "U_HALL05",
+          "U_HALL06",
+          "U_HALL07",
+          "U_HALL08",
+          "U_HALL09",
+          "U_HALL10",
+          "U_HALL11",
+          "U_HALL12",
+          "U_HALL13",
+          "U_HALL14",
+          "U_HALL15",
+          "U_HALL16",
+          "U_HALL17",
+          "U_HALL18",
+          "U_HALL19",
+          "U_HALL20",
+          "U_HALL21",
+          "U_HALL22",
+          "U_HALL23",
+          "U_HALL24"
+        ]
+      },
+      {
+        "mpn": "PCA9685PW,118",
+        "lcsc": "C2678753",
+        "value": null,
+        "qty": 2,
+        "refs": [
+          "U_HAPTIC1",
+          "U_HAPTIC2"
+        ]
+      },
+      {
+        "mpn": "MPR121QR2",
+        "lcsc": "C91322",
+        "value": null,
+        "qty": 2,
+        "refs": [
+          "U_TOUCH1",
+          "U_TOUCH2"
+        ]
+      }
+    ]
+  },
+  "pad_board": {
+    "placements": 6,
+    "quantity_per_instrument": 24,
+    "parts": [
+      {
+        "mpn": "CC0402KRX7R7BB104",
+        "lcsc": "C60474",
+        "value": "100nF",
+        "qty": 1,
+        "refs": [
+          "C1"
+        ]
+      },
+      {
+        "mpn": "FH34SRJ-6S-0.5SH(50)",
+        "lcsc": "C224194",
+        "value": null,
+        "qty": 1,
+        "refs": [
+          "FPC25"
+        ]
+      },
+      {
+        "mpn": "SK6805-EC15",
+        "lcsc": "C2890035",
+        "value": null,
+        "qty": 1,
+        "refs": [
+          "LED1"
+        ]
+      },
+      {
+        "mpn": "0402WGF1500TCE",
+        "lcsc": "C25082",
+        "value": "150Ω",
+        "qty": 1,
+        "refs": [
+          "R1"
+        ]
+      },
+      {
+        "mpn": "0402WGF1002TCE",
+        "lcsc": "C25744",
+        "value": "10kΩ",
+        "qty": 1,
+        "refs": [
+          "R2"
+        ]
+      },
+      {
+        "mpn": "AC0603FR-071KL",
+        "lcsc": "C116692",
+        "value": "1kΩ",
+        "qty": 1,
+        "refs": [
+          "R3"
+        ]
+      }
+    ]
+  },
+  "assembly_notes": [
+    "SCROLL was left for separate sourcing and installation because of stock shortage.",
+    "The Pico 2 footprint was blank in the checkout preview; verify U2 population before bring-up.",
+    "The pad motor is separately attached to the MOTOR pads.",
+    "Quantities are design quantities, not purchase quantities with attrition."
+  ]
+}
