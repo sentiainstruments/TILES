@@ -100,7 +100,9 @@ keys added for it).
 - **Tap a step:** on or off. A new step plays the **brush**: the last
   note or chord played in this tape's layout (a new tape: the track's
   root; the drum track: the last drum played).
-- **Hold a step:** the grid turns into the tape's layout for a moment:
+- **Hold a step:** the grid turns into the tape's layout for a moment
+  (as built: melodic's grid lit as melodic lights it, the step's notes
+  white; owner, 2026-11-30):
   play the step's notes, let go to keep them (Song mode's step editor did
   works this way). Or hold a step and **turn encoder 1**: its pitch, in
   the scale; press the held step deeper: its velocity.

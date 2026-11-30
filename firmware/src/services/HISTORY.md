@@ -10751,3 +10751,12 @@ that menu opens with 2 seconds of hold not more."
   pass, and modes in melodic going 285 -> 543 us while tapes play (only
   314 with the Deck shown).
 
+## 2026-11-30: a held step shows melodic's grid
+
+- Owner: "holding a step on tiles should bring up melodic menu". A held
+  step already played melodic's notes, but drew every pad in the track's
+  colour at 0.15 (the roots 0.6), so it read as a dark screen, not the
+  melodic grid. It now lights each pad as melodic does
+  (`tiles_lighting_melodic_rest_rgb()`: the colour scheme, roots, gaps),
+  the step's notes white; a drum tape keeps its drum pads.
+

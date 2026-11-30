@@ -838,7 +838,9 @@ static void render_home(float frame[][3], uint32_t now) {
     }
 }
 
-/* A held step: the grid is its layout, the step's notes white. */
+/* A held step: a synth tape's grid is melodic's, lit as melodic lights it
+ * (the colour scheme, the roots, the gaps), a drum tape's its drum pads;
+ * the step's notes white. */
 static void render_edit(float frame[][3]) {
     uint8_t track = s_open / TILES_DECK_ROWS, notes[TILES_DECK_BRUSH], vel;
     uint8_t count = tiles_deck_step_notes(s_open, s_edit_step, notes, TILES_DECK_BRUSH, &vel);
@@ -855,8 +857,13 @@ static void render_edit(float frame[][3]) {
         for (uint8_t k = 0; k < count; k++) {
             in_step |= notes[k] == note;
         }
-        bool root = track != TILES_DECK_DRUMS && tiles_note_map_is_root_pad(pad);
-        set_px(frame, r, c, in_step ? k_white : k_track_rgb[track], in_step ? 1.0f : root ? 0.6f : 0.15f);
+        if (in_step) {
+            set_px(frame, r, c, k_white, 1.0f);
+        } else if (track != TILES_DECK_DRUMS) {
+            tiles_lighting_melodic_rest_rgb(pad, frame[pad - 1u]);
+        } else {
+            set_px(frame, r, c, k_track_rgb[track], 0.35f);
+        }
     }
 }
 
