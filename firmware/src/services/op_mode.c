@@ -37,6 +37,7 @@
 #include "flash_staging.h"
 #include "touch.h"
 #include "usb_audio.h"
+#include "fx_memory.h"
 
 #include "flash_map.h"
 
@@ -308,8 +309,9 @@ static uint32_t s_beat_flash_start_ms;
  * (tiles_pattern_flash_t). */
 _Static_assert(OP_SEQ_NUM_STEPS == TILES_NUM_PADS, "one step per pad");
 
-/* [lane][alternative] */
-static op_seq_pattern_t s_seq_pattern[OP_SEQ_NUM_LANES][OP_SEQ_ALTS_PER_LANE];
+/* [lane][alternative], in the effects' memory (tiles_fx_memory_take(),
+ * from tiles_op_mode_init()): standalone has no sequencer. */
+static op_seq_pattern_t (*s_seq_pattern)[OP_SEQ_ALTS_PER_LANE];
 /* Saved to flash; not the same as having content. */
 static bool s_pattern_slot_saved[OP_SEQ_NUM_LANES][OP_SEQ_ALTS_PER_LANE];
 /* Which alternative (0..5) each lane is PLAYING, independent of which lane
@@ -1731,7 +1733,7 @@ static uint16_t s_seq_saving_len; /* the record going out */
 static bool s_seq_saving_truncated;
 static uint32_t s_seq_page_ms; /* when its last page went out */
 static bool s_seq_truncated;
-static uint8_t s_seq_blob[TILES_LOG_MAX_PAYLOAD];
+static uint8_t *s_seq_blob; /* TILES_LOG_MAX_PAYLOAD bytes, beside the patterns */
 
 static uint32_t seq_fingerprint_now(void) {
     return tiles_seq_fingerprint(s_seq_pattern, s_seq_active_alt, s_seq_edit_lane);
@@ -1746,7 +1748,7 @@ static void seq_autosave_init(bool crash_recovered) {
     s_seq_dirty = false;
     tiles_log_init(&s_seq_log, ops);
     uint16_t len = 0u, version = 0u;
-    if (s_seq_storage && tiles_log_read(&s_seq_log, s_seq_blob, sizeof(s_seq_blob), &len, &version)) {
+    if (s_seq_storage && tiles_log_read(&s_seq_log, s_seq_blob, TILES_LOG_MAX_PAYLOAD, &len, &version)) {
         uint8_t playing[OP_SEQ_NUM_LANES], viewed = 0u;
         if (tiles_seq_decode(s_seq_pattern, playing, &viewed, s_seq_blob, len, version) && !crash_recovered) {
             memcpy(s_seq_active_alt, playing, sizeof(playing));
@@ -1820,7 +1822,7 @@ static void seq_autosave_service(uint32_t now_ms, bool playing, bool pads_touche
     }
     s_seq_saving_truncated = false;
     s_seq_saving_len = tiles_seq_encode(s_seq_pattern, s_seq_active_alt, s_seq_edit_lane, s_seq_blob,
-                                        sizeof(s_seq_blob), &s_seq_saving_truncated);
+                                        TILES_LOG_MAX_PAYLOAD, &s_seq_saving_truncated);
     s_seq_dirty = false; /* a change from here on marks it again */
     s_seq_page_ms = now_ms;
     tiles_log_result_t r =
@@ -2380,6 +2382,9 @@ static void nav_scan(void) {
 static void set_active_mode(tiles_op_mode_t mode) {
     if (mode == OP_MODE_SONG) {
         mode = OP_MODE_MELODIC; /* Song mode was removed: a saved one comes up melodic */
+    }
+    if (tiles_device_mode_is_standalone() && (mode == OP_MODE_SEQUENCER || mode == OP_MODE_DRUM)) {
+        mode = OP_MODE_MELODIC; /* controller mode's: their patterns share the effects' memory */
     }
     sound_menu_close();
     if (mode != s_active_mode) {
@@ -3485,12 +3490,17 @@ void tiles_op_mode_init(bool crash_recovered) {
     s_transport_playing = false;
     s_transport_recording = false;
     s_seq_capture_mode_active = false;
+    bool controller = !tiles_device_mode_is_standalone();
+    s_seq_pattern = tiles_fx_memory_take(sizeof(op_seq_pattern_t) * OP_SEQ_NUM_LANES * OP_SEQ_ALTS_PER_LANE);
+    s_seq_blob = tiles_fx_memory_take(TILES_LOG_MAX_PAYLOAD);
     for (uint8_t lane = 0; lane < OP_SEQ_NUM_LANES; lane++) {
         for (uint8_t alt = 0; alt < OP_SEQ_ALTS_PER_LANE; alt++) {
-            tiles_seq_pattern_reset(&s_seq_pattern[lane][alt]);
+            if (controller) {
+                tiles_seq_pattern_reset(&s_seq_pattern[lane][alt]);
+            }
             s_pattern_slot_saved[lane][alt] = false;
         }
-        if (!crash_recovered) {
+        if (!crash_recovered || !controller) {
             s_seq_active_alt[lane] = 0u;
             s_seq_lane_running[lane] = false;
         }
@@ -3524,12 +3534,14 @@ void tiles_op_mode_init(bool crash_recovered) {
     s_boot_relight_guard_until_ms = to_ms_since_boot(get_absolute_time()) + OP_BOOT_RELIGHT_GUARD_MS;
     /* After the defaults loop: only overwrites slots flash marks as saved. A
      * plain read, fine on every boot. */
-    pattern_store_load_all();
-    seq_autosave_init(crash_recovered);
+    if (controller) {
+        pattern_store_load_all();
+        seq_autosave_init(crash_recovered);
+    }
 
     /* Drum sequencer: its saved pattern, stopped (running isn't kept across a
-     * crash). */
-    tiles_drum_seq_init(tiles_storage_drum_region_safe() ? tiles_storage_drum_ops() : NULL);
+     * crash). Controller mode only, as the sequencer. */
+    tiles_drum_seq_init(controller && tiles_storage_drum_region_safe() ? tiles_storage_drum_ops() : NULL);
     tiles_drum_seq_set_volca(s_volca_mode);
     tiles_harmony_init();
     tiles_deck_mode_init();
@@ -4562,10 +4574,12 @@ static void render_scene_launch(uint32_t now_ms) {
  * went down or up meanwhile isn't a tap, here or in the mode's grid. Drums
  * resync themselves (tiles_drum_seq_advance()'s `shown`). */
 static void resync_after_other_feature(void) {
-    op_seq_pattern_t *layout_pat = active_pattern();
-    for (uint8_t step = 0; step < OP_SEQ_NUM_STEPS; step++) {
-        s_seq_prev_pad_touched[step] = tiles_touch_is_touched(seq_pad_for_step(layout_pat, step));
-        s_seq_step_touch_started_ms[step] = 0u;
+    if (!tiles_device_mode_is_standalone()) { /* the sequencer's patterns are controller mode's */
+        op_seq_pattern_t *layout_pat = active_pattern();
+        for (uint8_t step = 0; step < OP_SEQ_NUM_STEPS; step++) {
+            s_seq_prev_pad_touched[step] = tiles_touch_is_touched(seq_pad_for_step(layout_pat, step));
+            s_seq_step_touch_started_ms[step] = 0u;
+        }
     }
     for (uint8_t i = 0; i < TILES_NUM_PADS; i++) {
         s_scene_prev_pad_touched[i] = tiles_touch_is_touched((uint8_t)(i + 1u));

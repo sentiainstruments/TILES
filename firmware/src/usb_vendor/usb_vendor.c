@@ -1063,7 +1063,7 @@ static void handle_line(char *line) {
         } else if (what != NULL && strcmp(what, "STATUS") == 0) {
             snprintf(text, sizeof(text), "pad=%u running=%u count=%u max=%u watching=%u total=%lu",
                      (unsigned)tiles_capture_pad(), tiles_capture_running() ? 1u : 0u,
-                     (unsigned)tiles_capture_count(), (unsigned)TILES_CAPTURE_MAX,
+                     (unsigned)tiles_capture_count(), (unsigned)tiles_capture_capacity(),
                      tiles_capture_watching() ? 1u : 0u, (unsigned long)tiles_capture_total());
             reply(text);
             snprintf(text, sizeof(text), "bend mode=%s sensitivity=%.9g bx=%.9g by=%.9g strokes=%u",
@@ -1074,7 +1074,8 @@ static void handle_line(char *line) {
             reply_ok();
         } else if (what != NULL && strcmp(what, "READ") == 0) {
             uint32_t total = tiles_capture_total();
-            uint32_t oldest = total > TILES_CAPTURE_MAX ? total - TILES_CAPTURE_MAX : 0u;
+            uint32_t cap = tiles_capture_capacity();
+            uint32_t oldest = total > cap ? total - cap : 0u;
             uint32_t from = oldest;
             s_listing_live = arg != NULL;
             if (s_listing_live) {

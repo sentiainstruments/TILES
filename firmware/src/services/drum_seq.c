@@ -3,8 +3,10 @@
 #include "board_layout.h"
 #include "board_pins.h"
 #include "buttons.h"
+#include "device_mode.h"
 #include "drum_pattern.h"
 #include "expression.h"
+#include "fx_memory.h"
 #include "hall.h"
 #include "haptics.h"
 #include "kv_store.h"
@@ -70,7 +72,9 @@
 #define DRUM_BLUE_B 1.0f
 
 
-static tiles_drum_pattern_t s_pattern;
+/* In the effects' memory (tiles_fx_memory_take(), from init): drum mode
+ * is controller mode's. */
+static tiles_drum_pattern_t *s_pattern;
 static tiles_drum_player_t s_player;
 static int8_t s_bank;
 static uint8_t s_voice; /* the selected drum, 0-7 */
@@ -117,7 +121,7 @@ static uint16_t s_saved_bytes;
 static uint16_t s_saving_len; /* the record going out */
 static bool s_saving_truncated;
 static uint32_t s_saving_page_ms; /* when its last page went out */
-static uint8_t s_blob[TILES_LOG_MAX_PAYLOAD];
+static uint8_t *s_blob; /* TILES_LOG_MAX_PAYLOAD bytes, beside the pattern */
 
 static uint32_t now_ms(void) {
     return to_ms_since_boot(get_absolute_time());
@@ -255,7 +259,11 @@ static void mark_changed(void) {
 }
 
 void tiles_drum_seq_init(const tiles_kv_ops_t *ops) {
-    tiles_drum_pattern_clear(&s_pattern);
+    s_pattern = tiles_fx_memory_take(sizeof(tiles_drum_pattern_t));
+    s_blob = tiles_fx_memory_take(TILES_LOG_MAX_PAYLOAD);
+    if (!tiles_device_mode_is_standalone()) {
+        tiles_drum_pattern_clear(s_pattern);
+    }
     s_storage = ops != 0;
     s_dirty = false;
     s_retry_after_ms = 0u;
@@ -264,8 +272,8 @@ void tiles_drum_seq_init(const tiles_kv_ops_t *ops) {
     tiles_log_init(&s_log, ops);
     if (s_storage) {
         uint16_t len = 0u, version = 0u;
-        if (tiles_log_read(&s_log, s_blob, sizeof(s_blob), &len, &version)) {
-            (void)tiles_drum_pattern_decode(&s_pattern, s_blob, len, version);
+        if (tiles_log_read(&s_log, s_blob, TILES_LOG_MAX_PAYLOAD, &len, &version)) {
+            (void)tiles_drum_pattern_decode(s_pattern, s_blob, len, version);
             s_saved_bytes = len;
         } else {
             /* Firmware 0.2.8 kept the pattern in kv_store's format in these same
@@ -273,7 +281,7 @@ void tiles_drum_seq_init(const tiles_kv_ops_t *ops) {
             tiles_kv_t kv;
             tiles_kv_init(&kv, ops);
             if (tiles_kv_read(&kv, s_blob, TILES_KV_MAX_PAYLOAD, &len, &version) &&
-                tiles_drum_pattern_decode(&s_pattern, s_blob, len, version)) {
+                tiles_drum_pattern_decode(s_pattern, s_blob, len, version)) {
                 s_dirty = true;
                 s_changed_ms = 0u;
             }
@@ -377,9 +385,9 @@ void tiles_drum_seq_advance(tiles_midi_clock_state_t clock, bool shown) {
     uint8_t step = s_player.step;
     if (clock.start_edge && s_player.running) {
         /* At the song position, so a DAW playing from mid-song lands right. */
-        tiles_drum_player_start_at(&s_player, &s_pattern, &s_out, clock.pulse_count, clock.song_pulse);
+        tiles_drum_player_start_at(&s_player, s_pattern, &s_out, clock.pulse_count, clock.song_pulse);
     } else {
-        tiles_drum_player_advance(&s_player, &s_pattern, &s_out, clock.pulse_count, clock.song_pulse, clock.running,
+        tiles_drum_player_advance(&s_player, s_pattern, &s_out, clock.pulse_count, clock.song_pulse, clock.running,
                                   clock.start_edge);
     }
     if (s_player.step_started_pulse != started || s_player.step != step) {
@@ -449,7 +457,7 @@ void tiles_drum_seq_persist_service(uint32_t now, bool playing) {
         return; /* playing: right after a step starts, nothing else due */
     }
     s_saving_truncated = false;
-    s_saving_len = tiles_drum_pattern_encode(&s_pattern, s_blob, sizeof(s_blob), &s_saving_truncated);
+    s_saving_len = tiles_drum_pattern_encode(s_pattern, s_blob, TILES_LOG_MAX_PAYLOAD, &s_saving_truncated);
     s_dirty = false; /* a change from here on marks it again */
     s_saving_page_ms = now;
     tiles_log_result_t r = tiles_log_append_start(&s_log, s_blob, s_saving_len, TILES_DRUM_BLOB_VERSION, !playing);
@@ -509,14 +517,14 @@ static void handle_drum_pad(uint8_t voice, uint8_t pad, bool touched, bool was, 
             uint32_t held = now - s_drum_clear_ms[voice];
             if (s_drum_clear_stage[voice] == 0u && held >= DRUM_CLEAR_HOLD_MS) {
                 /* This drum's part. */
-                tiles_drum_pattern_clear_note(&s_pattern, tiles_drum_note(s_bank, voice));
+                tiles_drum_pattern_clear_note(s_pattern, tiles_drum_note(s_bank, voice));
                 tiles_haptics_trigger_touch_pulse(pad);
                 s_drum_cleared_ms[voice] = now;
                 s_drum_clear_stage[voice] = 1u;
                 mark_changed();
             } else if (s_drum_clear_stage[voice] == 1u && held >= DRUM_CLEAR_ALL_HOLD_MS) {
                 /* Held on: the whole pattern, every bank and page. */
-                tiles_drum_pattern_clear(&s_pattern);
+                tiles_drum_pattern_clear(s_pattern);
                 tiles_haptics_trigger_kick(pad, 127u);
                 s_all_cleared_ms = now;
                 s_drum_clear_stage[voice] = 2u;
@@ -549,7 +557,7 @@ static uint32_t step_roll_interval_ms(uint16_t depth) {
 }
 
 static void step_roll_hit(void) {
-    tiles_drum_player_fire_step(&s_player, &s_pattern, &s_out, s_rep_step, TILES_DRUM_STEP_VELOCITY);
+    tiles_drum_player_fire_step(&s_player, s_pattern, &s_out, s_rep_step, TILES_DRUM_STEP_VELOCITY);
     tiles_haptics_trigger_touch_pulse(s_rep_pad);
 }
 
@@ -612,7 +620,7 @@ void tiles_drum_seq_handle_input(uint32_t now) {
                 }
             } else {
                 /* A touch toggles at once (no hold gesture on steps). */
-                tiles_drum_pattern_toggle(&s_pattern, note, step);
+                tiles_drum_pattern_toggle(s_pattern, note, step);
                 mark_changed();
             }
         }
@@ -651,7 +659,7 @@ static float slow_pulse(uint32_t now, float period_ms, float lo, float hi) {
 }
 
 static void render_buttons(uint32_t now, float beat_flash, float diamond_led, bool clock_running) {
-    bool playhead_elsewhere = tiles_drum_pattern_length(&s_pattern) > TILES_DRUM_PAGE_STEPS && s_player.running &&
+    bool playhead_elsewhere = tiles_drum_pattern_length(s_pattern) > TILES_DRUM_PAGE_STEPS && s_player.running &&
                               s_player.step / TILES_DRUM_PAGE_STEPS != s_page;
     for (uint8_t col = TILES_GRID_MIN_COL; col <= TILES_GRID_MAX_COL; col++) {
         float level = 0.0f;
@@ -698,7 +706,7 @@ void tiles_drum_seq_render(uint32_t now, float beat_flash, float diamond_led, bo
     for (uint8_t local = 0; local < TILES_DRUM_PAGE_STEPS; local++) {
         uint8_t step = (uint8_t)(s_page * TILES_DRUM_PAGE_STEPS + local);
         uint8_t pad = tiles_drum_pad_for_step(local);
-        bool armed = tiles_drum_pattern_is_armed(&s_pattern, note, step);
+        bool armed = tiles_drum_pattern_is_armed(s_pattern, note, step);
         /* A rolling step is white; the playhead shows playing or parked, as
          * in the sequencer: blue on a step that sounds, dim white on an empty
          * one. */
@@ -712,8 +720,8 @@ void tiles_drum_seq_render(uint32_t now, float beat_flash, float diamond_led, bo
             }
         } else if (armed) {
             /* Less likely = fainter; repeats tint it toward blue. */
-            float level = DRUM_STEP_ARMED_LEVEL * (0.3f + 0.7f * (float)s_pattern.probability[note][step] / 100.0f);
-            float blue = DRUM_STEP_ARMED_LEVEL * (float)(s_pattern.ratchet[note][step] - 1u) /
+            float level = DRUM_STEP_ARMED_LEVEL * (0.3f + 0.7f * (float)s_pattern->probability[note][step] / 100.0f);
+            float blue = DRUM_STEP_ARMED_LEVEL * (float)(s_pattern->ratchet[note][step] - 1u) /
                          (float)(TILES_DRUM_MAX_RATCHET - 1u);
             float r, g, b;
             mode_color(&r, &g, &b);
@@ -743,7 +751,7 @@ void tiles_drum_seq_render(uint32_t now, float beat_flash, float diamond_led, bo
         } else if (v == s_voice) {
             r = DRUM_BLUE_R; g = DRUM_BLUE_G; b = DRUM_BLUE_B;
         } else {
-            bool used = tiles_drum_pattern_note_has_steps(&s_pattern, tiles_drum_note(s_bank, v));
+            bool used = tiles_drum_pattern_note_has_steps(s_pattern, tiles_drum_note(s_bank, v));
             bank_shade(used ? DRUM_PAD_USED_LEVEL : DRUM_PAD_EMPTY_LEVEL, &r, &g, &b);
         }
         tiles_lighting_set_standby_pad_rgb(pad, r, g, b);

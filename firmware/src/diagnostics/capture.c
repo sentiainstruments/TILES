@@ -9,6 +9,7 @@
 static tiles_capture_record_t *s_records;
 _Static_assert(sizeof(tiles_capture_record_t) * TILES_CAPTURE_MAX <= TILES_FX_MEMORY_BYTES,
                "the capture fits the effects' memory");
+static uint16_t s_capacity = 1u; /* records the borrowed memory holds */
 static uint32_t s_total; /* records since start; the newest is at (s_total - 1) % MAX */
 static uint8_t s_pad;
 static bool s_running;
@@ -22,10 +23,16 @@ static bool begin(uint8_t pad, bool watching) {
     s_pad = pad;
     if (s_records == NULL) {
         s_records = (tiles_capture_record_t *)tiles_fx_memory_borrow();
+        s_capacity = tiles_capture_capacity();
     }
     s_running = s_records != NULL && pad >= 1u && pad <= 24u;
     s_watching = s_running && watching;
     return s_records != NULL;
+}
+
+uint16_t tiles_capture_capacity(void) {
+    uint32_t n = tiles_fx_memory_borrow_bytes() / sizeof(tiles_capture_record_t);
+    return (uint16_t)(n < TILES_CAPTURE_MAX ? n : TILES_CAPTURE_MAX);
 }
 
 bool tiles_capture_start(uint8_t pad) {
@@ -64,7 +71,7 @@ uint8_t tiles_capture_pad(void) {
 }
 
 uint16_t tiles_capture_count(void) {
-    return (uint16_t)(s_total < TILES_CAPTURE_MAX ? s_total : TILES_CAPTURE_MAX);
+    return (uint16_t)(s_total < s_capacity ? s_total : s_capacity);
 }
 
 uint32_t tiles_capture_total(void) {
@@ -72,10 +79,10 @@ uint32_t tiles_capture_total(void) {
 }
 
 const tiles_capture_record_t *tiles_capture_get(uint32_t seq) {
-    if (s_records == NULL || seq >= s_total || s_total - seq > TILES_CAPTURE_MAX) {
+    if (s_records == NULL || seq >= s_total || s_total - seq > s_capacity) {
         return NULL;
     }
-    return &s_records[seq % TILES_CAPTURE_MAX];
+    return &s_records[seq % s_capacity];
 }
 
 void tiles_capture_pass_begin(uint8_t pad, uint32_t now_ms, int16_t x, int16_t y, int16_t z, bool valid,
@@ -83,7 +90,7 @@ void tiles_capture_pass_begin(uint8_t pad, uint32_t now_ms, int16_t x, int16_t y
     if (!s_running || pad != s_pad) {
         return;
     }
-    if (!s_watching && s_total >= TILES_CAPTURE_MAX) {
+    if (!s_watching && s_total >= s_capacity) {
         s_running = false;
         return;
     }
@@ -163,7 +170,7 @@ static bool repeats_last(const tiles_capture_record_t *r) {
     if (s_total == 0u) {
         return false;
     }
-    const tiles_capture_record_t *last = &s_records[(s_total - 1u) % TILES_CAPTURE_MAX];
+    const tiles_capture_record_t *last = &s_records[(s_total - 1u) % s_capacity];
     const uint16_t events = TILES_CAPTURE_STROKE | TILES_CAPTURE_STROKE_BEGIN | TILES_CAPTURE_NOTE_ON |
                             TILES_CAPTURE_STARTED | TILES_CAPTURE_NOTE_OFF;
     return (r->flags & events) == 0u && r->x == last->x && r->y == last->y && r->z == last->z &&
@@ -178,7 +185,7 @@ void tiles_capture_pass_end(void) {
         return;
     }
     if (s_open) {
-        s_records[s_total % TILES_CAPTURE_MAX] = s_current;
+        s_records[s_total % s_capacity] = s_current;
         s_total++;
         s_open = false;
     }

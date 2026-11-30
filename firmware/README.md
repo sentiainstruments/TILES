@@ -50,6 +50,33 @@ lighting, haptics, DIN MIDI and CV/gate. `main.c` follows it and says
 why each step is where it is. A crash-recovery boot (watchdog) skips the
 print-only steps and the boot animation.
 
+## RAM
+
+512 KB, nearly all static (the cores' stacks sit in the two 4 KB scratch
+banks). Rev A0 build, 2026-11-30, from the link map
+(`build/src/sentia_tiles_firmware.elf.map`):
+
+| What | KB | Why |
+|---|---|---|
+| Wavetables, four banks loaded at once | 166 | a track each; a bank is 8 frames, mip-mapped, 16-bit (42 KB); `audio_engine.c` builds others on demand |
+| Code run from RAM | 97 | the voices, effects, engine and core 1's USB: from flash they stall behind core 0 (`src/link/`, `src/audio/README.md`) |
+| Effects memory | 91 | the plate, the ping-pong delay and the ensemble at 24 kHz (`audio/fx_memory.h`) |
+| Voices, samples, sounds | 61 | synth, FM, grain and sampler voices, the drum slots' first 1 KB, wavetable building, USB audio rings |
+| Settings, saves, USB, MIDI | 26 | the flash staging buffer, the settings reply, content, TinyUSB |
+| The Deck | 15 | the tapes' 1,536 notes (12 KB), the take's undo |
+| Modes | 15 | physics, the sequencer's state, Bounce, Prism |
+| Pads, lights, haptics | 13 | |
+| C library, heap | 5 | |
+| Free | ~22 | |
+
+Controller mode never starts the sound, and switching modes restarts
+TILES, so controller mode's sequencer and drum-mode patterns (22 KB) live
+at the front of the effects memory (`tiles_fx_memory_take()`): standalone
+never loads, saves or shows them (it has no sequencer or drum mode), and
+the pad capture borrows what's after them there (~5 s instead of ~6.5 s).
+`arm-none-eabi-size -A` on the `.elf` gives the totals; the map, symbol
+by symbol.
+
 ## Non-negotiables
 
 - GP20 is the shared PCA9685 output enable (active low), not an address

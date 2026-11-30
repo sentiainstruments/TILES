@@ -38,8 +38,11 @@ typedef struct {
 
 /* Clears and starts recording pad 1-24 (false: the memory wasn't free).
  * START stops by itself when full; WATCH never stops, keeping the newest
- * TILES_CAPTURE_MAX. */
+ * tiles_capture_capacity(). */
 bool tiles_capture_start(uint8_t pad);
+/* The records it holds: TILES_CAPTURE_MAX, fewer in controller mode (its
+ * patterns keep the front of the memory). */
+uint16_t tiles_capture_capacity(void);
 bool tiles_capture_watch(uint8_t pad);
 void tiles_capture_stop(void);
 /* The records' memory back to the effects (audio/fx_memory.h): they were

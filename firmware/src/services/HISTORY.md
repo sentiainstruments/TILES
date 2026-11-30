@@ -10690,3 +10690,20 @@ that menu opens with 2 seconds of hold not more."
   wasn't affected.
 - **RAM:** ~300 bytes free above the 2 KB heap on Rev A0; it was that
   tight before this change.
+
+## 2026-11-30: controller mode's patterns in the effects' memory
+
+- **RAM was full** (~300 bytes free): wavetables 166 KB, code run from
+  RAM 97 KB, the effects 91 KB, voices 61 KB. Controller mode never starts
+  the sound and a mode switch restarts TILES, so the sequencer's patterns
+  and blob (9.3 KB) and drum mode's (12.8 KB) now live at the front of
+  the effects memory (`tiles_fx_memory_take()`): ~22 KB free.
+- Standalone never loads or saves them, and can't enter the sequencer or
+  drum mode (TEST MODE too: it stays melodic). Their pointers still aim
+  into the effects' area there, so a path missed would read noise, not
+  crash. The sequencer autosave fingerprints its patterns every 250 ms:
+  sharing without the gate would have saved reverb samples over them.
+- The capture borrows what's after the patterns in controller mode:
+  2,534 records (~5 s) instead of 3,300. On unit 4: controller mode loads
+  its saved patterns (5 and 45 bytes) and a capture leaves them unsaved.
+

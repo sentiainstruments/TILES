@@ -56,6 +56,7 @@
 #include "storage/storage_flash.h"
 #include "usb_vendor/usb_vendor.h"
 #include "audio/fm_bank.h"
+#include "audio/fx_memory.h"
 #include "audio/presets.h"
 #include "audio/sample_stream.h"
 #include "audio/usb_audio.h"
@@ -135,6 +136,7 @@ int main(void) {
         tiles_usb_audio_start();
     } else {
         tiles_usb_device_init(false);
+        tiles_fx_memory_controller_mode(); /* the sound's memory holds the patterns */
     }
 
     tiles_boot_stage("stdio");

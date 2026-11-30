@@ -16,7 +16,7 @@ Agreed 2026-11-11. Cycle figures are **measured on unit 2** the same day
 | | Today | Notes |
 |---|---|---|
 | CPU | core 1 only: 3,125 cycles per sample at 150 MHz / 48 kHz; voices are let in up to 85 % and the live guard holds 90 % (Guardrails) | core 0 scans the pads and stays as it is (its loop measured the same, 2.2 ms, during the test; flash reads from core 1 slow it, see Drum samples) |
-| RAM | ~275 KB free of 520 KB | ~355 KB in release builds: the 80 KB sensor-capture buffer is a development tool and is compiled out |
+| RAM | ~22 KB free of 512 KB (2026-11-30) | where it goes: `firmware/README.md`, "RAM" |
 | Flash | ~3.7 MB free of 4 MB (the image is ~330 KB) | 1.5 MB for the 8 drum sample slots, ~1 MB kept for code, the rest for wavetables; not a full sampled piano |
 
 ## Tracks
