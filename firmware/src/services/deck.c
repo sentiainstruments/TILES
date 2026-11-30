@@ -4,6 +4,7 @@
 #include "board_pins.h"
 #include "buttons.h"
 #include "controls.h"
+#include "shift_light.h"
 #include "deck_core.h"
 #include "drum_pattern.h"
 #include "flash_staging.h"
@@ -937,13 +938,13 @@ bool tiles_deck_mode_test(const char *what, char *const args[3], char *out, uint
             unsigned bpm10 = (unsigned)(600000.0f / tiles_midi_clock_get_ms_per_beat() + 0.5f);
             snprintf(out + n, size - (uint32_t)n,
                      " free=%u rec=%u step=%u saves=%lu fails=%lu dirty=%02x%s rows=%u page=%u screen=%u bpm=%u.%u"
-                     " metronome=%u shift=%u levels=%u,%u,%u,%u,%u",
+                     " metronome=%u shift=%u light=%06lx levels=%u,%u,%u,%u,%u",
                      (unsigned)tiles_deck_notes_free(), (unsigned)s_rec, (unsigned)tiles_deck_head_step(s_track),
                      (unsigned long)s_saves, (unsigned long)s_save_fails, (unsigned)tiles_deck_dirty(),
                      s_truncated ? " truncated" : "", (unsigned)s_row_base + 1u, (unsigned)s_page + 1u,
                      (unsigned)s_screen, bpm10 / 10u, bpm10 % 10u,
                      s_metronome ? 1u : 0u, tiles_controls_shift() ? 1u : 0u,
-                     (unsigned)(s_mix_level[0] * 100.0f + 0.5f),
+                     (unsigned long)tiles_shift_light_rgb(), (unsigned)(s_mix_level[0] * 100.0f + 0.5f),
                      (unsigned)(s_mix_level[1] * 100.0f + 0.5f), (unsigned)(s_mix_level[2] * 100.0f + 0.5f),
                      (unsigned)(s_mix_level[3] * 100.0f + 0.5f), (unsigned)(s_mix_level[4] * 100.0f + 0.5f));
         return true;

@@ -59,6 +59,9 @@
     color: var(--ink-light); font: 600 15px "Exo 2", sans-serif; cursor: pointer; user-select: none;
   }
   .button.down { outline: 2px solid var(--magenta); outline-offset: 4px; color: var(--magenta); }
+  .volume { width: 100%; accent-color: var(--peri); margin-top: 40px; }
+  .light-row { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 16px; color: var(--ink-2); font-size: 12px; }
+  .shiftlight { width: 18px; height: 18px; border-radius: 50%; background: #000; border: 1px solid var(--line); }
 
   dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0; }
   dt { color: var(--ink-2); }
@@ -84,27 +87,28 @@
     <h2>Scroll wheel</h2>
     <div class="card">
       <div id="wheel" class="wheel" data-control="WHEEL"><div class="ridges" id="ridges"></div></div>
-      <div class="hint">Scroll or drag: the Deck's rows, a tape's pages</div>
+      <div class="hint">Scroll or drag: turn it. Click: its click (Change and Select)</div>
     </div>
   </section>
   <section>
     <h2>Encoder</h2>
     <div class="card">
       <div class="knob" data-control="ENC" id="enc"><div class="mark"></div></div>
-      <div class="hint">Scroll or drag: tempo, or a held step's pitch. Hold Shift: its push held (shift). Double click: the metronome</div>
+      <div class="light-row"><span class="shiftlight" id="shiftlight"></span><span id="shiftlight-t">Shift light: off</span></div>
+      <div class="hint">Scroll or drag: turn it. Hold Shift: its push held (shift). Double click: the metronome</div>
     </div>
     <div class="keys">
-      <kbd>&uarr;</kbd> <kbd>&darr;</kbd> wheel<br>
+      <kbd>&uarr;</kbd> <kbd>&darr;</kbd> wheel &nbsp; <kbd>Enter</kbd> its click<br>
       <kbd>[</kbd> <kbd>]</kbd> encoder &nbsp; <kbd>\</kbd> its push<br>
-      hold <kbd>Shift</kbd>: the push held (with the wheel: the selected track's level)<br>
-      <kbd>Enter</kbd> pot click
+      hold <kbd>Shift</kbd>: the push held (shift)
     </div>
   </section>
   <section>
-    <h2>Pot click</h2>
+    <h2>Volume</h2>
     <div class="card">
-      <button class="button" id="pot" type="button">Click</button>
-      <div class="hint">Records into the selected tape; with shift held, undoes. The pot's turn is analog volume.</div>
+      <input class="volume" id="pot" type="range" min="0" max="1000" value="1000" aria-label="Volume">
+      <div class="hint" id="pot-t">100 %</div>
+      <div class="hint">The volume knob: what you hear (USB on the pre-production units). Record is shift + "+".</div>
     </div>
   </section>
   <section>
@@ -128,6 +132,8 @@
 const SCREENS = ["home", "steps", "drum pads"];
 const TAKES = ["none", "count-in", "waiting for the bar", "recording"];
 const TRACKS = ["1", "2", "3", "4", "drums"];
+// The shift light's colours at full (shift_light.c); between beats it dims.
+const LIGHTS = {ffffff: "shift", ff7300: "count-in", ff0000: "recording", "00ff00": "playing", ff00ff: "asleep"};
 const pending = {};  // detents not sent yet, per control
 let roll = 0, angle = 0;
 
@@ -182,22 +188,23 @@ for (const el of document.querySelectorAll("[data-control]")) {
     }
   });
   window.addEventListener("mouseup", () => {
-    if (dragY !== null && moved === 0 && control === "ENC") post("ENC", "CLICK"); // a click, not a drag: the push
+    if (dragY !== null && moved === 0) post(control, "CLICK"); // a click, not a drag: the push or the wheel's click
     dragY = null;
   });
 }
 
 const pot = document.getElementById("pot");
-pot.addEventListener("mousedown", () => { pot.classList.add("down"); post("POT", "DOWN"); });
-pot.addEventListener("mouseup", () => { pot.classList.remove("down"); post("POT", "UP"); });
-pot.addEventListener("mouseleave", () => { if (pot.classList.contains("down")) { pot.classList.remove("down"); post("POT", "UP"); } });
+pot.addEventListener("input", () => {
+  document.getElementById("pot-t").textContent = Math.round(pot.value / 10) + " %";
+  post("POT", "SET", +pot.value);
+});
 
 const KEYS = {ArrowUp: ["WHEEL", -1], ArrowDown: ["WHEEL", 1], "[": ["ENC", -1], "]": ["ENC", 1]};
 const enc = document.getElementById("enc");
 let shiftHeld = false;
 window.addEventListener("keydown", e => {
   if (KEYS[e.key]) { e.preventDefault(); turn(...KEYS[e.key]); }
-  else if (e.key === "Enter" && !e.repeat) { e.preventDefault(); post("POT", "CLICK"); }
+  else if (e.key === "Enter" && !e.repeat) { e.preventDefault(); post("WHEEL", "CLICK"); }
   else if (e.key === "\\" && !e.repeat) post("ENC", "CLICK");
   else if (e.key === "Shift" && !shiftHeld) { shiftHeld = true; enc.classList.add("down"); post("ENC", "DOWN"); }
 });
@@ -231,6 +238,10 @@ async function refresh() {
     document.getElementById("rec").textContent = TAKES[+d.rec] || d.rec;
     document.getElementById("saves").textContent = `${d.saves}${d.dirty !== "00" ? ", changes to save" : ""}`;
     lamp("shift", d.shift === "1");
+    const light = d.light || "000000", lit = light !== "000000";
+    document.getElementById("shiftlight").style.background = "#" + light;
+    document.getElementById("shiftlight").style.boxShadow = lit ? `0 0 12px #${light}` : "none";
+    document.getElementById("shiftlight-t").textContent = "Shift light: " + (LIGHTS[light.toLowerCase()] || (lit ? "#" + light : "off"));
     lamp("metro", d.metronome === "1");
     const levels = (d.levels || "").split(",");
     document.getElementById("tracks").innerHTML = d.tracks.map((t, i) => {

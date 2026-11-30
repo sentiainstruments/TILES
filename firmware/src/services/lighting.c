@@ -217,6 +217,9 @@ static float led_intensity(void) {
 #define TILES_LIGHTING_UNDERGLOW_LEVEL 230u
 
 #define TILES_LIGHTING_NUM_UNDERGLOW_PIXELS 4u
+#if TILES_BOARD_FIRST_EDITION
+static uint32_t s_shift_pixel; /* the shift light, after the four (shift_light.c) */
+#endif
 
 /* ---- Pad brightness ceiling: static, deliberately -------------------------
  * Never recomputed from how many pads are lit (that looked like a
@@ -761,9 +764,26 @@ static void write_debug_underglow(void) {
     }
     /* Same 'w'/'x' marks as write_pad() (one character for pad and underglow
      * writes, to save trace space). */
+#if TILES_BOARD_FIRST_EDITION
+    pixels[TILES_LIGHTING_NUM_UNDERGLOW_PIXELS] = s_shift_pixel;
+#endif
     tiles_debug_trace('w');
-    tiles_sk6805_write(&s_underglow_chain, pixels, TILES_LIGHTING_NUM_UNDERGLOW_PIXELS);
+    tiles_sk6805_write(&s_underglow_chain, pixels, TILES_NUM_UNDERGLOW_CHAIN_PIXELS);
     tiles_debug_trace('x');
+}
+
+void tiles_lighting_set_shift_light(uint8_t r, uint8_t g, uint8_t b) {
+#if TILES_BOARD_FIRST_EDITION
+    uint32_t px = tiles_sk6805_pack_rgb(r, g, b);
+    if (px != s_shift_pixel && s_initialized) {
+        s_shift_pixel = px;
+        write_underglow();
+    }
+#else
+    (void)r;
+    (void)g;
+    (void)b;
+#endif
 }
 
 /* Crash indicator: pure red pulse (nothing else uses red). Same shape and
@@ -811,7 +831,7 @@ static void write_pattern_flash_underglow(float r, float g, float b) {
 }
 
 static void write_underglow(void) {
-    uint32_t pixels[TILES_LIGHTING_NUM_UNDERGLOW_PIXELS];
+    uint32_t pixels[TILES_NUM_UNDERGLOW_CHAIN_PIXELS];
     for (uint8_t i = 0; i < TILES_LIGHTING_NUM_UNDERGLOW_PIXELS; i++) {
         const tiles_rgb01_t *c = s_show_active ? &s_show_underglow : &s_underglow_rgb[i];
         float k = led_intensity();

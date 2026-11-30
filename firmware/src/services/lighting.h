@@ -77,6 +77,10 @@ void tiles_lighting_set_grid_effects(bool on);
  * own, the same colour. */
 void tiles_lighting_set_mode_underglow(float r, float g, float b);
 
+/* The First Edition's shift light, the chain's fifth pixel (8-bit, as
+ * shown; written when it changes); nothing on Rev A0. */
+void tiles_lighting_set_shift_light(uint8_t r, uint8_t g, uint8_t b);
+
 /* Sets a pad's color, each channel 0.0-1.0 scaled by the ceiling. No idle
  * floor: {0,0,0} is black. No-op unless standby is active. */
 void tiles_lighting_set_standby_pad_rgb(uint8_t logical_pad, float r, float g, float b);

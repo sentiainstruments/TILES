@@ -1,9 +1,9 @@
-# Controls: the First Edition's wheel, encoder and pot click, on the computer
+# Controls: the First Edition's wheel, encoder and volume knob, on the computer
 
-Until the First Edition board exists, this page plays its scroll wheel,
-rotary encoder and the volume pot's click on a Rev A0 TILES over USB, so
-the Deck and anything else that will use them can be built and tried now.
-A desktop page in the browser.
+The pre-production units (Rev A0, units 1-4) have no side wheel, no
+encoder and no volume knob. This page plays them on one over USB, so they
+run the same firmware behaviour as the First Edition, and shows the shift
+light the First Edition has by its encoder. A desktop page in the browser.
 
 ```
 ~/.venvs/tiles-tools/bin/python tools/controls/controls.py      # then open http://localhost:8771
@@ -14,22 +14,20 @@ settings interface while it runs: close it before flashing or using
 `tiles_control.py`, the studio or the companion app. `TILES_CONTROLS_PORT`
 picks another port; `TILES_SERIAL` a board when several are connected.
 
-| Control | Does |
+| On the page | Is |
 |---|---|
-| Scroll wheel (turns, no click) | the Deck's rows at home, a tape's pages |
-| Scroll wheel with shift | the selected track's level |
-| Rotary encoder (turns) | tempo, a BPM a detent (with shift a tenth), or a held step's pitch in the scale |
-| The encoder's push | shift, held; a double click is the metronome |
-| The volume pot's click (a button here) | records into the selected tape; with shift, undoes |
+| Side wheel | its turn and its click (`docs/architecture/standalone-recorder.md`, "Controls and navigation") |
+| Encoder | its turn; its push is shift, held; a double click is the metronome. Circle on the unit is the same push |
+| Shift light | the colour the First Edition's pixel shows: white shift, orange count-in, red recording, green playing (flashing on the beat), Sentia magenta asleep. On the unit, circle's LED shows it by brightness |
+| Volume | the knob's level, 0-100 % (on these units it sets USB, their only output) |
 
-The pot's turn is analog volume on the audio out, so only its click is
-here. Scroll or drag on the wheel or the knob to turn it; click the knob
-for its push; click the button. Keys: up/down the wheel, `[` `]` the
-encoder, `\` its push, Shift held the push held, Enter the pot's click.
-Turns are summed and sent every 60 ms. The right column shows the Deck
-(`TEST DECK STATE`): its screen, rows, page, tempo, shift, metronome, the
-take, saves, and what each track plays at what level.
+Scroll or drag on the wheel or the encoder to turn it; click either for
+its click or push. Keys: up/down the wheel, Enter its click, `[` `]` the
+encoder, `\` its push, Shift held the push held. Turns are summed and sent
+every 60 ms. The right column shows the Deck (`TEST DECK STATE`): its
+screen, rows, page, tempo, shift, metronome, the take, saves, and what
+each track plays at what level.
 
-Firmware side: `firmware/src/services/controls.h` takes the turns and
-presses (`INPUT`, `shared/protocol/README.md`); the board's own drivers
-will call the same two functions.
+Firmware side: `firmware/src/services/controls.h` takes the turns, presses
+and the knob (`INPUT WHEEL|ENC TURN n|DOWN|UP|CLICK`, `INPUT POT 0-1000`,
+`usb_vendor.c`); the First Edition's drivers call the same functions.

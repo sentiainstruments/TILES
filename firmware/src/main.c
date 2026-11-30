@@ -29,6 +29,7 @@
 #include "profiles/settings_table.h"
 #include "services/boot_sequence.h"
 #include "services/controls.h"
+#include "services/shift_light.h"
 #include "services/buttons.h"
 #include "services/crash_indicator.h"
 #include "services/cv_gate.h"
@@ -415,6 +416,7 @@ int main(void) {
         tiles_buttons_scan();
         tiles_controls_poll(); /* after the keys: the push's edges are circle's */
         tiles_usb_audio_set_output_level(tiles_controls_volume());
+        tiles_shift_light_update(to_ms_since_boot(get_absolute_time()));
         /* A motor chip that lost power on its own comes back asleep: set it
          * up again and put the motors back (buttons.h). */
         if (tiles_buttons_check_pca9685(to_ms_since_boot(get_absolute_time()))) {

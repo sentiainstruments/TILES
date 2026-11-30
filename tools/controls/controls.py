@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""The First Edition's scroll wheel, rotary encoder and the volume pot's
-click on the computer, until the board has them (the pot's turn is analog,
-not here): a page that turns and clicks them on a TILES over USB (INPUT,
-shared/protocol/README.md), and the Deck's state beside them (TEST DECK
-STATE).
+"""The First Edition's side wheel (turn, click), encoder (turn, push: shift)
+and volume knob on the computer, for the pre-production units that have
+none: a page that plays them on a TILES over USB (INPUT, usb_vendor.c),
+with the shift light and the Deck's state beside them (TEST DECK STATE).
 
     ~/.venvs/tiles-tools/bin/python tools/controls/controls.py    # then open http://localhost:8771
 
@@ -22,7 +21,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 PORT = int(os.environ.get("TILES_CONTROLS_PORT", "8771"))
 CONTROLS = ("WHEEL", "ENC", "POT")
-ACTIONS = ("TURN", "DOWN", "UP", "CLICK")
+ACTIONS = ("TURN", "DOWN", "UP", "CLICK", "SET")
 
 
 class Board:
@@ -112,9 +111,13 @@ class Handler(BaseHTTPRequestHandler):
             control, action = str(msg.get("control", "")).upper(), str(msg.get("action", "")).upper()
             if control not in CONTROLS or action not in ACTIONS:
                 raise ValueError("control or action")
+            if (control == "POT") != (action == "SET"):
+                raise ValueError("the knob is SET to a level, the others turn and click")
             line = f"INPUT {control} {action}"
             if action == "TURN":
                 line += f" {max(-100, min(100, int(msg.get('amount', 0))))}"
+            elif action == "SET":
+                line = f"INPUT POT {max(0, min(1000, int(msg.get('amount', 0))))}"
         except (ValueError, TypeError) as exc:
             self._json({"ok": False, "error": str(exc)}, 400)
             return

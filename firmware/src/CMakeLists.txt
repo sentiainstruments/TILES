@@ -44,6 +44,7 @@ add_executable(sentia_tiles_firmware
     services/op_mode.c
     services/drum_seq.c
     services/controls.c
+    services/shift_light.c
     services/deck.c
     services/deck_core.c
     services/harmony.c
