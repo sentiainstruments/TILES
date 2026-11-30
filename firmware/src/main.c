@@ -391,6 +391,7 @@ int main(void) {
         tiles_usb_audio_set_tempo(60000.0f / tiles_midi_clock_get_ms_per_beat());
         tiles_usb_audio_follow_clock(tiles_midi_clock_is_running(), tiles_midi_clock_song_pulse());
         tiles_usb_audio_service();
+        tiles_loop_stats_part(TILES_LOOP_USB, time_us_32());
 
         /* Power first among the services: lighting, haptics and CV read it this
          * pass. */
@@ -432,9 +433,11 @@ int main(void) {
         /* After buttons ("-"/"+"). */
         tiles_debug_trace('o');
         tiles_octave_control_scan();
+        tiles_loop_stats_part(TILES_LOOP_KEYS, time_us_32());
         tiles_debug_trace('u');
         tiles_touch_scan();
         timing_tick();
+        tiles_loop_stats_part(TILES_LOOP_TOUCH, time_us_32());
         tiles_debug_trace('d');
         tiles_pedal_scan();
         tiles_debug_trace('C');
@@ -451,6 +454,7 @@ int main(void) {
         /* After buttons and touch. */
         tiles_debug_trace('G');
         tiles_game_mode_scan();
+        tiles_loop_stats_part(TILES_LOOP_SHELL, time_us_32());
         /* After buttons, touch and the clock. */
         tiles_debug_trace('S');
         tiles_op_mode_scan();
@@ -465,18 +469,22 @@ int main(void) {
             tiles_standby_hold_off();
         }
         tiles_show_link_service();
+        tiles_loop_stats_part(TILES_LOOP_MODES, time_us_32());
         tiles_debug_trace('L');
         tiles_lighting_service();
         timing_tick();
+        tiles_loop_stats_part(TILES_LOOP_LIGHTS, time_us_32());
         tiles_debug_trace('H');
         tiles_hall_scan();
         timing_tick();
+        tiles_loop_stats_part(TILES_LOOP_HALL, time_us_32());
         /* Non-blocking. */
         tiles_debug_trace('c');
         tiles_calibration_scan();
         /* After touch and Hall. */
         tiles_debug_trace('X');
         tiles_expression_scan();
+        tiles_loop_stats_part(TILES_LOOP_EXPRESSION, time_us_32());
         /* After expression, which triggers/updates/stops the envelopes. */
         tiles_debug_trace('K');
         tiles_haptics_scan();
@@ -490,6 +498,7 @@ int main(void) {
          * chip resets after 1 s, and the crash recorder keeps the trace. */
         watchdog_update();
         tiles_fault_watch_core1();
+        tiles_loop_stats_part(TILES_LOOP_HAPTICS, time_us_32());
 
         /* No periodic diagnostic printing in the loop: with no terminal attached,
          * each blocked printf can stall the loop for the stdio timeout (a 2 s

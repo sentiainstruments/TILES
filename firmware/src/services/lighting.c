@@ -282,6 +282,12 @@ static float s_pad_pressure[TILES_NUM_PADS];     /* 0..1, smoothed */
 static float s_pad_bend[TILES_NUM_PADS];         /* 0..1, eased (BEND_SWELL_MS) */
 static bool s_pad_fx_shown[TILES_NUM_PADS];      /* last write carried an effect */
 static uint32_t s_pad_written_ms[TILES_NUM_PADS];
+/* The round-robin: a pad whose pixel changed, else each once in a while so
+ * a glitched pixel heals (first guesses). */
+#define PAD_REFRESH_MS 1000u
+#define PAD_CHECKS_PER_PASS 4u
+static uint32_t s_pad_pixel[TILES_NUM_PADS]; /* as last sent */
+static bool s_pad_pixel_valid[TILES_NUM_PADS];
 static uint32_t s_fx_updated_ms;
 static uint8_t s_live_cursor;
 /* The playing light effect (light_effects.h) as each pad was last written,
@@ -569,15 +575,11 @@ static bool play_fx_light(uint8_t pad_index, uint32_t now_ms, float rgb[3]) {
     return tiles_fx_pad_light((uint8_t)(pad_index + 1u), now_ms, rgb);
 }
 
-/* The look with the playing light effect over it. A held pad stays white
- * (Touch colour tints it); the rest get the effect's light blended over
- * (screen: light over light). Records what was drawn. */
-static tiles_rgb01_t pad_desired_rgb(uint8_t pad_index) {
-    float fx[3];
+/* The look with the playing light effect over it (its light in `fx`). A
+ * held pad stays white (Touch colour tints it); the rest get the effect's
+ * light blended over (screen: light over light). */
+static tiles_rgb01_t pad_desired_rgb(uint8_t pad_index, float fx[3]) {
     bool lit = play_fx_light(pad_index, to_ms_since_boot(get_absolute_time()), fx);
-    for (uint8_t c = 0; c < 3u; c++) {
-        s_play_fx_written[pad_index][c] = fx[c];
-    }
     tiles_rgb01_t look = pad_look_rgb(pad_index);
     if (s_standby_active || tiles_fx_get() == TILES_FX_OFF) {
         return look;
@@ -701,6 +703,19 @@ static bool service_play_fx(uint32_t now_ms) {
     return any;
 }
 
+/* The pixel a pad wants now, as sent (look, light effect, pressure hue,
+ * ceiling, intensity); `desired` and `fx` before the hue and the ceiling. */
+static uint32_t pad_pixel(uint8_t pad_index, tiles_rgb01_t *desired, float fx[3]) {
+    *desired = pad_desired_rgb(pad_index, fx);
+    if (s_test_white_level != 0u) {
+        return tiles_sk6805_pack_rgb(s_test_white_level, s_test_white_level, s_test_white_level);
+    }
+    tiles_rgb01_t c = s_show_active || s_preview_active ? *desired : apply_pad_fx(pad_index, *desired);
+    float scale = (float)static_ceiling_level() * led_intensity();
+    return tiles_sk6805_pack_rgb((uint8_t)(scale * clamp01(c.r)), (uint8_t)(scale * clamp01(c.g)),
+                                 (uint8_t)(scale * clamp01(c.b)));
+}
+
 static void write_pad(uint8_t pad_index /* 0-23 */) {
     const tiles_pad_config_t *cfg = board_pad_config((uint8_t)(pad_index + 1u));
     if (cfg == NULL) {
@@ -709,26 +724,20 @@ static void write_pad(uint8_t pad_index /* 0-23 */) {
 
     s_pad_fx_shown[pad_index] = pad_fx_active(pad_index);
     s_pad_written_ms[pad_index] = to_ms_since_boot(get_absolute_time());
-    tiles_rgb01_t desired = pad_desired_rgb(pad_index);
+    tiles_rgb01_t desired;
+    float fx[3];
+    uint32_t pixel = pad_pixel(pad_index, &desired, fx);
+    for (uint8_t c = 0; c < 3u; c++) {
+        s_play_fx_written[pad_index][c] = fx[c];
+    }
+    s_pad_pixel[pad_index] = pixel;
+    s_pad_pixel_valid[pad_index] = true;
     if (s_show_active || s_preview_active) {
         s_show_written[pad_index] = desired;
         s_show_written_valid[pad_index] = true;
     } else if (s_standby_active) {
         s_standby_written[pad_index] = desired;
         s_standby_written_valid[pad_index] = true;
-    }
-    uint32_t pixel;
-    if (s_test_white_level != 0u) {
-        pixel = tiles_sk6805_pack_rgb(s_test_white_level, s_test_white_level, s_test_white_level);
-    } else {
-        if (!s_show_active && !s_preview_active) {
-            desired = apply_pad_fx(pad_index, desired);
-        }
-        float scale = (float)static_ceiling_level() * led_intensity();
-        uint8_t r = (uint8_t)(scale * clamp01(desired.r));
-        uint8_t g = (uint8_t)(scale * clamp01(desired.g));
-        uint8_t b = (uint8_t)(scale * clamp01(desired.b));
-        pixel = tiles_sk6805_pack_rgb(r, g, b);
     }
 
     /* Crash-recorder marks ('i' before the mux, 'w'/'x' around the pixel
@@ -744,6 +753,22 @@ static void write_pad(uint8_t pad_index /* 0-23 */) {
      * timeout; see drivers/sk6805.c). */
     tiles_debug_trace('x');
     tiles_tca9554_disable_all_muxes(&s_led_mux);
+}
+
+/* One pass of the round-robin: of the next PAD_CHECKS_PER_PASS pads, the
+ * first whose pixel changed or is due a refresh, written. */
+static void service_round_robin(uint32_t now_ms) {
+    for (uint8_t n = 0; n < PAD_CHECKS_PER_PASS; n++) {
+        uint8_t i = s_service_cursor;
+        s_service_cursor = (uint8_t)((i + 1u) % TILES_NUM_PADS);
+        tiles_rgb01_t desired;
+        float fx[3];
+        if (!s_pad_pixel_valid[i] || now_ms - s_pad_written_ms[i] >= PAD_REFRESH_MS ||
+            pad_pixel(i, &desired, fx) != s_pad_pixel[i]) {
+            write_pad(i);
+            return;
+        }
+    }
 }
 
 /* Debug mode's underglow: a Sentia magenta pulse (red is reserved for the
@@ -1048,8 +1073,7 @@ void tiles_lighting_service(void) {
     if (s_standby_active ? service_standby_frame(now_ms) : service_play_fx(now_ms)) {
         return;
     }
-    write_pad(s_service_cursor);
-    s_service_cursor = (uint8_t)((s_service_cursor + 1u) % TILES_NUM_PADS);
+    service_round_robin(now_ms);
 }
 
 void tiles_lighting_set_mode_underglow(float r, float g, float b) {

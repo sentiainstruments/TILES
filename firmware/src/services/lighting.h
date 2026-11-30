@@ -56,8 +56,10 @@ bool tiles_lighting_get_custom_pads_enabled(void);
 void tiles_lighting_set_pad_color(uint8_t logical_pad, uint32_t rgb_or_none);
 uint32_t tiles_lighting_get_pad_color(uint8_t logical_pad);
 
-/* Rewrites pads round-robin through the mux sequence, plus pads that just
- * changed. Every main-loop pass. */
+/* Writes pads that just changed, then round-robin the first of the next
+ * few whose pixel changed (each is rewritten at least once a second, so a
+ * glitched pixel heals). At most a pad write or so a pass (~0.3 ms each).
+ * Every main-loop pass. */
 void tiles_lighting_service(void);
 
 /* ---- Standby / takeover hooks ---------------------------------------------

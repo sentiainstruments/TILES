@@ -1355,6 +1355,15 @@ static void handle_line(char *line) {
         reply(text);
         snprintf(text, sizeof(text), "loop.max_ever_us=%lu", (unsigned long)loop.max_ever_us);
         reply(text);
+        reply("loop.parts=" TILES_LOOP_PART_NAMES);
+        for (uint32_t k = 0; k < 2u; k++) {
+            const uint16_t *v = k == 0u ? loop.part_avg_us : loop.part_max_us;
+            int at = snprintf(text, sizeof(text), "loop.part_%s_us=", k == 0u ? "avg" : "max");
+            for (uint32_t p = 0; p < TILES_LOOP_PARTS && at > 0 && (size_t)at < sizeof(text); p++) {
+                at += snprintf(text + at, sizeof(text) - (size_t)at, p == 0u ? "%u" : ",%u", (unsigned)v[p]);
+            }
+            reply(text);
+        }
         tiles_hall_rest_info_t rest = tiles_hall_get_rest_info();
         snprintf(text, sizeof(text), "hall.rezeros=%lu", (unsigned long)rest.rezeros);
         reply(text);

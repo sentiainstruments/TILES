@@ -278,7 +278,12 @@ void tiles_octave_control_scan(void) {
     }
 }
 
+/* The pulses move at ~30 Hz: each step is an I2C write (~0.1 ms), which a
+ * pass-by-pass pulse paid nearly every pass. */
+#define OCTAVE_LED_STEP_MS 33u
+
 void tiles_octave_control_led_levels(uint32_t now_ms, float *minus_level, float *plus_level) {
+    now_ms = now_ms / OCTAVE_LED_STEP_MS * OCTAVE_LED_STEP_MS;
     *minus_level = 0.0f;
     *plus_level = 0.0f;
     if (s_transpose_mode) {

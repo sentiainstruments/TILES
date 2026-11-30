@@ -10731,3 +10731,23 @@ that menu opens with 2 seconds of hold not more."
   ~5 cycles an operator-sample (~16 now), ~7 % of core 1 at full FM
   polyphony.
 
+## 2026-11-30: the main loop by parts, and two cuts
+
+- **INFO `loop.parts`, `loop.part_avg_us`, `loop.part_max_us`:** each
+  pass timed in nine parts (usb, keys, touch, shell, modes, lights, hall,
+  expression, haptics; `diagnostics/loop_stats.h`), the last second's
+  average and longest.
+- Unit 4, no pad touched, melodic: a pass 1,732 us; lights 436, touch
+  329, modes 285, hall 285, keys 201. The lights rewrote one pad a pass
+  (~0.3 ms) whether it changed or not.
+- **Lights:** the round-robin now checks the next four pads and writes
+  the first whose pixel changed, and any not written for a second (a
+  glitched pixel still heals): 436 -> 189 us.
+- **Keys:** the octave LEDs' pulse (unit 4 was at octave -2) changed its
+  PCA9685 code nearly every pass, an I2C write each; the pulse now steps
+  at ~30 Hz: 201 -> 106 us.
+- A melodic pass 1,732 -> 1,377 us, 2,055 -> 1,663 with the Deck
+  playing; Prism 1,730 -> 1,444. Not yet looked at: touch's ~330 us a
+  pass, and modes in melodic going 285 -> 543 us while tapes play (only
+  314 with the Deck shown).
+
