@@ -1214,6 +1214,18 @@ static void handle_line(char *line) {
         tiles_settings_persist_info_t info = tiles_settings_persist_get_info();
         snprintf(text, sizeof(text), "unit=%u/%u", (unsigned)TILES_UNIT_NUMBER, (unsigned)TILES_UNIT_COUNT);
         reply(text);
+        /* Rev A0 is the pre-production board (units 1-4). */
+        snprintf(text, sizeof(text), "board=%s%s", TILES_BOARD_NAME, TILES_BOARD_FIRST_EDITION ? "" : " pre-production");
+        reply(text);
+        snprintf(text, sizeof(text), "controls.volume=%u", (unsigned)(tiles_controls_volume() * 1000.0f + 0.5f));
+        reply(text);
+#if TILES_BOARD_FIRST_EDITION
+        snprintf(text, sizeof(text), "controls.jack_sense=%d keys_read_fails=%lu", tiles_buttons_jack_sense() ? 1 : 0,
+                 (unsigned long)tiles_buttons_keys_read_fails());
+        reply(text);
+        snprintf(text, sizeof(text), "audio.out_underruns=%lu", (unsigned long)tiles_usb_audio_out_underruns());
+        reply(text);
+#endif
         if (TILES_FW_POINT == 0u) {
             snprintf(text, sizeof(text), "firmware=%s.%u", TILES_FW_STAGE_NAME, (unsigned)TILES_FW_BUILD);
         } else {
@@ -1488,33 +1500,43 @@ static void handle_line(char *line) {
      *                             mode's voices) for 8 s; duty default 100
      *   TEST MOTOR <pad> [duty%]  one pad's motor for 1 s
      *   TEST OFF                  both off, normal rendering back */
-    /* INPUT WHEEL|ENC TURN <n>, INPUT ENC|POT DOWN|UP|CLICK: the First
-     * Edition's scroll wheel, rotary encoder (and its push) and volume
-     * pot's click played from the computer (controls.h, tools/controls/). */
+    /* INPUT WHEEL|ENC TURN <n>, INPUT WHEEL|ENC DOWN|UP|CLICK, INPUT POT
+     * <0-1000>: the encoder, the wheel and the volume knob played from the
+     * computer (controls.h, tools/controls/). */
     if (strcmp(cmd, "INPUT") == 0) {
-        static const char *const k_names[TILES_CONTROL_COUNT] = {"WHEEL", "ENC", "POT"};
+        static const char *const k_names[TILES_CONTROL_COUNT] = {"WHEEL", "ENC"};
         char *name = strtok(NULL, " ");
         char *action = strtok(NULL, " ");
         char *amount = strtok(NULL, " ");
+        if (name != NULL && strcmp(name, "POT") == 0 && action != NULL) {
+            char *end;
+            long v = strtol(action, &end, 10);
+            if (end == action || *end != '\0') {
+                reply_err("usage-INPUT-POT-0-1000"); /* the old CLICK isn't a level */
+                return;
+            }
+            tiles_controls_set_volume((float)(v < 0 ? 0 : v > 1000 ? 1000 : v) / 1000.0f);
+            reply_ok();
+            return;
+        }
         int control = -1;
         for (int k = 0; name != NULL && k < (int)TILES_CONTROL_COUNT; k++) {
             control = strcmp(name, k_names[k]) == 0 ? k : control;
         }
         if (control < 0 || action == NULL) {
-            reply_err("usage-INPUT-WHEEL|ENC-TURN-n|ENC|POT-DOWN|UP|CLICK");
+            reply_err("usage-INPUT-WHEEL|ENC-TURN-n|DOWN|UP|CLICK|POT-0-1000");
             return;
         }
-        bool turns = control != TILES_CONTROL_POT, clicks = control != TILES_CONTROL_WHEEL;
-        if (strcmp(action, "TURN") == 0 && amount != NULL && turns) {
+        if (strcmp(action, "TURN") == 0 && amount != NULL) {
             long n = strtol(amount, NULL, 10);
             tiles_controls_turn((uint8_t)control, (int16_t)(n > 100 ? 100 : n < -100 ? -100 : n));
-        } else if (clicks && (strcmp(action, "DOWN") == 0 || strcmp(action, "UP") == 0)) {
+        } else if (strcmp(action, "DOWN") == 0 || strcmp(action, "UP") == 0) {
             tiles_controls_press((uint8_t)control, strcmp(action, "DOWN") == 0);
-        } else if (clicks && strcmp(action, "CLICK") == 0) {
+        } else if (strcmp(action, "CLICK") == 0) {
             tiles_controls_press((uint8_t)control, true);
             tiles_controls_press((uint8_t)control, false);
         } else {
-            reply_err("usage-INPUT-WHEEL|ENC-TURN-n|ENC|POT-DOWN|UP|CLICK");
+            reply_err("usage-INPUT-WHEEL|ENC-TURN-n|DOWN|UP|CLICK|POT-0-1000");
             return;
         }
         reply_ok();

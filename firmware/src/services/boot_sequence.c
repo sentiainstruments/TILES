@@ -24,7 +24,7 @@
 static bool s_triangle_was_down;
 
 static void watch_triangle(void) {
-    bool down = !gpio_get(TILES_GPIO_SW3_TRIANGLE); /* active low */
+    bool down = tiles_button_raw_pressed(TILES_TRIANGLE_BUTTON_ID);
     if (down && !s_triangle_was_down) {
         tiles_device_mode_boot_toggle();
     }

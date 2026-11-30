@@ -11,6 +11,8 @@ add_executable(sentia_tiles_firmware
     diagnostics/loop_stats.c
     drivers/sk6805.c
     drivers/tca9554.c
+    drivers/tca9555.c
+    drivers/quadrature.c
     drivers/tca9548a.c
     drivers/tmag5273.c
     drivers/pca9685.c
@@ -94,12 +96,15 @@ add_executable(sentia_tiles_firmware
     audio/master.c
     audio/synth_voice.c
     audio/usb_audio.c
+    audio/i2s_out.c
     audio/wavetable.c
     audio/wavetable_banks.c
 )
 
 pico_generate_pio_header(sentia_tiles_firmware ${CMAKE_CURRENT_SOURCE_DIR}/drivers/sk6805.pio)
 pico_generate_pio_header(sentia_tiles_firmware ${CMAKE_CURRENT_SOURCE_DIR}/midi/din_midi_tx.pio)
+pico_generate_pio_header(sentia_tiles_firmware ${CMAKE_CURRENT_SOURCE_DIR}/drivers/quadrature.pio)
+pico_generate_pio_header(sentia_tiles_firmware ${CMAKE_CURRENT_SOURCE_DIR}/audio/i2s_out.pio)
 
 target_include_directories(sentia_tiles_firmware PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}
@@ -172,6 +177,15 @@ option(TILES_DSP_BENCH "Build the DSP stress test" OFF)
 if(TILES_DSP_BENCH)
     target_sources(sentia_tiles_firmware PRIVATE audio/dsp_bench.c)
     target_compile_definitions(sentia_tiles_firmware PRIVATE TILES_DSP_BENCH=1)
+endif()
+
+# cmake -DTILES_BOARD=first_edition: the First Edition (PCB1 V2); rev_a0,
+# the default: the pre-production units 1-4 (firmware/README.md, "Two builds").
+set(TILES_BOARD "rev_a0" CACHE STRING "rev_a0 or first_edition")
+if(TILES_BOARD STREQUAL "first_edition")
+    target_compile_definitions(sentia_tiles_firmware PRIVATE TILES_BOARD_FIRST_EDITION=1)
+elseif(NOT TILES_BOARD STREQUAL "rev_a0")
+    message(FATAL_ERROR "TILES_BOARD is rev_a0 or first_edition, not ${TILES_BOARD}")
 endif()
 
 # cmake -DTILES_UNIT=N: a build for unit N (board/unit_id.h's default

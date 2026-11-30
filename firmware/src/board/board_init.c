@@ -43,6 +43,21 @@ void board_gpio_init(void) {
     /* DIN MIDI IN RX: plain input; midi/din_midi.c switches it to UART0 RX. */
     init_input(TILES_GPIO_DIN_MIDI_IN_RX, false);
 
+#if TILES_BOARD_FIRST_EDITION
+    /* The encoder's and wheel's phases (external pull-ups); PIO takes them. */
+    init_input(TILES_GPIO_SHIFT_A, false);
+    init_input(TILES_GPIO_SHIFT_A + 1u, false);
+    init_input(TILES_GPIO_SCROLL_A, false);
+    init_input(TILES_GPIO_SCROLL_A + 1u, false);
+    /* The stereo out: muted (DAC and amp off) and its clocks idle until
+     * audio/i2s_out.c has steady clocks and zeros going. */
+    init_output(TILES_GPIO_DAC_XSMT, false);
+    init_output(TILES_GPIO_I2S_DIN, false);
+    init_output(TILES_GPIO_I2S_BCK, false);
+    init_output(TILES_GPIO_I2S_LRCK, false);
+    /* The volume knob: plain input until services/volume.c claims ADC1. */
+    init_input(TILES_GPIO_VOLUME_ADC, false);
+#else
     /* Function buttons: active low with hardware pull-ups; the internal
      * pull-up only adds margin. */
     init_input(TILES_GPIO_SW1_LEFT_CAPSULE, true);
@@ -51,6 +66,7 @@ void board_gpio_init(void) {
     init_input(TILES_GPIO_SW4_DIAMOND, true);
     init_input(TILES_GPIO_SW5_SQUARE, true);
     init_input(TILES_GPIO_SW6_CIRCLE, true);
+#endif
 
     /* Shared MPR121 IRQ: active low, open drain; internal pull-up as margin. */
     init_input(TILES_GPIO_TOUCH_IRQ_N, true);
@@ -61,10 +77,12 @@ void board_gpio_init(void) {
     /* Pedal: plain input until services/pedal.c calls adc_gpio_init(). */
     init_input(TILES_GPIO_PEDAL_ADC, false);
 
+#if !TILES_BOARD_FIRST_EDITION
     /* Unused pins: input, no pull, per the board map. */
     init_input(TILES_GPIO_UNUSED_9, false);
     init_input(TILES_GPIO_UNUSED_27, false);
     init_input(TILES_GPIO_UNUSED_28, false);
+#endif
 
     /* SPI (DAC) and I2C pins stay plain GPIO here: the DAC driver claims
      * GP10/GP11, board_i2c_init() claims GP4-GP7. */

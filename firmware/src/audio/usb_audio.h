@@ -98,6 +98,12 @@ tiles_usb_audio_info_t tiles_usb_audio_get_info(void);
  * paused) wait for this. */
 bool tiles_usb_audio_is_quiet(void);
 
+/* The volume knob's position, 0-1 (core 0): what you hear's level, the
+ * jack on the First Edition (from -6 dB at the top), USB on Rev A0. */
+void tiles_usb_audio_set_output_level(float knob);
+/* The First Edition's stereo out: times core 1 was late for it (0 on Rev A0). */
+uint32_t tiles_usb_audio_out_underruns(void);
+
 #if TILES_DSP_BENCH
 #include "dsp_bench.h"
 /* Bench builds: core 1 runs the DSP stress test (a few seconds). */

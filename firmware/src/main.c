@@ -28,6 +28,7 @@
 #include "profiles/content.h"
 #include "profiles/settings_table.h"
 #include "services/boot_sequence.h"
+#include "services/controls.h"
 #include "services/buttons.h"
 #include "services/crash_indicator.h"
 #include "services/cv_gate.h"
@@ -210,6 +211,9 @@ int main(void) {
     /* Pedal: sustain by default (setting pedal.mode). */
     tiles_boot_stage("pedal");
     tiles_pedal_init();
+    /* The First Edition's encoder, wheel and volume knob: after the pedal,
+     * which starts the ADC they share. */
+    tiles_controls_init();
 
     /* CV/gate: off unless external power AND explicitly enabled. After power
      * init, so its power callback has a state to react to. */
@@ -409,6 +413,8 @@ int main(void) {
         }
         tiles_debug_trace('B');
         tiles_buttons_scan();
+        tiles_controls_poll(); /* after the keys: the push's edges are circle's */
+        tiles_usb_audio_set_output_level(tiles_controls_volume());
         /* A motor chip that lost power on its own comes back asleep: set it
          * up again and put the motors back (buttons.h). */
         if (tiles_buttons_check_pca9685(to_ms_since_boot(get_absolute_time()))) {

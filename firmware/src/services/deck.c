@@ -350,15 +350,6 @@ void tiles_deck_mode_keys(uint32_t now, bool deck_shown) {
             s_page = (uint8_t)(page < 0 ? 0 : page >= (int32_t)TILES_DECK_PAGES ? TILES_DECK_PAGES - 1u : page);
         }
     }
-    /* The volume pot's click records; shifted it undoes. */
-    if (tiles_controls_take_click(TILES_CONTROL_POT)) {
-        if (shift) {
-            tiles_controls_shift_used();
-            (void)tiles_deck_undo();
-        } else {
-            record_key();
-        }
-    }
     if (tiles_controls_take_metronome()) {
         s_metronome = !s_metronome;
     }

@@ -1,12 +1,16 @@
 #pragma once
 
-/* Pico 2 GPIO map and bus/device addresses for SENTIA TILES Rev A0.
- *
- * Source of truth: docs/hardware/sentia_tiles_board_map_v1.json and
- * SENTIA_TILES_FIRMWARE_HANDOFF.md. This file is a transcription: change
- * those first. */
+/* Pico 2 GPIO map and bus/device addresses, per board: Rev A0 (the
+ * pre-production units; docs/hardware/sentia_tiles_board_map_v1.json) or,
+ * built with TILES_BOARD_FIRST_EDITION, the First Edition
+ * (docs/hardware/first-edition.md, sentia_tiles_board_map_first_edition.json).
+ * A transcription: change those first. */
 
 #include <stdint.h>
+
+#ifndef TILES_BOARD_FIRST_EDITION
+#define TILES_BOARD_FIRST_EDITION 0
+#endif
 
 /* ---- DIN MIDI --------------------------------------------------------- */
 
@@ -39,6 +43,32 @@
 #define TILES_GPIO_GATE_PWM 12u         /* boot: low */
 #define TILES_GPIO_DAC_SYNC_N 13u       /* active-low chip select; boot: high (deselected) */
 
+#if TILES_BOARD_FIRST_EDITION
+/* ---- First Edition: the controls, the stereo out ------------------------
+ * The five keys, the encoder's push, the wheel's click and the jack sense
+ * are on the TCA9555 (TILES_I2C1_ADDR_KEYS_TCA9555, port 0). */
+
+#define TILES_BOARD_NAME "first-edition"
+#define TILES_GPIO_SHIFT_A 14u   /* the encoder's phases (PIO, B the next GPIO) */
+#define TILES_GPIO_SCROLL_A 16u  /* the wheel's phases (PIO, B the next GPIO) */
+#define TILES_GPIO_I2S_DIN 9u
+#define TILES_GPIO_I2S_BCK 18u   /* LRCK the next GPIO */
+#define TILES_GPIO_I2S_LRCK 19u
+#define TILES_GPIO_DAC_XSMT 28u  /* DAC mute + amp enable: low = off; hardware pull-down */
+#define TILES_GPIO_VOLUME_ADC 27u
+#define TILES_VOLUME_ADC_CHANNEL 1u
+
+/* Port 0 bits (active low; INT not wired: read once a pass). */
+#define TILES_KEYS_BIT_MINUS 0u
+#define TILES_KEYS_BIT_PLUS 1u
+#define TILES_KEYS_BIT_TRIANGLE 2u
+#define TILES_KEYS_BIT_DIAMOND 3u
+#define TILES_KEYS_BIT_SENTIA 4u  /* the square key */
+#define TILES_KEYS_BIT_SHIFT 5u   /* the encoder's push (net BTN_CIRCLE_LED) */
+#define TILES_KEYS_BIT_WHEEL 6u
+#define TILES_KEYS_BIT_JACK 7u    /* the phones jack's switched contact; polarity to verify */
+#else
+#define TILES_BOARD_NAME "rev-a0"
 /* ---- Function buttons (active low, hardware pullups) ------------------- */
 
 #define TILES_GPIO_SW6_CIRCLE 14u
@@ -47,6 +77,7 @@
 #define TILES_GPIO_SW4_DIAMOND 17u
 #define TILES_GPIO_SW2_RIGHT_CAPSULE 18u
 #define TILES_GPIO_SW1_LEFT_CAPSULE 19u
+#endif
 
 /* ---- Hazard / status pins ----------------------------------------------- */
 
@@ -67,11 +98,13 @@
 #define TILES_GPIO_PEDAL_ADC 26u
 #define TILES_PEDAL_ADC_CHANNEL 0u
 
+#if !TILES_BOARD_FIRST_EDITION
 /* ---- Unused pins (input, no pull) ---------------------------------------- */
 
 #define TILES_GPIO_UNUSED_9 9u
 #define TILES_GPIO_UNUSED_27 27u
 #define TILES_GPIO_UNUSED_28 28u
+#endif
 
 /* ---- I2C0 device addresses (Hall muxes + touch) -------------------------- */
 
@@ -94,6 +127,7 @@
 #define TILES_I2C1_ADDR_HAPTIC_PCA9685_1 0x40u
 #define TILES_I2C1_ADDR_HAPTIC_PCA9685_2 0x41u
 #define TILES_I2C1_ADDR_LED_MUX_TCA9554 0x20u
+#define TILES_I2C1_ADDR_KEYS_TCA9555 0x21u /* First Edition only */
 
 /* ---- Counts ---------------------------------------------------------------- */
 
@@ -102,4 +136,10 @@
 #define TILES_NUM_TOUCH_CONTROLLERS 2u
 #define TILES_NUM_HAPTIC_PWM_CONTROLLERS 2u
 #define TILES_NUM_LED_MUXES 3u
-#define TILES_NUM_FUNCTION_BUTTONS 6u
+#define TILES_NUM_FUNCTION_BUTTONS 6u /* the First Edition's sixth is the encoder's push, unlit */
+/* Underglow pixels: the First Edition adds the shift light after the four. */
+#if TILES_BOARD_FIRST_EDITION
+#define TILES_NUM_UNDERGLOW_CHAIN_PIXELS 5u
+#else
+#define TILES_NUM_UNDERGLOW_CHAIN_PIXELS 4u
+#endif

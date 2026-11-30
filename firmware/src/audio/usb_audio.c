@@ -7,9 +7,11 @@
 #include "diagnostics/fault.h"
 #include "fx.h"
 #include "fx_memory.h"
+#include "i2s_out.h"
 #include "midi_out.h"
 #include "sampler.h"
 #include "usb_device.h"
+#include "board_pins.h"
 
 #include "hardware/clocks.h"
 #include "hardware/structs/usb.h"
@@ -49,6 +51,17 @@ static uint32_t s_midi_words[MIDI_RING_WORDS];
 static tiles_spsc_t s_audio_ring; /* core 1 -> core 0 */
 static tiles_spsc_t s_midi_ring;  /* core 0 -> core 1 */
 static uint32_t s_drum_words[DRUM_RING_WORDS];
+/* What you hear's level from the volume knob (core 0 sets it): the jack on
+ * the First Edition, USB on Rev A0 (its only output; the First Edition's
+ * USB stays at full level for recording). */
+static volatile float s_out_gain = 1.0f;
+#if !TILES_BOARD_FIRST_EDITION
+static float s_usb_gain_now = 1.0f; /* core 1: where the USB copy's ramp is */
+#endif
+#if TILES_BOARD_FIRST_EDITION
+static bool s_i2s_ok;
+static uint32_t s_usb_dropped; /* blocks the USB copy had no room for */
+#endif
 static tiles_spsc_t s_drum_ring; /* core 0 -> core 1: slot | velocity << 8 */
 static bool s_started;
 static bool s_usb_on_core1;
@@ -149,6 +162,9 @@ static void core1_main(void) {
     tiles_fault_core1_arm(); /* the stress test holds core 1 for seconds */
     tiles_fx_memory_activate();
 #endif
+#if TILES_BOARD_FIRST_EDITION
+    s_i2s_ok = tiles_i2s_out_start();
+#endif
     s_usb_up = true;
     int32_t block[2u * RENDER_FRAMES];
     uint32_t window_start = time_us_32();
@@ -202,10 +218,48 @@ static void core1_main(void) {
             tiles_sampler_hit((uint8_t)word, (uint8_t)(word >> 8));
         }
         bool streaming = s_streaming;
+#if TILES_BOARD_FIRST_EDITION
+        /* The stereo out's clock paces the sound; USB gets a copy while a
+         * host listens (its packets of 47-49 absorb the two clocks' drift). */
+        int32_t *half = s_i2s_ok ? tiles_i2s_out_due() : NULL;
+        if (half != NULL) {
+            uint32_t t0 = time_us_32();
+            for (uint32_t at = 0; at < TILES_I2S_OUT_HALF_FRAMES; at += RENDER_FRAMES) {
+                int32_t *b = &half[2u * at];
+                tiles_audio_engine_render(b, RENDER_FRAMES);
+                if (streaming) {
+                    if (tiles_spsc_space(&s_audio_ring) >= 2u * RENDER_FRAMES) {
+                        (void)tiles_spsc_push(&s_audio_ring, (const uint32_t *)b, 2u * RENDER_FRAMES);
+                    } else {
+                        s_usb_dropped++;
+                    }
+                }
+                g_tiles_core1_beat++;
+                if (s_usb_on_core1) {
+                    run_usb_task();
+                }
+            }
+            tiles_i2s_out_done(half, s_out_gain);
+            busy_us += time_us_32() - t0;
+        } else if (s_i2s_ok) {
+            /* the stereo out paces the sound: wait for its next half */
+        } else
+#endif
         if (streaming) {
             uint32_t t0 = time_us_32();
             while (AUDIO_RING_WORDS - tiles_spsc_space(&s_audio_ring) < 2u * TARGET_FRAMES) {
                 tiles_audio_engine_render(block, RENDER_FRAMES);
+#if !TILES_BOARD_FIRST_EDITION
+                float to = s_out_gain, g = s_usb_gain_now, step = (to - g) * (1.0f / (float)RENDER_FRAMES);
+                if (to != 1.0f || g != 1.0f) {
+                    for (uint32_t i = 0; i < RENDER_FRAMES; i++) {
+                        g += step;
+                        block[2u * i] = (int32_t)((float)block[2u * i] * g);
+                        block[2u * i + 1u] = (int32_t)((float)block[2u * i + 1u] * g);
+                    }
+                    s_usb_gain_now = to;
+                }
+#endif
                 (void)tiles_spsc_push(&s_audio_ring, (const uint32_t *)block, 2u * RENDER_FRAMES);
                 g_tiles_core1_beat++;
                 if (s_usb_on_core1) {
@@ -225,6 +279,9 @@ static void core1_main(void) {
         }
         /* Not sleep_us(): its alarm is core 0's interrupt, its code in flash. */
         uint32_t wait = streaming ? 50u : s_usb_on_core1 ? 200u : 1000u;
+#if TILES_BOARD_FIRST_EDITION
+        wait = s_i2s_ok ? 50u : wait; /* a half lasts 1.33 ms: refilled well within it */
+#endif
         while (time_us_32() - now < wait) {
             tight_loop_contents();
         }
@@ -384,7 +441,25 @@ bool tiles_usb_audio_started(void) {
 }
 
 bool tiles_usb_audio_is_quiet(void) {
+#if TILES_BOARD_FIRST_EDITION
+    if (s_i2s_ok) {
+        return s_voices == 0u; /* the jack is always listening */
+    }
+#endif
     return !s_streaming || s_voices == 0u;
+}
+
+void tiles_usb_audio_set_output_level(float knob) {
+    knob = knob < 0.0f ? 0.0f : knob > 1.0f ? 1.0f : knob;
+    float gain = knob * knob * knob; /* a log-like taper from a linear knob: half way is -18 dB */
+#if TILES_BOARD_FIRST_EDITION
+    gain *= 0.5f; /* -6 dB at the top until the headphone output is measured (first-edition.md) */
+#endif
+    s_out_gain = gain;
+}
+
+uint32_t tiles_usb_audio_out_underruns(void) {
+    return tiles_i2s_out_underruns();
 }
 
 tiles_usb_audio_info_t tiles_usb_audio_get_info(void) {
@@ -441,10 +516,21 @@ bool tud_audio_tx_done_pre_load_cb(uint8_t rhport, uint8_t func_id, uint8_t ep_i
     }
     s_have_sof = true;
     s_last_sof = sof;
-    static int32_t packet[2u * FRAMES_PER_MS];
-    uint32_t got = tiles_spsc_pop(&s_audio_ring, (uint32_t *)packet, 2u * FRAMES_PER_MS) / 2u;
-    if (got < FRAMES_PER_MS) {
-        memset(&packet[2u * got], 0, (FRAMES_PER_MS - got) * 2u * sizeof(int32_t));
+    static int32_t packet[2u * TILES_AUDIO_MAX_PACKET_FRAMES];
+    uint32_t want = FRAMES_PER_MS;
+#if TILES_BOARD_FIRST_EDITION
+    /* The stereo out's clock fills the ring, the host's empties it: a frame
+     * more or less a packet keeps it near its target (an asynchronous endpoint). */
+    if (s_i2s_ok && s_warmup == 0u) {
+        uint32_t have = (AUDIO_RING_WORDS - tiles_spsc_space(&s_audio_ring)) / 2u;
+        want = have > TARGET_FRAMES + FRAMES_PER_MS ? FRAMES_PER_MS + 1u
+               : have + FRAMES_PER_MS < TARGET_FRAMES ? FRAMES_PER_MS - 1u
+                                                      : FRAMES_PER_MS;
+    }
+#endif
+    uint32_t got = tiles_spsc_pop(&s_audio_ring, (uint32_t *)packet, 2u * want) / 2u;
+    if (got < want) {
+        memset(&packet[2u * got], 0, (want - got) * 2u * sizeof(int32_t));
         if (s_warmup == 0u) {
             s_underruns++;
         }
@@ -452,7 +538,7 @@ bool tud_audio_tx_done_pre_load_cb(uint8_t rhport, uint8_t func_id, uint8_t ep_i
     if (s_warmup > 0u) {
         s_warmup--;
     }
-    (void)tud_audio_write(packet, (uint16_t)(FRAMES_PER_MS * 2u * sizeof(int32_t)));
+    (void)tud_audio_write(packet, (uint16_t)(want * 2u * sizeof(int32_t)));
     s_packets++;
     return true;
 }

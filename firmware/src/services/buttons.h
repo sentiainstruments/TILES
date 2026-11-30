@@ -1,7 +1,9 @@
 #pragma once
 
 /* Function keys (debounced 10 ms) and their LEDs, lit while held unless
- * standby or an override takes them. Owns both PCA9685s: haptics.c gets
+ * standby or an override takes them: GPIO on Rev A0, the TCA9555 on the
+ * First Edition (which also brings the wheel's click and the jack sense;
+ * its sixth key is the encoder's push, unlit). Owns both PCA9685s: haptics.c gets
  * them via tiles_buttons_pca9685_for_addr() (re-initializing would glitch
  * running motors). */
 
@@ -22,6 +24,16 @@ void tiles_buttons_scan(void);
 /* Debounced state for button 1-6 (SW1-SW6: "-", "+", triangle, diamond,
  * square, circle). False if out of range. */
 bool tiles_button_is_pressed(uint8_t button_id);
+
+/* Button 1-6 as it is right now, no debounce (the boot animation's
+ * triangle; the First Edition reads its expander for it). */
+bool tiles_button_raw_pressed(uint8_t button_id);
+
+/* The First Edition's phones jack sense, debounced (its polarity is still
+ * to be verified with a plug); false on Rev A0. The keys' expander reads
+ * that failed since boot (0 on Rev A0). */
+bool tiles_buttons_jack_sense(void);
+uint32_t tiles_buttons_keys_read_fails(void);
 
 /* ---- Standby animation hooks ----------------------------------------------
  * true: scan stops writing LEDs (keys still read) for
