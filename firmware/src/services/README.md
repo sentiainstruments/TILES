@@ -190,9 +190,13 @@ steps, its notes keeping their offset, length and velocity.
 navigation"; `op_mode.c`'s navigation, `controls.h`, `shift_light.h`): it
 boots into Play (melodic). Triangle's click is Home, again back; held, the
 layout menu (each track remembers its layout). Shift + encoder browses
-Play, Home, Mix, Sound, Effects, Clock. The wheel is Change (Macro 2, the
-selected track's level; on Clock 0.1 BPM) or, clicked, Select (home's
-rows, a tape's pages, else the track); shift + wheel the tempo. The
+Play, Home, Mix, Sound, Effects, Clock: each detent previews the next (a
+screen a column, Play on the left; its colour sweeps across in the turn's
+direction and leaves its column lit), letting go of shift lands there.
+The wheel is Change (Macro 2, the selected track's level; on Clock 0.1
+BPM) or, clicked, Select (home's rows, a tape's pages, else the track);
+what Select moves blinks, 400 ms on and off: Home's scene column, the
+page, Mix's column, elsewhere the underglow. Shift + wheel the tempo. The
 encoder is Macro 3 (the track's reverb and delay sends; on Clock 1 BPM; a
 held step's pitch). Shift + "+"/"-" record and undo; in a tape's steps
 "-" stops at once and keeps the place ("-" twice: back to the
@@ -202,7 +206,8 @@ quarters, shift + a column mutes. Clock: a tap-tempo pad and the
 metronome's. The shift light: white shift, orange count-in, red
 recording, green playing (on the beat), magenta asleep. Rev A0 takes the
 wheel, encoder and volume from `../../../tools/controls/`; circle is the
-push and shows the light. INFO `nav=` says the screen.
+push and shows the light. INFO `nav=` says the screen, `track=` the selected track, `preview=` the
+screen a held shift would land on.
 
 Layouts play the selected slot's synth track (the engine's live track);
 the notes held together are that tape's brush, what a new step plays. A

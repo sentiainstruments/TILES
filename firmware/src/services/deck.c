@@ -94,6 +94,8 @@ static bool s_edit_fresh; /* the first note pressed replaces the step's */
 static float s_edit_depth;
 static uint8_t s_preview[TILES_NUM_PADS]; /* the note a pad sounds in a step edit, or NONE */
 static bool s_metronome;
+static bool s_select;  /* the wheel's Select: what it moves blinks */
+#define CURSOR_MS 400u /* on, then off, in step with the underglow's (lighting.c) */
 
 /* Each track's level (the engine's track levels; track 4: the drums). */
 #define LEVEL_STEP 0.04f        /* a wheel detent: 25 from silent to full */
@@ -767,6 +769,10 @@ static void set_px(float frame[][3], uint8_t r, uint8_t c, const float *rgb, flo
     px[2] = rgb[2] * level;
 }
 
+static bool cursor_on(uint32_t now) {
+    return (now / CURSOR_MS) % 2u == 0u;
+}
+
 static void render_home(float frame[][3], uint32_t now) {
     bool blink = (now / 150u) % 2u == 0u;
     for (uint8_t r = 0; r < ROWS; r++) {
@@ -805,7 +811,11 @@ static void render_home(float frame[][3], uint32_t now) {
                 px[2] += 0.12f;
             }
         }
-        set_px(frame, r, COLS - 1u, k_white, row_plays ? 0.6f : 0.12f);
+        float scene = row_plays ? 0.6f : 0.12f;
+        if (s_select) {
+            scene = !cursor_on(now) ? 0.0f : scene < 0.5f ? 0.5f : scene; /* Select moves the rows */
+        }
+        set_px(frame, r, COLS - 1u, k_white, scene);
     }
     if ((int32_t)(s_level_shown_until - now) > 0) {
         /* The selected track's level, a meter up its column. */
@@ -864,7 +874,7 @@ static void render_steps(float frame[][3], uint32_t now) {
         for (uint8_t c = 4u; c < COLS; c++) {
             uint8_t page = (uint8_t)(r * 2u + (c - 4u));
             bool on = (t->pages_on >> page) & 1u;
-            float level = page == s_page ? 1.0f : on ? 0.3f : 0.04f;
+            float level = page != s_page ? (on ? 0.3f : 0.04f) : s_select && !cursor_on(now) ? 0.0f : 1.0f;
             if (head != TILES_DECK_NONE && head / TILES_DECK_PAGE_STEPS == page && page != s_page) {
                 level = 0.45f * breathe(now); /* the head's page, pulsing */
             }
@@ -884,7 +894,7 @@ static void render_drums(float frame[][3]) {
 
 /* Mix: each column its level as a bar from the bottom (the selected one
  * brighter), muted ones a dim red. */
-static void render_mix(float frame[][3]) {
+static void render_mix(float frame[][3], uint32_t now) {
     for (uint8_t c = 0; c < TILES_DECK_TRACKS; c++) {
         float level = s_mix_level[c];
         for (uint8_t r = 0; r < ROWS; r++) {
@@ -893,7 +903,8 @@ static void render_mix(float frame[][3]) {
             if (s_muted[c]) {
                 set_px(frame, r, c, k_red, fill > 0.0f ? 0.18f : 0.0f);
             } else {
-                set_px(frame, r, c, k_track_rgb[c], fill * (c == s_track ? 1.0f : 0.45f));
+                float k = c != s_track ? 0.45f : s_select && !cursor_on(now) ? 0.0f : 1.0f;
+                set_px(frame, r, c, k_track_rgb[c], fill * k);
             }
         }
     }
@@ -922,7 +933,7 @@ void tiles_deck_mode_render(uint32_t now) {
     } else if (s_screen == SCREEN_STEPS) {
         render_steps(frame, now);
     } else if (s_screen == SCREEN_MIX) {
-        render_mix(frame);
+        render_mix(frame, now);
     } else if (s_screen == SCREEN_CLOCK) {
         render_clock(frame, now);
     } else {
@@ -966,17 +977,34 @@ uint8_t tiles_deck_mode_screen(void) {
     return s_screen;
 }
 
-void tiles_deck_mode_select(int16_t detents) {
-    if (s_screen == SCREEN_HOME) {
+void tiles_deck_mode_select(int16_t detents, bool shown) {
+    if (shown && s_screen == SCREEN_HOME) {
         int32_t base = (int32_t)s_row_base + detents * (int32_t)ROWS;
         s_row_base = (uint8_t)(base < 0 ? 0 : base > (int32_t)(TILES_DECK_ROWS - ROWS) ? TILES_DECK_ROWS - ROWS : base);
-    } else if (s_screen == SCREEN_STEPS) {
+    } else if (shown && s_screen == SCREEN_STEPS) {
         int32_t page = (int32_t)s_page + detents;
         s_page = (uint8_t)(page < 0 ? 0 : page >= (int32_t)TILES_DECK_PAGES ? TILES_DECK_PAGES - 1u : page);
     } else {
         int32_t t = ((int32_t)s_track + detents) % (int32_t)TILES_DECK_TRACKS;
         select_slot((uint8_t)(t < 0 ? t + (int32_t)TILES_DECK_TRACKS : t), s_row);
     }
+}
+
+void tiles_deck_mode_set_select(bool on) {
+    s_select = on;
+}
+
+bool tiles_deck_mode_draws_cursor(void) {
+    return s_screen == SCREEN_HOME || s_screen == SCREEN_MIX || (s_screen == SCREEN_STEPS && s_open != TILES_DECK_NONE);
+}
+
+void tiles_deck_mode_screen_rgb(uint8_t screen, float rgb[3]) {
+    const float *c = screen == SCREEN_HOME                            ? k_white
+                     : screen == SCREEN_MIX || screen == SCREEN_CLOCK ? k_mix_rgb
+                                                                      : k_track_rgb[TILES_DECK_DRUMS];
+    rgb[0] = c[0];
+    rgb[1] = c[1];
+    rgb[2] = c[2];
 }
 
 void tiles_deck_mode_nudge_level(int16_t detents, float step) {

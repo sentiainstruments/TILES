@@ -268,6 +268,12 @@ static tiles_rgb01_t s_show_rgb[TILES_NUM_PADS];
 static tiles_rgb01_t s_show_written[TILES_NUM_PADS];
 static bool s_show_written_valid[TILES_NUM_PADS];
 static tiles_rgb01_t s_show_underglow;
+/* The screens' preview (op_mode.c's ring): drawn in the show's buffers,
+ * under it (the show takes them over and clears them). */
+static bool s_preview_active;
+/* Select's cursor: the underglow on, then off, this long each. */
+#define UNDERGLOW_BLINK_MS 400u
+static bool s_underglow_blink, s_underglow_blink_off;
 /* Whether a crash/debug/pattern/capture override owned the underglow last
  * frame (restore on release; see tiles_lighting_service()). */
 static bool s_underglow_override_was_active;
@@ -500,6 +506,9 @@ static tiles_rgb01_t pad_look_rgb(uint8_t pad_index) {
     if (s_show_active) {
         return s_show_rgb[pad_index];
     }
+    if (s_preview_active) {
+        return s_show_rgb[pad_index];
+    }
     if (s_standby_active) {
         return standby_pad_rgb(pad_index, to_ms_since_boot(get_absolute_time()));
     }
@@ -624,8 +633,8 @@ static bool service_standby_frame(uint32_t now_ms) {
     return any;
 }
 
-/* Under the show: up to SHOW_WRITES_PER_PASS pads whose colour changed most
- * since written. True if it wrote any. */
+/* Under the show or the preview: up to SHOW_WRITES_PER_PASS pads whose
+ * colour changed most since written. True if it wrote any. */
 static bool service_show_frame(void) {
     bool any = false;
     for (uint8_t n = 0; n < SHOW_WRITES_PER_PASS; n++) {
@@ -701,7 +710,7 @@ static void write_pad(uint8_t pad_index /* 0-23 */) {
     s_pad_fx_shown[pad_index] = pad_fx_active(pad_index);
     s_pad_written_ms[pad_index] = to_ms_since_boot(get_absolute_time());
     tiles_rgb01_t desired = pad_desired_rgb(pad_index);
-    if (s_show_active) {
+    if (s_show_active || s_preview_active) {
         s_show_written[pad_index] = desired;
         s_show_written_valid[pad_index] = true;
     } else if (s_standby_active) {
@@ -712,7 +721,7 @@ static void write_pad(uint8_t pad_index /* 0-23 */) {
     if (s_test_white_level != 0u) {
         pixel = tiles_sk6805_pack_rgb(s_test_white_level, s_test_white_level, s_test_white_level);
     } else {
-        if (!s_show_active) {
+        if (!s_show_active && !s_preview_active) {
             desired = apply_pad_fx(pad_index, desired);
         }
         float scale = (float)static_ceiling_level() * led_intensity();
@@ -831,7 +840,7 @@ static void write_underglow(void) {
     uint32_t pixels[TILES_NUM_UNDERGLOW_CHAIN_PIXELS];
     for (uint8_t i = 0; i < TILES_LIGHTING_NUM_UNDERGLOW_PIXELS; i++) {
         const tiles_rgb01_t *c = s_show_active ? &s_show_underglow : &s_underglow_rgb[i];
-        float k = led_intensity();
+        float k = s_underglow_blink_off && !s_show_active ? 0.0f : led_intensity();
         pixels[i] = tiles_sk6805_pack_rgb(underglow_channel_level(c->r * k), underglow_channel_level(c->g * k),
                                            underglow_channel_level(c->b * k));
     }
@@ -858,7 +867,7 @@ static void set_pad_press_internal(uint8_t logical_pad, float press_0_to_1) {
     /* Write now instead of waiting up to ~24 loop passes for the round-robin,
      * so touch feels immediate. The round-robin keeps running in the
      * background. */
-    if (s_initialized) {
+    if (s_initialized && !s_preview_active) {
         write_pad(pad_index);
     }
 }
@@ -1009,9 +1018,22 @@ void tiles_lighting_service(void) {
     /* Button LEDs follow the LED intensity (no-op unless it changed). */
     tiles_buttons_set_led_intensity(led_intensity());
 
+    uint32_t now_ms = to_ms_since_boot(get_absolute_time());
+    bool blink_off = s_underglow_blink && (now_ms / UNDERGLOW_BLINK_MS) % 2u != 0u;
+    if (blink_off != s_underglow_blink_off) {
+        s_underglow_blink_off = blink_off;
+        if (!underglow_override_active) {
+            write_underglow();
+        }
+    }
+
+    if (s_preview_active) {
+        (void)service_show_frame();
+        return;
+    }
+
     /* One pad write per pass: a pad showing pressure hue / bend dimming (or
      * one that just stopped) that's due, taking turns; else the round-robin. */
-    uint32_t now_ms = to_ms_since_boot(get_absolute_time());
     update_pad_fx(now_ms);
     for (uint8_t n = 0; n < TILES_NUM_PADS; n++) {
         uint8_t i = (uint8_t)((s_live_cursor + n) % TILES_NUM_PADS);
@@ -1085,6 +1107,30 @@ void tiles_lighting_set_show_active(bool active) {
     /* Off: the underglow as its owner left it; the pads come back on the
      * round-robin. */
     write_underglow();
+}
+
+void tiles_lighting_set_preview_active(bool active) {
+    if (active == s_preview_active) {
+        return;
+    }
+    s_preview_active = active;
+    if (s_show_active) {
+        return; /* the show's buffers are the show's */
+    }
+    for (uint8_t i = 0; i < TILES_NUM_PADS; i++) {
+        s_show_written_valid[i] = false;
+        s_standby_written_valid[i] = false; /* a standby screen repaints after */
+    }
+}
+
+void tiles_lighting_set_preview_pad_rgb(uint8_t logical_pad, float r, float g, float b) {
+    if (s_preview_active && !s_show_active && logical_pad >= 1u && logical_pad <= TILES_NUM_PADS) {
+        s_show_rgb[logical_pad - 1u] = (tiles_rgb01_t){clamp01(r), clamp01(g), clamp01(b)};
+    }
+}
+
+void tiles_lighting_set_underglow_blink(bool on) {
+    s_underglow_blink = on; /* the next service pass starts or ends it */
 }
 
 void tiles_lighting_set_show_pad_rgb(uint8_t logical_pad, float r, float g, float b) {

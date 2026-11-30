@@ -2125,10 +2125,16 @@ static void sound_menu_close(void); /* with the diamond, below */
 /* ---- Navigation (standalone; standalone-recorder.md, "Controls and
  * navigation") ----------------------------------------------------------
  * Triangle's click goes Home and back, held it opens the layout menu;
- * shift + the encoder browses Play, Home, Mix, Sound, Effects and Clock;
- * the wheel is Change (Macro 2, the track's level) or, clicked, Select;
- * the encoder is Macro 3 (the track's space). */
+ * shift + the encoder browses Play, Home, Mix, Sound, Effects and Clock
+ * (a preview each detent, landing when shift lets go); the wheel is
+ * Change (Macro 2, the track's level) or, clicked, Select (its selection
+ * blinks); the encoder is Macro 3 (the track's space). */
 enum { NAV_PLAY = 0, NAV_HOME, NAV_MIX, NAV_SOUND, NAV_EFFECTS, NAV_CLOCK, NAV_SCREENS };
+#define NAV_NONE (-1)
+_Static_assert(NAV_SCREENS == TILES_GRID_MAX_COL, "a screen a column on the preview");
+#define NAV_SWEEP_COL_MS 30u   /* the sweep's front, a column at a time (first guess) */
+#define NAV_SWEEP_FADE_MS 150u /* behind it, down to the card */
+#define NAV_CARD_DIM 0.1f      /* a card's other columns */
 #define TRIANGLE_HOLD_MS 400u
 #define SPACE_STEP 0.03f    /* Macro 3: the reverb and delay sends a detent */
 #define LEVEL_FINE 0.02f    /* Macro 2 on Mix, finer than its pads' quarter steps */
@@ -2138,6 +2144,10 @@ static tiles_op_mode_t s_track_layout[5] = {OP_MODE_MELODIC, OP_MODE_MELODIC, OP
                                             OP_MODE_DECK};
 static tiles_op_mode_t s_nav_back = OP_MODE_MELODIC; /* where Home's second click goes */
 static bool s_wheel_select;
+static int s_nav_pending = NAV_NONE; /* the screen letting go of shift lands on */
+static int s_nav_from;               /* the card the sweep leaves */
+static bool s_nav_forward;
+static uint32_t s_nav_turn_ms;
 static bool s_triangle_held_fired;
 static uint32_t s_triangle_down_ms;
 
@@ -2257,14 +2267,76 @@ static void nav_space(int16_t detents) {
     }
 }
 
+/* A screen's colour on its preview card. */
+static void nav_screen_rgb(int screen, float rgb[3]) {
+    uint8_t t = tiles_deck_mode_track();
+    if (screen == NAV_PLAY && t < 4u) {
+        slot_underglow(slot_for(s_track_layout[t], false), &rgb[0], &rgb[1], &rgb[2]);
+    } else if (screen == NAV_SOUND || screen == NAV_EFFECTS) {
+        tiles_sound_menu_rgb(screen == NAV_EFFECTS, rgb);
+    } else {
+        tiles_deck_mode_screen_rgb(screen == NAV_PLAY    ? TILES_DECK_SCREEN_DRUMS
+                                   : screen == NAV_HOME  ? TILES_DECK_SCREEN_HOME
+                                   : screen == NAV_CLOCK ? TILES_DECK_SCREEN_CLOCK
+                                                         : TILES_DECK_SCREEN_MIX,
+                                   rgb);
+    }
+}
+
+/* The preview: a screen a column, Play to Clock from the left. A turn's
+ * sweep crosses the grid in the next screen's colour, leaving its card:
+ * its column lit, the rest dim. */
+static void nav_preview_render(uint32_t now) {
+    float to[3], from[3];
+    nav_screen_rgb(s_nav_pending, to);
+    nav_screen_rgb(s_nav_from, from);
+    uint32_t age = now - s_nav_turn_ms;
+    for (uint8_t c = 0; c < (uint8_t)NAV_SCREENS; c++) {
+        uint32_t at = NAV_SWEEP_COL_MS * (s_nav_forward ? c : (uint8_t)NAV_SCREENS - 1u - c);
+        bool reached = age >= at;
+        const float *rgb = reached ? to : from;
+        float level = c == (uint8_t)(reached ? s_nav_pending : s_nav_from) ? 1.0f : NAV_CARD_DIM;
+        if (reached && age - at < NAV_SWEEP_FADE_MS) {
+            level += (1.0f - level) * (1.0f - (float)(age - at) / (float)NAV_SWEEP_FADE_MS);
+        }
+        for (uint8_t r = 1u; r <= TILES_GRID_MAX_ROW; r++) {
+            tiles_lighting_set_preview_pad_rgb(board_pad_for_row_col(r, (uint8_t)(c + 1u)), rgb[0] * level,
+                                               rgb[1] * level, rgb[2] * level);
+        }
+    }
+}
+
+/* Navigation can't run (a menu, the Feel menu, sleep, controller mode):
+ * the preview goes and Select stops blinking. */
+static void nav_idle(void) {
+    if (s_nav_pending != NAV_NONE) {
+        s_nav_pending = NAV_NONE;
+        tiles_lighting_set_preview_active(false);
+    }
+    tiles_lighting_set_underglow_blink(false);
+}
+
 static void nav_scan(void) {
     bool shift = tiles_controls_shift();
+    uint32_t now = to_ms_since_boot(get_absolute_time());
+    if (!shift && s_nav_pending != NAV_NONE) {
+        int to = s_nav_pending;
+        nav_idle();
+        if (to != nav_screen_now()) {
+            nav_go(to);
+        }
+    }
     int16_t e = tiles_controls_take_turns(TILES_CONTROL_ENC);
     if (e != 0) {
         if (shift) {
             tiles_controls_shift_used();
-            int next = (nav_screen_now() + e) % (int)NAV_SCREENS;
-            nav_go(next < 0 ? next + (int)NAV_SCREENS : next);
+            int from = s_nav_pending != NAV_NONE ? s_nav_pending : nav_screen_now();
+            int next = (from + e) % (int)NAV_SCREENS;
+            s_nav_from = from;
+            s_nav_pending = next < 0 ? next + (int)NAV_SCREENS : next;
+            s_nav_forward = e > 0;
+            s_nav_turn_ms = now;
+            tiles_lighting_set_preview_active(true);
         } else if (s_active_mode == OP_MODE_DECK && tiles_deck_mode_step_held()) {
             tiles_deck_mode_turn_step(e); /* a held step's pitch: the one place it isn't Macro 3 */
         } else if (nav_screen_now() == NAV_CLOCK) {
@@ -2273,8 +2345,12 @@ static void nav_scan(void) {
             nav_space(e);
         }
     }
+    if (s_nav_pending != NAV_NONE) {
+        nav_preview_render(now);
+    }
     if (tiles_controls_take_click(TILES_CONTROL_WHEEL)) {
         s_wheel_select = !s_wheel_select;
+        tiles_deck_mode_set_select(s_wheel_select);
     }
     int16_t w = tiles_controls_take_turns(TILES_CONTROL_WHEEL);
     if (w != 0) {
@@ -2284,9 +2360,12 @@ static void nav_scan(void) {
             nav_tempo((float)-w);
         } else if (s_wheel_select) {
             uint8_t before = tiles_deck_mode_track();
-            tiles_deck_mode_select(w);
-            if (tiles_deck_mode_track() != before && nav_screen_now() == NAV_PLAY) {
+            tiles_deck_mode_select(w, s_active_mode == OP_MODE_DECK && !tiles_sound_menu_is_open());
+            uint8_t t = tiles_deck_mode_track();
+            if (t != before && nav_screen_now() == NAV_PLAY) {
                 nav_play(); /* the next track in its own layout */
+            } else if (t != before && t < 4u) {
+                tiles_sound_menu_set_track(t); /* a no-op unless it's open */
             }
         } else if (nav_screen_now() == NAV_CLOCK) {
             nav_tempo(0.1f * (float)-w);
@@ -2294,6 +2373,8 @@ static void nav_scan(void) {
             tiles_deck_mode_nudge_level((int16_t)-w, nav_screen_now() == NAV_MIX ? LEVEL_FINE : LEVEL_COARSE);
         }
     }
+    bool deck_cursor = s_active_mode == OP_MODE_DECK && !tiles_sound_menu_is_open() && tiles_deck_mode_draws_cursor();
+    tiles_lighting_set_underglow_blink(s_wheel_select && !deck_cursor);
 }
 
 static void set_active_mode(tiles_op_mode_t mode) {
@@ -3604,6 +3685,9 @@ void tiles_op_mode_scan(void) {
         tiles_buttons_set_override_led(TILES_TRIANGLE_BUTTON_ID, 0.0f);
     }
 
+    if (!tiles_device_mode_is_standalone() || s_menu_visible || s_scale_menu_visible || other_feature_owns_input()) {
+        nav_idle();
+    }
     if (other_feature_owns_input()) {
         /* Keep edge tracking current so a held button or touch isn't read as new
          * when control returns. */
@@ -3840,8 +3924,9 @@ bool tiles_op_mode_melodic_harmonics_may_play(void) {
 
 void tiles_op_mode_nav_info(char *out, uint32_t size) {
     static const char *const k_screens[NAV_SCREENS] = {"play", "home", "mix", "sound", "effects", "clock"};
-    snprintf(out, size, "nav=%s mode=%u menu=%u wheel=%s", k_screens[nav_screen_now()], (unsigned)s_active_mode,
-             s_menu_visible ? 1u : 0u, s_wheel_select ? "select" : "change");
+    snprintf(out, size, "nav=%s mode=%u menu=%u wheel=%s track=%u preview=%s", k_screens[nav_screen_now()],
+             (unsigned)s_active_mode, s_menu_visible ? 1u : 0u, s_wheel_select ? "select" : "change",
+             (unsigned)tiles_deck_mode_track() + 1u, s_nav_pending == NAV_NONE ? "-" : k_screens[s_nav_pending]);
 }
 
 void tiles_op_mode_set_phase_lock(bool on) {

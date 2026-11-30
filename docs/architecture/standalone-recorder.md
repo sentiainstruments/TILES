@@ -137,7 +137,11 @@ press away.
 | Pressure | **Macro 1** | - |
 | Volume knob | the output level (read by the chip, applied before I2S) | - |
 
-Select shows its selection blinking, like an old phone's cursor. The
+As built (2026-11-30): the preview lays the six screens out as the six
+columns, Play on the left, and the card it leaves lights its screen's
+column. Select shows its selection blinking, like an old phone's cursor
+(as built: Home's scene column, the open page, Mix's column, elsewhere
+the underglow). The
 selected track is one choice everywhere: Select in any screen, or a touch
 on Home, and the layouts, the sound menu and the macros follow it.
 

@@ -150,6 +150,21 @@ void tiles_sound_menu_close(void) {
     s_open = false;
 }
 
+void tiles_sound_menu_set_track(uint8_t track) {
+    if (s_open && track % 4u != s_track) {
+        preview_off();
+        s_track = (uint8_t)(track % 4u);
+        load_track();
+    }
+}
+
+void tiles_sound_menu_rgb(bool effects, float rgb[3]) {
+    const float *c = effects ? k_fx_rgb[0] : k_page_rgb[s_page][0];
+    rgb[0] = c[0];
+    rgb[1] = c[1];
+    rgb[2] = c[2];
+}
+
 bool tiles_sound_menu_is_open(void) {
     return s_open;
 }

@@ -71,9 +71,15 @@ void tiles_deck_mode_home(void);
 /* Shows a screen (steps: the selected tape's); which one shows. */
 void tiles_deck_mode_show(uint8_t screen);
 uint8_t tiles_deck_mode_screen(void);
-/* The wheel's Select: home's rows (four at a time), a tape's pages, else
- * the selected track (wrapping; the layouts play it). */
-void tiles_deck_mode_select(int16_t detents);
+/* The wheel's Select: home's rows (four at a time) and a tape's pages
+ * while `shown`, else the selected track (wrapping; the layouts play it). */
+void tiles_deck_mode_select(int16_t detents, bool shown);
+/* Select is on: Home's row column, the open page or Mix's track blinks. */
+void tiles_deck_mode_set_select(bool on);
+/* The screen shows Select's cursor itself (else the underglow blinks). */
+bool tiles_deck_mode_draws_cursor(void);
+/* A screen's colour (Home white, Mix and Clock periwinkle, the drums'). */
+void tiles_deck_mode_screen_rgb(uint8_t screen, float rgb[3]);
 /* Macro 2's default: the selected track's level, `step` a detent. */
 void tiles_deck_mode_nudge_level(int16_t detents, float step);
 /* A step held: the encoder's turns are its pitch, in the scale. */

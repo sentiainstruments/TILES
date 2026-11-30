@@ -18,6 +18,10 @@ void tiles_sound_menu_open(bool effects, uint8_t track);
 void tiles_sound_menu_close(void);
 bool tiles_sound_menu_is_open(void);
 bool tiles_sound_menu_is_effects(void);
+/* While open: shows track 0-3 (the wheel's Select). */
+void tiles_sound_menu_set_track(uint8_t track);
+/* The menu's colour: the sound page's first row, or the effects' first. */
+void tiles_sound_menu_rgb(bool effects, float rgb[3]);
 
 /* Every op_mode scan while open: input, then the pads, keys and underglow. */
 void tiles_sound_menu_scan(uint32_t now_ms);

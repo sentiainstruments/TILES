@@ -10670,3 +10670,23 @@ that menu opens with 2 seconds of hold not more."
   `get_state()`'s side effect (its `start_edge` is the sequencers'), for
   the effects' beat-locked pump.
 
+## 2026-11-30: the screens' preview and Select's cursor
+
+- **Shift + encoder previews.** Each detent no longer jumps: it shows the
+  next screen as a card (a screen a column, Play on the left, the card's
+  column lit), the next screen's colour sweeping across in the turn's
+  direction (30 ms a column, fading over 150 ms; first guesses). Letting
+  go of shift lands there. Drawn in a lighting layer under the show,
+  sharing the show's buffers: a separate layer overflowed RAM.
+- **Select blinks** what the wheel moves (Home's scene column, the open
+  page, Mix's column; elsewhere the underglow), 400 ms on and off.
+- **Select in Play moved the Deck's hidden rows.** The Deck keeps its
+  last screen while a layout shows, so Select scrolled Home's rows
+  instead of the track. It now moves rows and pages only while the Deck
+  is on the pads, else the track; an open sound menu follows it.
+- **First Edition: the shift light never reached the pixel.** Its write
+  sat in the debug-mode underglow (past the end of a four-pixel array)
+  instead of the normal underglow write. Rev A0 has no fifth pixel and
+  wasn't affected.
+- **RAM:** ~300 bytes free above the 2 KB heap on Rev A0; it was that
+  tight before this change.
