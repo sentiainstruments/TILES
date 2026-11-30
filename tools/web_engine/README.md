@@ -1,0 +1,27 @@
+# Web engine: TILES's sound engine in a browser
+
+The board's own audio engine (`firmware/src/audio`), built to WebAssembly
+so a web page plays every factory sound exactly as TILES does: the sound
+preview on start.sentiainstruments.com, embedded in sentiainstruments.com.
+
+```
+tools/web_engine/build.sh            # -> dist/web_engine/tiles_engine.wasm (~140 KB)
+node tools/web_engine/check.mjs      # every sound loads and sounds (headless)
+```
+
+Needs [wasi-sdk](https://github.com/WebAssembly/wasi-sdk) (here
+`~/opt/wasi-sdk-34.0-arm64-macos`; `WASI_SDK` points elsewhere). The
+module imports nothing: a page instantiates it, calls `_initialize` then
+`te_init`, and in an AudioWorklet (48 kHz) calls `te_render(128)` each
+block, reading interleaved stereo floats from the returned pointer.
+
+| Call | Does |
+|---|---|
+| `te_set_patch(track, slot)` | track 0-3 plays factory slot 0-95 (its wavetable built at once) |
+| `te_midi(status, d1, d2)` | one channel message as TILES sends them: MPE notes on channels 2-9 (`0x91`...) with per-note pressure (`0xD_`) and bend (`0xE_`, 12 semitones), on the live track |
+| `te_name(slot)` | a pointer to the slot's name (empty: no sound) |
+| `te_set_fx(target, param, v)` | an effect send or setting, 0-1 (`fx.h`) |
+| `te_voices()` | voices sounding |
+
+Slot 18 (scatter) plays a drum slot's sample, which the page doesn't
+have: it stays silent.
