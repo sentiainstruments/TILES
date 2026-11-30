@@ -22,7 +22,7 @@ picks another port; `TILES_SERIAL` a board when several are connected.
 | Encoder | its turn; its push is shift, held; a double click is the metronome. Circle on the unit is the same push |
 | Shift light | the colour the First Edition's pixel shows: white shift, orange count-in, red recording, green playing (flashing on the beat), Sentia magenta asleep. On the unit, circle's LED shows it by brightness |
 | Volume | the knob's level, 0-100 % (on these units it sets USB, their only output) |
-| Listen | TILES's USB audio played on this computer: the browser opens TILES as an audio input (it asks once to use it as a microphone) and plays it out, with no processing, stereo, and a level meter a side. Standalone mode only (controller mode has no USB audio). Expect tens of ms behind the pads: it's for hearing the sounds, not for timing |
+| Listen | TILES's USB audio played on this computer: the browser opens TILES as an audio input (it asks once to use it as a microphone) and plays it out, with no processing, stereo, and a level meter a side. Standalone mode only (controller mode has no USB audio). Expect tens of ms behind the pads: it's for hearing the sounds, not for timing. Use Chrome or Safari: an app's built-in browser pane has no audio inputs |
 
 Scroll or drag on the wheel or the encoder to turn it; click either for
 its click or push. Keys: up/down the wheel, Enter its click, `[` `]` the

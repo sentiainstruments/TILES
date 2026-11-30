@@ -366,7 +366,14 @@ function drawMeters() {
 listenBtn.addEventListener("click", async () => {
   if (ctx) { listenStop(); return; }
   try { await listenStart(); }
-  catch (e) { listenStop(); listenT.textContent = "Couldn't open the input: " + (e.message || e.name) + "."; }
+  catch (e) {
+    listenStop();
+    // Embedded browsers (the Claude app's pane) have no audio inputs: a real one does.
+    const blocked = !navigator.mediaDevices || ["NotAllowedError", "NotSupportedError", "SecurityError"].includes(e.name);
+    listenT.textContent = blocked
+      ? `This browser won't open audio inputs here. Open ${location.origin} in Chrome or Safari and allow the microphone.`
+      : "Couldn't open the input: " + (e.message || e.name) + ".";
+  }
 });
 inputSel.addEventListener("change", async () => { if (ctx) { listenStop(); await listenStart().catch(() => listenStop()); } });
 navigator.mediaDevices.addEventListener("devicechange", () => { if (ctx) fillInputs().catch(() => {}); });
