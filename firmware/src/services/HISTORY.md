@@ -10759,4 +10759,12 @@ that menu opens with 2 seconds of hold not more."
   melodic grid. It now lights each pad as melodic does
   (`tiles_lighting_melodic_rest_rgb()`: the colour scheme, roots, gaps),
   the step's notes white; a drum tape keeps its drum pads.
+- Then the owner: "holding latches the step into melodic mode and only
+  on release of the selected melody or chord it releases back and on tap
+  it previews the sound". The held step now latches the grid: a tap
+  there only sounds its note; a note or chord held PICK_MS (250 ms, a
+  first guess) is picked, and when the last of it is let go it replaces
+  the step's notes (velocity from the deepest press) and the steps come
+  back. Tapping the held step again leaves without a change (a way out,
+  proposed with it).
 

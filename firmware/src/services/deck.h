@@ -82,7 +82,7 @@ bool tiles_deck_mode_draws_cursor(void);
 void tiles_deck_mode_screen_rgb(uint8_t screen, float rgb[3]);
 /* Macro 2's default: the selected track's level, `step` a detent. */
 void tiles_deck_mode_nudge_level(int16_t detents, float step);
-/* A step held: the encoder's turns are its pitch, in the scale. */
+/* A held step's grid is up (latched): the encoder's turns are its pitch, in the scale. */
 bool tiles_deck_mode_step_held(void);
 void tiles_deck_mode_turn_step(int16_t detents);
 void tiles_deck_mode_toggle_metronome(void);
