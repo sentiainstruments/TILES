@@ -47,6 +47,10 @@ bool tiles_op_mode_melodic_harmonics_may_play(void);
  * since reading a menu takes no touch. */
 bool tiles_op_mode_has_menu_open(void);
 
+/* Navigation as INFO shows it: the screen, the active mode, the menu, the
+ * wheel's state (standalone-recorder.md, "Controls and navigation"). */
+void tiles_op_mode_nav_info(char *out, uint32_t size);
+
 
 
 /* Melodic echo layers: 0 = the main TILES DISPLAY (any channel but 2),

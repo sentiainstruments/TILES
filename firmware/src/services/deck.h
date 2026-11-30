@@ -6,17 +6,18 @@
  * pads and keys, the tracks' notes, the clock, recording from a layout.
  *
  * Home: columns 1-4 the synth tracks, 5 the drums, 6 the scenes; rows are
- * tape slots 1-4 ("-"/"+": 5-8). Tap a tape: it starts or stops at the
+ * tape slots 1-4 (the wheel in Select: 5-8). Tap a tape: it starts or stops at the
  * next bar (nothing playing: the clock starts with it). Hold 1/2 s: its
  * steps. A touch selects the slot: layouts play its track, the sound menu
  * sets it. Scene pad: the row on every track; circle + scene: all stop.
  * Circle + a tape, then another pad: copy; circle + hold 2 s: delete.
  * Steps: columns 1-4 a page's 16 steps, 5-6 the 8 pages ("-"/"+" too);
  * tap a step on or off; hold a page 2 s: on or off.
- * Everywhere in standalone (Rev A0, no wheel yet): circle + "+" records
- * into the selected tape (one bar of count-in clicks when stopped, else
- * from the next bar; again: the take ends at that bar), circle + "-"
- * undoes the last take. Layouts (melodic, Duet, bass guitar, Prism) play
+ * Everywhere in standalone: shift + "+" records into the selected tape
+ * (one bar of count-in clicks when stopped, else from the next bar; again:
+ * the take ends at that bar), shift + "-" undoes the last take; in a
+ * tape's steps "-"/"+" stop and start its head. The wheel and the encoder
+ * are navigation's (op_mode.c). Layouts (melodic, Duet, bass guitar, Prism) play
  * the selected synth track; the drum track records from the Deck's drum
  * pads. */
 
@@ -24,6 +25,16 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+
+/* Its screens (standalone-recorder.md, "Controls and navigation"): home,
+ * a tape's steps, the drum pads (a take on the drum track), Mix, Clock. */
+enum {
+    TILES_DECK_SCREEN_HOME = 0,
+    TILES_DECK_SCREEN_STEPS,
+    TILES_DECK_SCREEN_DRUMS,
+    TILES_DECK_SCREEN_MIX,
+    TILES_DECK_SCREEN_CLOCK,
+};
 
 /* The mode's colour (menu pad, underglow): white, a blank tape. */
 #define TILES_DECK_COLOR_R 0.85f
@@ -57,6 +68,18 @@ void tiles_deck_mode_render(uint32_t now_ms);
 
 /* Back to the home screen (the mode menu's Deck pick). */
 void tiles_deck_mode_home(void);
+/* Shows a screen (steps: the selected tape's); which one shows. */
+void tiles_deck_mode_show(uint8_t screen);
+uint8_t tiles_deck_mode_screen(void);
+/* The wheel's Select: home's rows (four at a time), a tape's pages, else
+ * the selected track (wrapping; the layouts play it). */
+void tiles_deck_mode_select(int16_t detents);
+/* Macro 2's default: the selected track's level, `step` a detent. */
+void tiles_deck_mode_nudge_level(int16_t detents, float step);
+/* A step held: the encoder's turns are its pitch, in the scale. */
+bool tiles_deck_mode_step_held(void);
+void tiles_deck_mode_turn_step(int16_t detents);
+void tiles_deck_mode_toggle_metronome(void);
 
 /* The selected slot's track (0-3 synth, 4 drums): the sound menu's. */
 uint8_t tiles_deck_mode_track(void);

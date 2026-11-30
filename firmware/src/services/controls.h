@@ -33,7 +33,7 @@ void tiles_controls_press(uint8_t control, bool down);
 void tiles_controls_set_volume(float knob);
 
 /* Detents turned since the last take (positive: clockwise, or the wheel
- * rolled away from you). */
+ * rolled toward you). */
 int16_t tiles_controls_take_turns(uint8_t control);
 /* A press-and-release since the last take (not the encoder's: its push is shift). */
 bool tiles_controls_take_click(uint8_t control);

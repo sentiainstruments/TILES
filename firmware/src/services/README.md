@@ -185,13 +185,22 @@ steps, its notes keeping their offset, length and velocity.
 | Steps | columns 1-4 the page's 16 steps (tap: on with the brush, or off), 5-6 the 8 pages (tap: show it; hold 2 s: on or off). "-"/"+" step the pages. **Hold a step** 1/3 s: the grid is its layout (melodic's notes, the root brighter; the drum pads for the drums): press pads to set its notes (the first replaces them, more make a chord, up to 4; each sounds), press the held step deeper for its velocity, turn the encoder for its pitch in the scale; let go to keep them. |
 | Anywhere in standalone | circle + "+": record into the selected (or open) tape: a bar of count-in clicks when stopped, else from the next bar; again: the take ends at that bar. A synth track's take opens its layout (the last of melodic, Duet, bass guitar, Prism played); the drum track's the Deck's drum pads (rows 3-4, columns 1-4). Circle + "-": undo the last take. |
 
-**The First Edition's controls** (`controls.h`; until that board, the
-computer plays them: `tools/controls/`): the scroll wheel scrolls rows at
-home and pages in a tape, and with shift sets the selected track's level
-(anywhere; a meter climbs its column at home); the encoder sets the tempo,
-a BPM a detent, with shift a tenth (a held step's pitch); its push held
-is shift (never latched), a double click the metronome; the volume pot's
-click records, shift + click undoes. Levels aren't saved yet.
+**Controls and navigation in standalone** (owner, 2026-11-29; the design:
+`../../../docs/architecture/standalone-recorder.md`, "Controls and
+navigation"; `op_mode.c`'s navigation, `controls.h`, `shift_light.h`): it
+boots into Play (melodic). Triangle's click is Home, again back; held, the
+layout menu (each track remembers its layout). Shift + encoder browses
+Play, Home, Mix, Sound, Effects, Clock. The wheel is Change (Macro 2, the
+selected track's level; on Clock 0.1 BPM) or, clicked, Select (home's
+rows, a tape's pages, else the track); shift + wheel the tempo. The
+encoder is Macro 3 (the track's reverb and delay sends; on Clock 1 BPM; a
+held step's pitch). Shift + "+"/"-" record and undo; in a tape's steps
+"-"/"+" stop and start its head. Mix: a pad sets its column's level in
+quarters, shift + a column mutes. Clock: a tap-tempo pad and the
+metronome's. The shift light: white shift, orange count-in, red
+recording, green playing (on the beat), magenta asleep. Rev A0 takes the
+wheel, encoder and volume from `../../../tools/controls/`; circle is the
+push and shows the light. INFO `nav=` says the screen.
 
 Layouts play the selected slot's synth track (the engine's live track);
 the notes held together are that tape's brush, what a new step plays. A

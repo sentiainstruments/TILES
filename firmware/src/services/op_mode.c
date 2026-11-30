@@ -6,6 +6,7 @@
 #include "cv_gate.h"
 #include "debug_mode.h"
 #include "audio_engine.h"
+#include "controls.h"
 #include "device_mode.h"
 #include "drum_seq.h"
 #include "harmony.h"
@@ -1295,7 +1296,7 @@ static bool slot_in_device_mode(const menu_slot_t *slot) {
     bool standalone = tiles_device_mode_is_standalone();
     switch (slot->mode) {
     case OP_MODE_DECK:
-        return standalone;
+        return false; /* Home is triangle's click, not a menu pick (standalone-recorder.md) */
     case OP_MODE_SEQUENCER:
     case OP_MODE_DRUM:
     case OP_MODE_SCENE_LAUNCH:
@@ -2121,6 +2122,180 @@ static void set_volca(bool volca) {
 
 static void sound_menu_close(void); /* with the diamond, below */
 
+/* ---- Navigation (standalone; standalone-recorder.md, "Controls and
+ * navigation") ----------------------------------------------------------
+ * Triangle's click goes Home and back, held it opens the layout menu;
+ * shift + the encoder browses Play, Home, Mix, Sound, Effects and Clock;
+ * the wheel is Change (Macro 2, the track's level) or, clicked, Select;
+ * the encoder is Macro 3 (the track's space). */
+enum { NAV_PLAY = 0, NAV_HOME, NAV_MIX, NAV_SOUND, NAV_EFFECTS, NAV_CLOCK, NAV_SCREENS };
+#define TRIANGLE_HOLD_MS 400u
+#define SPACE_STEP 0.03f    /* Macro 3: the reverb and delay sends a detent */
+#define LEVEL_FINE 0.02f    /* Macro 2 on Mix, finer than its pads' quarter steps */
+#define LEVEL_COARSE 0.04f  /* elsewhere */
+
+static tiles_op_mode_t s_track_layout[5] = {OP_MODE_MELODIC, OP_MODE_MELODIC, OP_MODE_MELODIC, OP_MODE_MELODIC,
+                                            OP_MODE_DECK};
+static tiles_op_mode_t s_nav_back = OP_MODE_MELODIC; /* where Home's second click goes */
+static bool s_wheel_select;
+static bool s_triangle_held_fired;
+static uint32_t s_triangle_down_ms;
+
+static bool is_layout(tiles_op_mode_t mode) {
+    return mode == OP_MODE_MELODIC || mode == OP_MODE_CHORD || mode == OP_MODE_GUITAR || mode == OP_MODE_HARMONY ||
+           mode == OP_MODE_BOUNCE || mode == OP_MODE_RIPPLES || mode == OP_MODE_SAND || mode == OP_MODE_ORBITS ||
+           mode == OP_MODE_CRADLE;
+}
+
+static void nav_remember_layout(tiles_op_mode_t mode) {
+    uint8_t t = tiles_deck_mode_track();
+    if (tiles_device_mode_is_standalone() && is_layout(mode) && t < 4u) {
+        s_track_layout[t] = mode;
+    }
+}
+
+static void sound_menu_open(bool effects); /* below */
+static void sound_menu_close(void);
+static void set_active_mode(tiles_op_mode_t mode);
+
+static int nav_screen_now(void) {
+    if (tiles_sound_menu_is_open()) {
+        return tiles_sound_menu_is_effects() ? NAV_EFFECTS : NAV_SOUND;
+    }
+    if (s_active_mode == OP_MODE_DECK) {
+        uint8_t sc = tiles_deck_mode_screen();
+        return sc == TILES_DECK_SCREEN_MIX     ? NAV_MIX
+               : sc == TILES_DECK_SCREEN_CLOCK ? NAV_CLOCK
+               : sc == TILES_DECK_SCREEN_DRUMS ? NAV_PLAY /* the drum track's layout */
+                                               : NAV_HOME;
+    }
+    return NAV_PLAY;
+}
+
+static void show_deck(uint8_t screen) {
+    if (s_active_mode != OP_MODE_DECK) {
+        s_deck_keep_screen = true;
+        set_active_mode(OP_MODE_DECK);
+    }
+    tiles_deck_mode_show(screen);
+}
+
+/* The selected track in its layout (the drum track: the Deck's drum pads). */
+static void nav_play(void) {
+    sound_menu_close();
+    uint8_t t = tiles_deck_mode_track();
+    if (t >= 4u) {
+        show_deck(TILES_DECK_SCREEN_DRUMS);
+    } else if (s_active_mode != s_track_layout[t]) {
+        set_active_mode(s_track_layout[t]);
+    }
+}
+
+static void nav_go(int screen) {
+    switch (screen) {
+    case NAV_PLAY:
+        nav_play();
+        break;
+    case NAV_HOME:
+        sound_menu_close();
+        show_deck(TILES_DECK_SCREEN_HOME);
+        break;
+    case NAV_MIX:
+        sound_menu_close();
+        show_deck(TILES_DECK_SCREEN_MIX);
+        break;
+    case NAV_CLOCK:
+        sound_menu_close();
+        show_deck(TILES_DECK_SCREEN_CLOCK);
+        break;
+    case NAV_SOUND:
+    case NAV_EFFECTS:
+        if (tiles_sound_menu_is_open() && tiles_sound_menu_is_effects() != (screen == NAV_EFFECTS)) {
+            sound_menu_close();
+        }
+        if (!tiles_sound_menu_is_open()) {
+            sound_menu_open(screen == NAV_EFFECTS);
+        }
+        break;
+    default:
+        break;
+    }
+}
+
+/* Triangle's click: Home, and from Home back to where you were. */
+static void nav_home_toggle(void) {
+    if (nav_screen_now() == NAV_HOME) {
+        if (is_layout(s_nav_back)) {
+            set_active_mode(s_nav_back);
+        } else {
+            nav_play();
+        }
+        return;
+    }
+    if (is_layout(s_active_mode)) {
+        s_nav_back = s_active_mode;
+    }
+    nav_go(NAV_HOME);
+}
+
+static void nav_tempo(float delta_bpm) {
+    float bpm = 60000.0f / tiles_midi_clock_get_ms_per_beat() + delta_bpm;
+    (void)tiles_midi_clock_set_bpm((float)(int32_t)(bpm * 10.0f + (delta_bpm >= 0.0f ? 0.5f : -0.5f)) / 10.0f);
+}
+
+/* Macro 3's default: the selected synth track's space, its reverb and
+ * delay sends together (relative, so nothing jumps). */
+static void nav_space(int16_t detents) {
+    uint8_t t = tiles_deck_mode_track();
+    if (t >= 4u) {
+        return;
+    }
+    for (uint8_t k = 0; k < 2u; k++) {
+        uint8_t param = k == 0u ? TILES_FX_TRACK_REVERB : TILES_FX_TRACK_DELAY;
+        float v = tiles_audio_engine_fx(t, param) + SPACE_STEP * (float)detents;
+        (void)tiles_usb_audio_set_fx(t, param, v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v);
+    }
+}
+
+static void nav_scan(void) {
+    bool shift = tiles_controls_shift();
+    int16_t e = tiles_controls_take_turns(TILES_CONTROL_ENC);
+    if (e != 0) {
+        if (shift) {
+            tiles_controls_shift_used();
+            int next = (nav_screen_now() + e) % (int)NAV_SCREENS;
+            nav_go(next < 0 ? next + (int)NAV_SCREENS : next);
+        } else if (s_active_mode == OP_MODE_DECK && tiles_deck_mode_step_held()) {
+            tiles_deck_mode_turn_step(e); /* a held step's pitch: the one place it isn't Macro 3 */
+        } else if (nav_screen_now() == NAV_CLOCK) {
+            nav_tempo((float)e);
+        } else {
+            nav_space(e);
+        }
+    }
+    if (tiles_controls_take_click(TILES_CONTROL_WHEEL)) {
+        s_wheel_select = !s_wheel_select;
+    }
+    int16_t w = tiles_controls_take_turns(TILES_CONTROL_WHEEL);
+    if (w != 0) {
+        /* Rolled away from you (negative) is up, louder, faster. */
+        if (shift) {
+            tiles_controls_shift_used();
+            nav_tempo((float)-w);
+        } else if (s_wheel_select) {
+            uint8_t before = tiles_deck_mode_track();
+            tiles_deck_mode_select(w);
+            if (tiles_deck_mode_track() != before && nav_screen_now() == NAV_PLAY) {
+                nav_play(); /* the next track in its own layout */
+            }
+        } else if (nav_screen_now() == NAV_CLOCK) {
+            nav_tempo(0.1f * (float)-w);
+        } else {
+            tiles_deck_mode_nudge_level((int16_t)-w, nav_screen_now() == NAV_MIX ? LEVEL_FINE : LEVEL_COARSE);
+        }
+    }
+}
+
 static void set_active_mode(tiles_op_mode_t mode) {
     if (mode == OP_MODE_SONG) {
         mode = OP_MODE_MELODIC; /* Song mode was removed: a saved one comes up melodic */
@@ -2162,6 +2337,7 @@ static void set_active_mode(tiles_op_mode_t mode) {
         tiles_deck_mode_leave();
     }
     s_active_mode = mode;
+    nav_remember_layout(mode);
     if (mode == OP_MODE_DECK) {
         if (!s_deck_keep_screen) {
             tiles_deck_mode_home(); /* picked from the menu, or at boot: its home */
@@ -2550,11 +2726,23 @@ static void handle_menu_taps(void) {
  * means the game combo. */
 static void handle_triangle_click(void) {
     bool held = tiles_button_is_pressed(TILES_TRIANGLE_BUTTON_ID);
-    bool circle_held = tiles_button_is_pressed(TILES_CIRCLE_BUTTON_ID);
+    bool circle_held = tiles_controls_shift(); /* circle, the encoder's push or the computer's */
+    bool standalone = tiles_device_mode_is_standalone();
+    uint32_t now = to_ms_since_boot(get_absolute_time());
 
     if (held && !s_triangle_was_held) {
         s_triangle_press_had_conflict = false;
         s_triangle_press_was_shift = false;
+        s_triangle_held_fired = false;
+        s_triangle_down_ms = now;
+    }
+    /* Standalone: held, the layout menu opens without waiting for the release. */
+    if (standalone && held && !s_triangle_held_fired && !s_triangle_press_was_shift && !s_triangle_press_had_conflict &&
+        !circle_held && now - s_triangle_down_ms >= TRIANGLE_HOLD_MS) {
+        s_triangle_held_fired = true;
+        if (!s_menu_visible) {
+            menu_enter();
+        }
     }
     if (held && tiles_button_is_pressed(TILES_DIAMOND_BUTTON_ID)) {
         /* part of the game-mode 4-button combo, not a click */
@@ -2594,8 +2782,12 @@ static void handle_triangle_click(void) {
                         scale_menu_enter();
                     }
                 }
-            } else if (s_menu_visible) {
+            } else if (s_menu_visible && !(standalone && s_triangle_held_fired)) {
                 menu_exit();
+            } else if (standalone) {
+                if (!s_triangle_held_fired) {
+                    nav_home_toggle(); /* a click: Home, or back */
+                }
             } else {
                 /* Plain click opens the menu from any mode. */
                 menu_enter();
@@ -2855,10 +3047,11 @@ static void handle_circle_tap(uint32_t now_ms) {
 
     if (held && !s_circle_was_held) {
         s_circle_press_ms = now_ms;
-        bool mode_ok = (s_active_mode == OP_MODE_SEQUENCER && s_seq_edit_mode == OP_SEQ_EDIT_NONE) ||
-                       s_active_mode == OP_MODE_DECK ||
-                       s_active_mode == OP_MODE_DRUM || s_active_mode == OP_MODE_BOUNCE ||
-                       phys_kind_of(s_active_mode) != TILES_PHYS_NONE;
+        /* Standalone: circle is the encoder's push (shift); tap tempo is Clock's pad. */
+        bool mode_ok = !tiles_device_mode_is_standalone() &&
+                       ((s_active_mode == OP_MODE_SEQUENCER && s_seq_edit_mode == OP_SEQ_EDIT_NONE) ||
+                        s_active_mode == OP_MODE_DRUM || s_active_mode == OP_MODE_BOUNCE ||
+                        phys_kind_of(s_active_mode) != TILES_PHYS_NONE);
         bool combo_conflict = tiles_button_is_pressed(TILES_DIAMOND_BUTTON_ID) ||
                                tiles_button_is_pressed(TILES_TRIANGLE_BUTTON_ID) ||
                                tiles_button_is_pressed(TILES_SQUARE_BUTTON_ID);
@@ -3296,10 +3489,10 @@ void tiles_op_mode_init(bool crash_recovered) {
             set_active_mode((tiles_op_mode_t)saved_mode);
         }
     }
-    /* Standalone's modes: the Deck in place of the controller-only ones. */
-    if (tiles_device_mode_is_standalone() &&
-        (s_active_mode == OP_MODE_SEQUENCER || s_active_mode == OP_MODE_DRUM || s_active_mode == OP_MODE_SCENE_LAUNCH)) {
-        set_active_mode(OP_MODE_DECK);
+    /* Standalone boots into Play, melodic (owner, 2026-11-29); Home is
+     * triangle's click away. */
+    if (tiles_device_mode_is_standalone() && s_active_mode != OP_MODE_MELODIC) {
+        set_active_mode(OP_MODE_MELODIC);
     }
 
     if (crash_recovered) {
@@ -3464,6 +3657,9 @@ void tiles_op_mode_scan(void) {
     handle_triangle_click();
     handle_diamond_transport(now_ms);
     handle_circle_tap(now_ms);
+    if (tiles_device_mode_is_standalone() && !s_menu_visible && !s_scale_menu_visible) {
+        nav_scan(); /* the ring also leaves the sound menus */
+    }
     if (tiles_device_mode_is_standalone() && !s_menu_visible && !s_scale_menu_visible && !tiles_sound_menu_is_open()) {
         deck_keys(now_ms);
     }
@@ -3640,6 +3836,12 @@ bool tiles_op_mode_owns_octave_buttons(void) {
 
 bool tiles_op_mode_melodic_harmonics_may_play(void) {
     return s_active_mode == OP_MODE_MELODIC || s_active_mode == OP_MODE_CHORD;
+}
+
+void tiles_op_mode_nav_info(char *out, uint32_t size) {
+    static const char *const k_screens[NAV_SCREENS] = {"play", "home", "mix", "sound", "effects", "clock"};
+    snprintf(out, size, "nav=%s mode=%u menu=%u wheel=%s", k_screens[nav_screen_now()], (unsigned)s_active_mode,
+             s_menu_visible ? 1u : 0u, s_wheel_select ? "select" : "change");
 }
 
 void tiles_op_mode_set_phase_lock(bool on) {

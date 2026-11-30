@@ -1282,6 +1282,8 @@ static void handle_line(char *line) {
         tiles_usb_audio_info_t audio = tiles_usb_audio_get_info();
         snprintf(text, sizeof(text), "device.mode=%s", tiles_device_mode_is_standalone() ? "standalone" : "controller");
         reply(text);
+        tiles_op_mode_nav_info(text, sizeof(text));
+        reply(text);
         snprintf(text, sizeof(text), "audio.streaming=%d", audio.streaming ? 1 : 0);
         reply(text);
         snprintf(text, sizeof(text), "audio.packets=%lu", (unsigned long)audio.packets);
