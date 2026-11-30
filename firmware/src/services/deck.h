@@ -86,6 +86,9 @@ void tiles_deck_mode_nudge_level(int16_t detents, float step);
 bool tiles_deck_mode_step_held(void);
 void tiles_deck_mode_turn_step(int16_t detents);
 void tiles_deck_mode_toggle_metronome(void);
+/* The tempo just turned on Clock (`fine`: the wheel's 0.1 BPM): its
+ * readout shows the digits moving, then the tempo once it settles. */
+void tiles_deck_mode_clock_turned(bool fine);
 
 /* The selected slot's track (0-3 synth, 4 drums): the sound menu's. */
 uint8_t tiles_deck_mode_track(void);

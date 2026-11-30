@@ -2250,9 +2250,13 @@ static void nav_home_toggle(void) {
     nav_go(NAV_HOME);
 }
 
-static void nav_tempo(float delta_bpm) {
+/* `fine`: the wheel's 0.1 BPM, for Clock's readout. */
+static void nav_tempo(float delta_bpm, bool fine) {
     float bpm = 60000.0f / tiles_midi_clock_get_ms_per_beat() + delta_bpm;
-    (void)tiles_midi_clock_set_bpm((float)(int32_t)(bpm * 10.0f + (delta_bpm >= 0.0f ? 0.5f : -0.5f)) / 10.0f);
+    (void)tiles_midi_clock_set_bpm(roundf(bpm * 10.0f) / 10.0f); /* to the tenth, both ways */
+    if (nav_screen_now() == NAV_CLOCK) {
+        tiles_deck_mode_clock_turned(fine);
+    }
 }
 
 /* Macro 3's default: the selected synth track's space, its reverb and
@@ -2342,7 +2346,7 @@ static void nav_scan(void) {
         } else if (s_active_mode == OP_MODE_DECK && tiles_deck_mode_step_held()) {
             tiles_deck_mode_turn_step(e); /* a held step's pitch: the one place it isn't Macro 3 */
         } else if (nav_screen_now() == NAV_CLOCK) {
-            nav_tempo((float)e);
+            nav_tempo((float)e, false);
         } else {
             nav_space(e);
         }
@@ -2359,7 +2363,7 @@ static void nav_scan(void) {
         /* Rolled away from you (negative) is up, louder, faster. */
         if (shift) {
             tiles_controls_shift_used();
-            nav_tempo((float)-w);
+            nav_tempo((float)-w, false);
         } else if (s_wheel_select) {
             uint8_t before = tiles_deck_mode_track();
             tiles_deck_mode_select(w, s_active_mode == OP_MODE_DECK && !tiles_sound_menu_is_open());
@@ -2370,7 +2374,7 @@ static void nav_scan(void) {
                 tiles_sound_menu_set_track(t); /* a no-op unless it's open */
             }
         } else if (nav_screen_now() == NAV_CLOCK) {
-            nav_tempo(0.1f * (float)-w);
+            nav_tempo(0.1f * (float)-w, true);
         } else {
             tiles_deck_mode_nudge_level((int16_t)-w, nav_screen_now() == NAV_MIX ? LEVEL_FINE : LEVEL_COARSE);
         }

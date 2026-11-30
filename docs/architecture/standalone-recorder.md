@@ -141,7 +141,11 @@ As built (2026-11-30): the preview lays the six screens out as the six
 columns, Play on the left, and the card it leaves lights its screen's
 column. Select shows its selection blinking, like an old phone's cursor
 (as built: Home's scene column, the open page, Mix's column, elsewhere
-the underglow). The
+the underglow). Clock's tempo (as built): it scrolls by once on
+arriving and once it settles after a turn or taps, in 3-wide digits;
+while the encoder or the wheel turns, the two digits it moves stand
+still (tens and units, or units and tenths). The tap and metronome pads
+keep working under it. The
 selected track is one choice everywhere: Select in any screen, or a touch
 on Home, and the layouts, the sound menu and the macros follow it.
 

@@ -203,7 +203,9 @@ held step's pitch). Shift + "+"/"-" record and undo; in a tape's steps
 start), "+" plays from it on the next thirty-second (playing: from the
 start again); launches from Home still wait for the bar. Mix: a pad sets its column's level in
 quarters, shift + a column mutes. Clock: a tap-tempo pad and the
-metronome's. The shift light: white shift, orange count-in, red
+metronome's; the tempo scrolls by in the pixel font on arriving and once
+it settles after a turn or taps (while the encoder turns, its tens and
+units stand still; the wheel's, its units and tenths, the tenths white). The shift light: white shift, orange count-in, red
 recording, green playing (on the beat), magenta asleep. Rev A0 takes the
 wheel, encoder and volume from `../../../tools/controls/`; circle is the
 push and shows the light. INFO `nav=` says the screen, `track=` the selected track, `preview=` the

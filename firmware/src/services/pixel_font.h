@@ -1,8 +1,8 @@
 #pragma once
 
-/* 4x4 pixel font for the pad grid (marquee, transpose letter): 4 column
- * bytes per glyph, bit0 = top row. Hand-drawn; only A-G, I/L/S/T, dash and
- * space exist. */
+/* 4-row pixel font for the pad grid (marquee, transpose letter, Clock's
+ * tempo): a column byte each, bit0 = top row. Hand-drawn; only A-G,
+ * I/L/S/T, dash and space (4 wide), digits (3) and the point (1) exist. */
 
 #include <stdint.h>
 
@@ -24,6 +24,10 @@ extern const tiles_glyph_t TILES_GLYPH_S;
 extern const tiles_glyph_t TILES_GLYPH_T;
 extern const tiles_glyph_t TILES_GLYPH_DASH;
 extern const tiles_glyph_t TILES_GLYPH_SPACE;
+extern const tiles_glyph_t TILES_GLYPH_DOT;
+
+/* 0-9, 3 columns wide. */
+const tiles_glyph_t *tiles_pixel_font_digit(uint8_t digit);
 
 /* Glyph for a natural note letter ('A'-'G', uppercase), for runtime
  * lookups (transpose display). NULL for anything else. */

@@ -10707,3 +10707,16 @@ that menu opens with 2 seconds of hold not more."
   2,534 records (~5 s) instead of 3,300. On unit 4: controller mode loads
   its saved patterns (5 and 45 bytes) and a capture leaves them unsaved.
 
+## 2026-11-30: Clock's tempo readout
+
+- The pixel font got digits (3 wide) and a point. Clock shows the tempo:
+  it scrolls by once on arriving (70 ms a column, ~1.7 s for "128.5")
+  and once it settles 600 ms after a turn or taps (first guesses);
+  while the encoder turns, its tens and units stand still, the wheel's
+  units and tenths (tenths white). The tap and metronome pads keep their
+  jobs and work under it.
+- **The tempo drifted down.** Each step down rounded by subtracting 0.5
+  before truncating, so it lost an extra 0.1 BPM: +3, +0.5, -0.5, -3
+  ended at 119.8 from 120. Now it rounds to the nearest tenth (unit 4:
+  back to 120.0).
+

@@ -16,6 +16,7 @@
 #include "midi_channels.h"
 #include "midi_out.h"
 #include "note_map.h"
+#include "pixel_font.h"
 #include "sample_slot.h"
 #include "touch.h"
 #include "usb_audio.h"
@@ -95,6 +96,14 @@ static float s_edit_depth;
 static uint8_t s_preview[TILES_NUM_PADS]; /* the note a pad sounds in a step edit, or NONE */
 static bool s_metronome;
 static bool s_select;  /* the wheel's Select: what it moves blinks */
+/* Clock's readout: the tempo scrolls by on arriving and once it settles
+ * after a turn or a tap; while the encoder or the wheel turns, the two
+ * digits it moves stand still. */
+#define READOUT_COL_MS 70u     /* the scroll, a column at a time (first guess) */
+#define READOUT_SETTLE_MS 600u /* after the last turn or tap (first guess) */
+enum { TURN_NONE = 0, TURN_COARSE, TURN_FINE, TURN_TAP };
+static uint8_t s_turn;
+static uint32_t s_turn_ms, s_readout_ms; /* s_readout_ms: the scroll's start, 0 none */
 #define CURSOR_MS 400u /* on, then off, in step with the underglow's (lighting.c) */
 
 /* Each track's level (the engine's track levels; track 4: the drums). */
@@ -685,6 +694,8 @@ static void mix_press(uint8_t r, uint8_t c, bool shift) {
 static void clock_press(uint8_t r, uint8_t c, uint32_t now) {
     if (r == 0u && c == 0u) {
         tiles_midi_clock_register_tap(now);
+        s_turn = TURN_TAP;
+        s_turn_ms = now;
     } else if (r == 0u && c == 1u) {
         s_metronome = !s_metronome;
     }
@@ -910,9 +921,72 @@ static void render_mix(float frame[][3], uint32_t now) {
     }
 }
 
-/* Clock: the grid pulses on the beat (beat 1 brighter); the tap pad white,
- * the metronome's lit while it's on. */
+static void draw_glyph(float frame[][3], const tiles_glyph_t *g, int32_t x, const float *rgb) {
+    for (uint8_t i = 0; i < g->width; i++) {
+        int32_t c = x + (int32_t)i;
+        for (uint8_t r = 0; c >= 0 && c < (int32_t)COLS && r < ROWS; r++) {
+            if ((g->cols[i] >> r) & 1u) {
+                set_px(frame, r, (uint8_t)c, rgb, 1.0f);
+            }
+        }
+    }
+}
+
+/* The tempo in tenths, as shown. */
+static uint32_t tempo_tenths(void) {
+    return (uint32_t)(600000.0f / tiles_midi_clock_get_ms_per_beat() + 0.5f);
+}
+
+/* The tempo ("128", "128.5") from the right edge leftwards; false once by. */
+static bool draw_readout(float frame[][3], uint32_t since) {
+    uint32_t t = tempo_tenths();
+    const tiles_glyph_t *g[6];
+    uint8_t n = 0;
+    uint32_t whole = t / 10u;
+    for (uint32_t div = 100u; div >= 1u; div /= 10u) {
+        if (whole >= div || div == 1u) {
+            g[n++] = tiles_pixel_font_digit((uint8_t)(whole / div % 10u));
+        }
+    }
+    if (t % 10u != 0u) {
+        g[n++] = &TILES_GLYPH_DOT;
+        g[n++] = tiles_pixel_font_digit((uint8_t)(t % 10u));
+    }
+    int32_t x = (int32_t)COLS - (int32_t)(since / READOUT_COL_MS);
+    int32_t width = 0;
+    for (uint8_t i = 0; i < n; i++) {
+        draw_glyph(frame, g[i], x + width, k_mix_rgb);
+        width += (int32_t)g[i]->width + 1;
+    }
+    return x + width > 0;
+}
+
+/* While turning: the encoder's tens and units, or the wheel's units and
+ * tenths (white). */
+static void draw_turned(float frame[][3], bool fine) {
+    uint32_t t = tempo_tenths();
+    uint32_t left = fine ? t / 10u : t / 100u, right = fine ? t : t / 10u;
+    draw_glyph(frame, tiles_pixel_font_digit((uint8_t)(left % 10u)), 0, k_mix_rgb);
+    draw_glyph(frame, tiles_pixel_font_digit((uint8_t)(right % 10u)), 3, k_white);
+}
+
+/* Clock: the tempo's readout when due; else the grid pulses on the beat
+ * (beat 1 brighter), the tap pad white, the metronome's lit while it's on. */
 static void render_clock(float frame[][3], uint32_t now) {
+    if (s_turn != TURN_NONE && now - s_turn_ms >= READOUT_SETTLE_MS) {
+        s_turn = TURN_NONE;
+        s_readout_ms = now | 1u;
+    }
+    if (s_turn == TURN_COARSE || s_turn == TURN_FINE) {
+        draw_turned(frame, s_turn == TURN_FINE);
+        return;
+    }
+    if (s_readout_ms != 0u) {
+        if (draw_readout(frame, now - s_readout_ms)) {
+            return;
+        }
+        s_readout_ms = 0u;
+    }
     uint32_t since = now - s_beat_ms;
     float pulse = since < 120u ? 1.0f - (float)since / 120.0f : 0.0f;
     float accent = s_song % (4u * BEAT_PULSES) < BEAT_PULSES ? 1.0f : 0.5f;
@@ -968,6 +1042,10 @@ void tiles_deck_mode_show(uint8_t screen) {
         return;
     }
     s_screen = screen <= SCREEN_CLOCK ? screen : SCREEN_HOME;
+    if (screen == SCREEN_CLOCK) {
+        s_turn = TURN_NONE;
+        s_readout_ms = now_ms() | 1u; /* arriving: the tempo goes by once */
+    }
     if (screen != SCREEN_DRUMS) {
         s_open = TILES_DECK_NONE;
     }
@@ -1020,6 +1098,12 @@ bool tiles_deck_mode_step_held(void) {
 
 void tiles_deck_mode_turn_step(int16_t detents) {
     transpose_held_step(detents);
+}
+
+void tiles_deck_mode_clock_turned(bool fine) {
+    s_turn = fine ? TURN_FINE : TURN_COARSE;
+    s_turn_ms = now_ms();
+    s_readout_ms = 0u;
 }
 
 void tiles_deck_mode_toggle_metronome(void) {
