@@ -109,13 +109,15 @@ export function useDeviceMirror(enabled: boolean): MirrorState {
           if (!info.some(line => line.startsWith('firmware='))) throw new Error('No valid TILES INFO response')
           const [line] = await window.tiles.usb.command('MIRROR')
           if (cancelled) return
-          if (line?.startsWith('ERR ')) { protocol = 'hall' }
-          else {
+          try {
             const data = parseMirror(line ?? '')
             protocol = 'mirror'
             publish({ ...data, pressedPads: new Set(), status: 'mirror', error: '', signature: line })
             schedule(50)
             return
+          } catch {
+            // Older or incompatible firmware can still mirror physical pads.
+            protocol = 'hall'
           }
         }
         if (protocol === 'hall') {
@@ -123,9 +125,15 @@ export function useDeviceMirror(enabled: boolean): MirrorState {
           schedule(100)
         } else {
           const [line] = await window.tiles.usb.command('MIRROR')
-          const data = parseMirror(line ?? '')
-          publish({ ...data, pressedPads: new Set(), status: 'mirror', error: '', signature: line })
-          schedule(50)
+          try {
+            const data = parseMirror(line ?? '')
+            publish({ ...data, pressedPads: new Set(), status: 'mirror', error: '', signature: line })
+            schedule(50)
+          } catch {
+            protocol = 'hall'
+            await hall()
+            schedule(100)
+          }
         }
       } catch (error) {
         protocol = null

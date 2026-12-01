@@ -1,6 +1,7 @@
 import { openModeEditor } from './modeNavigation'
 import { PadColorSettings } from './controls/PadColorSettings'
 import { DeviceControl } from './controls/DeviceControl'
+import { SettingsSection, settingGroupHelp } from './controls/SettingsSection'
 import './SchemaSettings.css'
 import { useCallback, useEffect, useState } from 'react'
 
@@ -198,14 +199,13 @@ export function SchemaSettings({ onlyModeKey }: { onlyModeKey?: string } = {}) {
       {loading && <p className="snt-muted">Reading mode settings…</p>}
       {error && <p role="alert" className="snt-error">{error}</p>}
       {!loading && !setting && <p className="snt-muted">This firmware does not expose an enable setting for this mode.</p>}
-      {!loading && setting && <section className="snt-schema-group">
-        <h3>Mode settings</h3>
+      {!loading && setting && <SettingsSection title="Mode settings" description="Enable or disable this mode in the instrument’s mode menu." headingLevel={3} collapsible>
         <div className="snt-schema-grid">
           <DeviceControl setting={setting} label="Enabled" value={values[setting.key]}
             busy={busy !== null || loading} onUpdate={async (_, next) => { await update(setting, next) }}
             onReset={() => reset(setting)} />
         </div>
-      </section>}
+      </SettingsSection>}
     </section>
   }
 
@@ -213,8 +213,7 @@ export function SchemaSettings({ onlyModeKey }: { onlyModeKey?: string } = {}) {
 
     {loading && <p className="snt-muted">Reading SCHEMA and LIST…</p>}
     {error && <p className="snt-error" role="alert">{error}</p>}
-    {!loading && Object.entries(grouped).map(([group, settings]) => <section key={group} className="snt-schema-group">
-      <h3>{title(group)}</h3>
+    {!loading && Object.entries(grouped).map(([group, settings]) => <SettingsSection key={group} title={title(group)} description={settingGroupHelp(group)} headingLevel={3}>
       {group === 'color' ? <PadColorSettings settings={settings} values={values}  onUpdate={update}  busy={busy !== null || loading}
         renderSetting={setting => <div key={setting.key} className={`snt-schema-card ${['int', 'uint', 'float'].includes(setting.type) ? 'numeric' : ''}`}>
           <DeviceControl onLabelClick={setting.type === 'bool' && setting.key.startsWith('modes.') ? () => openModeEditor(setting.key) : undefined} setting={setting} label={title(setting.key.split('.').slice(1).join(' ') || setting.key)}
@@ -229,6 +228,6 @@ export function SchemaSettings({ onlyModeKey }: { onlyModeKey?: string } = {}) {
 
         </div>)}
       </div>}
-    </section>)}
+    </SettingsSection>)}
   </section>
 }

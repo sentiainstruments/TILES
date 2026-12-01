@@ -1,6 +1,7 @@
 import type { DrumSlot } from './drumSample'
 import { HardwareAudioMonitor } from './HardwareAudioMonitor'
 import { DrumSampleEditor } from './DrumSampleEditor'
+import { SettingsSection } from './controls/SettingsSection'
 import { TilesAmbient } from './TilesAmbient'
 import { OPEN_MODE_EDITOR } from './modeNavigation'
 import type { ModeProjectTarget } from './modeNavigation'
@@ -180,7 +181,7 @@ function drumSlotForPad(pad: number): number | null {
   return col < 4 ? null : Math.floor((pad - 1) / 6) * 2 + col - 3
 }
 
-export function TilesVisualizer({ onEditSound, onEditModeProject }: { onEditSound?: (selection: SoundSelection) => void; onEditModeProject?: (target: ModeProjectTarget) => void } = {}) {
+export function TilesVisualizer({ connected = true, onEditSound, onEditModeProject }: { connected?: boolean; onEditSound?: (selection: SoundSelection) => void; onEditModeProject?: (target: ModeProjectTarget) => void } = {}) {
   const [standalonePreview] = useState(true)
   const [midiEnabled, setMidiEnabled] = useState(false)
   const midi = useTilesMidi(midiEnabled)
@@ -188,10 +189,8 @@ export function TilesVisualizer({ onEditSound, onEditModeProject }: { onEditSoun
   const [drumPadMessage, setDrumPadMessage] = useState('')
   const [drumSyncBusy, setDrumSyncBusy] = useState(false)
   const drumSyncLock = useRef(false)
-  const [mirrorEnabled, setMirrorEnabled] = useState(true)
-  const mirror = useDeviceMirror(mirrorEnabled)
-  const hardware = mirrorEnabled ? mirror.snapshot : null
-  const deviceReady = mirror.status === 'hall' || mirror.status === 'mirror' || mirror.status === 'simulator'
+  const mirror = useDeviceMirror(connected)
+  const hardware = connected ? mirror.snapshot : null
   const mirrorStatus = mirror.status === 'hall' ? 'USB: pads only' : mirror.status === 'mirror'
     ? (hardware?.view === 'other' ? 'USB: unsupported view' : 'USB: live mirror')
     : mirror.status === 'simulator' ? 'Simulator' : mirror.status === 'checking' ? 'Connecting…'
@@ -353,7 +352,7 @@ export function TilesVisualizer({ onEditSound, onEditModeProject }: { onEditSoun
   const hallMenu = useRef<{ armed: boolean; pending: ModeId | null }>({ armed: false, pending: null })
   useEffect(() => {
     const state = hallMenu.current
-    if (!mirrorEnabled || mirror.status !== 'hall' || view !== 'modes') {
+    if (!connected || mirror.status !== 'hall' || view !== 'modes') {
       state.armed = false
       state.pending = null
       return
@@ -386,7 +385,7 @@ export function TilesVisualizer({ onEditSound, onEditModeProject }: { onEditSoun
       setNewModeSlot(null)
       break
     }
-  }, [mirrorEnabled, mirror.status, mirror.activePads, mirror.pressedPads, view, modeSettings])
+  }, [connected, mirror.status, mirror.activePads, mirror.pressedPads, view, modeSettings])
 
   const hardwareMode = hardware?.mode
   useEffect(() => {
@@ -399,7 +398,7 @@ export function TilesVisualizer({ onEditSound, onEditModeProject }: { onEditSoun
 
   useEffect(() => {
     // App connects asynchronously; avoid issuing LIST/SCALES before it is ready.
-    if (mirrorEnabled && !deviceReady) return
+    if (!connected) return
     let cancelled = false
     async function loadSettings() {
       try {
@@ -467,7 +466,7 @@ export function TilesVisualizer({ onEditSound, onEditModeProject }: { onEditSoun
       window.removeEventListener('tiles:setting-changed', changed)
       window.removeEventListener('tiles:scales-changed', loadScales)
     }
-  }, [mirrorEnabled, deviceReady])
+  }, [connected])
 
   function modeEnabled(mode: Mode): boolean {
     return !mode.setting || modeSettings[mode.setting] !== '0'
@@ -740,7 +739,7 @@ export function TilesVisualizer({ onEditSound, onEditModeProject }: { onEditSoun
   // On older firmware use the same pressure threshold as mode selection.
   useEffect(() => {
     const latch = soundPadLatch.current
-    const available = mirrorEnabled && (mirror.status === 'hall' || mirror.status === 'mirror')
+    const available = connected && (mirror.status === 'hall' || mirror.status === 'mirror')
     const visible = Boolean(visualizerRef.current?.getClientRects().length)
     const context = available && visible && view === 'sounds' ? `${soundTrack}:${soundPage}:${mirror.status}` : ''
     if (latch.context !== context) {
@@ -874,8 +873,8 @@ export function TilesVisualizer({ onEditSound, onEditModeProject }: { onEditSoun
             const role = padInfo.role
             const override = padColors[String(pad).padStart(2, '0')]
             const isActive = activePad === pad
-            const isHardwareActive = mirrorEnabled && mirror.activePads.has(pad)
-            const isMidiActive = (!mirrorEnabled || mirror.status === 'simulator')
+            const isHardwareActive = connected && mirror.activePads.has(pad)
+            const isMidiActive = (mirror.status === 'off' || mirror.status === 'simulator' || mirror.status === 'unavailable')
               && midiEnabled && view === 'play' && activeMode === 'melodic'
               && padInfo.midi !== null && midi.activeNotes.has(padInfo.midi)
             const menuMode = padInModeMenu(pad)
@@ -1055,9 +1054,11 @@ export function TilesVisualizer({ onEditSound, onEditModeProject }: { onEditSoun
             </div>
           </div>
           <SchemaSettings key={editingMode.setting} onlyModeKey={editingMode.setting} />
-          {editorMode === 'drums' && <>
-            <DrumSampleEditor onSlotsChange={setDrumSlots} />
-          </>}
+          {editorMode === 'drums' && <div className="snt-schema-settings">
+            <SettingsSection title="Drum samples" description="Load, audition, replace or remove onboard drum samples." collapsible>
+              <DrumSampleEditor onSlotsChange={setDrumSlots} />
+            </SettingsSection>
+          </div>}
         </aside>
       )}
     </div>

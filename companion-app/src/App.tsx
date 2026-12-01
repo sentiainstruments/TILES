@@ -108,6 +108,20 @@ function App() {
     void connect()
   }, [connect])
 
+  useEffect(() => {
+    if (simFirmware !== null) return
+    return window.tiles.usb.onChanged(devices => {
+      const present = devices.some(device => TILES_IDS.some(([vid, pid]) =>
+        device.vendorId === vid && device.productId === pid))
+      if (!present) {
+        setConnected(false)
+        setError('SENTIA TILES disconnected. Preview is available offline.')
+      } else if (!connected) {
+        void connect()
+      }
+    })
+  }, [connect, connected, simFirmware])
+
   return <main>
     <nav style={{ display: 'flex', gap: 12, padding: '14px 22px',
       borderBottom: '1px solid var(--border)', textAlign: 'left' }} aria-label="Companion app">

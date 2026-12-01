@@ -1,4 +1,5 @@
 import { DeviceControl } from './controls/DeviceControl'
+import { SettingsSection } from './controls/SettingsSection'
 import { PadColorSettings } from './controls/PadColorSettings'
 import './SchemaSettings.css'
 import './MelodicCompact.css'
@@ -184,13 +185,12 @@ export function MelodicEditor({ selectedPad, onEditPreset }: {
       onReset={() => reset(setting)} />
   </div>
 
-  const renderGroup = (label: string, entries: Setting[]) => entries.length > 0 && (
-    <section className="snt-schema-group">
-      <h4>{label}</h4>
+  const renderGroup = (label: string, description: string, entries: Setting[]) => entries.length > 0 && (
+    <SettingsSection key={label} title={label} description={description} collapsible>
       <div className="snt-schema-grid">
         {entries.map(renderSetting)}
       </div>
-    </section>
+    </SettingsSection>
   )
 
   return <aside className="melodic-editor snt-melodic-compact" aria-label="Melodic mode customization">
@@ -222,18 +222,17 @@ export function MelodicEditor({ selectedPad, onEditPreset }: {
     {error && <div className="melodic-error" role="alert">{error}</div>}
     {!loading && !schema.length && <p className="melodic-muted">Device schema unavailable. No edits are enabled.</p>}
     {!!schema.length && <div className="melodic-editor-scroll snt-schema-settings">
-      {layout && renderGroup('Note layout', [layout])}
-      {colors.length > 0 && <section className="snt-schema-group">
-        <h4>Scale-role colors</h4>
+      {layout && renderGroup('Note layout', 'Choose how notes are arranged across the melodic grid.', [layout])}
+      {colors.length > 0 && <SettingsSection title="Scale-role colors" description="Set the shared colors assigned to musical scale degrees and individual pads." collapsible>
         <PadColorSettings settings={colors} values={values} renderSetting={renderSetting}
           onUpdate={update} busy={loading || busy} />
         {selectedColor && <div className="snt-melodic-quick-pad snt-schema-grid">
           {renderSetting(selectedColor)}
         </div>}
-      </section>}
-      {renderGroup('Lighting and effects', appearance)}
-      {renderGroup('Expression', expression)}
-      {renderGroup('Harmonics', harmonics)}
+      </SettingsSection>}
+      {renderGroup('Lighting and effects', 'Adjust the shared LED brightness, resting illumination and playing effects.', appearance)}
+      {renderGroup('Expression', 'Configure shared MPE, pitch bend and pressure sensitivity.', expression)}
+      {renderGroup('Harmonics', 'Configure melodic harmonics and the timing and pressure needed to activate them.', harmonics)}
     </div>}
   </aside>
 }

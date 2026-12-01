@@ -20,7 +20,7 @@ export function DeviceSettingsPage({ connected, connectionMessage, onEditSound, 
       <p className="snt-connection-note">{connectionMessage}</p>}
     <div className="snt-device-grid">
       <div className="snt-device-left">
-          <TilesVisualizer onEditSound={onEditSound} onEditModeProject={onEditModeProject}/>
+          <TilesVisualizer connected={connected} onEditSound={onEditSound} onEditModeProject={onEditModeProject}/>
         <details className="snt-scales-details">
           <summary>Custom scales </summary>
           {connected ? <CustomScales /> : <p className="snt-muted">Connect TILES to edit custom scale slots.</p>}
