@@ -37,7 +37,8 @@ CAPTURES = FIRMWARE / "test" / "captures"
 REPORTS = FIRMWARE / "test" / "calibration"
 SERVICES = FIRMWARE / "src" / "services"
 REPLAY_SOURCES = [FIRMWARE / "test" / "bend_replay.c", SERVICES / "bend_core.c", SERVICES / "tune.c",
-                  SERVICES / "bend_core.h", SERVICES / "tune.h"]
+                  SERVICES / "response_curve.c", SERVICES / "bend_core.h", SERVICES / "tune.h",
+                  SERVICES / "response_curve.h"]
 REPLAY_BIN = HERE / ".build" / "bend_replay"
 PORT = int(os.environ.get("TILES_STUDIO_PORT", "8770"))
 COLUMNS = "t_ms,x,y,z,depth,smoothed_depth,bend,flags,state,velocity,aftertouch,strike_ms,peak_depth"

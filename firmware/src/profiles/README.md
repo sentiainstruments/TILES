@@ -32,6 +32,10 @@ color (`RRGGBB` or `none`).
   expression, `0x03xx` CV/gate, `0x04xx` LED look, `0x05xx` MIDI, `0x06xx`
   features, `0x07xx` colours (scheme and per-pad). Retired: `0x0401`-`0x0404`
   (the old root/fifth/natural levels, replaced by the colour scheme in 0.2.7).
+- **`TILES_SETTING_HIDDEN`** rows are left out of `SCHEMA`, so the app builds
+  no control for them; GET, SET and LIST still work (scripts, the studio).
+  Used for the harmonics' timing and press depth: the app shows harmonics
+  as on and off only.
 - **`TILES_SETTING_VOLATILE`** rows are settable but never saved or restored --
   used for `cv_gate.enabled`, which must stay an explicit per-session switch
   that boots off. Everything else is saved.

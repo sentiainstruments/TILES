@@ -10806,3 +10806,19 @@ that menu opens with 2 seconds of hold not more."
 - Saved in play_state's record, now version 2 (version 1 records still
   load); restored after a crash too, since RAM doesn't keep the kit.
 
+## 2026-12-01: response curves, hidden settings (Sam's requests)
+
+- Sam, through the owner: hide the harmonics' arm, confirm and press
+  depth in the schema (the app shows harmonics as on and off only), and
+  curves with two points for velocity, aftertouch, pitch bend,
+  release-lift and the vertical tilt "even though it's not enabled yet".
+- `TILES_SETTING_HIDDEN` keeps a row out of SCHEMA only; the app's older
+  harmonics page still reads and sets them by key.
+- The curves follow the app's existing editor exactly (outputs at 1/3
+  and 2/3, monotone cubic Hermite), so what Sam draws is what TILES
+  plays; checked against the app's Bezier path to 1e-5. Velocity bends
+  the strike's combined score, aftertouch the depth over its full scale,
+  the release the lift's speed, the bend its magnitude before the
+  confidence ramp (a gentle curve at a 45-unit tilt bends under 3/4 of
+  the line's; full tilt unchanged). The straight line keeps every old
+  formula, so nothing moves until a curve is edited.

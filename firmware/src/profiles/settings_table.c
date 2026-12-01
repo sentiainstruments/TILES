@@ -75,6 +75,22 @@ static tiles_setting_value_t get_bend_mode(void) { return U(tiles_expression_get
 static void set_bend_mode(tiles_setting_value_t v) { tiles_expression_set_pitch_bend_mode((uint8_t)v.u); }
 static tiles_setting_value_t get_aftertouch(void) { return U(tiles_expression_get_aftertouch_sensitivity()); }
 static void set_aftertouch(tiles_setting_value_t v) { tiles_expression_set_aftertouch_sensitivity((uint16_t)v.u); }
+/* The response curves' two points (expression.h TILES_CURVE_*). */
+#define CURVE_POINT(name, curve, high)                                                                      \
+    static tiles_setting_value_t get_curve_##name(void) { return F(tiles_expression_get_curve_point(curve, high)); } \
+    static void set_curve_##name(tiles_setting_value_t v) { tiles_expression_set_curve_point(curve, high, v.f); }
+CURVE_POINT(velocity_low, TILES_CURVE_VELOCITY, false)
+CURVE_POINT(velocity_high, TILES_CURVE_VELOCITY, true)
+CURVE_POINT(aftertouch_low, TILES_CURVE_AFTERTOUCH, false)
+CURVE_POINT(aftertouch_high, TILES_CURVE_AFTERTOUCH, true)
+CURVE_POINT(bend_low, TILES_CURVE_BEND, false)
+CURVE_POINT(bend_high, TILES_CURVE_BEND, true)
+CURVE_POINT(release_low, TILES_CURVE_RELEASE, false)
+CURVE_POINT(release_high, TILES_CURVE_RELEASE, true)
+CURVE_POINT(tilt_low, TILES_CURVE_TILT, false)
+CURVE_POINT(tilt_high, TILES_CURVE_TILT, true)
+#define CURVE_ROW(id, key, name) \
+    TILES_SETTING(id, key, TILES_SETTING_FLOAT, {.f = 0.0f}, {.f = 1.0f}, NULL, get_curve_##name, set_curve_##name)
 static tiles_setting_value_t get_harmonics(void) { return U(tiles_expression_is_melodic_harmonics_enabled() ? 1u : 0u); }
 static void set_harmonics(tiles_setting_value_t v) { tiles_expression_set_melodic_harmonics_enabled(v.u != 0u); }
 static tiles_setting_value_t get_harm_arm(void) { return U(tiles_expression_get_harmonics_arm_ms()); }
@@ -214,6 +230,19 @@ static const tiles_setting_def_t TABLE[] = {
                   get_aftertouch, set_aftertouch),
     TILES_SETTING(0x0203, "expression.pitch_bend_mode", TILES_SETTING_ENUM, {.u = 0}, {.u = TILES_BEND_MODE_COUNT - 1u},
                   TILES_BEND_MODE_NAMES, get_bend_mode, set_bend_mode),
+    /* Response curves: the output at 1/3 and 2/3 of the input (the app's two
+     * points; 1/3 and 2/3 is the straight line). Tilt: the vertical tilt,
+     * not built yet. */
+    CURVE_ROW(0x0204, "expression.curve.velocity.low", velocity_low),
+    CURVE_ROW(0x0205, "expression.curve.velocity.high", velocity_high),
+    CURVE_ROW(0x0206, "expression.curve.aftertouch.low", aftertouch_low),
+    CURVE_ROW(0x0207, "expression.curve.aftertouch.high", aftertouch_high),
+    CURVE_ROW(0x0208, "expression.curve.pitch_bend.low", bend_low),
+    CURVE_ROW(0x0209, "expression.curve.pitch_bend.high", bend_high),
+    CURVE_ROW(0x020A, "expression.curve.release.low", release_low),
+    CURVE_ROW(0x020B, "expression.curve.release.high", release_high),
+    CURVE_ROW(0x020C, "expression.curve.tilt.low", tilt_low),
+    CURVE_ROW(0x020D, "expression.curve.tilt.high", tilt_high),
     /* CV / gate (calibration limited to what the jack can use). The enable
      * switch is volatile: CV/gate boots OFF every time (services/cv_gate.h);
      * the calibration is saved. */
@@ -276,13 +305,14 @@ static const tiles_setting_def_t TABLE[] = {
                   set_harmonics),
     /* Chord-vs-harmonic tuning (services/expression.c HARMONIC_ARM_MS_DEFAULT):
      * ms after a strike before other touches may pluck; ms a touch waits before
-     * plucking; raw Hall depth (rest 0, strike 150) that makes it a real press. */
-    TILES_SETTING(0x0601, "features.harmonics.arm_ms", TILES_SETTING_UINT, {.u = 0}, {.u = 1000}, NULL, get_harm_arm,
-                  set_harm_arm),
-    TILES_SETTING(0x0602, "features.harmonics.confirm_ms", TILES_SETTING_UINT, {.u = 0}, {.u = 500}, NULL,
-                  get_harm_confirm, set_harm_confirm),
-    TILES_SETTING(0x0603, "features.harmonics.press_depth", TILES_SETTING_UINT, {.u = 1}, {.u = 1000}, NULL,
-                  get_harm_press, set_harm_press),
+     * plucking; raw Hall depth (rest 0, strike 150) that makes it a real press.
+     * Hidden: the app shows harmonics as on and off only. */
+    TILES_SETTING_H(0x0601, "features.harmonics.arm_ms", TILES_SETTING_UINT, {.u = 0}, {.u = 1000}, NULL, get_harm_arm,
+                    set_harm_arm),
+    TILES_SETTING_H(0x0602, "features.harmonics.confirm_ms", TILES_SETTING_UINT, {.u = 0}, {.u = 500}, NULL,
+                    get_harm_confirm, set_harm_confirm),
+    TILES_SETTING_H(0x0603, "features.harmonics.press_depth", TILES_SETTING_UINT, {.u = 1}, {.u = 1000}, NULL,
+                    get_harm_press, set_harm_press),
     /* colour scheme (0xRRGGBB before the power ceiling, or "none"; lighting.h) */
     TILES_SETTING(0x0700, "color.root", TILES_SETTING_COLOR, {.u = 0}, {.u = 0}, NULL, get_color_root, set_color_root),
     TILES_SETTING(0x0701, "color.third", TILES_SETTING_COLOR, {.u = 0}, {.u = 0}, NULL, get_color_third,

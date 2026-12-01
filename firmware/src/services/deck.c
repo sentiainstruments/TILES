@@ -8,6 +8,7 @@
 #include "deck_core.h"
 #include "drum_kit.h"
 #include "drum_pattern.h"
+#include "expression.h"
 #include "flash_staging.h"
 #include "kv_store.h"
 #include "storage_flash.h"
@@ -546,8 +547,8 @@ static void home_tap(uint8_t r, uint8_t c, bool shift) {
 }
 
 static uint8_t velocity_of(float depth) {
-    float v = (depth - PRESS_DEPTH) / (900.0f - PRESS_DEPTH);
-    return (uint8_t)(40.0f + 87.0f * (v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v));
+    float v = tiles_expression_apply_curve(TILES_CURVE_VELOCITY, (depth - PRESS_DEPTH) / (900.0f - PRESS_DEPTH));
+    return (uint8_t)(40.0f + 87.0f * v);
 }
 
 /* In a step edit, the note a pad plays: melodic's layout for a synth
@@ -695,8 +696,8 @@ static void drums_press(uint8_t r, uint8_t c, uint8_t pad, float depth) {
         return;
     }
     uint8_t note = (uint8_t)(TILES_DRUM_FIRST_NOTE + (r - 2u) * 4u + c);
-    float v = (depth - PRESS_DEPTH) / (900.0f - PRESS_DEPTH);
-    uint8_t velocity = (uint8_t)(60.0f + 67.0f * (v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v));
+    float v = tiles_expression_apply_curve(TILES_CURVE_VELOCITY, (depth - PRESS_DEPTH) / (900.0f - PRESS_DEPTH));
+    uint8_t velocity = (uint8_t)(60.0f + 67.0f * v);
     out_on(TILES_DECK_DRUMS, note, velocity);
     out_off(TILES_DECK_DRUMS, note);
     uint8_t tape = s_open != TILES_DECK_NONE ? s_open : selected_tape();

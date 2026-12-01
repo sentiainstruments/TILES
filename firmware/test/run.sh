@@ -55,6 +55,8 @@ cc -std=c11 -Wall -Wextra -Wpedantic -Isrc/audio -Isrc/services -Isrc/storage te
 # shellcheck disable=SC2086
 cc -std=c11 -O2 -Wall -Wextra -Wpedantic -D_DEFAULT_SOURCE -Isrc/audio -Isrc/services -Isrc/storage test/test_synth.c $SYNTH_SRC -lm -o /tmp/sentia_tiles_test_synth
 # The drum machine: eight models sound, stay under full scale, ring out, follow velocity.
+cc -std=c11 -O2 -Wall -Wextra -Wpedantic -Isrc/services test/test_response_curve.c src/services/response_curve.c -lm -o /tmp/sentia_tiles_test_response_curve
+/tmp/sentia_tiles_test_response_curve
 cc -std=c11 -O2 -Wall -Wextra -Wpedantic -D_DEFAULT_SOURCE -Isrc/audio -Isrc/services -Isrc/storage test/test_drum_synth.c src/audio/drum_synth.c -lm -o /tmp/sentia_tiles_test_drum_synth
 /tmp/sentia_tiles_test_drum_synth
 # The effects: plate, delay, ensemble, overdrive, bit-crush, pump, lending their memory.
@@ -93,19 +95,19 @@ cc -std=gnu11 -O2 -Wall -Wextra -Wpedantic -Isrc/audio test/test_dsp_bench.c src
 /tmp/sentia_tiles_test_dsp_bench
 
 # Strike settle: when a struck pad's note can go before the follow-through ends.
-cc -std=c11 -Wall -Wextra -Wpedantic -Isrc/services test/test_strike_settle.c src/services/strike_settle.c src/services/tune.c src/services/bend_core.c -lm -o /tmp/sentia_tiles_test_strike_settle
+cc -std=c11 -Wall -Wextra -Wpedantic -Isrc/services test/test_strike_settle.c src/services/strike_settle.c src/services/tune.c src/services/bend_core.c src/services/response_curve.c -lm -o /tmp/sentia_tiles_test_strike_settle
 /tmp/sentia_tiles_test_strike_settle
 
 # The live tuning table (TUNE): defaults, ranges, conflicts, reset.
-cc -std=c11 -Wall -Wextra -Wpedantic -Isrc/services test/test_tune.c src/services/tune.c src/services/bend_core.c -lm -o /tmp/sentia_tiles_test_tune
+cc -std=c11 -Wall -Wextra -Wpedantic -Isrc/services test/test_tune.c src/services/tune.c src/services/bend_core.c src/services/response_curve.c -lm -o /tmp/sentia_tiles_test_tune
 /tmp/sentia_tiles_test_tune
 
 # Pitch bend from tilt: settling, straight presses, tilt direction, range, deadzone.
-cc -std=c11 -Wall -Wextra -Wpedantic -ffp-contract=off -Isrc/services test/test_bend_core.c src/services/bend_core.c -lm -o /tmp/sentia_tiles_test_bend_core
+cc -std=c11 -Wall -Wextra -Wpedantic -ffp-contract=off -Isrc/services test/test_bend_core.c src/services/bend_core.c src/services/response_curve.c -lm -o /tmp/sentia_tiles_test_bend_core
 /tmp/sentia_tiles_test_bend_core
 
 # The capture replay tool (test/captures/README.md), and every capture saved there.
-cc -std=c11 -Wall -Wextra -Wpedantic -ffp-contract=off -Isrc/services test/bend_replay.c src/services/bend_core.c src/services/tune.c -lm -o /tmp/sentia_tiles_bend_replay
+cc -std=c11 -Wall -Wextra -Wpedantic -ffp-contract=off -Isrc/services test/bend_replay.c src/services/bend_core.c src/services/response_curve.c src/services/tune.c -lm -o /tmp/sentia_tiles_bend_replay
 for capture in test/captures/*.csv; do
     if [ -e "$capture" ]; then /tmp/sentia_tiles_bend_replay "$capture" > /dev/null; fi
 done

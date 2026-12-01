@@ -48,6 +48,7 @@ add_executable(sentia_tiles_firmware
     services/deck.c
     services/deck_core.c
     services/drum_kit.c
+    services/response_curve.c
     services/harmony.c
     services/harmony_core.c
     services/bounce.c
