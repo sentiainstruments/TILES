@@ -34,6 +34,12 @@ void tiles_usb_audio_midi(uint8_t status, uint8_t data1, uint8_t data2);
  * velocity 1-127. Queued for core 1 like the messages above. */
 void tiles_usb_audio_drum_hit(uint8_t slot, uint8_t velocity);
 
+/* What the drum track plays its hits on: the sampler's slots or the drum
+ * machine's models (drum_synth.h). Any core; a hit already ringing rings out. */
+enum { TILES_DRUMS_SAMPLER = 0, TILES_DRUMS_MACHINE };
+void tiles_usb_audio_set_drum_instrument(uint8_t instrument);
+uint8_t tiles_usb_audio_drum_instrument(void);
+
 /* A track's sound (0-3, preset slot 0-95, presets.h), in order with the
  * notes around it: core 0 copies the preset, core 1 switches; a sound
  * whose wavetable bank isn't in RAM switches once it is built (~0.3 s,

@@ -1,6 +1,7 @@
 #include "audio_engine.h"
 
 #include "audio_hot.h"
+#include "drum_synth.h"
 #include "fx.h"
 #include "master.h"
 #include "fx_memory.h"
@@ -485,6 +486,7 @@ TILES_AUDIO_COLD void tiles_audio_engine_init(uint8_t bend_range_semitones, uint
     }
     tiles_fx_init(tiles_fx_memory());
     tiles_master_init();
+    tiles_drum_synth_init();
     s_fx_cost = 0.0f;
     s_ctx.beats_per_second = 2.0f; /* 120 BPM until told */
     memset(s_voice, 0, sizeof(s_voice));
@@ -1388,6 +1390,7 @@ static void TILES_AUDIO_HOT(render_block)(int32_t *out_lr, uint32_t n) {
     memset(drums_l, 0, sizeof(drums_l));
     memset(drums_r, 0, sizeof(drums_r));
     tiles_sampler_render(drums_l, drums_r, n);
+    tiles_drum_synth_render(drums_l, drums_r, n); /* the drum machine, if it rings */
     {
         float to = s_level[TILES_AUDIO_TRACK_DRUMS], g = s_level_now[TILES_AUDIO_TRACK_DRUMS];
         float step = (to - g) / (float)n;

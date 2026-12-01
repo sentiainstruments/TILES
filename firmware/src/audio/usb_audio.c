@@ -9,6 +9,7 @@
 #include "fx_memory.h"
 #include "i2s_out.h"
 #include "midi_out.h"
+#include "drum_synth.h"
 #include "sampler.h"
 #include "usb_device.h"
 #include "board_pins.h"
@@ -55,6 +56,7 @@ static uint32_t s_drum_words[DRUM_RING_WORDS];
  * the First Edition, USB on Rev A0 (its only output; the First Edition's
  * USB stays at full level for recording). */
 static volatile float s_out_gain = 1.0f;
+static volatile uint8_t s_drum_instrument = TILES_DRUMS_SAMPLER; /* core 0 sets it, core 1 reads it */
 #if !TILES_BOARD_FIRST_EDITION
 static float s_usb_gain_now = 1.0f; /* core 1: where the USB copy's ramp is */
 #endif
@@ -215,7 +217,11 @@ static void core1_main(void) {
             if ((uint8_t)word == KICK_SLOT) {
                 tiles_fx_pump_kick();
             }
-            tiles_sampler_hit((uint8_t)word, (uint8_t)(word >> 8));
+            if (s_drum_instrument == TILES_DRUMS_MACHINE) {
+                tiles_drum_synth_hit((uint8_t)word, (uint8_t)(word >> 8));
+            } else {
+                tiles_sampler_hit((uint8_t)word, (uint8_t)(word >> 8));
+            }
         }
         bool streaming = s_streaming;
 #if TILES_BOARD_FIRST_EDITION
@@ -268,7 +274,7 @@ static void core1_main(void) {
             }
             busy_us += time_us_32() - t0;
         }
-        s_drum_voices = tiles_sampler_voices();
+        s_drum_voices = (uint8_t)(tiles_sampler_voices() + tiles_drum_synth_voices());
         s_voices = (uint8_t)(tiles_audio_engine_active_voices() + s_drum_voices);
         uint32_t now = time_us_32();
         if (now - window_start >= 1000000u) {
@@ -315,6 +321,14 @@ void tiles_usb_audio_start(void) {
         tight_loop_contents();
     }
     s_started = true;
+}
+
+void tiles_usb_audio_set_drum_instrument(uint8_t instrument) {
+    s_drum_instrument = instrument == TILES_DRUMS_MACHINE ? TILES_DRUMS_MACHINE : TILES_DRUMS_SAMPLER;
+}
+
+uint8_t tiles_usb_audio_drum_instrument(void) {
+    return s_drum_instrument;
 }
 
 void tiles_usb_audio_drum_hit(uint8_t slot, uint8_t velocity) {

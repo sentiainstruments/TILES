@@ -189,7 +189,9 @@ steps, its notes keeping their offset, length and velocity.
 `../../../docs/architecture/standalone-recorder.md`, "Controls and
 navigation"; `op_mode.c`'s navigation, `controls.h`, `shift_light.h`): it
 boots into Play (melodic). Triangle's click is Home, again back; held, the
-layout menu (each track remembers its layout). Shift + encoder browses
+layout menu (each track remembers its layout; column 2's rows 2 and 3 are
+the drum track's two instruments, the sampler and the drum machine: either
+selects the drum track and shows its drum pads). Shift + encoder browses
 Play, Home, Mix, Sound, Effects, Clock: each detent previews the next (a
 screen a column, Play on the left; its colour sweeps across in the turn's
 direction and leaves its column lit), letting go of shift lands there.

@@ -33,6 +33,7 @@
 #include "standby.h"
 #include "sound_menu.h"
 #include "deck.h"
+#include "deck_core.h"
 #include "storage_flash.h"
 #include "flash_staging.h"
 #include "touch.h"
@@ -231,6 +232,7 @@ static tiles_op_mode_t s_menu_pending_mode;
  * crash like s_active_mode; the pending pick carries it until release. */
 static bool __uninitialized_ram(s_volca_mode);
 static bool s_menu_pending_volca;
+static uint8_t s_menu_pending_drums; /* a drum instrument's entry picked (menu_slot_t.drums) */
 
 /* Triangle's LED sometimes lit after boot (likely a PCA9685 power-on
  * glitch, cause not found): the off write repeats this long. Workaround. */
@@ -1260,6 +1262,7 @@ typedef struct {
     bool volca;   /* drum mode's Volca routing (drum_seq.h) */
     int8_t entry; /* tiles_op_mode_menu_entry_t, or -1: always on (melodic) */
     float r, g, b;
+    uint8_t drums; /* standalone's drum track instruments: 1 the sampler, 2 the drum machine */
 } menu_slot_t;
 
 static const menu_slot_t MENU_SLOTS[] = {
@@ -1267,6 +1270,9 @@ static const menu_slot_t MENU_SLOTS[] = {
     {2u, 1u, OP_MODE_CHORD, false, TILES_MENU_DUET, OP_MENU_CHORD_R, OP_MENU_CHORD_G, OP_MENU_CHORD_B},
     {3u, 1u, OP_MODE_GUITAR, false, TILES_MENU_BASS, OP_MENU_GUITAR_R, OP_MENU_GUITAR_G, OP_MENU_GUITAR_B},
     {1u, 2u, OP_MODE_DECK, false, -1, TILES_DECK_COLOR_R, TILES_DECK_COLOR_G, TILES_DECK_COLOR_B},
+    /* Standalone's drum track, its two instruments: the Deck's drum pads on each. */
+    {2u, 2u, OP_MODE_DECK, false, -1, TILES_DRUM_SEQ_COLOR_R, TILES_DRUM_SEQ_COLOR_G, TILES_DRUM_SEQ_COLOR_B, 1u},
+    {3u, 2u, OP_MODE_DECK, false, -1, 1.0f, 0.62f, 0.0f, 2u}, /* amber: the drum machine */
     {1u, 2u, OP_MODE_SEQUENCER, false, TILES_MENU_SEQUENCER, OP_MENU_SEQUENCER_R, OP_MENU_SEQUENCER_G,
      OP_MENU_SEQUENCER_B},
     {2u, 2u, OP_MODE_DRUM, false, TILES_MENU_DRUMS, TILES_DRUM_SEQ_COLOR_R, TILES_DRUM_SEQ_COLOR_G,
@@ -1357,9 +1363,21 @@ static void mode_underglow(void) {
 }
 
 /* The slot pulsing as current: the pending pick, else the active mode. */
+/* The drum instrument the Deck's drum pads play (menu_slot_t.drums), or 0
+ * when they aren't shown. */
+static uint8_t drums_shown(void) {
+    if (s_active_mode != OP_MODE_DECK || tiles_deck_mode_screen() != TILES_DECK_SCREEN_DRUMS) {
+        return 0u;
+    }
+    return tiles_usb_audio_drum_instrument() == TILES_DRUMS_MACHINE ? 2u : 1u;
+}
+
 static bool slot_is_current(const menu_slot_t *slot) {
     tiles_op_mode_t mode = s_menu_pending ? s_menu_pending_mode : s_active_mode;
     bool volca = s_menu_pending ? s_menu_pending_volca : s_volca_mode;
+    if (slot->mode == OP_MODE_DECK) {
+        return mode == OP_MODE_DECK && slot->drums == (s_menu_pending ? s_menu_pending_drums : drums_shown());
+    }
     return slot == slot_for(mode, volca);
 }
 
@@ -2793,6 +2811,7 @@ static void handle_menu_taps(void) {
                 (float)tiles_hall_get_depth(pad) > OP_MENU_SELECT_DEPTH_THRESHOLD) {
                 s_menu_pending_mode = slot->mode;
                 s_menu_pending_volca = slot->volca;
+                s_menu_pending_drums = slot->drums;
                 s_menu_pending = true;
             }
             s_menu_prev_pad_touched[pad - 1u] = touched;
@@ -2802,6 +2821,13 @@ static void handle_menu_taps(void) {
         tiles_op_mode_t mode = s_menu_pending_mode;
         s_menu_pending = false;
         menu_exit();
+        if (s_menu_pending_drums != 0u) {
+            /* The drum track on its instrument, its pads shown. */
+            tiles_usb_audio_set_drum_instrument(s_menu_pending_drums == 2u ? TILES_DRUMS_MACHINE : TILES_DRUMS_SAMPLER);
+            tiles_deck_mode_select_track(TILES_DECK_DRUMS);
+            nav_play();
+            return;
+        }
         if (mode == OP_MODE_DRUM) {
             set_volca(s_menu_pending_volca);
         }

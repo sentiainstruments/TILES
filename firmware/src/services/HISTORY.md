@@ -10768,3 +10768,18 @@ that menu opens with 2 seconds of hold not more."
   back. Tapping the held step again leaves without a change (a way out,
   proposed with it).
 
+## 2026-12-01: the drum machine
+
+- Owner: "separate drums into two instrument options, sampler and
+  generator drum machine". The drum track plays either the sampler (the 8
+  sample slots, as before) or the drum machine (`audio/drum_synth.c`):
+  kick, snare, hat, clap, tom, rim, cymbal and zap, synthesized on core 1,
+  a pad each in the sampler's slot order, each one voice a hit restarts.
+- The layout menu's column 2 holds them in standalone: row 2 the sampler
+  (orange), row 3 the drum machine (amber). Either selects the drum track,
+  sets its instrument and shows the Deck's drum pads; the menu's white
+  pulse marks the one playing. Kept in RAM like the tracks' layouts.
+- Levels on the computer, velocity 127: kick 0.82, snare 0.68, hat 0.43,
+  clap 0.66, tom 0.70, rim 0.61, cymbal 0.40, zap 0.60; times and pitches
+  first guesses. Not yet benched on the board or heard.
+

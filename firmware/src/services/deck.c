@@ -1112,6 +1112,10 @@ void tiles_deck_mode_select(int16_t detents, bool shown) {
     }
 }
 
+void tiles_deck_mode_select_track(uint8_t track) {
+    select_slot((uint8_t)(track % TILES_DECK_TRACKS), s_row);
+}
+
 void tiles_deck_mode_set_select(bool on) {
     s_select = on;
 }

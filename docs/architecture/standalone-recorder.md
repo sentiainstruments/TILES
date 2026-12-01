@@ -115,7 +115,9 @@ keys added for it).
 A layout plays the selected track: melodic, Duet, bass guitar, Prism, the
 physics modes (Ripples, Sand, Orbits, Newton's cradle, bouncing notes,
 recording into the tape once built), the drum track's drum pads, or its
-synthesized kit. Each track remembers its layout. In a layout the whole
+synthesized kit. As built (owner, 2026-12-01): the drum track has two
+instruments, the sampler and the drum machine (eight synthesized models),
+each its own entry in the layout menu; both play the same drum pads. Each track remembers its layout. In a layout the whole
 grid plays and "-"/"+" are octave (owner).
 
 ## Controls and navigation (owner, 2026-11-29)

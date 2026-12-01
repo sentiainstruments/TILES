@@ -90,6 +90,8 @@ void tiles_deck_mode_toggle_metronome(void);
  * readout shows the digits moving, then the tempo once it settles. */
 void tiles_deck_mode_clock_turned(bool fine);
 
+/* Selects track 0-4 (4: the drums), its row as it was. */
+void tiles_deck_mode_select_track(uint8_t track);
 /* The selected slot's track (0-3 synth, 4 drums): the sound menu's. */
 uint8_t tiles_deck_mode_track(void);
 /* What a take asks op_mode.c to show: a layout for a synth track, the

@@ -136,3 +136,7 @@ the bench, factory presets, the docs.
 4. While a tape sound is chosen, the delay rests (built so; wave sounds
    keep it): acceptable, or keep a short delay?
 5. The drum synth's models, and how a pad chooses sample or model.
+   Owner, 2026-12-01: two instruments for the whole drum track, the
+   sampler and the drum machine, chosen in the layout menu (built:
+   `firmware/src/audio/drum_synth.c`, the eight models above, their four
+   parameters each and pressure still to come).
