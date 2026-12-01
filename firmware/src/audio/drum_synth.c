@@ -9,7 +9,8 @@
 
 /* Every model: a body (a sine swept down, metal squares or filtered noise)
  * under one or two exponential envelopes. Times and pitches are first
- * guesses, tuned by ear on the board. */
+ * guesses, tuned by ear on the board; a model's tune scales all of its
+ * frequencies, its decay its envelopes' times. */
 
 #define RATE ((float)TILES_AUDIO_RATE_HZ)
 #define SILENT 0.0005f      /* -66 dB: the voice ends */
@@ -24,38 +25,40 @@ typedef struct {
 typedef struct {
     bool on;
     float level;          /* the hit's, from velocity */
+    float pitch;          /* the hit's tune, a ratio on every frequency */
     float amp, amp_k;     /* the main envelope and its per-sample factor */
     float env2, env2_k;   /* the second: the pitch sweep, the body or a burst */
     float phase, phase2;  /* sines, in cycles */
     float z1, z2, hp_x;   /* filter memory */
+    float hp_a;           /* the snare's and the rim's one-pole high-pass */
+    biquad_t f;           /* the hat's, the cymbal's or the clap's filter */
     uint32_t t;           /* samples since the hit */
-    uint32_t metal[METALS];
+    uint32_t metal[METALS], metal_inc[METALS];
 } voice_t;
 
 typedef struct {
     float amp_ms, env2_ms;
+    bool env2_decays; /* the decay stretches the second envelope too */
 } model_t;
 
 /* Main and second envelope's time constants, per model. */
 static const model_t k_model[TILES_DRUM_MODELS] = {
-    [TILES_DRUM_KICK] = {340.0f, 24.0f},  /* body, pitch sweep */
-    [TILES_DRUM_SNARE] = {150.0f, 60.0f}, /* noise, body */
-    [TILES_DRUM_HAT] = {42.0f, 0.0f},
-    [TILES_DRUM_CLAP] = {190.0f, 3.0f},   /* tail, each burst */
-    [TILES_DRUM_TOM] = {280.0f, 70.0f},   /* body, pitch sweep */
-    [TILES_DRUM_RIM] = {24.0f, 7.0f},     /* low ring, high click */
-    [TILES_DRUM_CYMBAL] = {950.0f, 0.0f},
-    [TILES_DRUM_ZAP] = {150.0f, 28.0f},   /* body, pitch sweep */
+    [TILES_DRUM_KICK] = {340.0f, 24.0f, false}, /* body, pitch sweep */
+    [TILES_DRUM_SNARE] = {150.0f, 60.0f, true}, /* noise, body */
+    [TILES_DRUM_HAT] = {42.0f, 0.0f, false},
+    [TILES_DRUM_CLAP] = {190.0f, 3.0f, false},  /* tail, each burst */
+    [TILES_DRUM_TOM] = {280.0f, 70.0f, false},  /* body, pitch sweep */
+    [TILES_DRUM_RIM] = {24.0f, 7.0f, true},     /* low ring, high click */
+    [TILES_DRUM_CYMBAL] = {950.0f, 0.0f, false},
+    [TILES_DRUM_ZAP] = {150.0f, 28.0f, false},  /* body, pitch sweep */
 };
 
 /* The metal: six squares at inharmonic ratios, for the hat and the cymbal. */
 static const float k_metal_hz[METALS] = {205.3f, 304.4f, 369.6f, 522.7f, 540.0f, 800.0f};
 
 static voice_t s_v[TILES_DRUM_MODELS];
-static float s_amp_k[TILES_DRUM_MODELS], s_env2_k[TILES_DRUM_MODELS];
-static uint32_t s_metal_inc[2][METALS];  /* hat, cymbal (a fifth up) */
-static biquad_t s_hat_hp, s_cym_hp, s_clap_bp;
-static float s_snare_hp_a, s_rim_hp_a;
+/* Core 0 writes them, a hit on core 1 reads them: one float each, whole. */
+static volatile float s_pitch[TILES_DRUM_MODELS], s_decay[TILES_DRUM_MODELS];
 static uint32_t s_noise = 0x2545F491u;
 
 static float decay_k(float ms) {
@@ -80,21 +83,52 @@ static biquad_t biquad(bool band, float hz, float q) {
     return f;
 }
 
+static float one_pole_a(float hz) {
+    return 1.0f / (1.0f + 6.2831853f * hz / RATE);
+}
+
 TILES_AUDIO_COLD void tiles_drum_synth_init(void) {
     memset(s_v, 0, sizeof(s_v));
     for (uint32_t m = 0; m < TILES_DRUM_MODELS; m++) {
-        s_amp_k[m] = decay_k(k_model[m].amp_ms);
-        s_env2_k[m] = decay_k(k_model[m].env2_ms);
+        s_pitch[m] = 1.0f;
+        s_decay[m] = 1.0f;
     }
-    for (uint32_t i = 0; i < METALS; i++) {
-        s_metal_inc[0][i] = (uint32_t)(k_metal_hz[i] / RATE * 4294967296.0f);
-        s_metal_inc[1][i] = (uint32_t)(k_metal_hz[i] * 1.5f / RATE * 4294967296.0f);
+}
+
+TILES_AUDIO_COLD void tiles_drum_synth_shape(uint8_t model, float pitch, float decay) {
+    if (model < TILES_DRUM_MODELS) {
+        s_pitch[model] = pitch < 0.5f ? 0.5f : pitch > 2.0f ? 2.0f : pitch;
+        s_decay[model] = decay < 0.25f ? 0.25f : decay > 4.0f ? 4.0f : decay;
     }
-    s_hat_hp = biquad(false, 7000.0f, 0.9f);
-    s_cym_hp = biquad(false, 5200.0f, 0.7f);
-    s_clap_bp = biquad(true, 1150.0f, 1.3f);
-    s_snare_hp_a = 1.0f / (1.0f + 6.2831853f * 1400.0f / RATE);
-    s_rim_hp_a = 1.0f / (1.0f + 6.2831853f * 2500.0f / RATE);
+}
+
+/* The filters and the metal at the hit's tune: a few sines and exps a hit. */
+static void tune_voice(uint32_t m, voice_t *v) {
+    float p = v->pitch;
+    switch (m) {
+    case TILES_DRUM_HAT:
+    case TILES_DRUM_CYMBAL: {
+        bool hat = m == TILES_DRUM_HAT;
+        v->f = biquad(false, (hat ? 7000.0f : 5200.0f) * p, hat ? 0.9f : 0.7f);
+        float up = hat ? p : 1.5f * p; /* the cymbal's metal a fifth up */
+        for (uint32_t i = 0; i < METALS; i++) {
+            v->metal_inc[i] = (uint32_t)(k_metal_hz[i] * up / RATE * 4294967296.0f);
+        }
+        break;
+    }
+    case TILES_DRUM_CLAP:
+        v->f = biquad(true, 1150.0f * p, 1.3f);
+        v->level /= sqrtf(p); /* the band widens with it: as loud at any tune */
+        break;
+    case TILES_DRUM_SNARE:
+        v->hp_a = one_pole_a(1400.0f * p);
+        break;
+    case TILES_DRUM_RIM:
+        v->hp_a = one_pole_a(2500.0f * p);
+        break;
+    default:
+        break;
+    }
 }
 
 void tiles_drum_synth_hit(uint8_t model, uint8_t velocity) {
@@ -103,13 +137,16 @@ void tiles_drum_synth_hit(uint8_t model, uint8_t velocity) {
     }
     voice_t *v = &s_v[model];
     float vel = (float)(velocity > 127u ? 127u : velocity) / 127.0f;
+    float decay = s_decay[model];
     v->on = true;
     v->level = vel * (0.45f + 0.55f * vel);
+    v->pitch = s_pitch[model];
     v->amp = 1.0f;
-    v->amp_k = s_amp_k[model];
+    v->amp_k = decay_k(k_model[model].amp_ms * decay);
     v->env2 = 1.0f;
-    v->env2_k = s_env2_k[model];
+    v->env2_k = decay_k(k_model[model].env2_ms * (k_model[model].env2_decays ? decay : 1.0f));
     v->t = 0u;
+    tune_voice(model, v);
     /* The sines restart in phase: every hit has the same attack. */
     v->phase = 0.0f;
     v->phase2 = 0.0f;
@@ -143,10 +180,10 @@ static inline float step_phase(float p, float hz) {
     return p >= 1.0f ? p - 1.0f : p;
 }
 
-static inline float metal(voice_t *v, const uint32_t *inc) {
+static inline float metal(voice_t *v) {
     float sum = 0.0f;
     for (uint32_t i = 0; i < METALS; i++) {
-        v->metal[i] += inc[i];
+        v->metal[i] += v->metal_inc[i];
         sum += (int32_t)v->metal[i] < 0 ? 1.0f : -1.0f;
     }
     return sum * (1.0f / (float)METALS);
@@ -157,7 +194,7 @@ static inline float sample(uint32_t m, voice_t *v) {
     float y = 0.0f;
     switch (m) {
     case TILES_DRUM_KICK: { /* 150 Hz falling to 46, a click on top, pushed into a soft clip */
-        float hz = 46.0f + 104.0f * v->env2;
+        float hz = (46.0f + 104.0f * v->env2) * v->pitch;
         v->phase = step_phase(v->phase, hz);
         float click = v->t < MS(2.0f) ? noise() * 0.35f * (1.0f - (float)v->t / (float)MS(2.0f)) : 0.0f;
         float x = 2.4f * (sin01(v->phase) * v->amp + click);
@@ -165,16 +202,16 @@ static inline float sample(uint32_t m, voice_t *v) {
         break;
     }
     case TILES_DRUM_SNARE: { /* two tuned heads under bright noise */
-        v->phase = step_phase(v->phase, 180.0f);
-        v->phase2 = step_phase(v->phase2, 330.0f);
-        float n = noise(), hp = s_snare_hp_a * (v->z1 + n - v->hp_x);
+        v->phase = step_phase(v->phase, 180.0f * v->pitch);
+        v->phase2 = step_phase(v->phase2, 330.0f * v->pitch);
+        float n = noise(), hp = v->hp_a * (v->z1 + n - v->hp_x);
         v->z1 = hp;
         v->hp_x = n;
         y = 0.26f * (sin01(v->phase) + 0.6f * sin01(v->phase2)) * v->env2 + 0.4f * hp * v->amp;
         break;
     }
     case TILES_DRUM_HAT: /* metal and a little noise, high-passed, short */
-        y = 0.9f * run_biquad(&s_hat_hp, v, metal(v, s_metal_inc[0]) + 0.35f * noise()) * v->amp;
+        y = 0.9f * run_biquad(&v->f, v, metal(v) + 0.35f * noise()) * v->amp;
         break;
     case TILES_DRUM_CLAP: { /* three quick bursts of band-passed noise, then the tail */
         uint32_t burst = MS(CLAP_BURST_MS);
@@ -186,30 +223,30 @@ static inline float sample(uint32_t m, voice_t *v) {
             v->amp = 1.0f;
         }
         float env = v->t < 3u * burst ? v->env2 : 0.75f * v->amp;
-        y = 2.2f * run_biquad(&s_clap_bp, v, noise()) * env;
+        y = 2.2f * run_biquad(&v->f, v, noise()) * env;
         break;
     }
     case TILES_DRUM_TOM: { /* 135 Hz falling to 98 */
-        float hz = 98.0f + 37.0f * v->env2;
+        float hz = (98.0f + 37.0f * v->env2) * v->pitch;
         v->phase = step_phase(v->phase, hz);
         float click = v->t < MS(1.5f) ? noise() * 0.2f : 0.0f;
         y = 0.64f * (sin01(v->phase) * v->amp + click);
         break;
     }
     case TILES_DRUM_RIM: { /* a high click over a short low ring */
-        v->phase = step_phase(v->phase, 470.0f);
-        v->phase2 = step_phase(v->phase2, 1700.0f);
-        float n = noise(), hp = s_rim_hp_a * (v->z1 + n - v->hp_x);
+        v->phase = step_phase(v->phase, 470.0f * v->pitch);
+        v->phase2 = step_phase(v->phase2, 1700.0f * v->pitch);
+        float n = noise(), hp = v->hp_a * (v->z1 + n - v->hp_x);
         v->z1 = hp;
         v->hp_x = n;
         y = 0.31f * sin01(v->phase) * v->amp + 0.28f * sin01(v->phase2) * v->env2 + (v->t < MS(1.0f) ? 0.25f * hp : 0.0f);
         break;
     }
     case TILES_DRUM_CYMBAL: /* the hat's metal a fifth up, long */
-        y = 0.45f * run_biquad(&s_cym_hp, v, metal(v, s_metal_inc[1]) + 0.5f * noise()) * v->amp;
+        y = 0.45f * run_biquad(&v->f, v, metal(v) + 0.5f * noise()) * v->amp;
         break;
     case TILES_DRUM_ZAP: { /* a sine diving from 2.6 kHz */
-        float hz = 70.0f + 2530.0f * v->env2;
+        float hz = (70.0f + 2530.0f * v->env2) * v->pitch;
         v->phase = step_phase(v->phase, hz);
         y = 0.6f * sin01(v->phase) * v->amp;
         break;

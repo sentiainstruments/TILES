@@ -47,7 +47,8 @@ before re-tuning a constant or reviving an approach that was dropped.
 | `light_effects` | The light effects while playing (the Feel menu's Light effects menu): each note lights its pad and the pads around it, mechanical-keyboard style, drawn by `lighting` over the normal look. No hardware; tested. |
 | `rest_guard` | A pad's rest position: slow drift, a re-zero when an untouched key reads pressed for 0.6 s, and silence for a pad touched while its rest was taken until it's seen at rest. No hardware; tested. |
 | `strike_settle` | When a struck pad's note can go: as soon as its velocity is known (the key stopped going down, or the depth score is full), at most the 20 ms follow-through after the strike depth. Used by `expression` and `harmony`. No hardware; tested. |
-| `play_state` | Mode, scale, key and octave saved to flash (through `storage/log_store`, never erasing while the clock runs) and restored at power-up. Tested natively. |
+| `play_state` | Mode, scale, key, octave and the drum kit saved to flash (through `storage/log_store`, never erasing while the clock runs) and restored at power-up. Tested natively. |
+| `drum_kit` | The drum track's kit: the selected drum and each drum's tune and decay, per instrument (sampler, drum machine), sent to the engines (`tiles_sampler_shape()`, `tiles_drum_synth_shape()`) and saved by `play_state`. Tested natively (`test_play_state.c`). |
 | `drum_seq` | Drum mode (and Volca mode: the same, each drum a C on its own MIDI channel 1-16, purple): 16 or 32 steps (two pages, diamond flips) on columns 1-4, 8 drums on columns 5-6 (tap selects, push plays, circle + push rolls), banks of 8 in Drum Rack order, MIDI channel 10, saved through `storage/log_store`. The first bank's 8 drums also play the sampler's 8 slots in TILES's own sound (`../audio/README.md`). The step engine, layout and save format are `drum_pattern` (no hardware; tested). |
 | `octave_control` | "-"/"+" octave shift and transpose mode. |
 | `expression_control` | Square: pitch bend toggle, expression menu; circle + square: MPE on/off. |
@@ -183,6 +184,7 @@ steps, its notes keeping their offset, length and velocity.
 |---|---|
 | Home | columns 1-4 the synth tracks, 5 the drums, 6 the scenes; rows are slots 1-4 ("-"/"+": 5-8). Tap a tape: it starts or stops at the next bar (nothing playing: the clock starts with it). Hold 1/2 s: its steps. A touch selects the slot. Scene pad: that row on every track; circle + scene: everything stops. Circle + a tape, then another pad: copy. Circle + hold 2 s: delete. |
 | Steps | columns 1-4 the page's 16 steps (tap: on with the brush, or off), 5-6 the 8 pages (tap: show it; hold 2 s: on or off). "-"/"+" step the pages. **Hold a step** 1/3 s: the grid latches into its layout (melodic's grid, lit as melodic lights it: the colour scheme, the roots; the drum pads for the drums; the step's notes white) and stays when the step lets go. Tap a pad: hear it. Hold a note or a chord (1/4 s, up to 4 notes) and let go: they're the step's (velocity: the deepest press), back to the steps. Tap the held step again: back, unchanged. While the step is still held, press it deeper for its velocity; the encoder moves its notes in the scale. |
+| Drum pads | rows 3-4, columns 1-4: the 8 drums, in the instrument's colour (sampler orange, drum machine amber). A touch selects a drum (blue), before any hit; the wheel is its decay, the encoder its tune (`drum_kit`). |
 | Anywhere in standalone | circle + "+": record into the selected (or open) tape: a bar of count-in clicks when stopped, else from the next bar; again: the take ends at that bar. A synth track's take opens its layout (the last of melodic, Duet, bass guitar, Prism played); the drum track's the Deck's drum pads (rows 3-4, columns 1-4). Circle + "-": undo the last take. |
 
 **Controls and navigation in standalone** (owner, 2026-11-29; the design:
@@ -200,7 +202,11 @@ BPM) or, clicked, Select (home's rows, a tape's pages, else the track);
 what Select moves blinks, 400 ms on and off: Home's scene column, the
 page, Mix's column, elsewhere the underglow. Shift + wheel the tempo. The
 encoder is Macro 3 (the track's reverb and delay sends; on Clock 1 BPM; a
-held step's pitch). Shift + "+"/"-" record and undo; in a tape's steps
+held step's pitch). The drum track's two (owner, 2026-12-01): the selected
+drum's decay on the wheel (a sixth of an octave of time a detent, away
+from you longer; the sampler's only shortens, down from as recorded) and
+its tune on the encoder (a semitone a detent), ±12 each; on Mix the wheel
+stays the column's level. Shift + "+"/"-" record and undo; in a tape's steps
 "-" stops at once and keeps the place ("-" twice: back to the
 start), "+" plays from it on the next thirty-second (playing: from the
 start again); launches from Home still wait for the bar. Mix: a pad sets its column's level in

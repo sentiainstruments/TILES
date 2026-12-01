@@ -1,6 +1,6 @@
 /* The drum machine (audio/drum_synth.c) on the computer: every model
  * sounds, stays under full scale, rings out and follows velocity; the kick
- * falls in pitch; a hit restarts its model. */
+ * falls in pitch; a hit restarts its model; tune and decay shape it. */
 
 #include "drum_synth.h"
 #include "audio_engine.h"
@@ -26,11 +26,13 @@ static int s_failures;
 #define MAX_S 10u
 static float s_l[RATE * MAX_S], s_r[RATE * MAX_S];
 
-/* Renders until the model rings out (or MAX_S); its length in frames. */
-static uint32_t ring(uint8_t model, uint8_t velocity) {
+/* Renders until the model rings out (or MAX_S) at a tune and decay; its
+ * length in frames. */
+static uint32_t ring_shaped(uint8_t model, uint8_t velocity, float pitch, float decay) {
     memset(s_l, 0, sizeof(s_l));
     memset(s_r, 0, sizeof(s_r));
     tiles_drum_synth_init();
+    tiles_drum_synth_shape(model, pitch, decay);
     tiles_drum_synth_hit(model, velocity);
     uint32_t at = 0;
     while (at + BLOCK <= RATE * MAX_S && tiles_drum_synth_voices() > 0u) {
@@ -38,6 +40,10 @@ static uint32_t ring(uint8_t model, uint8_t velocity) {
         at += BLOCK;
     }
     return at;
+}
+
+static uint32_t ring(uint8_t model, uint8_t velocity) {
+    return ring_shaped(model, velocity, 1.0f, 1.0f);
 }
 
 static float peak(uint32_t from, uint32_t to) {
@@ -104,10 +110,41 @@ static void test_retrigger(void) {
     CHECK(tiles_drum_synth_voices() == 1u, "a bad model or velocity 0 sounded");
 }
 
+/* Tune: an octave up doubles the tom's cycles; decay: a quarter rings
+ * shorter, four times longer; every model stays in range at the extremes. */
+static void test_shape(void) {
+    ring_shaped(TILES_DRUM_TOM, 127, 1.0f, 1.0f);
+    uint32_t base = crossings(RATE / 10u, RATE / 5u);
+    ring_shaped(TILES_DRUM_TOM, 127, 2.0f, 1.0f);
+    uint32_t up = crossings(RATE / 10u, RATE / 5u);
+    CHECK(up > base * 18u / 10u && up < base * 22u / 10u, "an octave up: %u cycles against %u", up, base);
+    for (uint8_t m = 0; m < TILES_DRUM_MODELS; m++) {
+        uint32_t normal = ring(m, 127);
+        uint32_t shorter = ring_shaped(m, 127, 1.0f, 0.25f);
+        uint32_t longer = ring_shaped(m, 127, 1.0f, 4.0f);
+        CHECK(shorter < normal && longer > normal, "model %u: decay rings %u / %u / %u", m, shorter, normal, longer);
+        static const float k_pitch[2] = {0.5f, 2.0f};
+        for (uint32_t k = 0; k < 2u; k++) {
+            uint32_t len = ring_shaped(m, 127, k_pitch[k], 4.0f);
+            float p = peak(0, len);
+            bool finite = true;
+            for (uint32_t i = 0; i < len; i++) {
+                finite &= isfinite(s_l[i]) && isfinite(s_r[i]);
+            }
+            CHECK(finite && p > 0.05f && p < 1.0f, "model %u at pitch %.1f: peak %.3f", m, (double)k_pitch[k], (double)p);
+        }
+    }
+    tiles_drum_synth_init();
+    tiles_drum_synth_shape(TILES_DRUM_KICK, 9.0f, 0.0f); /* clamped to 2 and 0.25, still sounds */
+    tiles_drum_synth_hit(TILES_DRUM_KICK, 127);
+    CHECK(tiles_drum_synth_voices() == 1u, "a clamped shape didn't sound");
+}
+
 int main(void) {
     test_every_model();
     test_kick_falls();
     test_retrigger();
+    test_shape();
     if (s_failures) {
         printf("drum synth: %d failures\n", s_failures);
         return 1;

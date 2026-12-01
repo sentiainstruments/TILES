@@ -253,6 +253,62 @@ static void test_store_and_stream(void) {
     CHECK(!tiles_sample_store_info(5u, &info), "a deleted slot came back");
 }
 
+/* Tune: an octave up plays every other frame, down plays between them;
+ * decay: a fade that ends the voice sooner. Five stereo voices an octave
+ * up still never run dry. */
+static void test_shape(void) {
+    memset(g_flash, 0xFF, sizeof(g_flash));
+    power_on();
+    CHECK(load(0u, 1u, 4000u, 3u, "tom", 0u) == TILES_SAMPLE_OK, "mono load");
+    const float g = 0.70710678f / 32768.0f;
+    tiles_sampler_shape(0u, 2.0f, 1.0f);
+    tiles_sampler_hit(0u, 127u);
+    uint32_t frames = play_out(10000u);
+    CHECK(frames >= 2000u && frames < 2032u, "an octave up played %u frames", frames);
+    uint32_t wrong = 0;
+    for (uint32_t f = 0; f < 1990u; f++) {
+        wrong += fabsf(s_l[f] - (float)value(2u * f, 0u, 3u) * g) * 32768.0f > 0.5f;
+    }
+    CHECK(wrong == 0u, "an octave up: %u frames aren't every other one", wrong);
+
+    tiles_sampler_shape(0u, 0.5f, 1.0f);
+    tiles_sampler_hit(0u, 127u);
+    frames = play_out(10000u);
+    CHECK(frames >= 8000u && frames < 8032u, "an octave down played %u frames", frames);
+    wrong = 0;
+    for (uint32_t f = 0; f < 3990u; f++) {
+        float mid = 0.5f * ((float)value(f, 0u, 3u) + (float)value(f + 1u, 0u, 3u)) * g;
+        wrong += fabsf(s_l[2u * f] - (float)value(f, 0u, 3u) * g) * 32768.0f > 0.5f;
+        wrong += fabsf(s_l[2u * f + 1u] - mid) * 32768.0f > 0.5f;
+    }
+    CHECK(wrong == 0u, "an octave down: %u frames off the line between two", wrong);
+
+    tiles_sampler_shape(0u, 1.0f, 0.25f);
+    tiles_sampler_hit(0u, 127u);
+    frames = play_out(10000u);
+    CHECK(frames < 1200u, "the shortest decay still played %u frames", frames);
+    float early = 0.0f, late = 0.0f;
+    for (uint32_t f = 0; f < 100u; f++) {
+        early = fmaxf(early, fabsf(s_l[f]));
+        late = fmaxf(late, fabsf(s_l[400u + f]));
+    }
+    CHECK(late < 0.1f * early, "the fade didn't fall (%.4f then %.4f)", (double)early, (double)late);
+    tiles_sampler_shape(0u, 1.0f, 3.0f); /* past the top: as recorded */
+    tiles_sampler_hit(0u, 127u);
+    CHECK(play_out(10000u) >= 4000u, "a decay past as-recorded cut it short");
+
+    for (uint8_t s = 1; s < 6u; s++) {
+        CHECK(load(s, 2u, 20000u, s, "hit", 0u) == TILES_SAMPLE_OK, "load slot %u", s + 1u);
+        tiles_sampler_shape(s, 2.0f, 1.0f);
+        tiles_sampler_hit(s, 100u);
+    }
+    uint32_t before = tiles_sampler_underruns();
+    frames = play_out(48000u);
+    CHECK(frames >= 10000u && frames < 10032u, "five voices an octave up played %u frames", frames);
+    CHECK(tiles_sampler_underruns() == before, "five voices an octave up ran dry %u times",
+          tiles_sampler_underruns() - before);
+}
+
 static void test_bad_loads(void) {
     memset(g_flash, 0xFF, sizeof(g_flash));
     power_on();
@@ -305,6 +361,7 @@ static void test_power_cuts(void) {
 int main(void) {
     test_header();
     test_store_and_stream();
+    test_shape();
     test_bad_loads();
     test_power_cuts();
     if (s_failures) {

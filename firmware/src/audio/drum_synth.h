@@ -23,6 +23,10 @@ enum {
 /* Silences every model and works out the filters; once at the engine's init. */
 void tiles_drum_synth_init(void);
 
+/* Core 0: a model's tune (a ratio on its frequencies, 0.5-2) and decay (a
+ * factor on its times, 0.25-4), from its next hit. */
+void tiles_drum_synth_shape(uint8_t model, float pitch, float decay);
+
 /* Core 1: model 0-7 struck at velocity 1-127 (0 does nothing). */
 void tiles_drum_synth_hit(uint8_t model, uint8_t velocity);
 

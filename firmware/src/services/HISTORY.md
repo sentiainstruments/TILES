@@ -10783,3 +10783,26 @@ that menu opens with 2 seconds of hold not more."
   clap 0.66, tom 0.70, rim 0.61, cymbal 0.40, zap 0.60; times and pitches
   first guesses. Not yet benched on the board or heard.
 
+## 2026-12-01: shaping a drum
+
+- Owner: "selecting a sound with capacitive touch highlights that sound
+  with a selected pad color, this allows the two encoders to modify that
+  sound". Proposed with it and chosen by the owner: the wheel the decay,
+  the encoder the tune; both instruments; blue (controller mode's drum
+  sequencer's selected drum); saved to flash.
+- `services/drum_kit.c` holds the selected drum and each drum's tune and
+  decay per instrument (±12 steps: semitones, sixth-octaves of time).
+  The drum pads take the instrument's colour (sampler orange, drum
+  machine amber). Collision noted and accepted: on the drum track the
+  wheel stopped being its level (Mix keeps it); the encoder had no job
+  there (the sends are a synth track's).
+- The drum machine's tune scales every frequency, filters included; at
+  double pitch the clap peaked at 1.08 (its band-pass widens with the
+  tune, passing more noise), so its level falls with the square root of
+  the tune. The sampler's tune is its playback rate, between two frames;
+  its decay a fade (time constant 2 x d^3 the sample as played, a first
+  guess) that can only shorten it. An untouched slot keeps the exact copy
+  loop.
+- Saved in play_state's record, now version 2 (version 1 records still
+  load); restored after a crash too, since RAM doesn't keep the kit.
+

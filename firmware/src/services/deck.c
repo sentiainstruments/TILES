@@ -6,6 +6,7 @@
 #include "controls.h"
 #include "shift_light.h"
 #include "deck_core.h"
+#include "drum_kit.h"
 #include "drum_pattern.h"
 #include "flash_staging.h"
 #include "kv_store.h"
@@ -58,6 +59,8 @@ static const float k_track_rgb[TILES_DECK_TRACKS][3] = {
 static const float k_white[3] = {1.0f, 1.0f, 1.0f};
 static const float k_red[3] = {1.0f, 0.0f, 0.0f};
 static const float k_page_rgb[3] = {0.55f, 0.55f, 1.0f};
+static const float k_machine_rgb[3] = {1.0f, 0.62f, 0.0f}; /* the drum machine: amber, as in the layout menu */
+static const float k_selected_rgb[3] = {0.0f, 0.3f, 1.0f}; /* the selected drum: drum mode's blue */
 static const uint8_t k_lane_channel[4] = {TILES_MIDI_CH_SEQ_LANE_0, TILES_MIDI_CH_SEQ_LANE_1,
                                           TILES_MIDI_CH_SEQ_LANE_2, TILES_MIDI_CH_SEQ_LANE_3};
 /* A new tape's first note: the key's root, low for track 1, up for 4. */
@@ -73,6 +76,7 @@ static uint32_t s_flash_until; /* a delete's red */
 static uint8_t s_flash_tape = TILES_DECK_NONE;
 
 static bool s_down[TILES_NUM_PADS], s_used[TILES_NUM_PADS];
+static uint32_t s_touched; /* a bit a pad, as touch read it last pass */
 static uint32_t s_down_ms[TILES_NUM_PADS];
 static bool s_minus_was, s_plus_was;
 static bool s_shift_minus_was, s_shift_plus_was;
@@ -740,7 +744,12 @@ void tiles_deck_mode_handle_input(uint32_t now) {
         for (uint8_t c = 0; c < COLS; c++) {
             uint8_t pad = board_pad_for_row_col((uint8_t)(r + 1u), (uint8_t)(c + 1u));
             uint8_t i = (uint8_t)(pad - 1u);
-            float depth = tiles_touch_is_touched(pad) ? (float)tiles_hall_get_depth(pad) : 0.0f;
+            bool touched = tiles_touch_is_touched(pad);
+            if (touched && !(s_touched & (1u << i)) && s_screen == SCREEN_DRUMS && r >= 2u && c < 4u) {
+                tiles_drum_kit_select((uint8_t)((r - 2u) * 4u + c)); /* a touch selects, before any hit */
+            }
+            s_touched = touched ? s_touched | (1u << i) : s_touched & ~(1u << i);
+            float depth = touched ? (float)tiles_hall_get_depth(pad) : 0.0f;
             bool down = depth >= PRESS_DEPTH;
             if (down && !s_down[i]) {
                 s_down[i] = true;
@@ -938,11 +947,19 @@ static void render_steps(float frame[][3], uint32_t now) {
     }
 }
 
+/* The drum pads in their instrument's colour: the sampler orange, the
+ * drum machine amber. */
+static const float *drums_rgb(void) {
+    return tiles_usb_audio_drum_instrument() == TILES_DRUMS_MACHINE ? k_machine_rgb : k_track_rgb[TILES_DECK_DRUMS];
+}
+
+/* The selected drum blue (the wheel and the encoder shape it). */
 static void render_drums(float frame[][3]) {
     for (uint8_t r = 2u; r < ROWS; r++) {
         for (uint8_t c = 0; c < 4u; c++) {
             bool down = s_down[board_pad_for_row_col((uint8_t)(r + 1u), (uint8_t)(c + 1u)) - 1u];
-            set_px(frame, r, c, k_track_rgb[TILES_DECK_DRUMS], down ? 1.0f : 0.35f);
+            bool selected = (r - 2u) * 4u + c == tiles_drum_kit_selected();
+            set_px(frame, r, c, selected ? k_selected_rgb : drums_rgb(), down ? 1.0f : selected ? 0.6f : 0.35f);
         }
     }
 }
@@ -1064,7 +1081,7 @@ void tiles_deck_mode_render(uint32_t now) {
                      : s_screen == SCREEN_HOME                            ? k_white
                      : s_screen == SCREEN_MIX || s_screen == SCREEN_CLOCK ? k_mix_rgb
                      : s_open != TILES_DECK_NONE                          ? k_track_rgb[s_open / TILES_DECK_ROWS]
-                                                                          : k_track_rgb[TILES_DECK_DRUMS];
+                                                                          : drums_rgb();
     float level = rec && blink_wait ? ((now / 200u) % 2u ? 1.0f : 0.1f) : s_screen == SCREEN_HOME && !rec ? 0.3f : 1.0f;
     for (uint8_t a = 0; a < TILES_NUM_UNDERGLOW_ANCHORS; a++) {
         tiles_lighting_set_standby_underglow_rgb(a, u[0] * level, u[1] * level, u[2] * level);
@@ -1127,7 +1144,7 @@ bool tiles_deck_mode_draws_cursor(void) {
 void tiles_deck_mode_screen_rgb(uint8_t screen, float rgb[3]) {
     const float *c = screen == SCREEN_HOME                            ? k_white
                      : screen == SCREEN_MIX || screen == SCREEN_CLOCK ? k_mix_rgb
-                                                                      : k_track_rgb[TILES_DECK_DRUMS];
+                                                                      : drums_rgb();
     rgb[0] = c[0];
     rgb[1] = c[1];
     rgb[2] = c[2];

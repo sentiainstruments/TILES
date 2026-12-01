@@ -8,6 +8,7 @@
 #include "audio_engine.h"
 #include "controls.h"
 #include "device_mode.h"
+#include "drum_kit.h"
 #include "drum_seq.h"
 #include "harmony.h"
 #include "bounce.h"
@@ -2148,7 +2149,8 @@ static void sound_menu_close(void); /* with the diamond, below */
  * shift + the encoder browses Play, Home, Mix, Sound, Effects and Clock
  * (a preview each detent, landing when shift lets go); the wheel is
  * Change (Macro 2, the track's level) or, clicked, Select (its selection
- * blinks); the encoder is Macro 3 (the track's space). */
+ * blinks); the encoder is Macro 3 (the track's space). The drum track's
+ * two: the selected drum's decay and tune (drum_kit.h). */
 enum { NAV_PLAY = 0, NAV_HOME, NAV_MIX, NAV_SOUND, NAV_EFFECTS, NAV_CLOCK, NAV_SCREENS };
 #define NAV_NONE (-1)
 _Static_assert(NAV_SCREENS == TILES_GRID_MAX_COL, "a screen a column on the preview");
@@ -2365,6 +2367,8 @@ static void nav_scan(void) {
             tiles_deck_mode_turn_step(e); /* a held step's pitch: the one place it isn't Macro 3 */
         } else if (nav_screen_now() == NAV_CLOCK) {
             nav_tempo((float)e, false);
+        } else if (tiles_deck_mode_track() >= 4u) {
+            tiles_drum_kit_turn_tune(e);
         } else {
             nav_space(e);
         }
@@ -2393,6 +2397,8 @@ static void nav_scan(void) {
             }
         } else if (nav_screen_now() == NAV_CLOCK) {
             nav_tempo(0.1f * (float)-w, true);
+        } else if (nav_screen_now() != NAV_MIX && tiles_deck_mode_track() >= 4u) {
+            tiles_drum_kit_turn_decay((int16_t)-w); /* away from you: longer */
         } else {
             tiles_deck_mode_nudge_level((int16_t)-w, nav_screen_now() == NAV_MIX ? LEVEL_FINE : LEVEL_COARSE);
         }

@@ -1,14 +1,17 @@
 #include "play_state.h"
 
+#include "drum_kit.h"
 #include "log_store.h"
 #include "note_map.h"
 
 #include <stddef.h>
 #include <string.h>
 
-/* Record payload, version 1: mode, scale, octave (int8), key. */
-#define PLAY_STATE_VERSION 1u
-#define PLAY_STATE_BYTES 4u
+/* Record payload: mode, scale, octave (int8), key; version 2 adds the
+ * drum kit after them (version 1 records still load). */
+#define PLAY_STATE_VERSION 2u
+#define PLAY_STATE_V1_BYTES 4u
+#define PLAY_STATE_BYTES (PLAY_STATE_V1_BYTES + TILES_DRUM_KIT_BYTES)
 /* First guesses: long enough that stepping through scales or octaves saves
  * once, at the end; a failed write retries a few seconds later. */
 #define PLAY_STATE_QUIET_MS 2000u
@@ -31,6 +34,7 @@ static void snapshot(uint8_t mode, uint8_t *out) {
     out[1] = (uint8_t)tiles_note_map_get_scale();
     out[2] = (uint8_t)tiles_note_map_get_octave_shift();
     out[3] = (uint8_t)tiles_note_map_get_key_offset();
+    tiles_drum_kit_save_bytes(&out[PLAY_STATE_V1_BYTES]);
 }
 
 void tiles_play_state_init(const tiles_kv_ops_t *ops, bool crash_recovered) {
@@ -42,11 +46,17 @@ void tiles_play_state_init(const tiles_kv_ops_t *ops, bool crash_recovered) {
     s_saves = 0u;
     memset(s_seen, 0, sizeof(s_seen));
     tiles_log_init(&s_log, ops);
-    uint8_t buf[16];
+    uint8_t buf[64];
+    _Static_assert(sizeof(buf) >= PLAY_STATE_BYTES, "a record fits");
     uint16_t len = 0u, version = 0u;
-    if (!s_storage || !tiles_log_read(&s_log, buf, sizeof(buf), &len, &version) || version != PLAY_STATE_VERSION ||
-        len < PLAY_STATE_BYTES) {
+    if (!s_storage || !tiles_log_read(&s_log, buf, sizeof(buf), &len, &version) ||
+        !((version == 1u && len >= PLAY_STATE_V1_BYTES) || (version == PLAY_STATE_VERSION && len >= PLAY_STATE_BYTES))) {
         return;
+    }
+    if (version == 1u) {
+        tiles_drum_kit_save_bytes(&buf[PLAY_STATE_V1_BYTES]); /* the kit as it is: nothing new to save */
+    } else {
+        tiles_drum_kit_load_bytes(&buf[PLAY_STATE_V1_BYTES]); /* RAM doesn't keep it, even after a crash */
     }
     memcpy(s_saved, buf, PLAY_STATE_BYTES);
     s_have_saved = true;

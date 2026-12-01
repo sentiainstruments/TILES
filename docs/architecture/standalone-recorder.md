@@ -117,7 +117,12 @@ physics modes (Ripples, Sand, Orbits, Newton's cradle, bouncing notes,
 recording into the tape once built), the drum track's drum pads, or its
 synthesized kit. As built (owner, 2026-12-01): the drum track has two
 instruments, the sampler and the drum machine (eight synthesized models),
-each its own entry in the layout menu; both play the same drum pads. Each track remembers its layout. In a layout the whole
+each its own entry in the layout menu; both play the same drum pads.
+As built (owner, 2026-12-01): a touch on a drum pad selects that drum,
+shown blue (the rest in the instrument's colour, the sampler orange, the
+drum machine amber); the wheel and the encoder then shape it (below, "The
+macros"). Each instrument keeps its own settings, saved with the mode and
+scale. Each track remembers its layout. In a layout the whole
 grid plays and "-"/"+" are octave (owner).
 
 ## Controls and navigation (owner, 2026-11-29)
@@ -178,6 +183,11 @@ the engine's parameters (stored in the sound's preset):
 - **Macro 2**, the side wheel: by default the track's level.
 - **Macro 3**, the top encoder: by default its space (the reverb and delay
   sends).
+- **The drum track** (owner, 2026-12-01): its two move the selected drum
+  (a touch on the drum pads): the wheel its decay, a sixth of an octave
+  of time a detent (away from you: longer; the sampler's only shortens,
+  0 is as recorded), the encoder its tune, a semitone a detent; ±12 each.
+  The drum track's level is on Mix.
 
 Steps are relative, so a macro moved to another parameter never jumps.
 In controller mode the wheel and the encoder send MIDI CCs (proposed:

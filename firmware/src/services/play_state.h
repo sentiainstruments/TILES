@@ -1,8 +1,8 @@
 #pragma once
 
-/* Mode, scale, key and octave kept in flash across power cycles, through
- * log_store: a page append ~2 s after a change, no erase while the clock
- * runs. Tested in test_play_state.c. */
+/* Mode, scale, key, octave and the drum kit (drum_kit.h) kept in flash
+ * across power cycles, through log_store: a page append ~2 s after a
+ * change, no erase while the clock runs. Tested in test_play_state.c. */
 
 #include "kv_store.h"
 

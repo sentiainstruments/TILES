@@ -38,6 +38,10 @@ void tiles_sampler_slot_set(uint8_t slot, uint8_t channels, uint32_t frames, uin
  * otherwise a free voice, or the oldest. An empty slot plays nothing. */
 void tiles_sampler_hit(uint8_t slot, uint8_t velocity);
 
+/* Core 0: a slot's tune (a playback rate, 0.5-2) and decay (1: as
+ * recorded; below, down to 0.25, it fades out sooner), from its next hit. */
+void tiles_sampler_shape(uint8_t slot, float pitch, float decay);
+
 /* Core 1: adds n frames of the ringing voices to l and r (full scale 1.0),
  * and keeps the streaming going. */
 void tiles_sampler_render(float *l, float *r, uint32_t n);

@@ -31,9 +31,13 @@ typedef struct {
     uint32_t fetched;  /* audio bytes in the ring, counted from the start */
     uint32_t consumed; /* audio bytes played */
     float gl, gr;
+    float rate, frac; /* frames a frame played (the tune), and between two */
+    float env, env_k; /* the decay's fade */
     uint32_t age;
     uint32_t ring[TILES_SAMPLER_RING_BYTES / 4u];
 } voice_t;
+
+#define SILENT 0.0005f /* -66 dB: a faded voice ends */
 
 static slot_t s_slot[TILES_SAMPLE_SLOT_COUNT];
 static uint32_t s_head[TILES_SAMPLE_SLOT_COUNT][TILES_SAMPLER_HEAD_BYTES / 4u];
@@ -41,6 +45,8 @@ static voice_t s_voice[TILES_SAMPLER_VOICES];
 static const tiles_sampler_fetch_t *s_fetch;
 static uint32_t s_age;
 static uint32_t s_underruns;
+/* Core 0 writes them, a hit on core 1 reads them: one float each, whole. */
+static volatile float s_pitch[TILES_SAMPLE_SLOT_COUNT], s_decay[TILES_SAMPLE_SLOT_COUNT];
 
 static struct {
     bool active;
@@ -93,6 +99,17 @@ void tiles_sampler_init(const tiles_sampler_fetch_t *fetch) {
     s_fetch = fetch;
     s_age = 0;
     s_underruns = 0;
+    for (uint32_t i = 0; i < TILES_SAMPLE_SLOT_COUNT; i++) {
+        s_pitch[i] = 1.0f;
+        s_decay[i] = 1.0f;
+    }
+}
+
+TILES_AUDIO_COLD void tiles_sampler_shape(uint8_t slot, float pitch, float decay) {
+    if (slot < TILES_SAMPLE_SLOT_COUNT) {
+        s_pitch[slot] = pitch < 0.5f ? 0.5f : pitch > 2.0f ? 2.0f : pitch;
+        s_decay[slot] = decay < 0.25f ? 0.25f : decay > 1.0f ? 1.0f : decay;
+    }
 }
 
 void tiles_sampler_slot_clear(uint8_t slot) {
@@ -224,9 +241,61 @@ void tiles_sampler_hit(uint8_t slot, uint8_t velocity) {
     float pan = v->channels == 1u ? 0.70710678f : 1.0f; /* mono: centred, equal power */
     v->gl = g * pan * (1.0f / 32768.0f);
     v->gr = v->gl;
+    v->rate = s_pitch[slot];
+    v->frac = 0.0f;
+    v->env = 1.0f;
+    float d = s_decay[slot];
+    if (d < 1.0f) {
+        /* The fade's time constant: 1.4x the sample as played one step
+         * down, 1/32 of it at the shortest (2 x d^3; first guess). */
+        float tau = 2.0f * d * d * d * (float)(v->bytes / (2u * v->channels)) / v->rate;
+        v->env_k = expf(-1.0f / (tau > 1.0f ? tau : 1.0f));
+    } else {
+        v->env_k = 1.0f;
+    }
     v->age = ++s_age;
     v->active = true;
     service_fetch();
+}
+
+/* A tuned or faded voice: between two frames at its rate, under its fade.
+ * The next frame must have landed too, unless it's past the end. */
+static void TILES_AUDIO_HOT(render_shaped)(voice_t *v, float *l, float *r, uint32_t n) {
+    uint32_t ch = v->channels, frame_bytes = ch * 2u;
+    uint32_t left = (v->bytes - v->consumed) / frame_bytes;
+    uint32_t ready = (v->fetched - v->consumed) / frame_bytes;
+    bool whole = v->fetched >= v->bytes;
+    const int16_t *ring = (const int16_t *)v->ring;
+    const uint32_t mask = TILES_SAMPLER_RING_BYTES / 2u - 1u;
+    uint32_t base = v->consumed / 2u, p = 0u;
+    float frac = v->frac, env = v->env;
+    for (uint32_t i = 0; i < n && p < left; i++) {
+        if (!whole && p + 1u >= ready) {
+            s_underruns++;
+            break;
+        }
+        uint32_t a = base + p * ch;
+        bool next = p + 1u < left;
+        float l0 = (float)ring[a & mask], l1 = next ? (float)ring[(a + ch) & mask] : 0.0f;
+        float yl = l0 + (l1 - l0) * frac, yr = yl;
+        if (ch == 2u) {
+            float r0 = (float)ring[(a + 1u) & mask], r1 = next ? (float)ring[(a + 3u) & mask] : 0.0f;
+            yr = r0 + (r1 - r0) * frac;
+        }
+        l[i] += yl * v->gl * env;
+        r[i] += yr * v->gr * env;
+        env *= v->env_k;
+        frac += v->rate;
+        uint32_t step = (uint32_t)frac;
+        frac -= (float)step;
+        p += step;
+    }
+    v->frac = frac;
+    v->env = env;
+    v->consumed += (p < left ? p : left) * frame_bytes;
+    if (v->consumed >= v->bytes || env < SILENT) {
+        v->active = false;
+    }
 }
 
 void TILES_AUDIO_HOT(tiles_sampler_render)(float *l, float *r, uint32_t n) {
@@ -239,6 +308,10 @@ void TILES_AUDIO_HOT(tiles_sampler_render)(float *l, float *r, uint32_t n) {
         slot_t *s = &s_slot[v->slot];
         if (!__atomic_load_n(&s->ready, __ATOMIC_ACQUIRE) || __atomic_load_n(&s->gen, __ATOMIC_ACQUIRE) != v->gen) {
             v->active = false; /* reloaded or deleted under it */
+            continue;
+        }
+        if (v->rate != 1.0f || v->env_k != 1.0f) {
+            render_shaped(v, l, r, n);
             continue;
         }
         uint32_t frame_bytes = v->channels * 2u;
