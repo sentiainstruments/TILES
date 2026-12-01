@@ -107,6 +107,9 @@ int main(void) {
     tiles_settings_describe(&TABLE[2], buf, sizeof(buf)); assert(!strcmp(buf, "id=514 key=expression.aftertouch type=uint min=1 max=65535 default=1450"));
     tiles_settings_describe(&TABLE[3], buf, sizeof(buf)); assert(!strcmp(buf, "id=513 key=expression.bend type=float min=0.001 max=1 default=0.065000"));
     tiles_settings_describe(&TABLE[5], buf, sizeof(buf)); assert(!strcmp(buf, "id=770 key=cv.reference_note type=int min=-12 max=127 default=0"));
+    /* a hidden row stays out of SCHEMA (usb_vendor.c skips it) */
+    const tiles_setting_def_t hidden = TILES_SETTING_H(1537, "features.tuning", TILES_SETTING_UINT, {.u = 0}, {.u = 10}, NULL, g_at, s_at);
+    assert(!tiles_settings_in_schema(&hidden) && tiles_settings_in_schema(&TABLE[0]) && tiles_settings_in_schema(&TABLE[8]));
 
     /* reset: one key, then everything */
     assert(tiles_settings_reset("pedal.mode") && m_mode == 0 && m_din == 1);

@@ -267,9 +267,12 @@ static bool listing_row(char *text, size_t cap) {
         }
         return false;
     case LISTING_SCHEMA:
-        if (s_listing_next < tiles_settings_count()) {
-            tiles_settings_describe(tiles_settings_at(s_listing_next++), text, cap);
-            return true;
+        while (s_listing_next < tiles_settings_count()) {
+            const tiles_setting_def_t *def = tiles_settings_at(s_listing_next++);
+            if (tiles_settings_in_schema(def)) {
+                tiles_settings_describe(def, text, cap);
+                return true;
+            }
         }
         return false;
     case LISTING_SCALES:

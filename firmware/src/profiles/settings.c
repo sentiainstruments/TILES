@@ -233,6 +233,10 @@ static void append(char *out, size_t cap, size_t *len, const char *fmt, ...) {
     }
 }
 
+bool tiles_settings_in_schema(const tiles_setting_def_t *def) {
+    return def != NULL && (def->flags & TILES_SETTING_HIDDEN) == 0u;
+}
+
 void tiles_settings_describe(const tiles_setting_def_t *def, char *out, size_t cap) {
     static const char *const TYPE_NAMES[] = {"bool", "uint", "int", "float", "enum", "color"};
     char def_text[32];
