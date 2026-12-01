@@ -26,6 +26,7 @@
 #include "product_identity.h"
 #include "fm_bank.h"
 #include "sample_store.h"
+#include "wt_store.h"
 #include "settings.h"
 #include "settings_persist.h"
 #include "storage_flash.h"
@@ -78,6 +79,7 @@ static size_t s_rx_len;
 static uint32_t s_raw_left;
 static uint32_t s_raw_last_ms;
 static tiles_sample_result_t s_raw_result;
+static bool s_raw_wt; /* the raw bytes are a wavetable's (WAVETABLE PUT), not a drum sample's */
 /* The raw bytes are a DX7 bank (SYNTH BANK PUT), not a sample. */
 static bool s_raw_bank;
 static tiles_fm_bank_result_t s_raw_bank_result;
@@ -596,8 +598,66 @@ static void handle_sample(void) {
     reply(text);
 }
 
-/* The audio after SAMPLE BEGIN: into the store as it arrives, then the
- * load's result. */
+/* WAVETABLE LIST | PUT <slot> <crc32 hex> <name>, then 16,384 raw bytes
+ * (8 frames of 1024 samples, 16-bit LE; replies OK <bytes>, then OK or
+ * ERR) | DELETE <slot>. Slot n plays as wavetable bank 15 + n. */
+static void handle_wavetable(void) {
+    char *what = strtok(NULL, " ");
+    char text[USB_VENDOR_LINE_MAX];
+    if (what != NULL && strcmp(what, "LIST") == 0) {
+        for (uint8_t slot = 0; slot < TILES_WT_STORE_SLOTS; slot++) {
+            tiles_sample_info_t info;
+            if (tiles_wt_store_info(slot, &info)) {
+                snprintf(text, sizeof(text), "%u %s", (unsigned)slot + 1u, info.name);
+            } else {
+                snprintf(text, sizeof(text), "%u empty", (unsigned)slot + 1u);
+            }
+            reply(text);
+        }
+        reply_ok();
+        return;
+    }
+    char *slot_arg = strtok(NULL, " ");
+    int slot = slot_arg != NULL ? atoi(slot_arg) : 0;
+    if (what == NULL || (strcmp(what, "PUT") != 0 && strcmp(what, "DELETE") != 0)) {
+        reply_err("unknown-key");
+        return;
+    }
+    if (slot < 1 || slot > (int)TILES_WT_STORE_SLOTS) {
+        reply_err("slot-1-8");
+        return;
+    }
+    /* Both write flash (a load erases sectors): never while playing. */
+    if (tiles_midi_clock_is_running() || !tiles_usb_audio_is_quiet()) {
+        reply_err("playing");
+        return;
+    }
+    if (strcmp(what, "DELETE") == 0) {
+        tiles_sample_result_t r = tiles_wt_store_delete((uint8_t)(slot - 1));
+        r == TILES_SAMPLE_OK ? reply_ok() : reply_err(tiles_sample_result_name(r));
+        return;
+    }
+    char *crc = strtok(NULL, " ");
+    char *name = strtok(NULL, " ");
+    if (crc == NULL || name == NULL) {
+        reply_err("missing-arg");
+        return;
+    }
+    tiles_sample_result_t r = tiles_wt_store_begin((uint8_t)(slot - 1), (uint32_t)strtoul(crc, NULL, 16), name);
+    if (r != TILES_SAMPLE_OK) {
+        reply_err(tiles_sample_result_name(r));
+        return;
+    }
+    s_raw_wt = true;
+    s_raw_left = tiles_wt_store_remaining();
+    s_raw_result = TILES_SAMPLE_OK;
+    s_raw_last_ms = to_ms_since_boot(get_absolute_time());
+    snprintf(text, sizeof(text), "OK %lu", (unsigned long)s_raw_left);
+    reply(text);
+}
+
+/* The bytes after SAMPLE BEGIN or WAVETABLE PUT: into the store as they
+ * arrive, then the load's result. */
 static void receive_raw(uint32_t now_ms) {
     uint32_t budget = USB_VENDOR_RAW_PER_PASS;
     uint32_t start_us = time_us_32();
@@ -624,7 +684,7 @@ static void receive_raw(uint32_t now_ms) {
                 s_raw_bank_result = tiles_fm_bank_write(buf, got);
             }
         } else if (s_raw_result == TILES_SAMPLE_OK) {
-            s_raw_result = tiles_sample_store_write(buf, got);
+            s_raw_result = s_raw_wt ? tiles_wt_store_write(buf, got) : tiles_sample_store_write(buf, got);
         }
     }
     if (s_raw_preset) {
@@ -663,14 +723,16 @@ static void receive_raw(uint32_t now_ms) {
     }
     if (s_raw_left == 0u) {
         if (s_raw_result == TILES_SAMPLE_OK) {
-            s_raw_result = tiles_sample_store_finish();
+            s_raw_result = s_raw_wt ? tiles_wt_store_finish() : tiles_sample_store_finish();
         } else {
-            tiles_sample_store_abort();
+            s_raw_wt ? tiles_wt_store_abort() : tiles_sample_store_abort();
         }
+        s_raw_wt = false;
         s_raw_result == TILES_SAMPLE_OK ? reply_ok() : reply_err(tiles_sample_result_name(s_raw_result));
         pump_out();
     } else if (now_ms - s_raw_last_ms > USB_VENDOR_RAW_TIMEOUT_MS) {
-        tiles_sample_store_abort();
+        s_raw_wt ? tiles_wt_store_abort() : tiles_sample_store_abort();
+        s_raw_wt = false;
         s_raw_left = 0u;
         reply_err("timeout");
         pump_out();
@@ -1030,6 +1092,10 @@ static void handle_line(char *line) {
     }
     if (strcmp(cmd, "PRESET") == 0) {
         handle_preset();
+        return;
+    }
+    if (strcmp(cmd, "WAVETABLE") == 0) {
+        handle_wavetable();
         return;
     }
     if (strcmp(cmd, "SAMPLE") == 0) {

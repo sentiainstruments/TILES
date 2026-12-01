@@ -30,6 +30,11 @@ bool tiles_storage_sample_region_safe(void);
 bool tiles_storage_sample_erase(uint32_t offset);
 bool tiles_storage_sample_program(uint32_t offset, const uint8_t *page);
 
+/* The same for the imported wavetables' slots, just below. */
+bool tiles_storage_wt_region_safe(void);
+bool tiles_storage_wt_erase(uint32_t offset);
+bool tiles_storage_wt_program(uint32_t offset, const uint8_t *page);
+
 /* False if the application image has grown into the settings region -- then
  * nothing here may write, or it would corrupt the running program. */
 bool tiles_storage_settings_region_safe(void);

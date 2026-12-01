@@ -455,7 +455,7 @@ void TILES_AUDIO_HOT(tiles_grain_voice_render)(tiles_grain_voice_t *v, const syn
                                                float *restrict l, float *restrict r, uint32_t n) {
     const tiles_grain_params_t *gp = p->grain;
     const bool tape = gp != NULL && gp->source == TILES_GRAIN_SRC_TAPE;
-    const tiles_wt_bank_t *bank = ctx->banks[p->bank < TILES_WT_BANK_COUNT ? p->bank : 0u];
+    const tiles_wt_bank_t *bank = ctx->banks[p->bank < TILES_WT_BANK_IDS ? p->bank : 0u];
     const int16_t *t = ctx->tape;
     const uint32_t frames = t != NULL ? ctx->tape_frames : 0u;
     if (gp == NULL || (!tape && bank == NULL)) {

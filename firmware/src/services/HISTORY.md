@@ -10822,3 +10822,19 @@ that menu opens with 2 seconds of hold not more."
   confidence ramp (a gentle curve at a 45-unit tilt bends under 3/4 of
   the line's; full tilt unchanged). The straight line keeps every old
   formula, so nothing moves until a curve is edited.
+
+## 2026-12-01: importing wavetables (Sam's request)
+
+- Sam, through the owner: import wavetables from the computer "like with
+  grains and DX7 presets". `WAVETABLE PUT` loads 8 single cycles of 1024
+  samples into one of 8 slots; they play as banks 16-23, built from
+  their harmonics like the factory ones (the builder already analysed
+  drawn cycles). 11-15 stay free for factory banks.
+- The drum samples' load logic became `audio/slot_store.c`, one store per
+  region, so the wavetables reuse it whole (power-cut safe, CRC checked
+  against flash); the drum tests pass unchanged on it.
+- On unit 4: a 16 KB table loads in ~0.3 s, builds in 192 ms (steps up
+  to 2.1 ms on core 0, the factory banks' 1.5 ms), plays with no
+  underruns; imported over while a track uses it, its slot is rebuilt
+  from the new table; deleted, the sound plays the classic bank.
+

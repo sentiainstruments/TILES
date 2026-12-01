@@ -199,7 +199,7 @@ bool tiles_preset_decode(const uint8_t in[TILES_PRESET_RECORD_BYTES], tiles_soun
         name_len++;
     }
     const uint8_t *b = &in[OFF_BYTES];
-    if (name_len == 0u || b[0] >= TILES_WT_BANK_COUNT || b[1] > SYNTH_UNISON_MAX || b[2] > SYNTH_FILTER_LADDER24 ||
+    if (name_len == 0u || !tiles_wt_bank_id_valid(b[0]) || b[1] > SYNTH_UNISON_MAX || b[2] > SYNTH_FILTER_LADDER24 ||
         b[3] > SYNTH_LEGATO || in[OFF_SHAPE] > SYNTH_LFO_RANDOM || in[OFF_GRAIN] > TILES_GRAIN_SRC_TAPE ||
         in[OFF_GRAIN + 1u] > 7u || in[OFF_GRAIN + 2u] > 127u || in[OFF_EXTRA] > SYNTH_SUB_SQUARE ||
         in[OFF_EXTRA + 1u] > SYNTH_LFO_RANDOM) {

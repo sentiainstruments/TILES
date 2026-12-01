@@ -118,4 +118,31 @@ enum {
 };
 #define TILES_WT_NAME_MAX 7u
 void tiles_wt_design(uint32_t bank, uint32_t frame, tiles_wt_spectrum_t *spectrum, float *scratch);
+/* A factory bank's name; a user bank's first TILES_WT_NAME_MAX letters
+ * ("" if empty). */
 const char *tiles_wt_bank_name(uint32_t bank);
+
+/* Imported wavetables (audio/wt_store.c) are banks TILES_WT_USER_FIRST
+ * and up; 11-15 are kept for factory banks to come. An empty one plays
+ * as the classic bank. Bank numbers stay under 32 (the engine's masks). */
+#define TILES_WT_USER_FIRST 16u
+#define TILES_WT_USER_BANKS 8u
+#define TILES_WT_BANK_IDS (TILES_WT_USER_FIRST + TILES_WT_USER_BANKS)
+_Static_assert(TILES_WT_BANK_COUNT <= TILES_WT_USER_FIRST && TILES_WT_BANK_IDS <= 32u, "bank numbers");
+
+typedef struct {
+    bool (*frame)(uint32_t user, uint32_t frame, float *out); /* TILES_WT_FFT_MAX samples; false: empty */
+    const char *(*name)(uint32_t user);                       /* NULL: empty */
+    uint32_t (*gen)(uint32_t user);                           /* changes with its contents */
+} tiles_wt_user_source_t;
+
+/* NULL (the computer's builds): every user bank reads empty. */
+void tiles_wt_set_user_source(const tiles_wt_user_source_t *source);
+
+/* A number a preset may hold: a factory bank or a user one, filled or not. */
+bool tiles_wt_bank_id_valid(uint32_t bank);
+/* The bank a sound with this number plays: itself if it has frames, else
+ * the classic bank. */
+uint32_t tiles_wt_bank_playable(uint32_t bank);
+/* Changes when a user bank is imported over or deleted (0 for factory banks). */
+uint32_t tiles_wt_bank_gen(uint32_t bank);

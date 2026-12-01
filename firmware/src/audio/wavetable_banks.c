@@ -339,12 +339,56 @@ static const char *const k_names[TILES_WT_BANK_COUNT] = {
     "classic", "glass", "voice", "talk", "growl", "fold", "bits", "sweep", "organ", "neuro", "hard",
 };
 
+static const tiles_wt_user_source_t *s_user;
+
+void tiles_wt_set_user_source(const tiles_wt_user_source_t *source) {
+    s_user = source;
+}
+
+static bool is_user(uint32_t bank) {
+    return bank >= TILES_WT_USER_FIRST && bank < TILES_WT_BANK_IDS;
+}
+
+bool tiles_wt_bank_id_valid(uint32_t bank) {
+    return bank < TILES_WT_BANK_COUNT || is_user(bank);
+}
+
+uint32_t tiles_wt_bank_playable(uint32_t bank) {
+    if (bank < TILES_WT_BANK_COUNT) {
+        return bank;
+    }
+    bool filled = is_user(bank) && s_user != NULL && s_user->name(bank - TILES_WT_USER_FIRST) != NULL;
+    return filled ? bank : TILES_WT_BANK_CLASSIC;
+}
+
+uint32_t tiles_wt_bank_gen(uint32_t bank) {
+    return is_user(bank) && s_user != NULL ? s_user->gen(bank - TILES_WT_USER_FIRST) : 0u;
+}
+
 const char *tiles_wt_bank_name(uint32_t bank) {
-    return bank < TILES_WT_BANK_COUNT ? k_names[bank] : "";
+    if (bank < TILES_WT_BANK_COUNT) {
+        return k_names[bank];
+    }
+    static char user[TILES_WT_NAME_MAX + 1u];
+    const char *name = is_user(bank) && s_user != NULL ? s_user->name(bank - TILES_WT_USER_FIRST) : NULL;
+    if (name == NULL) {
+        return "";
+    }
+    strncpy(user, name, TILES_WT_NAME_MAX);
+    user[TILES_WT_NAME_MAX] = '\0';
+    return user;
 }
 
 void tiles_wt_design(uint32_t bank, uint32_t frame, tiles_wt_spectrum_t *spectrum, float *scratch) {
     clear(spectrum);
+    if (is_user(bank)) {
+        /* An imported cycle, read from flash; an empty slot: the classic bank. */
+        if (s_user != NULL && s_user->frame(bank - TILES_WT_USER_FIRST, frame, scratch)) {
+            tiles_wt_analyze(scratch, spectrum);
+            return;
+        }
+        bank = TILES_WT_BANK_CLASSIC;
+    }
     switch (bank) {
     case TILES_WT_BANK_GLASS:
         glass(frame, spectrum);

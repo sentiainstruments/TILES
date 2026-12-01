@@ -107,11 +107,14 @@ bool tiles_storage_sample_region_safe(void) {
     return region_safe(TILES_FLASH_SAMPLE_OFFSET);
 }
 
-#define SAMPLE_REGION_BYTES (TILES_FLASH_SAMPLE_SLOTS * TILES_FLASH_SAMPLE_SLOT_BYTES)
+bool tiles_storage_wt_region_safe(void) {
+    return region_safe(TILES_FLASH_WT_OFFSET);
+}
 
-bool tiles_storage_sample_erase(uint32_t offset) {
-    if (offset % FLASH_SECTOR_SIZE != 0u || offset + FLASH_SECTOR_SIZE > SAMPLE_REGION_BYTES ||
-        !tiles_storage_sample_region_safe()) {
+/* A sector erase or a page program inside a slots' region (`base`, `bytes`
+ * long), at an offset from its start. */
+static bool slots_erase(uint32_t base, uint32_t bytes, uint32_t offset) {
+    if (offset % FLASH_SECTOR_SIZE != 0u || offset + FLASH_SECTOR_SIZE > bytes || !region_safe(base)) {
         return false;
     }
     watchdog_update();
@@ -119,24 +122,42 @@ bool tiles_storage_sample_erase(uint32_t offset) {
     if (!tiles_flash_write_begin(&prev)) {
         return false;
     }
-    flash_range_erase(TILES_FLASH_SAMPLE_OFFSET + offset, FLASH_SECTOR_SIZE);
+    flash_range_erase(base + offset, FLASH_SECTOR_SIZE);
     tiles_flash_write_end(prev);
     watchdog_update();
     return true;
 }
 
-bool tiles_storage_sample_program(uint32_t offset, const uint8_t *page) {
-    if (offset % FLASH_PAGE_SIZE != 0u || offset + FLASH_PAGE_SIZE > SAMPLE_REGION_BYTES ||
-        !tiles_storage_sample_region_safe()) {
+static bool slots_program(uint32_t base, uint32_t bytes, uint32_t offset, const uint8_t *page) {
+    if (offset % FLASH_PAGE_SIZE != 0u || offset + FLASH_PAGE_SIZE > bytes || !region_safe(base)) {
         return false;
     }
     uint32_t prev;
     if (!tiles_flash_write_begin(&prev)) {
         return false;
     }
-    flash_range_program(TILES_FLASH_SAMPLE_OFFSET + offset, page, FLASH_PAGE_SIZE); /* page is RAM */
+    flash_range_program(base + offset, page, FLASH_PAGE_SIZE); /* page is RAM */
     tiles_flash_write_end(prev);
     return true;
+}
+
+#define SAMPLE_REGION_BYTES (TILES_FLASH_SAMPLE_SLOTS * TILES_FLASH_SAMPLE_SLOT_BYTES)
+#define WT_REGION_BYTES (TILES_FLASH_WT_SLOTS * TILES_FLASH_WT_SLOT_BYTES)
+
+bool tiles_storage_sample_erase(uint32_t offset) {
+    return slots_erase(TILES_FLASH_SAMPLE_OFFSET, SAMPLE_REGION_BYTES, offset);
+}
+
+bool tiles_storage_sample_program(uint32_t offset, const uint8_t *page) {
+    return slots_program(TILES_FLASH_SAMPLE_OFFSET, SAMPLE_REGION_BYTES, offset, page);
+}
+
+bool tiles_storage_wt_erase(uint32_t offset) {
+    return slots_erase(TILES_FLASH_WT_OFFSET, WT_REGION_BYTES, offset);
+}
+
+bool tiles_storage_wt_program(uint32_t offset, const uint8_t *page) {
+    return slots_program(TILES_FLASH_WT_OFFSET, WT_REGION_BYTES, offset, page);
 }
 
 /* The ops take no context, so each region gets thin wrappers (bottom of the

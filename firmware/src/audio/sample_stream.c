@@ -2,6 +2,7 @@
 
 #include "flash_map.h"
 #include "sample_store.h"
+#include "wt_store.h"
 #include "sampler.h"
 #include "storage_flash.h"
 
@@ -66,6 +67,15 @@ static bool flash_read(uint32_t offset, uint8_t *buf, uint32_t len) {
 
 static const tiles_sample_flash_ops_t OPS = {flash_read, tiles_storage_sample_erase, tiles_storage_sample_program};
 
+static bool wt_read(uint32_t offset, uint8_t *buf, uint32_t len) {
+    memcpy(buf, (const void *)(XIP_BASE + TILES_FLASH_WT_OFFSET + offset), len);
+    return true;
+}
+
+static const tiles_sample_flash_ops_t WT_OPS = {wt_read, tiles_storage_wt_erase, tiles_storage_wt_program};
+_Static_assert(TILES_FLASH_WT_SLOTS == TILES_WT_STORE_SLOTS && TILES_FLASH_WT_SLOT_BYTES == TILES_WT_STORE_SLOT_BYTES,
+               "the flash map and the store agree");
+
 void tiles_sample_stream_init(void) {
     s_dma = dma_claim_unused_channel(false);
     bool storage = s_dma >= 0 && tiles_storage_sample_region_safe();
@@ -79,4 +89,5 @@ void tiles_sample_stream_init(void) {
     }
     tiles_sampler_init(storage ? &FETCH : NULL);
     tiles_sample_store_init(storage ? &OPS : NULL, TILES_FLASH_SAMPLE_OFFSET);
+    tiles_wt_store_init(tiles_storage_wt_region_safe() ? &WT_OPS : NULL);
 }

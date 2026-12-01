@@ -92,6 +92,8 @@ add_executable(sentia_tiles_firmware
     audio/presets.c
     audio/sample_slot.c
     audio/sample_store.c
+    audio/slot_store.c
+    audio/wt_store.c
     audio/sample_stream.c
     audio/sampler.c
     audio/drum_synth.c

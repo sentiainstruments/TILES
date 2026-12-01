@@ -717,7 +717,7 @@ INLINE void osc_any(synth_voice_t *v, const ctrl_t *c, const int32_t *gl, const 
 void TILES_AUDIO_HOT(synth_voice_render)(synth_voice_t *v, const synth_context_t *ctx, const synth_input_t *in,
                                          float *restrict l, float *restrict r, uint32_t n) {
     const synth_patch_t *p = v->patch;
-    const tiles_wt_bank_t *bank = ctx->banks[p->bank < TILES_WT_BANK_COUNT ? p->bank : 0u];
+    const tiles_wt_bank_t *bank = ctx->banks[p->bank < TILES_WT_BANK_IDS ? p->bank : 0u];
     if (bank == NULL) {
         v->amp.stage = SYNTH_ENV_IDLE; /* its bank isn't in RAM (yet): the voice ends */
         return;

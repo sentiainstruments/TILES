@@ -16,7 +16,8 @@
  *       -10         the Deck, a track a group    services/deck.c
  *   (the saved data keeps a 256 KB band at the top for what comes next)
  *   below the band  8 drum sample slots, 1.5 MB  audio/sample_store.c
- *   0               application image (and its wavetables), < 2.25 MB */
+ *   below them      8 imported wavetables, 160 KB  audio/wt_store.c
+ *   0               application image (and its wavetables), < 2.09 MB */
 
 #include "hardware/flash.h"
 
@@ -63,6 +64,13 @@
 #define TILES_FLASH_SAMPLE_OFFSET                                                                                  \
     (PICO_FLASH_SIZE_BYTES - TILES_FLASH_SAVED_BAND - TILES_FLASH_SAMPLE_SLOTS * TILES_FLASH_SAMPLE_SLOT_BYTES)
 
+/* The imported wavetables: 20 KB each (a header page and 16 KB), below the
+ * drum slots. */
+#define TILES_FLASH_WT_SLOTS 8u
+#define TILES_FLASH_WT_SLOT_BYTES (20u * 1024u)
+#define TILES_FLASH_WT_OFFSET (TILES_FLASH_SAMPLE_OFFSET - TILES_FLASH_WT_SLOTS * TILES_FLASH_WT_SLOT_BYTES)
+
+_Static_assert(TILES_FLASH_WT_OFFSET % FLASH_SECTOR_SIZE == 0u, "wavetable slots start on a sector");
 _Static_assert(TILES_FLASH_DECK_OFFSET >= PICO_FLASH_SIZE_BYTES - TILES_FLASH_SAVED_BAND,
                "the Deck fits the saved-data band");
 _Static_assert(TILES_FLASH_PRESET_OFFSET >= PICO_FLASH_SIZE_BYTES - TILES_FLASH_SAVED_BAND,

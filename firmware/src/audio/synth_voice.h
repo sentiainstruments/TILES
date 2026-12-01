@@ -143,7 +143,7 @@ typedef struct {
 
 /* The engine's shared state the voices read. */
 typedef struct {
-    const tiles_wt_bank_t *banks[TILES_WT_BANK_COUNT];
+    const tiles_wt_bank_t *banks[TILES_WT_BANK_IDS]; /* by number: factory, then user (wavetable.h) */
     float beats_per_second;
     const int16_t *tape;  /* the granular tape (NULL: none), full scale 32768 */
     uint32_t tape_frames; /* of it loaded so far */

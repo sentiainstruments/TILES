@@ -156,6 +156,22 @@ slot. The conversion is `tools/tiles_sample.py` (plain Python).
 ~/.venvs/tiles-tools/bin/python tools/tiles_control.py sample delete 1
 ```
 
+**Wavetables** (standalone mode): import your own as banks 16-23, played
+by any wavetable or granular sound whose bank is set to one (the
+companion app's Wavetable choice, or a preset record's byte 14).
+`wavetable put` reads a WAV of single cycles, cycle after cycle (2048
+samples each, the common format; `--cycle N` for another length), picks
+8 evenly from first to last (blending between them when there are fewer),
+resamples each to 1024 and normalises; mono, any rate or depth. Stop
+playback first. The conversion is `tools/tiles_wavetable.py`.
+
+```
+~/.venvs/tiles-tools/bin/python tools/tiles_control.py wavetable put 1 morph.wav
+~/.venvs/tiles-tools/bin/python tools/tiles_control.py wavetable put 2 single.wav --cycle 600 --name glassy
+~/.venvs/tiles-tools/bin/python tools/tiles_control.py wavetable list
+~/.venvs/tiles-tools/bin/python tools/tiles_control.py wavetable delete 1
+```
+
 **The synth** (standalone mode): list the sounds, give a track one, and
 play notes on a track from the computer (`docs/architecture/synth-engines.md`);
 `bench` times one voice of each sound (cycles per sample, out of 3,125 a

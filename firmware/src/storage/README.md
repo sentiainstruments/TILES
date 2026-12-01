@@ -54,6 +54,9 @@ data.
     sampler's 8 slots, 192 KB each (1.5 MB, `audio/sample_store.c`): its
     own format (a header programmed last over 16-bit audio), erased a
     sector at a time as a load reaches it
+  - below the drum slots: the 8 imported wavetables, 20 KB each (160 KB,
+    `audio/wt_store.c`), the same format; the image must stay under
+    ~2.09 MB
 
 ## What uses it
 

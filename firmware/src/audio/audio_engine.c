@@ -93,6 +93,8 @@ static uint8_t s_mono_count[TILES_AUDIO_TRACKS];
 static synth_context_t s_ctx;
 static tiles_wt_bank_t s_slots[TILES_AUDIO_WT_SLOTS];
 static int8_t s_slot_bank[TILES_AUDIO_WT_SLOTS]; /* -1: empty */
+static uint32_t s_slot_gen[TILES_AUDIO_WT_SLOTS]; /* a user bank's contents it was built from */
+static uint32_t s_aliased; /* empty user banks, reading the classic slot (it never leaves) */
 static uint32_t s_slot_used[TILES_AUDIO_WT_SLOTS]; /* when a sound last wanted it: the oldest goes first */
 static uint32_t s_use_clock;
 static float s_build_scratch[TILES_WT_SCRATCH_FLOATS];
@@ -100,6 +102,7 @@ static tiles_wt_spectrum_t s_build_spectrum;
 static struct {
     tiles_wt_builder_t b;
     int8_t slot, bank;     /* building (slot -1: not) */
+    uint32_t gen;          /* the user bank's contents it builds */
     int8_t retire;         /* a slot being emptied (-1: none): its bank unhooked, */
     uint32_t retire_seq;   /* core 1 mid-render then */
     uint32_t start_us, step_us, last_ms;
@@ -259,7 +262,7 @@ static int32_t sound_bank(const synth_patch_t *p) {
         (p->engine == SYNTH_ENGINE_GRAIN && p->grain != NULL && p->grain->source == TILES_GRAIN_SRC_TAPE)) {
         return -1;
     }
-    return p->bank < TILES_WT_BANK_COUNT ? (int32_t)p->bank : 0;
+    return tiles_wt_bank_id_valid(p->bank) ? (int32_t)p->bank : 0;
 }
 
 static uint32_t bank_bit(const synth_patch_t *p) {
@@ -321,6 +324,7 @@ TILES_AUDIO_COLD static void build_begin(int32_t slot, int32_t bank) {
     ctx.bank = (uint32_t)bank;
     s_build.slot = (int8_t)slot;
     s_build.bank = (int8_t)bank;
+    s_build.gen = tiles_wt_bank_gen((uint32_t)bank);
     s_build.start_us = s_now_us != NULL ? s_now_us() : 0u;
     s_build.step_us = 0u;
     tiles_wt_build_begin(&s_build.b, &s_slots[slot], design, &ctx, &s_build_spectrum, s_build_scratch);
@@ -332,7 +336,12 @@ TILES_AUDIO_COLD static void build_begin(int32_t slot, int32_t bank) {
 TILES_AUDIO_COLD static void build_next(void) {
     uint32_t want = wanted(-1), busy = want | playing();
     int32_t bank = -1;
-    for (int32_t b = 0; b < (int32_t)TILES_WT_BANK_COUNT && bank < 0; b++) {
+    for (int32_t b = 0; b < (int32_t)TILES_WT_BANK_IDS && bank < 0; b++) {
+        if ((want >> b) & 1u && !resident(b) && tiles_wt_bank_playable((uint32_t)b) != (uint32_t)b) {
+            __atomic_store_n(&s_ctx.banks[b], &s_slots[0], __ATOMIC_SEQ_CST); /* an empty user bank */
+            s_aliased |= 1u << b;
+            continue;
+        }
         bank = (want >> b) & 1u && !resident(b) ? b : -1;
     }
     if (bank < 0) {
@@ -361,7 +370,30 @@ TILES_AUDIO_COLD static void build_next(void) {
     }
 }
 
+/* A user bank imported over or deleted: an alias lets go of the classic
+ * slot, a slot built from the old contents is emptied like a victim. Both
+ * then build again if a sound wants them. Imports wait for silence. */
+TILES_AUDIO_COLD static void refresh_user_banks(void) {
+    for (uint32_t b = TILES_WT_USER_FIRST; b < TILES_WT_BANK_IDS; b++) {
+        if ((s_aliased >> b) & 1u) {
+            if (tiles_wt_bank_playable(b) == b) {
+                __atomic_store_n(&s_ctx.banks[b], NULL, __ATOMIC_SEQ_CST);
+                s_aliased &= ~(1u << b);
+            }
+            continue;
+        }
+        for (uint32_t s = 1; s < TILES_AUDIO_WT_SLOTS && s_build.retire < 0; s++) {
+            if (s_slot_bank[s] == (int8_t)b && s_build.slot != (int8_t)s && s_slot_gen[s] != tiles_wt_bank_gen(b)) {
+                __atomic_store_n(&s_ctx.banks[b], NULL, __ATOMIC_SEQ_CST);
+                s_build.retire = (int8_t)s;
+                s_build.retire_seq = __atomic_load_n(&s_render_seq, __ATOMIC_SEQ_CST);
+            }
+        }
+    }
+}
+
 TILES_AUDIO_COLD uint8_t tiles_audio_engine_service(uint32_t budget_us) {
+    refresh_user_banks();
     if (s_build.retire >= 0) {
         if (!__atomic_load_n(&s_rendering, __ATOMIC_SEQ_CST) ||
             __atomic_load_n(&s_render_seq, __ATOMIC_SEQ_CST) != s_build.retire_seq) {
@@ -384,6 +416,7 @@ TILES_AUDIO_COLD uint8_t tiles_audio_engine_service(uint32_t budget_us) {
         if (done) {
             int32_t slot = s_build.slot;
             s_slot_bank[slot] = s_build.bank;
+            s_slot_gen[slot] = s_build.gen;
             s_slot_used[slot] = ++s_use_clock;
             __atomic_store_n(&s_ctx.banks[s_build.bank], &s_slots[slot], __ATOMIC_SEQ_CST);
             s_build.last_ms = elapsed_us(s_build.start_us) / 1000u;
@@ -408,7 +441,7 @@ TILES_AUDIO_COLD static void build_all_now(void) {
     for (uint32_t i = 0; i < 100000u && elapsed_us(t0) < 1000000u; i++) {
         uint32_t want = wanted(-1);
         bool all = s_build.slot < 0 && s_build.retire < 0;
-        for (int32_t b = 0; all && b < (int32_t)TILES_WT_BANK_COUNT; b++) {
+        for (int32_t b = 0; all && b < (int32_t)TILES_WT_BANK_IDS; b++) {
             all = !((want >> b) & 1u) || resident(b);
         }
         if (all) {

@@ -6,38 +6,12 @@
  * ops below, so test/test_sampler.c runs it against a simulated flash
  * that loses power mid-write.
  *
- * Loading: begin erases the slot's first sector (the slot reads empty from
- * then on), the audio is programmed a page at a time, each further sector
- * erased as the data reaches it, then finish reads it all back, checks
- * the CRC and programs the header last. A load cut off anywhere leaves an
- * empty slot, never a broken one. */
+ * The loading rules are slot_store.h's (this is one of its stores). */
 
 #include <stdbool.h>
 #include <stdint.h>
 
-#include "sample_slot.h"
-
-#define TILES_SAMPLE_SECTOR_BYTES 4096u
-#define TILES_SAMPLE_PAGE_BYTES 256u
-
-/* Offsets count from the start of the slots' region. */
-typedef struct {
-    bool (*read)(uint32_t offset, uint8_t *buf, uint32_t len);
-    bool (*erase_sector)(uint32_t offset);
-    bool (*program_page)(uint32_t offset, const uint8_t *buf); /* TILES_SAMPLE_PAGE_BYTES */
-} tiles_sample_flash_ops_t;
-
-typedef enum {
-    TILES_SAMPLE_OK = 0,
-    TILES_SAMPLE_ERR_NO_STORAGE,
-    TILES_SAMPLE_ERR_SLOT,
-    TILES_SAMPLE_ERR_INFO,  /* channels, length or name not storable */
-    TILES_SAMPLE_ERR_BUSY,  /* a load is under way */
-    TILES_SAMPLE_ERR_IDLE,  /* write/finish without begin */
-    TILES_SAMPLE_ERR_SIZE,  /* more or fewer bytes than announced */
-    TILES_SAMPLE_ERR_FLASH, /* an erase or program failed */
-    TILES_SAMPLE_ERR_CRC,   /* what flash holds isn't what was sent */
-} tiles_sample_result_t;
+#include "slot_store.h"
 
 /* Finds the slots and hands each to the sampler. ops NULL: no storage.
  * region_flash_offset: where the region starts in flash (for streaming). */
@@ -58,4 +32,3 @@ bool tiles_sample_store_info(uint8_t slot, tiles_sample_info_t *info);
 /* Empties a slot by clearing its header (one page program, no erase). */
 tiles_sample_result_t tiles_sample_store_delete(uint8_t slot);
 
-const char *tiles_sample_result_name(tiles_sample_result_t r);

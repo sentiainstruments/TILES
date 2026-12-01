@@ -56,6 +56,9 @@ Usage:
     python3 tools/tiles_control.py sample put 1 kick.wav # load slot 1 (drum 1); --mono --normalize --keep-silence --name NAME
     python3 tools/tiles_control.py sample play 1 100     # hear slot 1 at velocity 100 (TILES's own sound)
     python3 tools/tiles_control.py sample delete 1
+    python3 tools/tiles_control.py wavetable list        # the 8 imported wavetables (banks 16-23)
+    python3 tools/tiles_control.py wavetable put 1 morph.wav # cycles of 2048 (--cycle N), 8 picked; --name NAME
+    python3 tools/tiles_control.py wavetable delete 1
     python3 tools/tiles_control.py preset list           # the preset slots holding a sound (factory or stored)
     python3 tools/tiles_control.py preset get 1 acid.tpr # slot 1's 508-byte record into a file (no file: hex)
     python3 tools/tiles_control.py preset put 31 acid.tpr # a record into slot 31 (quiet: nothing playing)
@@ -432,6 +435,50 @@ def sample(session, args):
         sys.exit(1)
 
 
+def wavetable(session, args):
+    """WAVETABLE LIST | PUT | DELETE (firmware/src/audio/wt_store.h): slot n plays as bank 15 + n."""
+    import tiles_sample
+    import tiles_wavetable
+
+    verb = args[0].lower() if args else ""
+    if verb == "list" and len(args) == 1:
+        for line in session.command("WAVETABLE LIST", multi_line=True):
+            parts = line.split()
+            bank = f"bank {15 + int(parts[0])}" if parts and parts[0].isdigit() else ""
+            print(f"{parts[0]}  {' '.join(parts[1:]):<24}{bank}")
+    elif verb == "put" and len(args) >= 3:
+        options = args[3:]
+
+        def option(flag):
+            if flag not in options:
+                return None
+            at = options.index(flag)
+            if at + 1 >= len(options):
+                sys.exit(f"wavetable put: {flag} needs a value")
+            return options[at + 1]
+
+        cycle = option("--cycle")
+        try:
+            data, name, notes = tiles_wavetable.prepare(args[2], cycle=int(cycle) if cycle else None,
+                                                        name=option("--name"))
+        except (OSError, ValueError, tiles_sample.SampleError) as exc:
+            sys.exit(f"wavetable put: {exc}")
+        reply = session.command(f"WAVETABLE PUT {args[1]} {tiles_sample.crc32(data):08x} {name}")
+        if not reply or not reply[0].startswith("OK "):
+            sys.exit(f"wavetable put: {' '.join(reply)}" + (" (stop playback first)" if reply == ["ERR playing"] else ""))
+        for i in range(0, len(data), 4096):
+            session.ep_out.write(data[i:i + 4096], timeout=10000)
+        verdict = session.read_line("WAVETABLE PUT")
+        if verdict != "OK":
+            sys.exit(f"wavetable put: {verdict}")
+        print(f"slot {args[1]} (bank {15 + int(args[1])}): {name} ({'; '.join(notes)})")
+    elif verb == "delete" and len(args) == 2:
+        print(" ".join(session.command(f"WAVETABLE DELETE {args[1]}")))
+    else:
+        print(__doc__)
+        sys.exit(1)
+
+
 def mode(session, want):
     """Shows or switches controller/standalone mode (firmware services/device_mode.h).
     A switch restarts TILES, which comes back in the other mode."""
@@ -518,6 +565,9 @@ def main():
         return
     elif command == "sample":
         sample(session, sys.argv[2:])
+        return
+    elif command == "wavetable":
+        wavetable(session, sys.argv[2:])
         return
     elif command == "preset":
         preset(session, sys.argv[2:])
