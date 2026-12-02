@@ -2,6 +2,7 @@
 
 #include "drum_kit.h"
 #include "log_store.h"
+#include "mode_overrides.h"
 #include "note_map.h"
 
 #include <stddef.h>
@@ -31,9 +32,11 @@ static uint32_t s_saves;
 
 static void snapshot(uint8_t mode, uint8_t *out) {
     out[0] = mode;
-    out[1] = (uint8_t)tiles_note_map_get_scale();
+    /* The global scale and key, not a mode's own (mode_overrides.h). */
+    tiles_setting_value_t v;
+    out[1] = tiles_ov_stashed(TILES_OVF_SCALE_NAME, &v) ? (uint8_t)v.u : (uint8_t)tiles_note_map_get_scale();
     out[2] = (uint8_t)tiles_note_map_get_octave_shift();
-    out[3] = (uint8_t)tiles_note_map_get_key_offset();
+    out[3] = tiles_ov_stashed(TILES_OVF_KEY, &v) ? (uint8_t)v.i : (uint8_t)tiles_note_map_get_key_offset();
     tiles_drum_kit_save_bytes(&out[PLAY_STATE_V1_BYTES]);
 }
 

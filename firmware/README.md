@@ -67,7 +67,7 @@ banks). Rev A0 build, 2026-11-30, from the link map
 | Modes | 15 | physics, the sequencer's state, Bounce, Prism |
 | Pads, lights, haptics | 13 | |
 | C library, heap | 5 | |
-| Free | ~20 | measured 2026-12-01 with the drum machine and the drum kit's tune and decay (`__end__` to the top) |
+| Free | ~17 | measured 2026-12-01 after the drum kit, wavetable import and per-mode overrides (2.2 KB: their values and the settings' defaults) |
 
 Controller mode never starts the sound, and switching modes restarts
 TILES, so controller mode's sequencer and drum-mode patterns (22 KB) live

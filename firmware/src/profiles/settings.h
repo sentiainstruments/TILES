@@ -32,6 +32,9 @@ typedef union {
     float f;
 } tiles_setting_value_t;
 
+/* Rows a table may have (their defaults are kept in RAM). */
+#define TILES_SETTINGS_MAX 400u
+
 /* Setting flags. */
 #define TILES_SETTING_VOLATILE 0x01u /* never saved to or restored from flash: boots at its default every time */
 #define TILES_SETTING_HIDDEN 0x02u   /* left out of SCHEMA (the app shows none): GET, SET and LIST still work */

@@ -10838,3 +10838,24 @@ that menu opens with 2 seconds of hold not more."
   underruns; imported over while a track uses it, its slot is rebuilt
   from the new table; deleted, the sound plays the classic bank.
 
+## 2026-12-01: per-mode overrides (Sam's requests)
+
+- Sam, through the owner: "colors should be global when edited but mode
+  independent with that taking over with priority if set up", and a
+  toggle in the app for scale, lighting and expression that lets a mode's
+  own values override the global ones.
+- `profiles/mode_overrides.c`: per mode, a toggle and its own values per
+  group; while active its values are live and the global ones wait
+  aside, so a global edit (the app's colours) never touches an
+  overriding mode, and its own changes on the device stay its own. The
+  mode is read every pass in `op_mode.c` rather than hooked at each
+  place it changes.
+- No magic copy when an override turns on: the mode's values start at
+  the firmware defaults and stay its own across off and on. A copy from
+  the global ones on first use was considered and dropped: it changed
+  values after a restart (the restore turns toggles on in table order).
+  The app copies the global values in when it wants to.
+- 288 settings rows by X-macro (12 modes x 24), keys mirroring the global
+  ones behind `mode.<mode>.`; the settings cap went from 128 (the table
+  would have been cut silently) to 400, with a compile-time check.
+

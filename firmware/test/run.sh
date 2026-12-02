@@ -55,6 +55,8 @@ cc -std=c11 -Wall -Wextra -Wpedantic -Isrc/audio -Isrc/services -Isrc/storage te
 # shellcheck disable=SC2086
 cc -std=c11 -O2 -Wall -Wextra -Wpedantic -D_DEFAULT_SOURCE -Isrc/audio -Isrc/services -Isrc/storage test/test_synth.c $SYNTH_SRC -lm -o /tmp/sentia_tiles_test_synth
 # The drum machine: eight models sound, stay under full scale, ring out, follow velocity.
+cc -std=c11 -Wall -Wextra -Wpedantic -Isrc/profiles test/test_mode_overrides.c src/profiles/mode_overrides.c -o /tmp/sentia_tiles_test_mode_overrides
+/tmp/sentia_tiles_test_mode_overrides
 cc -std=c11 -O2 -Wall -Wextra -Wpedantic -Isrc/services test/test_response_curve.c src/services/response_curve.c -lm -o /tmp/sentia_tiles_test_response_curve
 /tmp/sentia_tiles_test_response_curve
 cc -std=c11 -O2 -Wall -Wextra -Wpedantic -D_DEFAULT_SOURCE -Isrc/audio -Isrc/services -Isrc/storage test/test_drum_synth.c src/audio/drum_synth.c -lm -o /tmp/sentia_tiles_test_drum_synth
@@ -139,7 +141,7 @@ cc -std=c11 -Wall -Wextra -Wpedantic -Isrc/storage test/test_log_store.c src/sto
 /tmp/sentia_tiles_test_log_store
 
 # Mode, scale, key and octave across a power cycle (on the log above, into the real note map).
-cc -std=c11 -Wall -Wextra -Wpedantic -Itest/stubs -Isrc/storage -Isrc/services -Isrc/board -Isrc/audio test/test_play_state.c src/services/play_state.c src/services/drum_kit.c src/services/note_map.c src/board/pad_config.c src/storage/log_store.c src/storage/kv_store.c -lm -o /tmp/sentia_tiles_test_play_state
+cc -std=c11 -Wall -Wextra -Wpedantic -Itest/stubs -Isrc/storage -Isrc/services -Isrc/board -Isrc/audio -Isrc/profiles test/test_play_state.c src/services/play_state.c src/services/drum_kit.c src/profiles/mode_overrides.c src/services/note_map.c src/board/pad_config.c src/storage/log_store.c src/storage/kv_store.c -lm -o /tmp/sentia_tiles_test_play_state
 /tmp/sentia_tiles_test_play_state
 
 cc -std=c11 -Wall -Wextra -Wpedantic -Isrc/profiles -Isrc/storage test/test_settings.c src/profiles/settings.c src/profiles/settings_persist.c src/storage/kv_store.c -lm -o /tmp/sentia_tiles_test_settings

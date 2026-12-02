@@ -6,7 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define SETTINGS_MAX 128u
+#define SETTINGS_MAX TILES_SETTINGS_MAX
 #define BLOB_ENTRY_SIZE 7u
 
 static const tiles_setting_def_t *s_defs;

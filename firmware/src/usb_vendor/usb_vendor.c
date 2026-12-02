@@ -27,6 +27,7 @@
 #include "fm_bank.h"
 #include "sample_store.h"
 #include "wt_store.h"
+#include "mode_overrides.h"
 #include "settings.h"
 #include "settings_persist.h"
 #include "storage_flash.h"
@@ -1512,6 +1513,20 @@ static void handle_line(char *line) {
         reply(text);
         snprintf(text, sizeof(text), "seq.truncated=%d", seq.truncated ? 1 : 0);
         reply(text);
+        {
+            /* The active mode's overrides (mode_overrides.h): e.g. "melodic:scale,lighting", "none". */
+            int8_t m = tiles_ov_active();
+            static const char *const k_groups[TILES_OV_GROUPS] = {"scale", "lighting", "expression"};
+            int n = snprintf(text, sizeof(text), "overrides=%s", m >= 0 ? tiles_ov_mode_name((uint8_t)m) : "none");
+            char sep = ':';
+            for (uint8_t g = 0; m >= 0 && g < TILES_OV_GROUPS && n > 0 && n < (int)sizeof(text); g++) {
+                if (tiles_ov_on((uint8_t)m, g)) {
+                    n += snprintf(text + n, sizeof(text) - (size_t)n, "%c%s", sep, k_groups[g]);
+                    sep = ',';
+                }
+            }
+            reply(text);
+        }
         tiles_drum_seq_store_info_t drums = tiles_drum_seq_get_store_info();
         snprintf(text, sizeof(text), "drums.storage=%s", drums.storage ? "ok" : "none");
         reply(text);

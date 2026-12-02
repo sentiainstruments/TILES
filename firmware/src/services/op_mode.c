@@ -9,6 +9,7 @@
 #include "controls.h"
 #include "device_mode.h"
 #include "drum_kit.h"
+#include "mode_overrides.h"
 #include "drum_seq.h"
 #include "harmony.h"
 #include "bounce.h"
@@ -2143,6 +2144,39 @@ static void set_volca(bool volca) {
 
 static void sound_menu_close(void); /* with the diamond, below */
 
+/* A mode's place in the per-mode overrides (mode_overrides.h); the drum
+ * mode's Volca variant shares the drums'. */
+static int8_t ov_mode_of(tiles_op_mode_t mode) {
+    switch (mode) {
+    case OP_MODE_MELODIC:
+        return 0;
+    case OP_MODE_CHORD:
+        return 1;
+    case OP_MODE_GUITAR:
+        return 2;
+    case OP_MODE_HARMONY:
+        return 3;
+    case OP_MODE_BOUNCE:
+        return 4;
+    case OP_MODE_RIPPLES:
+        return 5;
+    case OP_MODE_SAND:
+        return 6;
+    case OP_MODE_ORBITS:
+        return 7;
+    case OP_MODE_CRADLE:
+        return 8;
+    case OP_MODE_SEQUENCER:
+        return 9;
+    case OP_MODE_DRUM:
+        return 10;
+    case OP_MODE_DECK:
+        return 11;
+    default:
+        return TILES_OV_NONE;
+    }
+}
+
 /* ---- Navigation (standalone; standalone-recorder.md, "Controls and
  * navigation") ----------------------------------------------------------
  * Triangle's click goes Home and back, held it opens the layout menu;
@@ -3723,6 +3757,7 @@ void tiles_op_mode_scan(void) {
                          : s_active_mode == OP_MODE_CRADLE              ? OP_PLAY_STATE_CRADLE
                          : s_active_mode == OP_MODE_DECK                ? OP_PLAY_STATE_DECK
                                                                         : (uint8_t)s_active_mode;
+    tiles_ov_enter(ov_mode_of(s_active_mode)); /* a mode's own scale, lighting, expression */
     tiles_play_state_service(now_ms, saved_mode, tiles_midi_clock_is_running() || !tiles_usb_audio_is_quiet(),
                              !any_pad_touched());
     tiles_deck_mode_service(now_ms);
