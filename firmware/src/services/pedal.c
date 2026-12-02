@@ -116,6 +116,7 @@ static void scan_expression(void) {
 }
 
 void tiles_pedal_scan(void) {
+    adc_select_input(TILES_PEDAL_ADC_CHANNEL); /* the First Edition's volume knob shares the ADC */
     s_raw = adc_read();
     /* One physical signal, so only one mode is scanned: sustain's debounce on
      * a continuous sweep, or a footswitch through the expression mapping,

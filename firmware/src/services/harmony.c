@@ -507,13 +507,14 @@ void tiles_harmony_handle_input(uint32_t now_ms) {
         }
     }
 
-    /* "-" / "+": the chords an octave down / up. */
+    /* "-" / "+": the chords an octave down / up (with circle: the Deck's). */
+    bool shift = tiles_button_is_pressed(TILES_CIRCLE_BUTTON_ID);
     bool minus = tiles_button_is_pressed(TILES_MINUS_BUTTON_ID);
     bool plus = tiles_button_is_pressed(TILES_PLUS_BUTTON_ID);
-    if (minus && !s_prev_minus && s_octave > -HARMONY_MAX_OCTAVE) {
+    if (!shift && minus && !s_prev_minus && s_octave > -HARMONY_MAX_OCTAVE) {
         s_octave--;
     }
-    if (plus && !s_prev_plus && s_octave < HARMONY_MAX_OCTAVE) {
+    if (!shift && plus && !s_prev_plus && s_octave < HARMONY_MAX_OCTAVE) {
         s_octave++;
     }
     s_prev_minus = minus;

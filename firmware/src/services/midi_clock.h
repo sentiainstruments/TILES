@@ -67,8 +67,16 @@ void tiles_midi_clock_set_running(bool running);
  * (120 BPM until tapped). False while external clock rules. */
 bool tiles_midi_clock_restart(void);
 
+/* The internal clock's tempo, 20-300 (the Deck's encoder 1); the next
+ * pulse keeps its time. False while external clock rules. */
+bool tiles_midi_clock_set_bpm(float bpm);
+
 /* Running state from either source; doesn't consume start_edge. */
 bool tiles_midi_clock_is_running(void);
+
+/* song_pulse without get_state()'s side effect (start_edge is the
+ * sequencers'): the effects follow the beat with it. */
+uint32_t tiles_midi_clock_song_pulse(void);
 
 /* Clock lead in ms (midi.clock_lead_ms): 15 = measured recording into Live
  * 12 (64-sample buffer, 48 kHz); 0 = off. */

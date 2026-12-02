@@ -4,6 +4,7 @@
  * sample per pass while a note is held. Tested in test/test_bend_core.c;
  * captures replay through it (test/bend_replay.c). */
 
+#include "response_curve.h"
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -57,6 +58,7 @@ typedef struct {
     float max_cosine_deviation; /* full bend; smaller = more sensitive */
     float wire_range_semitones; /* the range declared with RPN 0 */
     const tiles_bend_tuning_t *tuning; /* NULL: TILES_BEND_TUNING_DEFAULT */
+    const tiles_curve_t *curve;        /* the bend's response; NULL: linear */
 } tiles_bend_config_t;
 
 /* One pad's press path: how X and Y move with Z on a straight press,

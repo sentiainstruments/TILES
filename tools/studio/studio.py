@@ -37,7 +37,8 @@ CAPTURES = FIRMWARE / "test" / "captures"
 REPORTS = FIRMWARE / "test" / "calibration"
 SERVICES = FIRMWARE / "src" / "services"
 REPLAY_SOURCES = [FIRMWARE / "test" / "bend_replay.c", SERVICES / "bend_core.c", SERVICES / "tune.c",
-                  SERVICES / "bend_core.h", SERVICES / "tune.h"]
+                  SERVICES / "response_curve.c", SERVICES / "bend_core.h", SERVICES / "tune.h",
+                  SERVICES / "response_curve.h"]
 REPLAY_BIN = HERE / ".build" / "bend_replay"
 PORT = int(os.environ.get("TILES_STUDIO_PORT", "8770"))
 COLUMNS = "t_ms,x,y,z,depth,smoothed_depth,bend,flags,state,velocity,aftertouch,strike_ms,peak_depth"
@@ -195,6 +196,12 @@ class DeviceSource:
                 "can_tune": self.tune is not None, "message": "" if connected else self.message}
 
     def _fail(self, exc):
+        if self.session is not None:
+            try:  # released, or macOS refuses the next claim after a restart
+                import usb.util
+                usb.util.dispose_resources(self.session.ep_out.device)
+            except Exception:
+                pass
         self.session = None
         self.message = str(exc)
         return {"status": self.status()}
@@ -291,6 +298,7 @@ class DeviceSource:
         if self.session is not None:
             try:
                 self._command("CAPTURE STOP")
+                self._command("CAPTURE RELEASE")  # TILES's reverb and delay get their memory back
             except DeviceError:
                 pass
 

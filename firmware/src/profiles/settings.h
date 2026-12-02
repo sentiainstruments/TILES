@@ -32,8 +32,12 @@ typedef union {
     float f;
 } tiles_setting_value_t;
 
+/* Rows a table may have (their defaults are kept in RAM). */
+#define TILES_SETTINGS_MAX 400u
+
 /* Setting flags. */
 #define TILES_SETTING_VOLATILE 0x01u /* never saved to or restored from flash: boots at its default every time */
+#define TILES_SETTING_HIDDEN 0x02u   /* left out of SCHEMA (the app shows none): GET, SET and LIST still work */
 
 typedef struct {
     uint16_t id;
@@ -54,6 +58,8 @@ typedef struct {
 #define TILES_SETTING(id, key, type, min, max, names, get, set) {id, key, type, min, max, names, get, set, 0u}
 #define TILES_SETTING_V(id, key, type, min, max, names, get, set) \
     {id, key, type, min, max, names, get, set, TILES_SETTING_VOLATILE}
+#define TILES_SETTING_H(id, key, type, min, max, names, get, set) \
+    {id, key, type, min, max, names, get, set, TILES_SETTING_HIDDEN}
 
 typedef enum {
     TILES_SETTINGS_OK = 0,
@@ -96,6 +102,9 @@ bool tiles_settings_reset(const char *key);
  *   id=256 key=pedal.mode type=enum values=sustain|expression default=sustain
  * `out` should be at least 160 bytes. */
 void tiles_settings_describe(const tiles_setting_def_t *def, char *out, size_t cap);
+
+/* SCHEMA's rows: false for a TILES_SETTING_HIDDEN one. */
+bool tiles_settings_in_schema(const tiles_setting_def_t *def);
 
 /* ---- persistence format (used by settings_persist.c; exposed for tests) ---- */
 

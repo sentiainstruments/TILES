@@ -30,8 +30,13 @@ color (`RRGGBB` or `none`).
   future binary protocol will use; never reuse or renumber one. The text key is
   for humans and scripts. Ids are grouped by hundreds: `0x01xx` pedal, `0x02xx`
   expression, `0x03xx` CV/gate, `0x04xx` LED look, `0x05xx` MIDI, `0x06xx`
-  features, `0x07xx` colours (scheme and per-pad). Retired: `0x0401`-`0x0404`
+  features, `0x07xx` colours (scheme and per-pad), `0x08xx` mode menu,
+  `0x10xx`-`0x12xx` the per-mode overrides. Retired: `0x0401`-`0x0404`
   (the old root/fifth/natural levels, replaced by the colour scheme in 0.2.7).
+- **`TILES_SETTING_HIDDEN`** rows are left out of `SCHEMA`, so the app builds
+  no control for them; GET, SET and LIST still work (scripts, the studio).
+  Used for the harmonics' timing and press depth: the app shows harmonics
+  as on and off only.
 - **`TILES_SETTING_VOLATILE`** rows are settable but never saved or restored --
   used for `cv_gate.enabled`, which must stay an explicit per-session switch
   that boots off. Everything else is saved.
@@ -55,6 +60,38 @@ its group. Nothing else -- no protocol, storage or docs plumbing.
 the schema text, sparse encode/decode incl. bad/unknown/volatile entries,
 debounce, idle-gating, retry, RESET, "new build changed a default", plus
 `test_kv_store.c` for the flash store's power-loss behaviour.
+
+## Per-mode overrides
+
+`mode_overrides.{h,c}`: a mode may take its own **scale** (name, key),
+**lighting** (the five scheme colours, the play effect) or **expression**
+(bend and aftertouch sensitivity, bend mode, the five response curves)
+instead of the global ones, a toggle each. Modes: melodic, duet, bass,
+prism, bounce, ripples, sand, orbits, cradle, sequencer, drums, deck.
+
+- Keys: `mode.<mode>.scale.override|name|key`,
+  `mode.<mode>.lighting.override`, `mode.<mode>.color.<role>`,
+  `mode.<mode>.look.play_effect`, `mode.<mode>.expression.override` and
+  `mode.<mode>.expression.<the global key>`: the global key behind a
+  prefix, so the app builds the same control. Ids `0x1000 + 0x40 x mode`
+  + a slot (scale 0x00-0x07, lighting 0x08-0x0F, expression 0x10-0x3F).
+- While the active mode overrides a group, its values are live in the
+  modules and the global ones wait in `mode_overrides.c`; a global setting
+  edited meanwhile changes the waiting value, so the global stays global.
+  Leaving the mode puts the global values back; changes made on the
+  device while there (the scale picker, say) are kept as the mode's.
+  `op_mode.c` reports the active mode every pass.
+- A mode's values start at the firmware defaults (the scale: chromatic in
+  C), not the global ones: turning an override on applies them as they
+  are. The app copies the global values in first to start from those.
+- The play state saves the global scale and key, not an overriding
+  mode's (`tiles_ov_stashed()`).
+- 288 rows: the table holds up to `TILES_SETTINGS_MAX` (400; their
+  defaults in RAM, ~1.6 KB). Only values off their default are saved.
+- Known gap: after a crash restart in a mode overriding the scale, the
+  note map still holds that mode's scale (it survives a watchdog reset),
+  and it is taken for the global one.
+- INFO `overrides=melodic:scale,lighting` (or `none`).
 
 ## The content store
 

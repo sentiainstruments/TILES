@@ -10582,3 +10582,280 @@ change. Search it by file or feature name.
   far more saturated; the wake is water. The water, the mode's menu colour, is
   unchanged. test_ripples_look checks a lying stone has no green against the
   pond's 0.7. Manual's stone colour and the cover's first ring match.
+- `show_link.c` (2026-11-10) — "do the tiles led takeover mode. when
+  clicked on computer it overrides all and makes the underglow a beat
+  strobe light style and the top 24 pad grid into different music
+  related animations we can select including one thats like a vu meter
+  like the screensaver". Show Control (the Mac light-show app in the
+  LMD9020 repo) streams kick, accent, loudness and six bands as SysEx
+  (`7D 02`); the lighting module got a takeover path of its own above
+  the standby path, since many modes switch that path and would have
+  taken the LEDs back. SysEx rather than the USB settings protocol: the
+  show is live music data at ~30 Hz, and every host can send MIDI
+  without a USB driver. Built and host-tested; not yet run on a board.
+
+## 2026-11-13: pads without haptics
+
+Real feedback: "there's a glitch somewhere that's making some pads not
+give haptics when pressing them." The pad-to-motor table matched the
+board's routing table for all 24 pads, and no button LED shares a motor
+channel, so the search went to what drives the motors. Three faults:
+
+- **A motor chip that lost power stayed asleep.** One PCA9685 drives
+  every motor in columns 1-3 (0x40), the other columns 4-6 (0x41). A
+  rail dip (motor inrush, a cable) can reset one without the RP2350:
+  it comes back asleep, its 12 motors stopped, until a power-mode change
+  set it up again (the earlier "pulling the plug killed haptics" fix only
+  ran then). `buttons.c` now reads both chips' MODE1 every 250 ms and
+  sets a sleeping one up again, then `haptics.c` rewrites the motors;
+  INFO counts it (`pca.resets`, `pca.read_fails`, `pca.mode1`).
+- **The kick queue had no end.** Kick starts are 15 ms apart against
+  inrush, chained on one global slot; with the sequencer, drum steps or
+  a physics mode kicking, a player's strike could be queued past the
+  tap that made it, and the tap's note-off cancelled it unfelt. No kick
+  now waits more than 30 ms.
+- **Kicks no note-off ends.** Game mode's menu, playback and feedback
+  kicks and the Feel menu's pick used the full kick, whose sustain never
+  ends without a stop: the motor stayed at ~13 % and held one of the
+  four USB voices (the same class as the menu fix above). They are now
+  `tiles_haptics_trigger_click()`: the kick, then idle.
+
+`TEST MOTOR <pad> [duty%]` runs one motor for 1 s, to tell a dead motor
+from a firmware fault. Not yet run on a board (unit 2 was unplugged).
+
+## 2026-11-14: mode colours, triangle switch, Feel menu on a hold
+
+Asked: "make the underglow of melodic mode match the boot mode color and
+make it so that holding triangle when on for 10 seconds changes the mode
+even when on. also remove the quick view of expression button, and now
+that menu opens with 2 seconds of hold not more."
+
+- Controller mode's colour went from periwinkle (#94abf9, near white on
+  the LEDs: "the blue is not blue enough") to a deep blue (0, 0.08, 1).
+  `tiles_device_mode_color()` holds both modes' colours; the boot pulse
+  and melodic mode's underglow use it.
+- Triangle held alone for 10 s while playing switches controller and
+  standalone: the new mode's colour rises on the pads and underglow
+  (0.6 s), then the save and restart. Any other button ends the hold; a
+  press carried over from the boot animation doesn't count.
+- Square no longer shows the Feel menu while held. A 2 s hold opens it
+  and it stays open until a click or a key press; "-"/"+" with square
+  held still step haptics.
+- Then: "reduce the hold for the feel menu to 1s". The hold that opens it
+  is now 1 s (`EXPRESSION_SUBMENU_TOGGLE_HOLD_MS`); circle + square for
+  MPE stays at 2 s.
+- Then: "to exit it should trigger as well with the one second hold. in
+  the animations menu the preview feels too fast and not previewing well.
+  it should be something like touch the pad and the preview happens on
+  all the pads like a demo of what it would look like." A 1 s hold now
+  closes the Feel menu too. The Light effects preview struck only the
+  touched pad, eight hits in 1.8 s, so it stayed around the finger and
+  the fades overlapped. It now plays a 6 s phrase over the grid: single
+  hits soft to hard at ~0.55 s spacing, a held note, two pads together,
+  then a 2 s rest for the fades and cooling; held pads show the pressed
+  look as in play.
+
+## 2026-11-15: RAM for the effects
+
+- **Song and pattern saves stage less.** The song save built a full 12 KB
+  copy of the store before writing it sector by sector; it now writes the
+  13-byte head and then the patterns straight from `s_song_pattern`
+  (they sit in RAM exactly as the store lays them out: same bytes in
+  flash, no format change). The pattern save, the song save and
+  `profiles/content.c` share one 4 KB staging buffer
+  (`storage/flash_staging.h`): each builds and writes within one call.
+  Together with the capture lending its buffer to the effects, this let
+  TILES's reverb, delay and ensemble in with ~45 KB of RAM still free.
+- **`tiles_midi_clock_song_pulse()`**: the song position without
+  `get_state()`'s side effect (its `start_edge` is the sequencers'), for
+  the effects' beat-locked pump.
+
+## 2026-11-30: the screens' preview and Select's cursor
+
+- **Shift + encoder previews.** Each detent no longer jumps: it shows the
+  next screen as a card (a screen a column, Play on the left, the card's
+  column lit), the next screen's colour sweeping across in the turn's
+  direction (30 ms a column, fading over 150 ms; first guesses). Letting
+  go of shift lands there. Drawn in a lighting layer under the show,
+  sharing the show's buffers: a separate layer overflowed RAM.
+- **Select blinks** what the wheel moves (Home's scene column, the open
+  page, Mix's column; elsewhere the underglow), 400 ms on and off.
+- **Select in Play moved the Deck's hidden rows.** The Deck keeps its
+  last screen while a layout shows, so Select scrolled Home's rows
+  instead of the track. It now moves rows and pages only while the Deck
+  is on the pads, else the track; an open sound menu follows it.
+- **First Edition: the shift light never reached the pixel.** Its write
+  sat in the debug-mode underglow (past the end of a four-pixel array)
+  instead of the normal underglow write. Rev A0 has no fifth pixel and
+  wasn't affected.
+- **RAM:** ~300 bytes free above the 2 KB heap on Rev A0; it was that
+  tight before this change.
+
+## 2026-11-30: controller mode's patterns in the effects' memory
+
+- **RAM was full** (~300 bytes free): wavetables 166 KB, code run from
+  RAM 97 KB, the effects 91 KB, voices 61 KB. Controller mode never starts
+  the sound and a mode switch restarts TILES, so the sequencer's patterns
+  and blob (9.3 KB) and drum mode's (12.8 KB) now live at the front of
+  the effects memory (`tiles_fx_memory_take()`): ~22 KB free.
+- Standalone never loads or saves them, and can't enter the sequencer or
+  drum mode (TEST MODE too: it stays melodic). Their pointers still aim
+  into the effects' area there, so a path missed would read noise, not
+  crash. The sequencer autosave fingerprints its patterns every 250 ms:
+  sharing without the gate would have saved reverb samples over them.
+- The capture borrows what's after the patterns in controller mode:
+  2,534 records (~5 s) instead of 3,300. On unit 4: controller mode loads
+  its saved patterns (5 and 45 bytes) and a capture leaves them unsaved.
+
+## 2026-11-30: Clock's tempo readout
+
+- The pixel font got digits (3 wide) and a point. Clock shows the tempo:
+  it scrolls by once on arriving (70 ms a column, ~1.7 s for "128.5")
+  and once it settles 600 ms after a turn or taps (first guesses);
+  while the encoder turns, its tens and units stand still, the wheel's
+  units and tenths (tenths white). The tap and metronome pads keep their
+  jobs and work under it.
+- **The tempo drifted down.** Each step down rounded by subtracting 0.5
+  before truncating, so it lost an extra 0.1 BPM: +3, +0.5, -0.5, -3
+  ended at 119.8 from 120. Now it rounds to the nearest tenth (unit 4:
+  back to 120.0).
+
+## 2026-11-30: the Deck's notes in six bytes
+
+- A note was 8 bytes (an int8 offset, a held byte, a 16-bit length); now
+  6: the length 12 bits (to 4,095 pulses, ~42 bars; a save keeps 1,023
+  as before), the offset 3 and held 1 bit in one 16-bit word. The pool
+  of 1,536 is 9 KB instead of 12 and the take's undo 1.5 KB instead of
+  2: ~3.5 KB. Same save format; unit 4's 16 notes loaded after the flash.
+- Not done: the FM sine as a quarter wave. It would free 6 KB but cost
+  ~5 cycles an operator-sample (~16 now), ~7 % of core 1 at full FM
+  polyphony.
+
+## 2026-11-30: the main loop by parts, and two cuts
+
+- **INFO `loop.parts`, `loop.part_avg_us`, `loop.part_max_us`:** each
+  pass timed in nine parts (usb, keys, touch, shell, modes, lights, hall,
+  expression, haptics; `diagnostics/loop_stats.h`), the last second's
+  average and longest.
+- Unit 4, no pad touched, melodic: a pass 1,732 us; lights 436, touch
+  329, modes 285, hall 285, keys 201. The lights rewrote one pad a pass
+  (~0.3 ms) whether it changed or not.
+- **Lights:** the round-robin now checks the next four pads and writes
+  the first whose pixel changed, and any not written for a second (a
+  glitched pixel still heals): 436 -> 189 us.
+- **Keys:** the octave LEDs' pulse (unit 4 was at octave -2) changed its
+  PCA9685 code nearly every pass, an I2C write each; the pulse now steps
+  at ~30 Hz: 201 -> 106 us.
+- A melodic pass 1,732 -> 1,377 us, 2,055 -> 1,663 with the Deck
+  playing; Prism 1,730 -> 1,444. Not yet looked at: touch's ~330 us a
+  pass, and modes in melodic going 285 -> 543 us while tapes play (only
+  314 with the Deck shown).
+
+## 2026-11-30: a held step shows melodic's grid
+
+- Owner: "holding a step on tiles should bring up melodic menu". A held
+  step already played melodic's notes, but drew every pad in the track's
+  colour at 0.15 (the roots 0.6), so it read as a dark screen, not the
+  melodic grid. It now lights each pad as melodic does
+  (`tiles_lighting_melodic_rest_rgb()`: the colour scheme, roots, gaps),
+  the step's notes white; a drum tape keeps its drum pads.
+- Then the owner: "holding latches the step into melodic mode and only
+  on release of the selected melody or chord it releases back and on tap
+  it previews the sound". The held step now latches the grid: a tap
+  there only sounds its note; a note or chord held PICK_MS (250 ms, a
+  first guess) is picked, and when the last of it is let go it replaces
+  the step's notes (velocity from the deepest press) and the steps come
+  back. Tapping the held step again leaves without a change (a way out,
+  proposed with it).
+
+## 2026-12-01: the drum machine
+
+- Owner: "separate drums into two instrument options, sampler and
+  generator drum machine". The drum track plays either the sampler (the 8
+  sample slots, as before) or the drum machine (`audio/drum_synth.c`):
+  kick, snare, hat, clap, tom, rim, cymbal and zap, synthesized on core 1,
+  a pad each in the sampler's slot order, each one voice a hit restarts.
+- The layout menu's column 2 holds them in standalone: row 2 the sampler
+  (orange), row 3 the drum machine (amber). Either selects the drum track,
+  sets its instrument and shows the Deck's drum pads; the menu's white
+  pulse marks the one playing. Kept in RAM like the tracks' layouts.
+- Levels on the computer, velocity 127: kick 0.82, snare 0.68, hat 0.43,
+  clap 0.66, tom 0.70, rim 0.61, cymbal 0.40, zap 0.60; times and pitches
+  first guesses. Not yet benched on the board or heard.
+
+## 2026-12-01: shaping a drum
+
+- Owner: "selecting a sound with capacitive touch highlights that sound
+  with a selected pad color, this allows the two encoders to modify that
+  sound". Proposed with it and chosen by the owner: the wheel the decay,
+  the encoder the tune; both instruments; blue (controller mode's drum
+  sequencer's selected drum); saved to flash.
+- `services/drum_kit.c` holds the selected drum and each drum's tune and
+  decay per instrument (±12 steps: semitones, sixth-octaves of time).
+  The drum pads take the instrument's colour (sampler orange, drum
+  machine amber). Collision noted and accepted: on the drum track the
+  wheel stopped being its level (Mix keeps it); the encoder had no job
+  there (the sends are a synth track's).
+- The drum machine's tune scales every frequency, filters included; at
+  double pitch the clap peaked at 1.08 (its band-pass widens with the
+  tune, passing more noise), so its level falls with the square root of
+  the tune. The sampler's tune is its playback rate, between two frames;
+  its decay a fade (time constant 2 x d^3 the sample as played, a first
+  guess) that can only shorten it. An untouched slot keeps the exact copy
+  loop.
+- Saved in play_state's record, now version 2 (version 1 records still
+  load); restored after a crash too, since RAM doesn't keep the kit.
+
+## 2026-12-01: response curves, hidden settings (Sam's requests)
+
+- Sam, through the owner: hide the harmonics' arm, confirm and press
+  depth in the schema (the app shows harmonics as on and off only), and
+  curves with two points for velocity, aftertouch, pitch bend,
+  release-lift and the vertical tilt "even though it's not enabled yet".
+- `TILES_SETTING_HIDDEN` keeps a row out of SCHEMA only; the app's older
+  harmonics page still reads and sets them by key.
+- The curves follow the app's existing editor exactly (outputs at 1/3
+  and 2/3, monotone cubic Hermite), so what Sam draws is what TILES
+  plays; checked against the app's Bezier path to 1e-5. Velocity bends
+  the strike's combined score, aftertouch the depth over its full scale,
+  the release the lift's speed, the bend its magnitude before the
+  confidence ramp (a gentle curve at a 45-unit tilt bends under 3/4 of
+  the line's; full tilt unchanged). The straight line keeps every old
+  formula, so nothing moves until a curve is edited.
+
+## 2026-12-01: importing wavetables (Sam's request)
+
+- Sam, through the owner: import wavetables from the computer "like with
+  grains and DX7 presets". `WAVETABLE PUT` loads 8 single cycles of 1024
+  samples into one of 8 slots; they play as banks 16-23, built from
+  their harmonics like the factory ones (the builder already analysed
+  drawn cycles). 11-15 stay free for factory banks.
+- The drum samples' load logic became `audio/slot_store.c`, one store per
+  region, so the wavetables reuse it whole (power-cut safe, CRC checked
+  against flash); the drum tests pass unchanged on it.
+- On unit 4: a 16 KB table loads in ~0.3 s, builds in 192 ms (steps up
+  to 2.1 ms on core 0, the factory banks' 1.5 ms), plays with no
+  underruns; imported over while a track uses it, its slot is rebuilt
+  from the new table; deleted, the sound plays the classic bank.
+
+## 2026-12-01: per-mode overrides (Sam's requests)
+
+- Sam, through the owner: "colors should be global when edited but mode
+  independent with that taking over with priority if set up", and a
+  toggle in the app for scale, lighting and expression that lets a mode's
+  own values override the global ones.
+- `profiles/mode_overrides.c`: per mode, a toggle and its own values per
+  group; while active its values are live and the global ones wait
+  aside, so a global edit (the app's colours) never touches an
+  overriding mode, and its own changes on the device stay its own. The
+  mode is read every pass in `op_mode.c` rather than hooked at each
+  place it changes.
+- No magic copy when an override turns on: the mode's values start at
+  the firmware defaults and stay its own across off and on. A copy from
+  the global ones on first use was considered and dropped: it changed
+  values after a restart (the restore turns toggles on in table order).
+  The app copies the global values in when it wants to.
+- 288 settings rows by X-macro (12 modes x 24), keys mirroring the global
+  ones behind `mode.<mode>.`; the settings cap went from 128 (the table
+  would have been cut silently) to 400, with a compile-time check.
+
