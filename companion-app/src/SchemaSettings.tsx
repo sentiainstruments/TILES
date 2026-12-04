@@ -1,3 +1,4 @@
+import { ModeLibrary } from './ModeLibrary'
 import { openModeEditor } from './modeNavigation'
 import { PadColorSettings } from './controls/PadColorSettings'
 import { DeviceControl } from './controls/DeviceControl'
@@ -213,8 +214,14 @@ export function SchemaSettings({ onlyModeKey }: { onlyModeKey?: string } = {}) {
 
     {loading && <p className="snt-muted">Reading SCHEMA and LIST…</p>}
     {error && <p className="snt-error" role="alert">{error}</p>}
-    {!loading && Object.entries(grouped).map(([group, settings]) => <SettingsSection key={group} title={title(group)} description={settingGroupHelp(group)} headingLevel={3}>
-      {group === 'color' ? <PadColorSettings settings={settings} values={values}  onUpdate={update}  busy={busy !== null || loading}
+    {!loading && Object.entries(grouped).sort(([a], [b]) => Number(b === 'modes') - Number(a === 'modes'))/* mode-library-first */.map(([group, settings]) => <SettingsSection key={group} title={title(group)} description={settingGroupHelp(group)} headingLevel={3}>
+      {group === 'modes' ? (
+        <ModeLibrary settings={settings} values={values} busy={busy !== null || loading}
+          onUpdate={async (key, value) => {
+            const setting = settings.find(item => item.key === key && item.type === 'bool')
+            if (setting) await update(setting, value)
+          }} />
+      ) : group === 'color' ? <PadColorSettings settings={settings} values={values}  onUpdate={update}  busy={busy !== null || loading}
         renderSetting={setting => <div key={setting.key} className={`snt-schema-card ${['int', 'uint', 'float'].includes(setting.type) ? 'numeric' : ''}`}>
           <DeviceControl onLabelClick={setting.type === 'bool' && setting.key.startsWith('modes.') ? () => openModeEditor(setting.key) : undefined} setting={setting} label={title(setting.key.split('.').slice(1).join(' ') || setting.key)}
             value={values[setting.key]} busy={busy !== null || loading}

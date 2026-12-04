@@ -1,3 +1,4 @@
+import * as ModeDrag from './ModeLibrary'
 import type { DrumSlot } from './drumSample'
 import { HardwareAudioMonitor } from './HardwareAudioMonitor'
 import { DrumSampleEditor } from './DrumSampleEditor'
@@ -183,18 +184,15 @@ function drumSlotForPad(pad: number): number | null {
 
 export function TilesVisualizer({ connected = true, onEditSound, onEditModeProject }: { connected?: boolean; onEditSound?: (selection: SoundSelection) => void; onEditModeProject?: (target: ModeProjectTarget) => void } = {}) {
   const [standalonePreview] = useState(true)
-  const [midiEnabled, setMidiEnabled] = useState(false)
+  const [midiEnabled,] = useState(false)
   const midi = useTilesMidi(midiEnabled)
   const [drumSlots, setDrumSlots] = useState<DrumSlot[]>([])
-  const [drumPadMessage, setDrumPadMessage] = useState('')
-  const [drumSyncBusy, setDrumSyncBusy] = useState(false)
+  const [, setDrumPadMessage] = useState('')
+
   const drumSyncLock = useRef(false)
   const mirror = useDeviceMirror(connected)
   const hardware = connected ? mirror.snapshot : null
-  const mirrorStatus = mirror.status === 'hall' ? 'USB: pads only' : mirror.status === 'mirror'
-    ? (hardware?.view === 'other' ? 'USB: unsupported view' : 'USB: live mirror')
-    : mirror.status === 'simulator' ? 'Simulator' : mirror.status === 'checking' ? 'Connecting…'
-    : mirror.status === 'unavailable' ? 'USB unavailable' : 'Preview' 
+
   const [soundTrack, setSoundTrack] = useState(2)
   const [soundPage, setSoundPage] = useState(0)
   const [soundRevision, setSoundRevision] = useState(0)
@@ -205,9 +203,9 @@ export function TilesVisualizer({ connected = true, onEditSound, onEditModeProje
   // separate voice bank for held MIDI notes so preset audition timers cannot
   // release a live melodic voice.
   const [audioEnabled, setAudioEnabled] = useState(false)
-  const [audioError, setAudioError] = useState('')
+
   const audioRequest = useRef(0)
-  const [hardwareMonitoring, setHardwareMonitoring] = useState(false)
+  const [, setHardwareMonitoring] = useState(false)
   const hardwareMonitoringRef = useRef(false)
   function handleHardwareMonitoring(active: boolean) {
     hardwareMonitoringRef.current = active
@@ -243,29 +241,29 @@ export function TilesVisualizer({ connected = true, onEditSound, onEditModeProje
     liveNotes.current.clear()
     liveArmed.current = false
   }
-  async function toggleAudio() {
-    if (hardwareMonitoringRef.current) return
-    const request = ++audioRequest.current
-    if (audioEnabled) {
-      setAudioEnabled(false)
-      stopLiveNotes()
-      stopAudition()
-      return
-    }
-    setAudioError('')
-    try {
-      // Call enable from the click, before awaiting anything, for Chromium's
-      // autoplay/user activation policy. Keep the contexts for later presses.
-      const live = livePlayer.current ?? (livePlayer.current = new Preview())
-      const sample = audition.current ?? (audition.current = new Preview())
-      await Promise.all([live.enable(), sample.enable()])
-      if (request !== audioRequest.current) return
-      setAudioEnabled(true)
-      setMidiEnabled(true)
-    } catch (error) {
-      if (request === audioRequest.current) setAudioError(String(error))
-    }
-  }
+  // async function toggleAudio() {
+  //   if (hardwareMonitoringRef.current) return
+  //   const request = ++audioRequest.current
+  //   if (audioEnabled) {
+  //     setAudioEnabled(false)
+  //     stopLiveNotes()
+  //     stopAudition()
+  //     return
+  //   }
+  //   setAudioError('')
+  //   try {
+  //     // Call enable from the click, before awaiting anything, for Chromium's
+  //     // autoplay/user activation policy. Keep the contexts for later presses.
+  //     const live = livePlayer.current ?? (livePlayer.current = new Preview())
+  //     const sample = audition.current ?? (audition.current = new Preview())
+  //     await Promise.all([live.enable(), sample.enable()])
+  //     if (request !== audioRequest.current) return
+  //     setAudioEnabled(true)
+  //     setMidiEnabled(true)
+  //   } catch (error) {
+  //     if (request === audioRequest.current) setAudioError(String(error))
+  //   }
+  // }
   useEffect(() => () => {
     audioRequest.current++
     livePlayer.current?.close()
@@ -337,7 +335,24 @@ export function TilesVisualizer({ connected = true, onEditSound, onEditModeProje
     if (editorRequest) editorAnchor.current?.scrollIntoView({ block: 'nearest', behavior: 'auto' })
   }, [editorRequest])
   const [previewView, setView] = useState<ViewId>('play')
-  const view = hardware?.view ?? previewView
+  /* mode-library-v2 */
+  const [libraryModeView, setLibraryModeView] = useState(false)
+  const [libraryDragKey, setLibraryDragKey] = useState<string | null>(null)
+  const view = libraryModeView ? 'modes' : hardware?.view ?? previewView
+  useEffect(() => {
+    function showLibraryMenu() { setLibraryModeView(true) }
+    function onLibraryDrag(event: Event) {
+      const key = (event as CustomEvent<string | null>).detail
+      setLibraryDragKey(key)
+      if (key) setLibraryModeView(true)
+    }
+    window.addEventListener(ModeDrag.MODE_MENU_EVENT, showLibraryMenu)
+    window.addEventListener(ModeDrag.MODE_DRAG_EVENT, onLibraryDrag)
+    return () => {
+      window.removeEventListener(ModeDrag.MODE_MENU_EVENT, showLibraryMenu)
+      window.removeEventListener(ModeDrag.MODE_DRAG_EVENT, onLibraryDrag)
+    }
+  }, [])
   const [modeSettings, setModeSettings] = useState<Record<string, string>>({})
   const [shiftArmed, setShiftArmed] = useState(false)
   const [octave, setOctave] = useState(0)
@@ -642,27 +657,27 @@ export function TilesVisualizer({ connected = true, onEditSound, onEditModeProje
       setDrumPadMessage('')
     } catch (error) { setDrumPadMessage(`Drum playback: ${String(error)}`) }
   }
-  async function syncHardwareDrums() {
-    if (drumSyncLock.current) return
-    drumSyncLock.current = true
-    setDrumSyncBusy(true)
-    setDrumPadMessage('')
-    try {
-      // Existing diagnostic command; changes active mode, not the firmware.
-      const reply = await window.tiles.usb.command('TEST MODE drums')
-      if (reply.length !== 1 || reply[0] !== 'OK') throw new Error(reply.join(' ') || 'No reply')
-      stopLiveNotes()
-      stopAudition()
-      setActiveMode('drums')
-      setEditorMode('drums')
-      setView('play')
-      setNewModeSlot(null)
-      setSelectedPads(new Set())
-      setActivePad(null)
-      setDrumPadMessage('TILES accepted Drums mode. Play the right two columns on the physical board (first bank).')
-    } catch (error) { setDrumPadMessage(`Mode sync: ${String(error)}. Select Drums on the physical board instead.`) }
-    finally { drumSyncLock.current = false; setDrumSyncBusy(false) }
-  }
+  // async function syncHardwareDrums() {
+  //   if (drumSyncLock.current) return
+  //   drumSyncLock.current = true
+  //   setDrumSyncBusy(true)
+  //   setDrumPadMessage('')
+  //   try {
+  //     // Existing diagnostic command; changes active mode, not the firmware.
+  //     const reply = await window.tiles.usb.command('TEST MODE drums')
+  //     if (reply.length !== 1 || reply[0] !== 'OK') throw new Error(reply.join(' ') || 'No reply')
+  //     stopLiveNotes()
+  //     stopAudition()
+  //     setActiveMode('drums')
+  //     setEditorMode('drums')
+  //     setView('play')
+  //     setNewModeSlot(null)
+  //     setSelectedPads(new Set())
+  //     setActivePad(null)
+  //     setDrumPadMessage('TILES accepted Drums mode. Play the right two columns on the physical board (first bank).')
+  //   } catch (error) { setDrumPadMessage(`Mode sync: ${String(error)}. Select Drums on the physical board instead.`) }
+  //   finally { drumSyncLock.current = false; setDrumSyncBusy(false) }
+  // }
   function handlePad(pad: number) {
     if (view === 'play' && activeMode === 'drums') {
       const slot = drumSlotForPad(pad)
@@ -866,7 +881,28 @@ export function TilesVisualizer({ connected = true, onEditSound, onEditModeProje
             setActivePad(null)
             setSelectedPads(new Set())
           }} />}
-        <div className="tiles-pad-grid">
+        {/* {libraryModeView && <div className="snt-mode-board-toolbar">
+          <span>{libraryDragKey ? 'Drop onto TILES to enable the mode in its assigned pad.' : 'Mode menu · Drag an installed pad back to the library to remove it.'}</span>
+          <button type="button" className="snt-library-menu" onClick={() => {
+            setLibraryModeView(false); setLibraryDragKey(null)
+          }}>Return to live view</button>
+        </div>} */}
+        <div className={`tiles-pad-grid${libraryDragKey ? ' snt-mode-drop-active' : ''}`}
+          onDragOverCapture={event => {
+            if (!event.dataTransfer.types.includes(ModeDrag.MODE_DRAG_TYPE)) return
+            event.preventDefault(); event.stopPropagation()
+            event.dataTransfer.dropEffect = 'copy'
+          }}
+          onDropCapture={event => {
+            if (!event.dataTransfer.types.includes(ModeDrag.MODE_DRAG_TYPE)) return
+            event.preventDefault(); event.stopPropagation()
+            const key = event.dataTransfer.getData(ModeDrag.MODE_DRAG_TYPE)
+            if (MODES.some(mode => mode.setting === key)) {
+              setLibraryModeView(true)
+              window.dispatchEvent(new CustomEvent(ModeDrag.MODE_INSTALL_EVENT, { detail: key }))
+            }
+            setLibraryDragKey(null)
+          }}>
           {Array.from({ length: 24 }, (_, index) => {
             const pad = index + 1
             const padInfo = hardware && activeMode === 'melodic' ? hardware.pads[index] : getMelodicPadInfo(pad, layout, intervals, octave)
@@ -930,6 +966,14 @@ export function TilesVisualizer({ connected = true, onEditSound, onEditModeProje
             return (
               <button key={pad} type="button"
                 className={`tiles-pad ${selected ? 'is-active' : ''} ${view === 'play' && activeMode === 'melodic' && selected ? 'is-edit-selected' : ''} ${view === 'modes' && selected ? 'is-current-mode' : ''} ${view === 'modes' && !menuMode ? (onEditModeProject ? 'tiles-mode-empty' : 'is-disabled-preview') : ''} ${view === 'modes' && menuMode && !enabled ? 'tiles-mode-off' : ''} ${view === 'scales' && scaleUploadsSupported && !scaleLibrary[pad - 1]?.intervals.length ? 'tiles-scale-empty' : ''}`}
+                data-mode-drop-target={view === 'modes' && Boolean(libraryDragKey && menuMode?.setting === libraryDragKey) ? 'true' : undefined}
+                draggable={view === 'modes' && Boolean(menuMode?.setting && modeSettings[menuMode.setting] === '1')}
+                onDragStart={event => {
+                  const key = menuMode?.setting
+                  if (view !== 'modes' || !key || modeSettings[key] !== '1') { event.preventDefault(); return }
+                  event.dataTransfer.setData(ModeDrag.MODE_BOARD_DRAG_TYPE, key)
+                  event.dataTransfer.effectAllowed = 'move'
+                }}
                 data-midi-active={isHardwareActive || isMidiActive ? 'true' : undefined}
                 style={{ '--pad-color': color } as CSSProperties}
                 disabled={view === 'scales' ? (!scaleLibrary[pad - 1]?.intervals.length && !scaleUploadsSupported) : (view === 'modes' && !enabled && !onEditModeProject)}
