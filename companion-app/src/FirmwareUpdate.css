@@ -1,0 +1,20 @@
+.snt-firmware-dialog { width: min(570px, calc(100vw - 40px)); max-height: calc(100vh - 40px); box-sizing: border-box; overflow: auto; padding: 22px; color: var(--sentia-ice, #e2e8f6); background: #19283e; border: 1px solid #627c9d; border-radius: 12px; box-shadow: 0 12px 42px #0008; text-align: left; color-scheme: dark; }
+.snt-firmware-dialog::backdrop { background: #08101cbb; }
+.snt-firmware-dialog h2, .snt-firmware-dialog h3, .snt-firmware-dialog p { margin: 0; }
+.snt-firmware-dialog p, .snt-firmware-dialog small { font-size: 12px; line-height: 1.5; }
+.snt-firmware-dialog small, .snt-firmware-header p { color: #aabbd1; }
+.snt-firmware-header { display: flex; justify-content: space-between; align-items: start; gap: 16px; margin-bottom: 16px; }
+.snt-firmware-card { display: grid; gap: 10px; padding: 14px; margin: 12px 0; border: 1px solid #425675; border-radius: 8px; background: #142033; }
+.snt-firmware-info { display: flex; flex-wrap: wrap; gap: 8px 20px; font-size: 12px; color: #aabbd1; }
+.snt-firmware-info strong { color: #e2e8f6; }
+.snt-firmware-dialog button { color: inherit; background: #253953; border: 1px solid #536883; border-radius: 6px; padding: 8px 12px; cursor: pointer; font: inherit; font-size: 13px; }
+.snt-firmware-dialog button:disabled { opacity: .45; cursor: not-allowed; }
+.snt-firmware-dialog .snt-firmware-install:not(:disabled) { background: #513b67; border-color: #bf9be0; }
+.snt-firmware-ack { display: flex; align-items: start; gap: 8px; font-size: 12px; line-height: 1.5; }
+.snt-firmware-ack input { margin-top: 3px; accent-color: #c49ee9; }
+.snt-firmware-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 0; margin: 0; gap: 5px; list-style: none; }
+.snt-firmware-steps li { border-top: 3px solid #425675; padding-top: 6px; font-size: 10px; color: #aabbd1; }
+.snt-firmware-steps li[data-active=true] { border-color: #c49ee9; color: #fff; }
+.snt-firmware-steps li[data-done=true] { border-color: #61c6a4; }
+.snt-firmware-success { color: #83dfbd; }
+.snt-firmware-warning { color: #ffc2a2; white-space: pre-wrap; overflow-wrap: anywhere; }

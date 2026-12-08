@@ -8,7 +8,7 @@ import type {Common,Grain,Extra,Engine} from './preset'
 import {Preview,wavePoints} from './preview'
 import { connectTilesMidi, midiVoiceId } from './midiInput'
 import './SynthWorkspace.css'
-type Props={connected:boolean;simulated:boolean;active:boolean;soundSelection?:SoundSelection|null;onReturnToDevice?:()=>void}
+type Props={connected:boolean;simulated:boolean;active:boolean;deviceMidiPreview?:boolean;deviceMidiPortId?:string;soundSelection?:SoundSelection|null;onReturnToDevice?:()=>void}
 type Slot={id:number;name:string;type:string}
 const keys=['a','w','s','e','d','f','t','g','y','h','u','j','k']
 const noteNames=['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B','C']
@@ -17,8 +17,8 @@ function Dial({label,value,min,max,step,onChange,unit='',preview=true}:{label:st
 function Select({label,value,options,onChange}:{label:string;value:number;options:string[];onChange:(n:number)=>void}){return <label className="sw-select">{label}<select value={value} onChange={e=>onChange(+e.target.value)}>{options.map((s,i)=><option key={s} value={i}>{s}</option>)}</select></label>}
 function WaveGraph({bank,position}:{bank:number;position:number}){return <svg className="sw-graph" viewBox="0 0 420 190" aria-label="Illustrative wavetable frames">{Array.from({length:8},(_,i)=>{const points=wavePoints(bank,i/7);const peak=Math.max(1,...points.map(Math.abs));return <path key={i} d={points.map((v,j)=>`${j===0?'M':'L'}${16+j*2.65+i*7} ${35+i*17-v/peak*24}`).join(' ')} stroke={Math.round(position*7)===i?'#e2d0ff':'#8261c2'} strokeWidth={Math.round(position*7)===i?2.6:1.1} fill="none" opacity={Math.round(position*7)===i?1:.5}/>})}</svg>}
 function Env({p,mod=false}:{p:Uint8Array;mod?:boolean}){const a=f(p,mod?'modAttack':'attack'),d=f(p,mod?'modDecay':'decay'),s=f(p,mod?'modSustain':'sustain'),r=f(p,mod?'modRelease':'release');const total=a+d+r+500;const xx=(n:number)=>10+300*n/total;const yy=93-80*s;return <svg className="sw-graph sw-env" viewBox="0 0 320 105"><path d={`M10 93 L${xx(a)} 13 L${xx(a+d)} ${yy} L${xx(a+d+500)} ${yy} L310 93 Z`} fill="#a982ed25" stroke="#bd9fff" strokeWidth="2"/></svg>}
-export function SynthWorkspace({connected,simulated,active,soundSelection,onReturnToDevice}:Props){
- const [p, setP] = useState<Uint8Array>(()=>makePreset(0));const [engine,setEngine]=useState<number>(0);const [enabled,setEnabled]=useState(false);const [velocity,setVelocity]=useState(.8);const [octave,setOctave]=useState(4);const [held,setHeld]=useState<number[]>([]);const [slots,setSlots]=useState<Slot[]>([]);const [slot,setSlot]=useState(96);const [track,setTrack]=useState(2);const [supported,setSupported]=useState(false);const [standalone,setStandalone]=useState(false);const [busy,setBusy]=useState(false);const [status,setStatus]=useState('Local sound design. Connect a compatible device to read and store presets.');const [advanced,setAdvanced]=useState(false);const [editingLocal,setEditingLocal]=useState(false);const [localNew,setLocalNew]=useState(false);const [localSlot,setLocalSlot]=useState(24);const preview=useRef<Preview|null>(null);const file=useRef<HTMLInputElement>(null);const waveCanvas=useRef<HTMLCanvasElement>(null);const pRef=useRef(p);pRef.current=p;const current=useRef({octave,velocity,enabled,engine,active});current.current={octave,velocity,enabled,engine,active};
+export function SynthWorkspace({connected,simulated,active,deviceMidiPreview=false,deviceMidiPortId='',soundSelection,onReturnToDevice}:Props){
+ const [p, setP] = useState<Uint8Array>(()=>makePreset(0));const [engine,setEngine]=useState<number>(0);const [enabled,setEnabled]=useState(false);const [velocity,setVelocity]=useState(.8);const [octave,setOctave]=useState(4);const [held,setHeld]=useState<number[]>([]);const [slots,setSlots]=useState<Slot[]>([]);const [slot,setSlot]=useState(96);const [track,setTrack]=useState(2);const [supported,setSupported]=useState(false);const [standalone,setStandalone]=useState(false);const [busy,setBusy]=useState(false);const [status,setStatus]=useState('Local sound design. Connect a compatible device to read and store presets.');const [advanced,setAdvanced]=useState(false);const [editingLocal,setEditingLocal]=useState(false);const [localNew,setLocalNew]=useState(false);const [localSlot,setLocalSlot]=useState(24);const preview=useRef<Preview|null>(null);const file=useRef<HTMLInputElement>(null);const waveCanvas=useRef<HTMLCanvasElement>(null);const pRef=useRef(p);pRef.current=p;const current=useRef({octave,velocity,enabled,engine,active,deviceMidiPreview});current.current={octave,velocity,enabled,engine,active,deviceMidiPreview};
  const [midiStatus,setMidiStatus]=useState('MIDI: waiting for TILES');
  const [midiHeld,setMidiHeld]=useState<number[]>([]);
  const midiNotes=useRef(new Map<number,{channel:number;note:number}>());
@@ -42,7 +42,7 @@ export function SynthWorkspace({connected,simulated,active,soundSelection,onRetu
  useEffect(()=>{const map=new Map<string,number>();const down=(e:KeyboardEvent)=>{const c=current.current;if(!c.active||c.engine===3||!c.enabled||e.repeat||e.ctrlKey||e.metaKey||e.altKey||/INPUT|SELECT|TEXTAREA|BUTTON/.test((e.target as HTMLElement)?.tagName))return;const k=keys.indexOf(e.key.toLowerCase());if(k<0)return;e.preventDefault();const n=(c.octave+1)*12+k;map.set(e.key.toLowerCase(),n);preview.current?.noteOn(n,pRef.current,c.velocity);setHeld(h=>[...new Set([...h,n])])};const up=(e:KeyboardEvent)=>{const n=map.get(e.key.toLowerCase());if(n===undefined)return;map.delete(e.key.toLowerCase());preview.current?.noteOff(n);setHeld(h=>h.filter(k=>k!==n))};const blur=()=>{map.clear();panic()};window.addEventListener('keydown',down);window.addEventListener('keyup',up);window.addEventListener('blur',blur);return()=>{window.removeEventListener('keydown',down);window.removeEventListener('keyup',up);window.removeEventListener('blur',blur)}},[])
  // The MIDI connection is separate from the USB vendor configuration connection.
  useEffect(()=>{
-  if(!active)return;
+  if(!active||!deviceMidiPreview||!deviceMidiPortId){resetMidi();setMidiStatus(deviceMidiPreview?'MIDI: select a TILES input in Audio & monitoring':'MIDI: enable local preview in Audio & monitoring');return;}
   const syncHeld=()=>setMidiHeld([...new Set(Array.from(midiNotes.current.values(),v=>v.note))]);
   const release=(channel:number,note:number)=>{
    const id=midiVoiceId(channel,note);
@@ -54,7 +54,7 @@ export function SynthWorkspace({connected,simulated,active,soundSelection,onRetu
    reset:resetMidi,
    noteOn:(channel,note,velocity)=>{
     const c=current.current,player=preview.current;
-    if(!c.active||!c.enabled||c.engine===3||!player?.context||player.context.state!=='running')return;
+    if(!c.active||!c.deviceMidiPreview||!c.enabled||c.engine===3||!player?.context||player.context.state!=='running')return;
     const id=midiVoiceId(channel,note);
     player.noteOn(note,pRef.current,velocity,id,true);
     midiNotes.current.set(id,{channel,note});syncHeld();
@@ -66,8 +66,8 @@ export function SynthWorkspace({connected,simulated,active,soundSelection,onRetu
    allNotesOff:channel=>{
     for(const v of Array.from(midiNotes.current.values())){if(v.channel===channel)release(channel,v.note)}
    }
-  });
- },[active]);
+  },deviceMidiPortId);
+ },[active,deviceMidiPreview,deviceMidiPortId]);
  function selectEngine(n:number){if(n===engine)return;if(!window.confirm('Change engine? This initializes a new sound and replaces the current draft.'))return;panic();setEngine(n);if(n!==3)setP(rename(makePreset(n as Engine),localNew?'New Preset':name(p)))}
  function installPreset(q:Uint8Array){panic();const valid=validate(q);baseline.current=valid.slice();setP(valid);setEngine(q[3]);markDraftDirty(false)}
  async function task(fn:()=>Promise<void>){if(busy)return;setBusy(true);try{await fn()}catch(e){setStatus(String(e))}finally{setBusy(false)}}

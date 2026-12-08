@@ -78,7 +78,7 @@ export function DrumSampleEditor({ onSlotsChange }: { onSlotsChange?: (slots: Dr
   }
   return <section className="snt-drum-samples" aria-label="Onboard drum samples">
     <div className="snt-drum-heading">
-      <div><h4>Drum samples</h4><span>{slots.length ? `${slots.filter(s=>s.name).length} / 8 slots used` : 'Onboard sample storage'}</span></div>
+      <div><span>{slots.length ? `${slots.filter(s=>s.name).length} / 8 slots used` : 'Onboard sample storage'}</span></div>
       <button type="button" title="Refresh sample list" aria-label="Refresh sample list" disabled={busy} onClick={()=>void run(refresh)}><WorkspaceIcon kind="refresh"/></button>
     </div>
     {error && <p className="snt-drum-error" role="alert">{error}</p>}

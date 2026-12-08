@@ -27,7 +27,7 @@ export const mockDevice = {
   manufacturerName: 'Sentia Instruments',
 }
 
-const VERSIONS = ['0.2.0', '0.3.6', 'alpha.6.5', 'alpha.6.9'] as const
+const VERSIONS = ['0.2.0', '0.3.6', 'alpha.6.5', 'alpha.6.9', 'board-bringup'] as const
 type Version = (typeof VERSIONS)[number]
 let firmware: Version = 'alpha.6.9'
 let settings = new Map<string, Setting>()
@@ -36,9 +36,48 @@ const scales = new Map<number, Scale>()
 const toWire = (value: string | number | boolean) =>
   typeof value === 'boolean' ? (value ? '1' : '0') : String(value)
 
+// Development-only schema profile. IDs and ranges follow board-bringup's
+// settings_table.c; defaults are mock approximations, not a firmware dump.
+// This models settings storage/readback, not the hardware DSP or mode runtime.
+function addBringupSettings() {
+  const add = (id: number, key: string, type: string, initial: Setting['default'],
+    extra: Pick<Setting, 'min' | 'max' | 'values'> = {}) => {
+    settings.set(key, { id, key, type, default: initial, value: toWire(initial), persist: true, ...extra })
+  }
+  const scaleNames = ['chromatic','ionian','dorian','phrygian','lydian','mixolydian','aeolian','locrian',
+    'blues_major','blues_minor','arabian','diminished','combination_diminished','pentatonic_major',
+    'pentatonic_minor','egyptian','whole_tone','miyakobushi','raga_todi',
+    ...Array.from({length: 9}, (_, i) => `custom_${i + 1}`)]
+  const curves = ['velocity', 'aftertouch', 'pitch_bend', 'release', 'tilt']
+  curves.forEach((curve, i) => ['low', 'high'].forEach((point, j) => {
+    add(0x0204 + i * 2 + j, `expression.curve.${curve}.${point}`, 'float', (j + 1) / 3, {min: 0, max: 1})
+  }))
+  const modes = ['melodic','duet','bass','prism','bounce','ripples','sand','orbits','cradle','sequencer','drums','deck']
+  modes.forEach((mode, i) => {
+    const base = 0x1000 + i * 0x40
+    const prefix = `mode.${mode}.`
+    const copy = (offset: number, key: string) => {
+      const global = settings.get(key)
+      if (global) settings.set(prefix + key, { ...global, id: base + offset, key: prefix + key, value: toWire(global.default) })
+    }
+    add(base, prefix + 'scale.override', 'bool', false)
+    add(base + 1, prefix + 'scale.name', 'enum', 'chromatic', {values: scaleNames})
+    add(base + 2, prefix + 'scale.key', 'int', 0, {min: 0, max: 11})
+    add(base + 8, prefix + 'lighting.override', 'bool', false)
+    ;['root','third','fifth','note','accidental'].forEach((role, j) => copy(9 + j, `color.${role}`))
+    copy(0x0e, 'look.play_effect')
+    add(base + 0x10, prefix + 'expression.override', 'bool', false)
+    copy(0x11, 'expression.pitch_bend_sensitivity')
+    copy(0x12, 'expression.aftertouch_sensitivity')
+    copy(0x13, 'expression.pitch_bend_mode')
+    curves.forEach((curve, j) => ['low','high'].forEach((point, k) => copy(0x14 + j * 2 + k, `expression.curve.${curve}.${point}`)))
+  })
+  // Song remains a legacy key but is inert on this development profile.
+}
+
 function loadVersion(next: Version) {
   firmware = next
-  const list = next === 'alpha.6.9'
+  const list = next === 'alpha.6.9' || next === 'board-bringup'
     ? [...fixture.settings, ...fixture.alphaSettings, ...fixture.currentSettings]
     : next === 'alpha.6.5'
       ? [...fixture.settings, ...fixture.alphaSettings]
@@ -49,6 +88,7 @@ function loadVersion(next: Version) {
     ...s,
     value: toWire(s.default),
   }]))
+  if (next === 'board-bringup') addBringupSettings()
   scales.clear()
 }
 loadVersion(firmware)

@@ -5,6 +5,7 @@ import {
 } from './controls/ResponseCurveEditor'
 import type { ResponseCurve } from './controls/ResponseCurveEditor'
 import { SchemaSettings } from './SchemaSettings'
+import { SettingsSection } from './controls/SettingsSection'
 
 type GlobalProps = {
   connected: boolean
@@ -34,10 +35,8 @@ export function GlobalDeviceSettings({ connected }: GlobalProps) {
         </p>
       )}
 
-      <section className="snt-settings-section">
-        <div className="snt-section-label">
-          <h3>Response curves</h3>
-        </div>
+      <SettingsSection title="Response curves" className="snt-settings-section" headingLevel={3}
+        description="Shape the initial strike and continuous pressure response. These editors currently store their values in the app only.">
 
         <div className="snt-response-curve-grid">
           <ResponseCurveEditor
@@ -54,7 +53,7 @@ export function GlobalDeviceSettings({ connected }: GlobalProps) {
             onChange={setAftertouch}
           />
         </div>
-      </section>
+      </SettingsSection>
 
     </div>
   )

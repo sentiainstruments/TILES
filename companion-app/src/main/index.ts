@@ -6,6 +6,7 @@ import { usb } from 'usb'
 import { connectUsbDevice, disconnectUsbDevice, listUsbDevices, sendTilesCommand,} from './usb'
 import { mockCommand, mockDevice } from './mockUsb'
 import { registerProjectIpc } from './projectFiles'
+import { firmwareBusy, normalUsb, registerFirmwareIpc } from './firmware'
 
 
 
@@ -32,6 +33,8 @@ function createWindow() {
     },
   })
 
+  mainWindow.on('close', event => { if (firmwareBusy()) event.preventDefault() })
+
   mainWindow.once('ready-to-show', () => {
     mainWindow?.maximize()
     mainWindow?.show()
@@ -49,8 +52,10 @@ function createWindow() {
 }
 
 async function sendUsbList() {
+  if (firmwareBusy()) return
   const devices =
     await listUsbDevices()
+  if (firmwareBusy()) return
 
   mainWindow?.webContents.send(
     'usb:changed',
@@ -60,13 +65,14 @@ async function sendUsbList() {
 
 app.whenReady().then(() => {
   registerProjectIpc(() => mainWindow)
+  registerFirmwareIpc(() => mainWindow, isMock)
   ipcMain.handle(
     'usb:list',
     async () => {
       if (isMock) {
         return [mockDevice]
       }
-      return listUsbDevices()
+      return normalUsb(listUsbDevices)
     },
   )
 
@@ -80,10 +86,7 @@ app.whenReady().then(() => {
       if (isMock) {
         return { connected: true, ...mockDevice }
       }
-      return connectUsbDevice(
-        vendorId,
-        productId,
-      )
+      return normalUsb(() => connectUsbDevice(vendorId, productId))
     },
   )
 
@@ -93,7 +96,7 @@ app.whenReady().then(() => {
       if (isMock) {
         return { connected: false }
       }
-      return disconnectUsbDevice()
+      return normalUsb(disconnectUsbDevice)
     },
   )
 
@@ -113,7 +116,7 @@ app.whenReady().then(() => {
   )
   ipcMain.handle('usb:sample-upload', async (_event, sample: unknown) => {
     if (isMock) throw new Error('Sample upload requires physical TILES')
-    return uploadDrumSample(sample)
+    return normalUsb(() => uploadDrumSample(sample))
   })
   ipcMain.handle(
   'usb:command',
@@ -122,12 +125,14 @@ app.whenReady().then(() => {
       return mockCommand(command, multiLine)
     }
 
-    return sendTilesCommand(command, multiLine)
+    return normalUsb(() => sendTilesCommand(command, multiLine))
   }
 )
 
   createWindow()
 })
+
+app.on('before-quit', event => { if (firmwareBusy()) event.preventDefault() })
 
 app.on(
   'window-all-closed',
