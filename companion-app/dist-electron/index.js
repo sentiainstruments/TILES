@@ -991,15 +991,110 @@ var VERSIONS = [
 	"0.2.0",
 	"0.3.6",
 	"alpha.6.5",
-	"alpha.6.9"
+	"alpha.6.9",
+	"board-bringup"
 ];
 var firmware = "alpha.6.9";
 var settings = /* @__PURE__ */ new Map();
 var scales = /* @__PURE__ */ new Map();
 var toWire = (value) => typeof value === "boolean" ? value ? "1" : "0" : String(value);
+function addBringupSettings() {
+	const add = (id, key, type, initial, extra = {}) => {
+		settings.set(key, {
+			id,
+			key,
+			type,
+			default: initial,
+			value: toWire(initial),
+			persist: true,
+			...extra
+		});
+	};
+	const scaleNames = [
+		"chromatic",
+		"ionian",
+		"dorian",
+		"phrygian",
+		"lydian",
+		"mixolydian",
+		"aeolian",
+		"locrian",
+		"blues_major",
+		"blues_minor",
+		"arabian",
+		"diminished",
+		"combination_diminished",
+		"pentatonic_major",
+		"pentatonic_minor",
+		"egyptian",
+		"whole_tone",
+		"miyakobushi",
+		"raga_todi",
+		...Array.from({ length: 9 }, (_, i) => `custom_${i + 1}`)
+	];
+	const curves = [
+		"velocity",
+		"aftertouch",
+		"pitch_bend",
+		"release",
+		"tilt"
+	];
+	curves.forEach((curve, i) => ["low", "high"].forEach((point, j) => {
+		add(516 + i * 2 + j, `expression.curve.${curve}.${point}`, "float", (j + 1) / 3, {
+			min: 0,
+			max: 1
+		});
+	}));
+	[
+		"melodic",
+		"duet",
+		"bass",
+		"prism",
+		"bounce",
+		"ripples",
+		"sand",
+		"orbits",
+		"cradle",
+		"sequencer",
+		"drums",
+		"deck"
+	].forEach((mode, i) => {
+		const base = 4096 + i * 64;
+		const prefix = `mode.${mode}.`;
+		const copy = (offset, key) => {
+			const global = settings.get(key);
+			if (global) settings.set(prefix + key, {
+				...global,
+				id: base + offset,
+				key: prefix + key,
+				value: toWire(global.default)
+			});
+		};
+		add(base, prefix + "scale.override", "bool", false);
+		add(base + 1, prefix + "scale.name", "enum", "chromatic", { values: scaleNames });
+		add(base + 2, prefix + "scale.key", "int", 0, {
+			min: 0,
+			max: 11
+		});
+		add(base + 8, prefix + "lighting.override", "bool", false);
+		[
+			"root",
+			"third",
+			"fifth",
+			"note",
+			"accidental"
+		].forEach((role, j) => copy(9 + j, `color.${role}`));
+		copy(14, "look.play_effect");
+		add(base + 16, prefix + "expression.override", "bool", false);
+		copy(17, "expression.pitch_bend_sensitivity");
+		copy(18, "expression.aftertouch_sensitivity");
+		copy(19, "expression.pitch_bend_mode");
+		curves.forEach((curve, j) => ["low", "high"].forEach((point, k) => copy(20 + j * 2 + k, `expression.curve.${curve}.${point}`)));
+	});
+}
 function loadVersion(next) {
 	firmware = next;
-	const list = next === "alpha.6.9" ? [
+	const list = next === "alpha.6.9" || next === "board-bringup" ? [
 		...tiles_settings_default.settings,
 		...tiles_settings_default.alphaSettings,
 		...tiles_settings_default.currentSettings
@@ -1008,6 +1103,7 @@ function loadVersion(next) {
 		...s,
 		value: toWire(s.default)
 	}]));
+	if (next === "board-bringup") addBringupSettings();
 	scales.clear();
 }
 loadVersion(firmware);

@@ -17,7 +17,6 @@ import { pageColors, fxNames, fxColors, trackColors, previewNotes, modeTrack, sl
 import type { SoundSelection } from './synth/soundMenu'
 import type { CSSProperties } from 'react'
 import './TilesVisualizer.css'
-import { MelodicEditor } from './MelodicEditor'
 import { getMelodicPadInfo } from './melodicNoteMap'
 import { useTilesMidi } from './useTilesMidi'
 import { useDeviceMirror } from './useDeviceMirror'
@@ -1070,9 +1069,6 @@ export function TilesVisualizer({ connected = true, onEditSound, onEditModeProje
             </section>
           </form>
         </aside>
-      ) : editorMode === 'melodic' ? (
-        <MelodicEditor selectedPad={activeMode === 'melodic' ? activePad : null} onSelectPad={setActivePad}
-          onEditPreset={onEditModeProject ? editSelectedModePreset : undefined} />
       ) : (
         <aside className="melodic-editor snt-melodic-compact snt-mode-context" aria-label={`${editingMode.name} mode settings`}>
           <div className="melodic-editor-heading">
@@ -1097,7 +1093,8 @@ export function TilesVisualizer({ connected = true, onEditSound, onEditModeProje
               </button>
             </div>
           </div>
-          <SchemaSettings key={editingMode.setting} onlyModeKey={editingMode.setting} />
+          <SchemaSettings key={editingMode.id} modeId={editingMode.id} onlyModeKey={editingMode.setting}
+            selectedPad={editorMode === 'melodic' && activeMode === 'melodic' ? activePad : null} />
           {editorMode === 'drums' && <div className="snt-schema-settings">
             <SettingsSection title="Drum samples" description="Load, audition, replace or remove onboard drum samples." collapsible>
               <DrumSampleEditor onSlotsChange={setDrumSlots} />

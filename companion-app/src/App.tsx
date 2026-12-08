@@ -145,6 +145,7 @@ function App() {
               <option value="0.3.6">0.3.6 — main</option>
             <option value="alpha.6.5">Alpha 6.5 — previous</option>
             <option value="alpha.6.9">Alpha 6.9 — official main</option>
+            <option value="board-bringup">Board bring-up — mode settings preview</option>
           </select>
         </label>
       </div>}

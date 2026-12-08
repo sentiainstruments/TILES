@@ -34,14 +34,14 @@ function ModeGlyph({ modeKey }: { modeKey: string }) {
   </svg>
 }
 export function ModeLibrary({ settings, values, busy, onUpdate }: Props) {
-  const [search, setSearch] = useState('')
+  const [search,] = useState('')
   const [dragging, setDragging] = useState<string | null>(null)
   const [dropTarget, setDropTarget] = useState(false)
   const [pending, setPending] = useState<string | null>(null)
   const [error, setError] = useState('')
   const lock = useRef(false)
   const modes = settings.filter(s => s.type === 'bool' && s.key.startsWith('modes.') && s.key !== 'modes.melodic')
-  const installed = modes.filter(s => values[s.key] === '1').length
+  // const installed = modes.filter(s => values[s.key] === '1').length
   const filtered = modes.filter(s => modeName(s.key).toLowerCase().includes(search.trim().toLowerCase()))
   const disabled = busy || pending !== null
 
