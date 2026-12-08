@@ -65,33 +65,35 @@ debounce, idle-gating, retry, RESET, "new build changed a default", plus
 
 `mode_overrides.{h,c}`: a mode may take its own **scale** (name, key),
 **lighting** (the five scheme colours, the play effect) or **expression**
-(bend and aftertouch sensitivity, bend mode, the five response curves)
-instead of the global ones, a toggle each. Modes: melodic, duet, bass,
-prism, bounce, ripples, sand, orbits, cradle, sequencer, drums, deck.
+(bend and aftertouch sensitivity, bend mode, the five response curves),
+set from the companion app. Modes: melodic, duet, bass, prism, bounce,
+ripples, sand, orbits, cradle, sequencer, drums, deck.
 
-- Keys: `mode.<mode>.scale.override|name|key`,
-  `mode.<mode>.lighting.override`, `mode.<mode>.color.<role>`,
-  `mode.<mode>.look.play_effect`, `mode.<mode>.expression.override` and
-  `mode.<mode>.expression.<the global key>`: the global key behind a
-  prefix, so the app builds the same control. Ids `0x1000 + 0x40 x mode`
-  + a slot (scale 0x00-0x07, lighting 0x08-0x0F, expression 0x10-0x3F).
-- While the active mode overrides a group, its values are live in the
-  modules and the global ones wait in `mode_overrides.c`; a global setting
-  edited meanwhile changes the waiting value, so the global stays global.
-  Leaving the mode puts the global values back; changes made on the
-  device while there (the scale picker, say) are kept as the mode's.
-  `op_mode.c` reports the active mode every pass.
-- A mode's values start at the firmware defaults (the scale: chromatic in
-  C), not the global ones: turning an override on applies them as they
-  are. The app copies the global values in first to start from those.
-- The play state saves the global scale and key, not an overriding
-  mode's (`tiles_ov_stashed()`).
-- 288 rows: the table holds up to `TILES_SETTINGS_MAX` (400; their
-  defaults in RAM, ~1.6 KB). Only values off their default are saved.
-- Known gap: after a crash restart in a mode overriding the scale, the
-  note map still holds that mode's scale (it survives a watchdog reset),
-  and it is taken for the global one.
-- INFO `overrides=melodic:scale,lighting` (or `none`).
+- Keys: `mode.<mode>.<the global key>` (`mode.melodic.color.root`,
+  `mode.melodic.scale.name`, `mode.melodic.scale.key`, ...), so the app
+  builds the same control, and a switch per group,
+  `mode.<mode>.<scale|lighting|expression>.override`. Ids `0x1000 + 0x40 x
+  mode` + a slot (scale 0x00-0x07, lighting 0x08-0x0F, expression 0x10-).
+- **A mode's value takes over in that mode once it differs from the
+  firmware default**; at the default it follows the global value (RESET
+  on the mode's key brings it back). The switches start on; off, the mode
+  follows the global values and keeps its own for later.
+- **Changes made on TILES are global** (owner, 2026-12-01): the scale
+  picker, the Feel and light menus. In a mode overriding that field they
+  land on the global value and the mode keeps its own (the next pass puts
+  it back in the module).
+- While a mode overrides a field its value is live in the module and the
+  global one waits in `mode_overrides.c`; a global setting edited
+  meanwhile changes the waiting value. `op_mode.c` reports the active mode
+  every pass (`tiles_ov_service()`).
+- Known limits: a mode can't be set to exactly the firmware default while
+  the global value differs (the default reads as "follow the global");
+  after a crash restart in a mode overriding the scale, the note map still
+  holds that mode's scale and it's taken for the global one.
+- The play state saves the global scale and key (`tiles_ov_stashed()`).
+- 288 rows: the table holds up to `TILES_SETTINGS_MAX` (400).
+- INFO `overrides=melodic:scale,lighting` (the groups the mode in use
+  overrides right now) or `none`.
 
 ## The content store
 

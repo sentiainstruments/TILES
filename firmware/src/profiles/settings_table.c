@@ -184,7 +184,7 @@ static tiles_setting_value_t raw_get_scale(void) { return U((uint32_t)tiles_note
 static void raw_set_scale(tiles_setting_value_t v) { tiles_note_map_set_scale((tiles_scale_mode_t)v.u); }
 static tiles_setting_value_t raw_get_key(void) { return I(tiles_note_map_get_key_offset()); }
 static void raw_set_key(tiles_setting_value_t v) { tiles_note_map_set_key_offset((int8_t)v.i); }
-#define OV_SCALE_FIELD(name, start) {TILES_OV_SCALE, raw_get_##name, raw_set_##name, true, start}
+#define OV_SCALE_FIELD(name, fixed) {TILES_OV_SCALE, raw_get_##name, raw_set_##name, true, fixed}
 #define OV_FIELD(group, name) {group, raw_get_##name, raw_set_##name, false, {.u = 0}}
 static const tiles_ov_field_t OV_FIELDS[TILES_OVF_COUNT] = {
     [TILES_OVF_SCALE_NAME] = OV_SCALE_FIELD(scale, {.u = TILES_SCALE_CHROMATIC}),
@@ -533,7 +533,7 @@ static bool pads_idle(void) {
 }
 
 void tiles_settings_boot(void) {
-    tiles_ov_init(OV_FIELDS); /* before the defaults: each mode starts at the firmware's */
+    tiles_ov_init(OV_FIELDS); /* before the defaults: each mode starts at the firmware's (following the global) */
     tiles_settings_init(TABLE, TABLE_COUNT);
     tiles_settings_capture_defaults();
     if (!tiles_storage_settings_region_safe()) {

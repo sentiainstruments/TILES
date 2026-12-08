@@ -3757,7 +3757,7 @@ void tiles_op_mode_scan(void) {
                          : s_active_mode == OP_MODE_CRADLE              ? OP_PLAY_STATE_CRADLE
                          : s_active_mode == OP_MODE_DECK                ? OP_PLAY_STATE_DECK
                                                                         : (uint8_t)s_active_mode;
-    tiles_ov_enter(ov_mode_of(s_active_mode)); /* a mode's own scale, lighting, expression */
+    tiles_ov_service(ov_mode_of(s_active_mode)); /* a mode's own scale, lighting, expression */
     tiles_play_state_service(now_ms, saved_mode, tiles_midi_clock_is_running() || !tiles_usb_audio_is_quiet(),
                              !any_pad_touched());
     tiles_deck_mode_service(now_ms);

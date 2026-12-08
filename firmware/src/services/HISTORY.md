@@ -10859,3 +10859,17 @@ that menu opens with 2 seconds of hold not more."
   ones behind `mode.<mode>.`; the settings cap went from 128 (the table
   would have been cut silently) to 400, with a compile-time check.
 
+## 2026-12-01: overrides take over when changed; TILES's own edits are global
+
+- Owner: "all modes can override global settings if there's been changes
+  from the default settings within that mode", and when asked about
+  changes made on the device: "only from the companion app ... not on
+  device, those are global".
+- Per field now, no switch needed: a mode's value off the firmware default
+  takes over in that mode; at the default it follows the global value.
+  The group switches stay, on by default, for the app to send a group
+  back to global without losing the mode's values.
+- A change made on TILES to a field the mode overrides is caught on the
+  next pass (the module's value moved from what was put there): it
+  becomes the global value and the mode's goes back in.
+

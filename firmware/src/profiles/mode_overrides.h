@@ -1,14 +1,16 @@
 #pragma once
 
-/* Per-mode overrides: a mode may take its own scale, lighting or
- * expression instead of the global ones, a toggle each (settings
- * mode.<mode>.<group>.override; the values mode.<mode>.<global key>).
- * While the active mode overrides a group, its values are live in the
- * modules and the global ones wait here (edits to a global setting land
- * on them); leaving the mode puts them back. Turning an override on
- * applies the mode's own values, which start at the firmware defaults:
- * the app copies the global ones in first if it wants to start from
- * them. Pure logic over the fields settings_table.c registers; tested in
+/* Per-mode overrides, set from the companion app: a mode's own value for a
+ * scale, lighting or expression setting takes over from the global one in
+ * that mode once it differs from the firmware default (at the default it
+ * follows the global value). Each group has a switch, on by default; off,
+ * the mode follows the global values and keeps its own for later.
+ * Settings mode.<mode>.<global key> and mode.<mode>.<group>.override.
+ * Changes made on TILES itself (the scale picker, the Feel and light
+ * menus) are always global: in a mode overriding them they land on the
+ * global value and the mode keeps its own. While a mode overrides a
+ * field its value is live in the module and the global one waits here.
+ * Pure logic over the fields settings_table.c registers; tested in
  * test/test_mode_overrides.c. */
 
 #include <stdbool.h>
@@ -44,19 +46,22 @@ typedef struct {
     uint8_t group;
     tiles_setting_value_t (*get)(void); /* the module's live value */
     void (*set)(tiles_setting_value_t value);
-    bool fixed_initial;            /* a mode's start: `initial`, not the module's value at init */
-    tiles_setting_value_t initial; /* (the scale's: play_state restored the global one by then) */
+    bool fixed_default;             /* the default: `fixed`, not the module's value at init */
+    tiles_setting_value_t fixed;    /* (the scale's: play_state restored the global one by then) */
 } tiles_ov_field_t;
 
-/* Registers the fields (TILES_OVF_COUNT, static) and starts every mode's
- * values; before the settings capture their defaults. */
+/* Registers the fields (TILES_OVF_COUNT, static) and takes their
+ * defaults; before the settings capture theirs. */
 void tiles_ov_init(const tiles_ov_field_t *fields);
 
 /* Every pass, the active mode (0 to TILES_OV_MODES - 1, or TILES_OV_NONE):
- * a change swaps the groups either side overrides. */
-void tiles_ov_enter(int8_t mode);
+ * puts each field's winner in place, and sends a change made on TILES to
+ * an overridden field to the global value. */
+void tiles_ov_service(int8_t mode);
 int8_t tiles_ov_active(void);
 const char *tiles_ov_mode_name(uint8_t mode);
+/* True while the active mode overrides at least one of the group's fields. */
+bool tiles_ov_group_live(uint8_t group);
 
 /* The global settings' side: their value (set aside while overridden). */
 tiles_setting_value_t tiles_ov_global_get(uint8_t field);
@@ -65,7 +70,7 @@ void tiles_ov_global_set(uint8_t field, tiles_setting_value_t value);
  * when the module holds the global one (play_state saves the scale). */
 bool tiles_ov_stashed(uint8_t field, tiles_setting_value_t *value);
 
-/* The per-mode settings' side. */
+/* The per-mode settings' side; the next service puts them in place. */
 tiles_setting_value_t tiles_ov_mode_get(uint8_t mode, uint8_t field);
 void tiles_ov_mode_set(uint8_t mode, uint8_t field, tiles_setting_value_t value);
 bool tiles_ov_on(uint8_t mode, uint8_t group);
