@@ -3,6 +3,7 @@
  * README.md has the calls and why. */
 
 #include "audio_engine.h"
+#include "bowed_voice.h"
 #include "presets.h"
 #include "fm_voice.h"
 #include "grain_voice.h"
@@ -45,7 +46,7 @@ EXPORT("te_name") const char *te_name(uint32_t slot) {
     return s_name;
 }
 
-/* Slot 0-95's engine: 0 wavetable, 1 FM, 2 granular (SYNTH_ENGINE_*). */
+/* Slot 0-95's engine: 0 wavetable, 1 FM, 2 granular, 3 bowed (SYNTH_ENGINE_*). */
 EXPORT("te_engine") uint32_t te_engine(uint32_t slot) {
     return slot < TILES_PRESET_FACTORY_SLOTS ? g_factory_presets[slot].engine : SYNTH_ENGINE_WAVETABLE;
 }
@@ -115,6 +116,19 @@ EXPORT("te_grain") const float *te_grain(uint32_t slot) {
     for (uint32_t i = 0; i < 8u; i++) {
         s_info[i] = v[i];
     }
+    return s_info;
+}
+
+/* A bowed slot's string: {material (0 string, 1 bar, 2 glass), modes,
+ * bow position, brightness, decay_s}. */
+EXPORT("te_bowed") const float *te_bowed(uint32_t slot) {
+    const synth_patch_t *p = &g_factory_presets[slot < TILES_PRESET_FACTORY_SLOTS ? slot : 0u];
+    const tiles_bowed_params_t *b = p->bowed;
+    s_info[0] = b != 0 ? (float)b->material : 0.0f;
+    s_info[1] = b != 0 ? (float)b->modes : 8.0f;
+    s_info[2] = b != 0 ? b->position : 0.13f;
+    s_info[3] = b != 0 ? b->brightness : 0.5f;
+    s_info[4] = b != 0 ? b->decay_s : 3.0f;
     return s_info;
 }
 

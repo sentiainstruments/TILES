@@ -508,6 +508,23 @@ Edition's spec sheet (owner, 2026-11-21).
   less detune, a darker filter; dust a little denser; shimmer and
   scatter fewer, longer grains. Unit 2: cloud 296, shimmer 294, dust 130.
 
+- **Told apart** (2026-12-08, owner: "a lot of the sounds on granular
+  sound the same"): all were wide pads of long, overlapping, pitched grains
+  in reverb, ~2 dB of grain movement each; shimmer and frost were the
+  closest pair of all 95 sounds but a few (a held note's spectrum,
+  movement, attack, stereo and harmonics, compared over every pair). Each
+  now has its own texture: *dust* particles (12 ms ticks, 14 a second at
+  random, pressure pours them into a stream), *shimmer* twinkling (70 ms
+  struck grains, 55 a second, half of them an octave up), *frost* slow swells
+  (800 ms grains, 2.5 a second, each from its own frame, a quarter of them an
+  octave down), *whisper* vowels at the pace of syllables (the talk bank
+  scanned 0.6 times a second, voices 30 cents apart); cloud, wash and
+  scatter as they were. The closest granular pair is now wash and dust,
+  past the 5th percentile of all pairs. Backwards grains of a wavetable
+  frame sound the same as forwards (one cycle reversed), so frost lost
+  them. Held to the expression rule (`test/test_mpe.c`); not yet heard on
+  a board.
+
 Next: listen on unit 2 and tune the four sounds; a tape sound choosing
 its slot from the sound menu or the companion app.
 
