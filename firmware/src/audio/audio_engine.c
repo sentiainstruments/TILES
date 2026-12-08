@@ -120,6 +120,7 @@ static int8_t s_want_also = -1; /* a bank wanted besides the tracks' (the bench,
 static tiles_fx_amounts_t s_track_fx[TILES_AUDIO_TRACKS];
 static tiles_fx_insert_t s_insert[TILES_AUDIO_TRACKS];
 static float s_track_l[TILES_AUDIO_TRACKS][BLOCK_FRAMES], s_track_r[TILES_AUDIO_TRACKS][BLOCK_FRAMES];
+static tiles_bowed_body_t s_body[TILES_AUDIO_TRACKS]; /* a bowed sound's body, once for all its notes */
 static float s_fx_cost;
 
 /* The tape's level after its gain: a note of scatter about as loud as
@@ -1383,6 +1384,10 @@ static void TILES_AUDIO_HOT(render_block)(int32_t *out_lr, uint32_t n) {
                 track_voices[t]++;
                 track_shares[t] += v->share;
             }
+        }
+        const synth_patch_t *sound = __atomic_load_n(&s_track_sound[t], __ATOMIC_ACQUIRE);
+        if (track_voices[t] != 0u && sound != NULL && sound->engine == SYNTH_ENGINE_BOWED) {
+            tiles_bowed_body_render(&s_body[t], sound->bowed, tl, tr, n);
         }
         if (s_now_us != NULL) {
             track_cycles[t] = (float)(s_now_us() - t0) * s_clk_mhz;

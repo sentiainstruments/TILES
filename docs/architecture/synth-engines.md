@@ -559,10 +559,33 @@ stick-slip friction of the physics papers).
   the expression rule, so the factory sounds leave them at 0. Bend
   retunes the modes when it moves (one sine and cosine, the rest by
   recurrence).
-- **What's heard:** the bridge (every mode's speed), the bow's own pulse,
-  DC-blocked (`pulse`: the brightness a low note's few modes can't
-  reach), rosin noise on the bow, then a body resonance (an SVF band-pass,
-  `body_hz`, `body_res`, `body_mix`).
+- **What's heard:** the bridge (every mode's speed) and the bow's own
+  pulse, DC-blocked (`pulse`: the brightness a low note's few modes can't
+  reach), then the body.
+- **The body** is the track's, once for all its notes (they're mono and
+  the body is the same filter for each): a string's as six band-passes
+  after a violin's mobility curves, scaled to its lowest resonance
+  (`body_hz`, the air's A0): the two main plate modes (x1.7, x1.98 of A0),
+  two higher (x2.6, x3.6), and the bridge hill, which scales less than the
+  body (2.5 kHz at A0 275 Hz, ~1.4 kHz for a cello's 100); over a dry path
+  that drops to half at full `body_mix`, for its valleys. `body_res`
+  sharpens the peaks. A bar's or a glass's body is one peak. Factory
+  bodies: violin 275 Hz, cello 100, bass 60, drone 180. About 40 cycles
+  a track-sample while a bowed sound plays (estimated, not measured); the
+  voice has no body of its own.
+- **Rosin:** the hair's unevenness on the bow's speed (`noise` x 0.2,
+  which also starts a still string), and a rasp in the grip only while the
+  string slips (`noise` x 0.6 of the friction's limit): noise pulsed at
+  the note's pitch, as a real bow's is.
+- **The bite:** a hard note starts heavier (x 1 + 1.5 velocity squared)
+  and settles to the bow's weight over 50 ms, so a strong attack catches
+  before it sings.
+- **Vibrato:** the sound's own (`vibrato_cents` at its LFO's rate),
+  growing in over 0.35 s after its LFO delay, as a player's does on a held
+  note; the body turns it into a shimmer of level too. Factory: violin 18
+  cents at 5.8 Hz after 0.3 s, cello 14 at 5.2 after 0.35, bass 10 at 4.8
+  after 0.45; the drone, vibes and rubbed none. The modes retune every
+  half cent.
 - **Let go** and the bow slows over `release_ms`, lifts, and the modes
   ring out, damped toward a T60 of four times `release_ms`.
 - **Factory sounds** (`bowed_patches.c`, first guesses to tune by ear):
@@ -574,14 +597,21 @@ stick-slip friction of the physics papers).
   DX7 voice (byte 260: material, modes, two pad bytes, 19 floats in the
   order of `k_bowed` in `presets.c`), clamped on the way in.
 - **RAM:** a voice fits the voices' union (22 modes of four floats and
-  the bow's state); the code in RAM ~2.8 KB (`tiles_bowed_voice_render`
-  1.8 KB, start 1 KB); the six sounds' settings stay in flash (a track
-  plays its RAM copy). Built with `-ffp-contract=off` like the others.
+  the bow's state, about 30 bytes to spare); the code in RAM ~3.8 KB (the voice
+  2.2 KB, start 1 KB, the body 0.6 KB; the body's setup stays in flash);
+  the four tracks' bodies 576 bytes; ~9.8 KB free after it. The six
+  sounds' settings stay in flash (a track plays its RAM copy). Built with
+  `-ffp-contract=off` like the others.
 - **Cost:** not measured yet. The engine's first guess is 60 + 13 cycles
   a mode (346 for a string, 138 for a bar or glass), learned live like
   the others; `synth bench` on a board is next.
 
-Next: measure it on a board, listen, tune the six sounds.
+Next: measure it on a board, listen, tune the six sounds. Fit them to
+recordings (a held note of each instrument): the body's peaks and levels
+are from published curves, not yet from a measured sound. Not done for
+lack of RAM: more modes for low notes (a cello's C has 22 harmonics below
+1.5 kHz; the pulse stands in above), two polarizations a mode, the other
+strings ringing along.
 
 ## Fidelity: the shapers anti-aliased (2026-11-24)
 

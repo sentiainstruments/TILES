@@ -5,9 +5,10 @@
  * friction curve, so it sticks and slips as a real bow does. Pressure is
  * the bow (its speed and its weight), slide its rasp and tone, bend the
  * pitch; let go and it rings out. What's heard is the bridge (every mode's
- * speed), a little of the bow's own pulse (the brightness a low note's
- * few modes can't reach) and a body resonance. A voice fits the engine's
- * voice slot: no RAM of its own. Plain C, tested on the computer
+ * speed) and a little of the bow's own pulse (the brightness a low note's
+ * few modes can't reach); the body's resonances are the track's, once for
+ * all its notes (tiles_bowed_body_render). A voice fits the engine's voice
+ * slot: no RAM of its own. Plain C, tested on the computer
  * (test/test_bowed.c); docs/architecture/synth-engines.md, "Bowed". */
 
 #include "synth_voice.h"
@@ -30,8 +31,8 @@ typedef struct tiles_bowed_params {
     float brightness;     /* 0: high modes die fast; 1: as slowly as the low */
     float force, force_pressure; /* the bow's weight, 0..1: at rest, added at full pressure */
     float speed, speed_pressure; /* its speed, 0..1: velocity's share at rest, added at full pressure */
-    float noise;          /* rosin: noise on the bow, 0..1 */
-    float body_hz, body_res, body_mix; /* the body's resonance (0..1) mixed in */
+    float noise;          /* rosin: noise in the bow's grip while the string slips, 0..1 */
+    float body_hz, body_res, body_mix; /* the body: its lowest resonance, how sharp (0..1), mixed in */
     float pulse;          /* the bow's pulse mixed in, 0..1 */
     float pulse_pressure, pulse_slide; /* pressure and slide add to it (x 1 + these): a harder bow rasps, brighter */
     float attack_ms, release_ms; /* the bow speeding up; slowing and lifting */
@@ -56,7 +57,7 @@ typedef struct {
     float reach;          /* the sound's bow place over the bow's place now: more grip nearer the bridge */
     float push;           /* the bow's push last sample, given at the next */
     float hp_x, hp_y;     /* the pulse's DC blocker */
-    synth_svf_t body;
+    float vib_phase, age; /* the vibrato's turn; seconds since the bow went on */
     float tone[2];        /* the tone filter's state (two one-pole low-passes: 12 dB an octave) */
     float gain;
     float energy;         /* the output, smoothed: ringing out, and the guard */
@@ -82,6 +83,20 @@ void tiles_bowed_voice_render(tiles_bowed_voice_t *v, const synth_input_t *in, f
 
 /* Cycles a voice-sample before it's measured (the engine's guard). */
 float tiles_bowed_cost(const tiles_bowed_params_t *b);
+
+/* The body: a string's (an instrument's plates and air) as six resonances
+ * after a violin's, scaled to body_hz; a bar's or a glass's one. A track's,
+ * run on its bowed notes' sum (they're mono). */
+#define TILES_BOWED_BODY_PEAKS 6u
+typedef struct {
+    float hz, res, mix;   /* what the coefficients are for */
+    uint8_t material, peaks;
+    float b[TILES_BOWED_BODY_PEAKS], a1[TILES_BOWED_BODY_PEAKS], a2[TILES_BOWED_BODY_PEAKS];
+    float y1[TILES_BOWED_BODY_PEAKS], y2[TILES_BOWED_BODY_PEAKS];
+    float x1, x2;
+} tiles_bowed_body_t;
+
+void tiles_bowed_body_render(tiles_bowed_body_t *body, const tiles_bowed_params_t *b, float *l, float *r, uint32_t n);
 
 /* The bowed factory sounds' settings (audio/bowed_patches.c). */
 enum { TILES_BOWED_CELLO = 0, TILES_BOWED_VIOLIN, TILES_BOWED_BASS, TILES_BOWED_VIBES, TILES_BOWED_GLASSES, TILES_BOWED_DRONE,
