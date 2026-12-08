@@ -59,10 +59,10 @@ static float s_scratch[TILES_WT_SCRATCH_FLOATS];
 static tiles_wt_spectrum_t s_spectrum;
 static float s_info[24];
 
-/* The 8 frames of the slot's wavetable (a granular sound's source too),
- * FRAME_POINTS each, -1..1 over the bank. */
-EXPORT("te_frames") const float *te_frames(uint32_t slot) {
-    uint32_t bank = slot < TILES_PRESET_FACTORY_SLOTS ? g_factory_presets[slot].bank : 0u;
+/* A factory bank's 8 frames (0-10; any other: the classic bank),
+ * FRAME_POINTS each, -1..1 over the bank: a saved sound's picture. */
+EXPORT("te_bank_frames") const float *te_bank_frames(uint32_t bank) {
+    bank = tiles_wt_bank_id_valid(bank) && bank < TILES_WT_USER_FIRST ? bank : 0u;
     float peak = 1e-6f;
     for (uint32_t f = 0; f < TILES_WT_FRAMES; f++) {
         tiles_wt_design(bank, f, &s_spectrum, s_scratch);
@@ -79,6 +79,11 @@ EXPORT("te_frames") const float *te_frames(uint32_t slot) {
         s_frames[i] /= peak;
     }
     return s_frames;
+}
+
+/* The 8 frames of the slot's wavetable (a granular sound's source too). */
+EXPORT("te_frames") const float *te_frames(uint32_t slot) {
+    return te_bank_frames(slot < TILES_PRESET_FACTORY_SLOTS ? g_factory_presets[slot].bank : 0u);
 }
 
 /* Where in its wavetable the slot plays, and how far full pressure moves

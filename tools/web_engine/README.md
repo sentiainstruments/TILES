@@ -22,6 +22,7 @@ block, reading interleaved stereo floats from the returned pointer.
 | `te_name(slot)` | a pointer to the slot's name (empty: no sound) |
 | `te_engine(slot)` | its engine: 0 wavetable, 1 FM, 2 granular, 3 bowed |
 | `te_frames(slot)` | its wavetable's 8 frames, 96 points each, -1..1 (the picture) |
+| `te_bank_frames(bank)` | a factory bank's 8 frames the same way (0-10; others: classic), for a saved sound's picture |
 | `te_wave(slot)` | {wave, wave_pressure}: where it plays in them, how far pressure moves it |
 | `te_fm_ops(slot)` | an FM sound's six operators, {ratio, level} each |
 | `te_grain(slot)` | a granular sound's grains: size, density, spray, scan, jitter, and pressure's moves |
