@@ -59,6 +59,8 @@ SAMPLE BEGIN <slot> <channels> <frames> <crc32> <name>\n
                           load a slot: OK <bytes>, then the audio as raw bytes, then OK / ERR
 SAMPLE DELETE <slot>\n    empty a slot: OK (also when already empty)
 SAMPLE PLAY <slot> [velocity]\n  hit a slot in TILES's own sound: OK
+MIRROR\n                  the mode, open screen, octave, key, scale and pads, one line (see "MIRROR")
+MIRROR KEYS\n             the same, and the held keys and their lights
 WAVETABLE LIST\n          the 8 imported wavetables (`<n> <name>` or `<n> empty`), then OK (see "Wavetables")
 WAVETABLE PUT <slot> <crc32 hex> <name>\n
                           import one: OK 16384, then 16,384 raw bytes, then OK / ERR
@@ -338,20 +340,21 @@ straight line, the default. Keep `low` at or below `high` (a `high` under
 
 ### Per-mode overrides
 
-A mode may take its own **scale**, **lighting** or **expression** instead of
-the global ones, a toggle each. Modes: `melodic`, `duet`, `bass`, `prism`,
-`bounce`, `ripples`, `sand`, `orbits`, `cradle`, `sequencer`, `drums`, `deck`.
-Keys, each mode the same 24 (`mode.melodic.` here):
+A mode may take its own **scale**, **lighting** or **expression** setting
+instead of the global one, set from the companion app. Modes: `melodic`,
+`duet`, `bass`, `prism`, `bounce`, `ripples`, `sand`, `orbits`, `cradle`,
+`sequencer`, `drums`, `deck`. Keys, each mode the same 24 (`mode.melodic.`
+here):
 
 | Slot | Key | Mirrors |
 |---|---|---|
-| 0x00 | `mode.melodic.scale.override` (bool) | |
+| 0x00 | `mode.melodic.scale.override` (bool, default `1`) | |
 | 0x01 | `mode.melodic.scale.name` (enum: `chromatic`, `ionian`, `dorian`, `phrygian`, `lydian`, `mixolydian`, `aeolian`, `locrian`, `blues_major`, `blues_minor`, `arabian`, `diminished`, `combination_diminished`, `pentatonic_major`, `pentatonic_minor`, `egyptian`, `whole_tone`, `miyakobushi`, `raga_todi`, `custom_1`-`custom_9`) | the scale picker |
 | 0x02 | `mode.melodic.scale.key` (int 0-11, 0 = C) | the key |
-| 0x08 | `mode.melodic.lighting.override` (bool) | |
+| 0x08 | `mode.melodic.lighting.override` (bool, default `1`) | |
 | 0x09-0x0D | `mode.melodic.color.<root\|third\|fifth\|note\|accidental>` | `color.*` |
 | 0x0E | `mode.melodic.look.play_effect` | `look.play_effect` |
-| 0x10 | `mode.melodic.expression.override` (bool) | |
+| 0x10 | `mode.melodic.expression.override` (bool, default `1`) | |
 | 0x11-0x13 | `mode.melodic.expression.<pitch_bend_sensitivity\|aftertouch_sensitivity\|pitch_bend_mode>` | the same `expression.*` |
 | 0x14-0x1D | `mode.melodic.expression.curve.<curve>.<low\|high>` | `expression.curve.*` |
 
@@ -359,19 +362,20 @@ Id = `0x1000 + 0x40 x mode + slot`, modes in the order above (melodic 0,
 deck 11). Everything after `mode.<mode>.` is the global key with the same
 type and range, so the app can build the same control.
 
-- **Global stays global.** While the mode in use overrides a group, its own
-  values are live; the global ones wait. A SET on a global key changes the
-  global value, which every mode without that override uses, and an
-  overriding mode never sees. Leaving the mode puts the global values back.
-- **On the device:** changes made while a mode overrides a group (the scale
-  picker, say) are that mode's.
-- **Turning one on** applies the mode's own values as they are. They start
-  at the firmware's defaults (the scale: chromatic, key C), not at the
-  global ones: to start from the global look, SET the mode's keys to the
-  global values first, then the toggle. Off and on again keeps them.
-- INFO `overrides=melodic:scale,lighting` (or `overrides=none`) says what the
-  mode in use overrides.
-
+- **A mode's value takes over in that mode once it differs from the
+  default** (what SCHEMA reports). At the default the mode follows the
+  global value: `RESET mode.melodic.color.root` sends it back to global.
+  A mode can't be set to exactly the default while the global value is
+  something else.
+- **The global value stays global.** A SET on a global key changes the
+  value every mode without its own uses; a mode with its own never sees
+  it. Changes made on TILES itself (the scale picker, the Feel and light
+  menus) are global too, also in a mode with its own value (it keeps it).
+- **The `.override` switches** start on; `0` sends the group back to the
+  global values in that mode and keeps the mode's own for when it's `1`
+  again.
+- INFO `overrides=melodic:scale,lighting` (or `overrides=none`): the
+  groups the mode in use overrides right now.
 ### Colour schemes and pad colours
 
 What melodic mode's idle pads look like (and chord mode's melody grid), by
@@ -491,6 +495,37 @@ SAMPLE BEGIN 1 1 23990 cee3e54f kick     -> OK 47980
   TILES's own sound to be silent.
 - About 3 s for a full slot. `tools/tiles_control.py sample put` does the
   conversion and the load.
+
+### MIRROR
+
+What TILES shows now, for the companion app's mirror, one line (no `OK`):
+
+```
+MIRROR,<mode>,<view>,<octave>,<key>,<scale>,<touched>,<notes>,<quarter>,<roles>
+```
+
+- `mode`: `melodic`, `duet`, `bass`, `sequencer`, `drums`, `volca`, `song`,
+  `prism`, `ableton`, `bounce`, `cradle`, `sand`, `ripples`, `orbits`, `deck`.
+- `view`: `play`; `modes` (the mode menu, or standalone's layout menu);
+  `scales` (the scale picker); `patterns` (the pattern bank); `other` (a
+  sound menu, a step edit, a capture, the Deck's screens but its drum pads).
+- `octave` (signed), `key` 0-11, `scale` (the scale picker's number, in
+  the order of `mode.<mode>.scale.name`).
+- `touched`: 6 hex digits, bit n = pad n + 1 touched.
+- `notes`: 48 hex digits, two a pad (pad 1 first): the MIDI note it plays,
+  or `ff` for none (every pad in `sequencer`, `drums`, `volca`, `ableton`
+  and `deck`, whose pads don't play the note map).
+- `quarter`: 6 hex digits, bit n = pad n + 1 sits a quarter tone up.
+- `roles`: 24 letters, `r` root, `f` fifth, `t` third, `a` accidental, `n`
+  any other (and pads without a note).
+
+`MIRROR KEYS` adds two fields, `...,<held>,<lights>`:
+
+- `held`: 2 hex digits, bits 0-5 the keys "-", "+", triangle, diamond,
+  square and circle (the First Edition's encoder push), bit 6 the wheel's
+  click.
+- `lights`: 12 hex digits, the same six keys' lights, `00` (dark) to `ff`
+  (as bright as they go), the Feel menu's LED intensity included.
 
 ### Wavetables
 
