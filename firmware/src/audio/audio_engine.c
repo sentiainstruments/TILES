@@ -5,6 +5,7 @@
 #include "fx.h"
 #include "master.h"
 #include "fx_memory.h"
+#include "bowed_voice.h"
 #include "grain_voice.h"
 #include "presets.h"
 #include "midi_channels.h"
@@ -54,8 +55,10 @@ typedef struct {
         synth_voice_t sv; /* SYNTH_ENGINE_WAVETABLE */
         tiles_fm_voice_t fm;
         tiles_grain_voice_t gr;
+        tiles_bowed_voice_t bw;
     } u;
 } voice_t;
+_Static_assert(sizeof(tiles_bowed_voice_t) <= sizeof(synth_voice_t), "a bowed voice fits the slot: no RAM of its own");
 
 typedef struct {
     uint8_t channel, note, velocity;
@@ -188,6 +191,9 @@ static void voice_release(voice_t *v) {
     case SYNTH_ENGINE_GRAIN:
         tiles_grain_voice_release(&v->u.gr);
         break;
+    case SYNTH_ENGINE_BOWED:
+        tiles_bowed_voice_release(&v->u.bw);
+        break;
     default:
         synth_voice_release(&v->u.sv);
         break;
@@ -202,6 +208,9 @@ static void voice_kill(voice_t *v) {
     case SYNTH_ENGINE_GRAIN:
         tiles_grain_voice_kill(&v->u.gr);
         break;
+    case SYNTH_ENGINE_BOWED:
+        tiles_bowed_voice_kill(&v->u.bw);
+        break;
     default:
         synth_voice_kill(&v->u.sv);
         break;
@@ -215,6 +224,8 @@ static float voice_level(const voice_t *v) {
         return 0.5f * tiles_fm_voice_level(&v->u.fm);
     case SYNTH_ENGINE_GRAIN:
         return tiles_grain_voice_level(&v->u.gr);
+    case SYNTH_ENGINE_BOWED:
+        return tiles_bowed_voice_level(&v->u.bw);
     default:
         return synth_voice_level(&v->u.sv);
     }
@@ -228,6 +239,9 @@ static void voice_cut(voice_t *v) {
         break;
     case SYNTH_ENGINE_GRAIN:
         v->u.gr.amp.stage = SYNTH_ENV_IDLE;
+        break;
+    case SYNTH_ENGINE_BOWED:
+        v->u.bw.sounding = false;
         break;
     default:
         v->u.sv.amp.stage = SYNTH_ENV_IDLE;
@@ -258,7 +272,7 @@ TILES_AUDIO_COLD static void design(void *ctx, uint32_t frame, tiles_wt_spectrum
 
 /* The bank a sound reads (-1: none, an FM or tape sound). */
 static int32_t sound_bank(const synth_patch_t *p) {
-    if (p == NULL || p->engine == SYNTH_ENGINE_FM ||
+    if (p == NULL || p->engine == SYNTH_ENGINE_FM || p->engine == SYNTH_ENGINE_BOWED ||
         (p->engine == SYNTH_ENGINE_GRAIN && p->grain != NULL && p->grain->source == TILES_GRAIN_SRC_TAPE)) {
         return -1;
     }
@@ -489,6 +503,9 @@ TILES_AUDIO_COLD static float patch_cost(const synth_patch_t *p) {
             ops += p->fm->dx7[k * TILES_DX7_OP_BYTES + 16u] > 0u ? 1u : 0u;
         }
         return 30.0f + 22.0f * (float)ops;
+    }
+    if (p->engine == SYNTH_ENGINE_BOWED) {
+        return p->bowed != NULL ? tiles_bowed_cost(p->bowed) : 100.0f;
     }
     if (p->engine == SYNTH_ENGINE_GRAIN) {
         /* Unit 2 (synth bench, 2026-11-21): ~80 a voice with its filter,
@@ -864,6 +881,8 @@ TILES_AUDIO_COLD uint32_t tiles_audio_engine_bench(uint8_t slot, uint32_t frames
         tiles_fm_voice_start(&v.u.fm, p->fm, &fin, 0.0f, false);
     } else if (p->engine == SYNTH_ENGINE_GRAIN) {
         tiles_grain_voice_start(&v.u.gr, p, &in, 12345u, false, false);
+    } else if (p->engine == SYNTH_ENGINE_BOWED) {
+        tiles_bowed_voice_start(&v.u.bw, p, &in, 12345u, false);
     } else {
         synth_voice_start(&v.u.sv, p, &in, 12345u, false);
     }
@@ -882,6 +901,8 @@ TILES_AUDIO_COLD uint32_t tiles_audio_engine_bench(uint8_t slot, uint32_t frames
             tiles_fm_voice_render(&v.u.fm, &fin, fm_gain(&v, &in), l, r, BLOCK_FRAMES);
         } else if (p->engine == SYNTH_ENGINE_GRAIN) {
             tiles_grain_voice_render(&v.u.gr, p, &s_ctx, &in, l, r, BLOCK_FRAMES);
+        } else if (p->engine == SYNTH_ENGINE_BOWED) {
+            tiles_bowed_voice_render(&v.u.bw, &in, l, r, BLOCK_FRAMES);
         } else {
             synth_voice_render(&v.u.sv, &s_ctx, &in, l, r, BLOCK_FRAMES);
         }
@@ -1115,6 +1136,8 @@ static void start_voice(voice_t *v, uint8_t channel, uint8_t note, uint8_t veloc
     } else if (patch->engine == SYNTH_ENGINE_GRAIN) {
         bool sounding = same_sound && tiles_grain_voice_active(&v->u.gr);
         tiles_grain_voice_start(&v->u.gr, patch, &in, s_age * 2654435761u, sounding, legato);
+    } else if (patch->engine == SYNTH_ENGINE_BOWED) {
+        tiles_bowed_voice_start(&v->u.bw, patch, &in, s_age * 2654435761u, legato && same_sound);
     } else {
         v->u.sv.copies_cap = copies;
         synth_voice_start(&v->u.sv, patch, &in, s_age * 2654435761u, legato);
@@ -1268,6 +1291,13 @@ static void TILES_AUDIO_HOT(render_voice)(voice_t *v, float *l, float *r, uint32
     if (engine_of(v) == SYNTH_ENGINE_GRAIN) {
         tiles_grain_voice_render(&v->u.gr, v->patch, &s_ctx, &in, l, r, n);
         if (!tiles_grain_voice_active(&v->u.gr)) {
+            v->state = VOICE_OFF;
+        }
+        return;
+    }
+    if (engine_of(v) == SYNTH_ENGINE_BOWED) {
+        tiles_bowed_voice_render(&v->u.bw, &in, l, r, n);
+        if (!tiles_bowed_voice_active(&v->u.bw)) {
             v->state = VOICE_OFF;
         }
         return;

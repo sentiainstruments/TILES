@@ -511,6 +511,61 @@ Edition's spec sheet (owner, 2026-11-21).
 Next: listen on unit 2 and tune the four sounds; a tape sound choosing
 its slot from the sound menu or the companion app.
 
+## Bowed (built 2026-12-08)
+
+A string, a bar or a glass played by a bow (`firmware/src/audio/bowed_voice.c`,
+tested on the computer by `test/test_bowed.c`; asked for by the
+owner): modal synthesis played through a friction law, our own code
+after the bowed-string literature (Schelleng's bow-force window, the
+stick-slip friction of the physics papers).
+
+- **The resonator:** up to 22 modes, each a decaying rotation (a complex
+  one-pole: one multiply-add pair a sample), tuned by material. *String:*
+  harmonics, stretched by `stiffness`; *bar:* the free bar's ratios;
+  *glass:* a bowl's. Modes above 0.4 of the sample rate are dropped. Each
+  mode's decay is `decay_s` for the lowest, shorter higher up as
+  `brightness` falls.
+- **The bow** touches at `position`: each mode's share there (its shape)
+  comes from a recurrence, not a sine a mode. Every sample the string's
+  speed under the bow is set against the bow's: within the grip (the
+  bow's weight, its speed and how near the bridge it is) the string
+  sticks, beyond it slides with less friction, so it sticks and slips as
+  a real bow does: in tune with no tuning (within 5 cents from 65 Hz to
+  2 kHz, measured; the test holds 20). The push goes back into every mode
+  by its shape, a sample late.
+- **Expression:** pressure is the bow, faster and heavier
+  (`speed_pressure`, `force_pressure`) and rasping more (`pulse_pressure`);
+  slide rasps (`pulse_slide`); both open the tone filter (the sound's own
+  `cutoff_hz`, `pressure_oct`, `slide_oct`, two one-poles, 12 dB an
+  octave). `position_slide` and `position_pressure` move the bow toward
+  the bridge, but a nearer bow is quieter as well as brighter, against
+  the expression rule, so the factory sounds leave them at 0. Bend
+  retunes the modes when it moves (one sine and cosine, the rest by
+  recurrence).
+- **What's heard:** the bridge (every mode's speed), the bow's own pulse,
+  DC-blocked (`pulse`: the brightness a low note's few modes can't
+  reach), rosin noise on the bow, then a body resonance (an SVF band-pass,
+  `body_hz`, `body_res`, `body_mix`).
+- **Let go** and the bow slows over `release_ms`, lifts, and the modes
+  ring out, damped toward a T60 of four times `release_ms`.
+- **Factory sounds** (`bowed_patches.c`, first guesses to tune by ear):
+  *cello*, *violin*, *bass*, *drone* (strings), *vibes* (a bowed bar,
+  6 modes), *rubbed* (a glass rim, 6 modes); slots in
+  `factory-presets.md`, "Bowed sounds". Each held to the expression rule
+  by `test/test_mpe.c`.
+- **The preset record:** engine 3, its block where an FM sound keeps its
+  DX7 voice (byte 260: material, modes, two pad bytes, 19 floats in the
+  order of `k_bowed` in `presets.c`), clamped on the way in.
+- **RAM:** a voice fits the voices' union (22 modes of four floats and
+  the bow's state); the code in RAM ~2.8 KB (`tiles_bowed_voice_render`
+  1.8 KB, start 1 KB); the six sounds' settings stay in flash (a track
+  plays its RAM copy). Built with `-ffp-contract=off` like the others.
+- **Cost:** not measured yet. The engine's first guess is 60 + 13 cycles
+  a mode (346 for a string, 138 for a bar or glass), learned live like
+  the others; `synth bench` on a board is next.
+
+Next: measure it on a board, listen, tune the six sounds.
+
 ## Fidelity: the shapers anti-aliased (2026-11-24)
 
 The owner heard some sounds as low quality. Measured on the computer

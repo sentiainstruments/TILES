@@ -3,8 +3,8 @@
 TILES's own sound, streamed to the computer over the same USB-C cable as
 MIDI: a stereo 48 kHz / 24-bit USB audio input (UAC2, class compliant on
 macOS, Windows 10+, Linux and iPadOS) that a DAW records like any
-interface input. A sound is the **wavetable**, **FM** or **granular
-engine** (23 factory sounds in the 96 preset slots, a sound per track); how they are
+interface input. A sound is the **wavetable**, **FM**, **granular** or
+**bowed engine** (a sound per track, the factory sounds in the 96 preset slots); how they are
 built and what they measure:
 `../../../docs/architecture/synth-engines.md`.
 
@@ -17,6 +17,7 @@ built and what they measure:
 | `fm_bank.c/.h` | The DX7 bank in flash: a 32-voice sysex streamed in by `SYNTH BANK PUT`, checked (header, DX7 checksum, CRC-32), voices first and the header last; names and unpacked voices for `SYNTH BANK` / `SYNTH VOICE`. Core 0; tested on the computer (`test/test_fm_bank.c`). |
 | `fm_voice.c/.h`, `fm_patches.c` | The FM voice: six operators playing DX7 voice data (32 algorithms, envelopes, scaling, LFO, pitch envelope), pressure and slide brightening the modulators; DX7 bank and voice unpacking; the factory FM voices. Tested on the computer (`test/test_fm.c`). |
 | `grain_voice.c/.h`, `grain_patches.c` | The granular voice: up to 8 grains a note from a wavetable bank (a frame a grain, band-limited) or the tape (a drum slot in the delay's line, `audio_engine.c`), each its own pitch, place and side; pressure and slide move size, density, spray and place; the factory sounds' grain settings. Tested on the computer (`test/test_grain.c`). |
+| `bowed_voice.c/.h`, `bowed_patches.c` | The bowed voice: a string, bar or glass as up to 22 decaying modes, played by a bow that sticks and slips (a friction law each sample); pressure is the bow's speed, weight and rasp, slide its rasp, both open its tone filter; let go and it rings out. The factory sounds' strings and bows. Tested on the computer (`test/test_bowed.c`). |
 | `synth_dsp.h` | The building blocks: filters, envelope, LFO, shapers, fast maths. |
 | `fx.c/.h` | The effects (`../../../docs/architecture/synth-engines.md`, "Effects"): per track overdrive (anti-aliased), bit-crush and the sidechain pump; shared plate reverb, ping-pong delay and ensemble fed by sends. The delay lends its line to the granular tape and rests meanwhile. Plain C, tested on the computer (`test/test_fx.c`). |
 | `fx_memory.c/.h` | The effects' 91 KB (the plate and the delay at 24 kHz), lent to the pad capture (`diagnostics/capture.c`): core 1 lets go between two blocks and the effects go quiet until `CAPTURE RELEASE`. |

@@ -15,7 +15,8 @@
 #define OFF_SHAPE 19u
 #define OFF_COMMON 20u  /* 42 floats */
 #define OFF_GRAIN 188u  /* 4 bytes, 17 floats */
-#define OFF_FM 260u     /* the DX7 voice, a pad byte, 2 floats */
+#define OFF_FM 260u     /* the DX7 voice, a pad byte, 2 floats; a bowed sound's block instead (OFF_BOWED) */
+#define OFF_BOWED OFF_FM /* material, modes, 2 pad bytes, 16 floats */
 #define OFF_EXTRA 424u  /* sub shape, LFO 2 shape and flags, a pad byte; 7 floats */
 #define OFF_SHAPING 456u /* 9 floats: envelope to drive, fold, resonance; the high-pass; body; holds */
 #define OFF_PRESSURE 492u /* 3 floats: Macro 1's resonance, drive, fold */
@@ -57,6 +58,20 @@ static const field_t k_grain[] = {
     G(spray_slide, -1.0f, 1.0f),   G(scatter_slide, -2400.0f, 2400.0f),
 };
 #undef G
+#define B(f, lo, hi) {(uint16_t)offsetof(tiles_bowed_params_t, f), lo, hi}
+static const field_t k_bowed[] = {
+    B(stiffness, 0.0f, 0.01f),    B(position, 0.03f, 0.5f),      B(position_slide, -0.5f, 0.5f),
+    B(position_pressure, -0.5f, 0.5f),
+    B(decay_s, 0.05f, 30.0f),     B(brightness, 0.0f, 1.0f),     B(force, 0.0f, 1.0f),
+    B(force_pressure, -1.0f, 1.0f), B(speed, 0.0f, 1.0f),        B(speed_pressure, -1.0f, 1.0f),
+    B(noise, 0.0f, 1.0f),         B(body_hz, 20.0f, 12000.0f),   B(body_res, 0.0f, 1.0f),
+    B(body_mix, 0.0f, 2.0f),      B(pulse, 0.0f, 1.0f),          B(pulse_pressure, 0.0f, 16.0f),
+    B(pulse_slide, 0.0f, 16.0f),  B(attack_ms, 0.0f, 10000.0f),
+    B(release_ms, 0.0f, 20000.0f),
+};
+#undef B
+#define N_BOWED (sizeof(k_bowed) / sizeof(k_bowed[0]))
+_Static_assert(OFF_BOWED + 4u + 4u * N_BOWED <= OFF_FM + TILES_DX7_VOICE_BYTES, "a bowed block fits the DX7 voice's bytes");
 #define P(f, lo, hi) {(uint16_t)offsetof(synth_patch_t, f), lo, hi}
 static const field_t k_extra[] = {
     P(noise, 0.0f, 1.0f),        P(sub, 0.0f, 1.0f),           P(lfo2.rate, 0.0f, 64.0f), P(lfo2_oct, -8.0f, 8.0f),
@@ -105,6 +120,7 @@ void tiles_sound_fix(tiles_sound_t *s) {
     s->patch.name = s->name;
     s->patch.fm = s->patch.engine == SYNTH_ENGINE_FM ? &s->fm : NULL;
     s->patch.grain = s->patch.engine == SYNTH_ENGINE_GRAIN ? &s->grain : NULL;
+    s->patch.bowed = s->patch.engine == SYNTH_ENGINE_BOWED ? &s->bowed : NULL;
 }
 
 void tiles_sound_from_patch(tiles_sound_t *s, const synth_patch_t *p) {
@@ -116,16 +132,19 @@ void tiles_sound_from_patch(tiles_sound_t *s, const synth_patch_t *p) {
     if (p->grain != NULL) {
         s->grain = *p->grain;
     }
+    if (p->bowed != NULL) {
+        s->bowed = *p->bowed;
+    }
     if (p->name != NULL) {
         strncpy(s->name, p->name, TILES_PRESET_NAME_MAX);
     }
     tiles_sound_fix(s);
 }
 
-/* A sound in parts (a factory patch points at its grain and FM settings;
- * either NULL: zeros). */
+/* A sound in parts (a factory patch points at its grain, FM or bowed
+ * settings; NULL: zeros). */
 static void encode_parts(const synth_patch_t *p, const tiles_grain_params_t *grain, const tiles_fm_patch_t *fm,
-                         const char *name, uint8_t out[TILES_PRESET_RECORD_BYTES]) {
+                         const tiles_bowed_params_t *bowed, const char *name, uint8_t out[TILES_PRESET_RECORD_BYTES]) {
     static const tiles_grain_params_t k_no_grain;
     static const tiles_fm_patch_t k_no_fm;
     grain = grain != NULL ? grain : &k_no_grain;
@@ -153,9 +172,17 @@ static void encode_parts(const synth_patch_t *p, const tiles_grain_params_t *gra
     for (uint32_t i = 0; i < N_GRAIN; i++) {
         put_f32(&out[OFF_GRAIN + 4u + 4u * i], *(const float *)((const uint8_t *)grain + k_grain[i].at));
     }
-    memcpy(&out[OFF_FM], fm->dx7, TILES_DX7_VOICE_BYTES);
-    put_f32(&out[OFF_FM + TILES_DX7_VOICE_BYTES + 1u], fm->pressure_db);
-    put_f32(&out[OFF_FM + TILES_DX7_VOICE_BYTES + 5u], fm->slide_db);
+    if (p->engine == SYNTH_ENGINE_BOWED && bowed != NULL) {
+        out[OFF_BOWED + 0u] = bowed->material;
+        out[OFF_BOWED + 1u] = bowed->modes;
+        for (uint32_t i = 0; i < N_BOWED; i++) {
+            put_f32(&out[OFF_BOWED + 4u + 4u * i], *(const float *)((const uint8_t *)bowed + k_bowed[i].at));
+        }
+    } else {
+        memcpy(&out[OFF_FM], fm->dx7, TILES_DX7_VOICE_BYTES);
+        put_f32(&out[OFF_FM + TILES_DX7_VOICE_BYTES + 1u], fm->pressure_db);
+        put_f32(&out[OFF_FM + TILES_DX7_VOICE_BYTES + 5u], fm->slide_db);
+    }
     out[OFF_EXTRA + 0u] = p->sub_shape;
     out[OFF_EXTRA + 1u] = p->lfo2.shape;
     out[OFF_EXTRA + 2u] = (uint8_t)((p->lfo2.synced ? 2u : 0u) | (p->lfo2.retrigger ? 4u : 0u));
@@ -171,7 +198,7 @@ static void encode_parts(const synth_patch_t *p, const tiles_grain_params_t *gra
 }
 
 void tiles_preset_encode(const tiles_sound_t *s, uint8_t out[TILES_PRESET_RECORD_BYTES]) {
-    encode_parts(&s->patch, &s->grain, &s->fm, s->name, out);
+    encode_parts(&s->patch, &s->grain, &s->fm, &s->bowed, s->name, out);
 }
 
 /* A float from the record into `dst` (NULL: only checked), clamped. */
@@ -187,7 +214,7 @@ static bool take_f32(const uint8_t *p, const field_t *f, uint8_t *base) {
 }
 
 bool tiles_preset_decode(const uint8_t in[TILES_PRESET_RECORD_BYTES], tiles_sound_t *out) {
-    if (in[0] != MARK0 || in[1] != MARK1 || in[2] != VERSION || in[3] > SYNTH_ENGINE_GRAIN) {
+    if (in[0] != MARK0 || in[1] != MARK1 || in[2] != VERSION || in[3] > SYNTH_ENGINE_BOWED) {
         return false;
     }
     uint32_t name_len = 0;
@@ -251,6 +278,22 @@ bool tiles_preset_decode(const uint8_t in[TILES_PRESET_RECORD_BYTES], tiles_soun
     for (uint32_t i = 0; i < N_PRESSURE; i++) {
         if (!take_f32(&in[OFF_PRESSURE + 4u * i], &k_pressure[i], patch)) {
             return false;
+        }
+    }
+    if (in[3] == SYNTH_ENGINE_BOWED) {
+        if (in[OFF_BOWED] >= TILES_BOWED_MATERIALS || in[OFF_BOWED + 1u] < 1u ||
+            in[OFF_BOWED + 1u] > TILES_BOWED_MODES) {
+            return false;
+        }
+        uint8_t *bw = out != NULL ? (uint8_t *)&out->bowed : NULL;
+        for (uint32_t i = 0; i < N_BOWED; i++) {
+            if (!take_f32(&in[OFF_BOWED + 4u + 4u * i], &k_bowed[i], bw)) {
+                return false;
+            }
+        }
+        if (out != NULL) {
+            out->bowed.material = in[OFF_BOWED];
+            out->bowed.modes = in[OFF_BOWED + 1u];
         }
     }
     static const field_t k_fm_db = {0u, 0.0f, 24.0f};
@@ -330,7 +373,7 @@ bool tiles_preset_record(uint8_t slot, uint8_t out[TILES_PRESET_RECORD_BYTES]) {
     }
     if (slot < TILES_PRESET_FACTORY_SLOTS && g_factory_presets[slot].name != NULL) {
         const synth_patch_t *p = &g_factory_presets[slot];
-        encode_parts(p, p->grain, p->fm, p->name, out);
+        encode_parts(p, p->grain, p->fm, p->bowed, p->name, out);
         return true;
     }
     return false;

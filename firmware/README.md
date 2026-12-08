@@ -61,13 +61,13 @@ banks). Rev A0 build, 2026-11-30, from the link map
 | Wavetables, four banks loaded at once | 166 | a track each; a bank is 8 frames, mip-mapped, 16-bit (42 KB); `audio_engine.c` builds others on demand |
 | Code run from RAM | 97 | the voices, effects, engine and core 1's USB: from flash they stall behind core 0 (`src/link/`, `src/audio/README.md`) |
 | Effects memory | 91 | the plate, the ping-pong delay and the ensemble at 24 kHz (`audio/fx_memory.h`) |
-| Voices, samples, sounds | 61 | synth, FM, grain and sampler voices, the drum slots' first 1 KB, wavetable building, USB audio rings |
+| Voices, samples, sounds | 61 | synth, FM, grain, bowed and sampler voices, the drum slots' first 1 KB, wavetable building, USB audio rings |
 | Settings, saves, USB, MIDI | 26 | the flash staging buffer, the settings reply, content, TinyUSB |
 | The Deck | 12 | the tapes' 1,536 notes, six bytes each (9 KB), the take's undo |
 | Modes | 15 | physics, the sequencer's state, Bounce, Prism |
 | Pads, lights, haptics | 13 | |
 | C library, heap | 5 | |
-| Free | ~17 | measured 2026-12-01 after the drum kit, wavetable import and per-mode overrides (2.2 KB: their values and the settings' defaults) |
+| Free | ~11 | measured 2026-12-08 after the bowed engine (~2.8 KB of code in RAM; 2026-12-01: ~17 after the drum kit, wavetable import and per-mode overrides) |
 
 Controller mode never starts the sound, and switching modes restarts
 TILES, so controller mode's sequencer and drum-mode patterns (22 KB) live

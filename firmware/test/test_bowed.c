@@ -1,0 +1,197 @@
+/* The bowed engine (audio/bowed_voice.c) on the computer: every sound
+ * speaks across its range without passing full scale or going NaN; a string
+ * plays in tune; pressure brings it forward; where the bow touches changes
+ * the tone; a released note rings out and ends; the record keeps a bowed sound
+ * whole and refuses a broken one. */
+
+#include "bowed_voice.h"
+#include "presets.h"
+
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+
+static int s_failures;
+
+#define CHECK(cond, ...)                                    \
+    do {                                                    \
+        if (!(cond)) {                                      \
+            printf("FAIL %s:%d: ", __FILE__, __LINE__);     \
+            printf(__VA_ARGS__);                            \
+            printf("\n");                                   \
+            s_failures++;                                   \
+        }                                                   \
+    } while (0)
+
+#define RATE 48000
+#define BLOCK 16
+static float s_l[RATE * 3], s_r[RATE * 3];
+
+static synth_patch_t patch_of(uint32_t sound) {
+    synth_patch_t p;
+    memset(&p, 0, sizeof(p));
+    p.engine = SYNTH_ENGINE_BOWED;
+    p.bowed = &g_bowed_params[sound];
+    p.level = 1.0f;
+    p.velocity_level = 0.5f;
+    return p;
+}
+
+/* Bows a note for `bow_s`, lets go, renders to `total_s`; the voice. */
+static tiles_bowed_voice_t play(const synth_patch_t *p, float note, float pressure, float slide, float bow_s,
+                                float total_s) {
+    static tiles_bowed_voice_t v;
+    memset(&v, 0, sizeof(v));
+    memset(s_l, 0, sizeof(s_l));
+    memset(s_r, 0, sizeof(s_r));
+    synth_input_t in = {note, 0.8f, pressure, slide};
+    tiles_bowed_voice_start(&v, p, &in, 7u, false);
+    for (uint32_t i = 0; i + BLOCK <= (uint32_t)(total_s * RATE); i += BLOCK) {
+        if (i == (uint32_t)(bow_s * RATE)) {
+            tiles_bowed_voice_release(&v);
+        }
+        tiles_bowed_voice_render(&v, &in, &s_l[i], &s_r[i], BLOCK);
+    }
+    return v;
+}
+
+static float rms(uint32_t from, uint32_t to) {
+    double s = 0.0;
+    for (uint32_t i = from; i < to; i++) {
+        s += (double)s_l[i] * s_l[i];
+    }
+    return (float)sqrt(s / (double)(to - from));
+}
+
+/* The period by autocorrelation, refined between lags. */
+static float pitch_hz(uint32_t from, float expect) {
+    const uint32_t n = 6000u;
+    int lo = (int)(RATE / (expect * 1.3f)), hi = (int)(RATE / (expect * 0.77f));
+    double best = -1e30, prev = 0.0, next = 0.0;
+    int at = lo;
+    double c[2048];
+    for (int lag = lo; lag <= hi && lag < 2048; lag++) {
+        double s = 0.0;
+        for (uint32_t i = from; i < from + n; i++) {
+            s += (double)s_l[i] * s_l[i + (uint32_t)lag];
+        }
+        c[lag] = s;
+        if (s > best) {
+            best = s;
+            at = lag;
+        }
+    }
+    prev = at > lo ? c[at - 1] : best;
+    next = at < hi ? c[at + 1] : best;
+    double shift = 0.5 * (prev - next) / (prev - 2.0 * best + next);
+    return (float)(RATE / ((double)at + shift));
+}
+
+/* The spectrum's centre of mass over the first harmonics (higher: brighter). */
+static float brightness(uint32_t from, float f0) {
+    double num = 0.0, den = 0.0;
+    for (int h = 1; h <= 16; h++) {
+        double w = 2.0 * 3.14159265358979 * f0 * h / RATE, re = 0.0, im = 0.0;
+        for (uint32_t i = from; i < from + 8192u; i++) {
+            re += s_l[i] * cos(w * (double)(i - from));
+            im += s_l[i] * sin(w * (double)(i - from));
+        }
+        double m = sqrt(re * re + im * im);
+        num += h * m;
+        den += m;
+    }
+    return (float)(num / (den + 1e-12));
+}
+
+static void test_every_sound(void) {
+    static const char *const NAMES[TILES_BOWED_SOUNDS] = {"cello", "violin", "bass", "vibes", "glasses", "drone"};
+    static const float LOW[TILES_BOWED_SOUNDS] = {36, 55, 28, 48, 60, 36};
+    for (uint32_t s = 0; s < TILES_BOWED_SOUNDS; s++) {
+        synth_patch_t p = patch_of(s);
+        for (float note = LOW[s]; note <= LOW[s] + 36.0f; note += 12.0f) {
+            play(&p, note, 1.0f, 0.5f, 2.0f, 2.0f);
+            float peak = 0.0f;
+            bool finite = true;
+            for (uint32_t i = 0; i < 2u * RATE; i++) {
+                finite &= isfinite(s_l[i]) != 0;
+                peak = fmaxf(peak, fabsf(s_l[i]));
+            }
+            float level = rms(RATE, 2u * RATE);
+            CHECK(finite, "%s %.0f: not a number", NAMES[s], (double)note);
+            CHECK(peak < 1.0f, "%s %.0f: past full scale (%.2f)", NAMES[s], (double)note, (double)peak);
+            CHECK(level > 0.004f, "%s %.0f: silent (%.4f)", NAMES[s], (double)note, (double)level);
+        }
+    }
+}
+
+static void test_in_tune(void) {
+    const uint32_t strings[] = {TILES_BOWED_CELLO, TILES_BOWED_VIOLIN, TILES_BOWED_DRONE};
+    for (uint32_t k = 0; k < 3u; k++) {
+        synth_patch_t p = patch_of(strings[k]);
+        for (float note = 48.0f; note <= 72.0f; note += 12.0f) {
+            if (strings[k] == TILES_BOWED_VIOLIN && note < 55.0f) {
+                continue;
+            }
+            play(&p, note, 0.7f, 0.5f, 2.0f, 2.0f);
+            float f0 = 440.0f * powf(2.0f, (note - 69.0f) / 12.0f), got = pitch_hz(RATE, f0);
+            float cents = 1200.0f * log2f(got / f0);
+            CHECK(fabsf(cents) < 20.0f, "string %u at %.0f: %+.1f cents", strings[k], (double)note, (double)cents);
+        }
+    }
+}
+
+static void test_pressure_and_place(void) {
+    synth_patch_t p = patch_of(TILES_BOWED_CELLO);
+    play(&p, 48.0f, 0.0f, 0.0f, 2.0f, 2.0f);
+    float soft = rms(RATE, 2u * RATE);
+    play(&p, 48.0f, 0.85f, 0.0f, 2.0f, 2.0f);
+    float loud = rms(RATE, 2u * RATE);
+    /* Forward with pressure; the factory sounds' tone filters bring it to the expression rule (test_mpe.c). */
+    CHECK(loud > 1.12f * soft, "pressure isn't louder (%.4f then %.4f)", (double)soft, (double)loud);
+    const float f0 = 130.81f;
+    play(&p, 48.0f, 0.7f, 0.0f, 2.0f, 2.0f);
+    float far = brightness(RATE, f0); /* slide 0: the bow toward the fingerboard */
+    play(&p, 48.0f, 0.7f, 1.0f, 2.0f, 2.0f);
+    float near = brightness(RATE, f0); /* slide 1: toward the bridge */
+    CHECK(near > far, "the bow near the bridge isn't brighter (%.2f then %.2f)", (double)far, (double)near);
+}
+
+static void test_release(void) {
+    for (uint32_t s = 0; s < TILES_BOWED_SOUNDS; s++) {
+        synth_patch_t p = patch_of(s);
+        tiles_bowed_voice_t v = play(&p, 60.0f, 0.7f, 0.5f, 0.5f, 3.0f);
+        float after = rms((uint32_t)(0.5f * RATE) + 4800u, (uint32_t)(0.5f * RATE) + 9600u);
+        CHECK(after > 0.0f, "sound %u: no ring after letting go", s);
+        if (g_bowed_params[s].decay_s < 4.0f) {
+            CHECK(!tiles_bowed_voice_active(&v), "sound %u: still sounding 2.5 s after letting go", s);
+        }
+    }
+}
+
+static void test_record(void) {
+    tiles_sound_t s, back;
+    synth_patch_t p = patch_of(TILES_BOWED_VIBES);
+    p.name = "vibes";
+    tiles_sound_from_patch(&s, &p);
+    uint8_t rec[TILES_PRESET_RECORD_BYTES];
+    tiles_preset_encode(&s, rec);
+    CHECK(tiles_preset_decode(rec, &back), "a bowed record doesn't decode");
+    CHECK(back.patch.engine == SYNTH_ENGINE_BOWED && back.patch.bowed == &back.bowed, "decoded as another engine");
+    CHECK(memcmp(&back.bowed, &g_bowed_params[TILES_BOWED_VIBES], sizeof(back.bowed)) == 0, "the bow's settings changed");
+    rec[260] = TILES_BOWED_MATERIALS; /* no such material */
+    CHECK(!tiles_preset_decode(rec, NULL), "a broken bowed record decoded");
+}
+
+int main(void) {
+    test_every_sound();
+    test_in_tune();
+    test_pressure_and_place();
+    test_release();
+    test_record();
+    if (s_failures) {
+        printf("bowed: %d failures\n", s_failures);
+        return 1;
+    }
+    printf("bowed: all tests pass\n");
+    return 0;
+}

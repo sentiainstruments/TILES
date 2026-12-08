@@ -129,6 +129,27 @@ bow 282, pulse 272, wind 200, whistle 181. The closest pairs now sit at
 the old 1st percentile: steel and anvil, organ and keys, lead and horn,
 glint and slam, super and future.
 
+## Bowed sounds (2026-12-08)
+
+The bowed engine's six sounds (`synth-engines.md`, "Bowed"), each in the
+slot of the sound most like it (owner: look-alikes; glass stays track
+4's default, the rubbed glass takes glow's slot):
+
+| Slot | Was | Now |
+|---|---|---|
+| p2 pad 5 | deep | *bass*: a double bass, heavy slow bow, a long ring |
+| p2 pad 14 | bow | *cello*: a warm string bowed near the middle, a low body |
+| p2 pad 20 | metal | *vibes*: a vibraphone bar under a bow, ringing long |
+| p3 pad 8 | horn | *violin*: brighter, bowed nearer the bridge |
+| p3 pad 17 | wind | *drone*: a string bowed slow, a very long ring |
+| p3 pad 24 | glow | *rubbed*: a glass rim, pure, slow to speak |
+
+All poly, velocity 0.3 of the level; held to the expression rule
+(`test/test_mpe.c`) by the bow and the tone filter (strings: cutoff
+650-1,800 Hz, +2.6 octaves at full pressure, +2.4 with slide; vibes and
+rubbed brighter at rest, +1.2). Levels by render with their rows. Not yet
+heard on a board.
+
 ## Recipes by genre (what makes each work)
 
 Techniques as widely taught in synthesis (and as read in open projects'

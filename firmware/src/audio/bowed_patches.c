@@ -1,0 +1,44 @@
+#include "bowed_voice.h"
+
+/* The bowed factory sounds' strings and bows (first guesses, tuned by
+ * render and held to the expression rule by test/test_mpe.c: pressure +3
+ * to +6.5 dB and brighter, slide brighter at its level; the sounds
+ * themselves in factory_presets.c). */
+const tiles_bowed_params_t g_bowed_params[TILES_BOWED_SOUNDS] = {
+    /* A cello: a warm string bowed near the middle, a low body. */
+    [TILES_BOWED_CELLO] = {.material = TILES_BOWED_STRING, .modes = 22, .stiffness = 0.0002f, .position = 0.13f,
+                           .position_slide = 0.0f, .position_pressure = 0.0f, .decay_s = 3.0f, .brightness = 0.55f,
+                           .force = 0.5f, .force_pressure = 0.3f, .speed = 0.5f, .speed_pressure = 0.12f, .noise = 0.15f,
+                           .body_hz = 280.0f, .body_res = 0.55f, .body_mix = 0.6f, .pulse = 0.35f, .pulse_pressure = 8.0f, .pulse_slide = 8.0f,
+                           .attack_ms = 60.0f, .release_ms = 180.0f},
+    /* A violin: brighter, bowed nearer the bridge, a higher body. */
+    [TILES_BOWED_VIOLIN] = {.material = TILES_BOWED_STRING, .modes = 22, .stiffness = 0.0001f, .position = 0.1f,
+                            .position_slide = 0.0f, .position_pressure = 0.0f, .decay_s = 2.0f, .brightness = 0.7f,
+                            .force = 0.5f, .force_pressure = 0.3f, .speed = 0.5f, .speed_pressure = 0.3f, .noise = 0.2f,
+                            .body_hz = 480.0f, .body_res = 0.5f, .body_mix = 0.6f, .pulse = 0.5f, .pulse_pressure = 8.0f, .pulse_slide = 8.0f,
+                            .attack_ms = 40.0f, .release_ms = 140.0f},
+    /* A double bass: heavy bow, slow, a long ring. */
+    [TILES_BOWED_BASS] = {.material = TILES_BOWED_STRING, .modes = 22, .stiffness = 0.0004f, .position = 0.15f,
+                          .position_slide = 0.0f, .position_pressure = 0.0f, .decay_s = 4.5f, .brightness = 0.4f,
+                          .force = 0.45f, .force_pressure = 0.3f, .speed = 0.5f, .speed_pressure = 0.3f, .noise = 0.1f,
+                          .body_hz = 120.0f, .body_res = 0.5f, .body_mix = 0.5f, .pulse = 0.3f, .pulse_pressure = 8.0f, .pulse_slide = 8.0f,
+                          .attack_ms = 90.0f, .release_ms = 260.0f},
+    /* A vibraphone bar under a bow: inharmonic, it rings long. */
+    [TILES_BOWED_VIBES] = {.material = TILES_BOWED_BAR, .modes = 6, .position = 0.22f, .position_slide = 0.0f,
+                           .position_pressure = 0.0f, .decay_s = 6.0f, .brightness = 0.05f, .force = 0.5f,
+                           .force_pressure = 0.3f, .speed = 0.5f, .speed_pressure = 0.2f, .noise = 0.05f,
+                           .body_hz = 900.0f, .body_res = 0.3f, .body_mix = 0.2f, .pulse = 0.1f, .pulse_pressure = 8.0f, .pulse_slide = 8.0f,
+                           .attack_ms = 220.0f, .release_ms = 400.0f},
+    /* A rubbed glass's rim: pure, high, slow to speak. */
+    [TILES_BOWED_GLASSES] = {.material = TILES_BOWED_GLASS, .modes = 6, .position = 0.25f, .position_slide = 0.0f,
+                             .position_pressure = 0.0f, .decay_s = 8.0f, .brightness = 0.15f, .force = 0.5f,
+                             .force_pressure = 0.3f, .speed = 0.5f, .speed_pressure = 0.2f, .noise = 0.02f,
+                             .body_hz = 1500.0f, .body_res = 0.2f, .body_mix = 0.1f, .pulse = 0.05f, .pulse_pressure = 8.0f, .pulse_slide = 8.0f,
+                             .attack_ms = 400.0f, .release_ms = 600.0f},
+    /* A drone string: a very long ring, bowed slow. */
+    [TILES_BOWED_DRONE] = {.material = TILES_BOWED_STRING, .modes = 22, .stiffness = 0.0003f, .position = 0.18f,
+                           .position_slide = 0.0f, .position_pressure = 0.0f, .decay_s = 9.0f, .brightness = 0.5f,
+                           .force = 0.4f, .force_pressure = 0.3f, .speed = 0.5f, .speed_pressure = 0.3f, .noise = 0.25f,
+                           .body_hz = 200.0f, .body_res = 0.6f, .body_mix = 0.5f, .pulse = 0.4f, .pulse_pressure = 8.0f, .pulse_slide = 8.0f,
+                           .attack_ms = 300.0f, .release_ms = 600.0f},
+};

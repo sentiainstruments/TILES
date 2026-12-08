@@ -1,3 +1,4 @@
+#include "bowed_voice.h"
 #include "grain_voice.h"
 #include "presets.h"
 #include "synth_voice.h"
@@ -397,18 +398,12 @@ const synth_patch_t g_factory_presets[TILES_PRESET_FACTORY_SLOTS] = {
         .fx = {.reverb = 0.15f, .drive = 0.5f, .dark = 0.2f, .pump = 0.4f},
         .wave_slide = 0.347f,
     },
-    [28] = { /* dub techno: a resonant sweep in the wave, closing */
-        .name = "deep",
-        .bank = TILES_WT_BANK_SWEEP,
-        .wave = 0.15f, .wave_env = 0.35f, .wave_pressure = 0.4f, .wave_slide = 0.2f,
-        .unison = 1, .phase_reset = true,
-        .filter = SYNTH_FILTER_LP12, .cutoff_hz = 1200.0f, .resonance = 0.0f, .key_track = 0.3f,
-        .pressure_oct = 0.8f,
-        .amp = {2.0f, 700.0f, 0.6f, 250.0f, 25.0f}, .mod = {1.0f, 400.0f, 0.0f, 200.0f, 0.0f},
-        .voice_mode = SYNTH_LEGATO, .glide_ms = 20.0f,
-        .level = 1.6f, .velocity_level = 0.4f, .pressure_level = 0.68f,
-        .sub = 0.5f, .sub_shape = SYNTH_SUB_SINE,
-        .fx = {.reverb = 0.3f, .delay = 0.2f, .dark = 0.3f, .pump = 0.5f},
+    [28] = { /* a double bass, bowed: heavy and slow (bowed_voice.h) */
+        .name = "bass", .engine = SYNTH_ENGINE_BOWED, .bowed = &g_bowed_params[TILES_BOWED_BASS],
+        .cutoff_hz = 650.0f, .pressure_oct = 2.6f, .slide_oct = 2.4f, /* the tone: pressure and slide brighten */
+        .voice_mode = SYNTH_POLY,
+        .level = 0.85f, .velocity_level = 0.3f,
+        .fx = {.reverb = 0.2f},
     },
     [29] = {
         .name = "punch",
@@ -504,18 +499,12 @@ const synth_patch_t g_factory_presets[TILES_PRESET_FACTORY_SLOTS] = {
         .fx = {.reverb = 0.6f, .delay = 0.15f, .chorus = 0.4f, .pump = 0.25f},
         .wave_slide = 0.146f,
     },
-    [37] = { /* bowed: a nasal saw pair through a band-pass, vibrato after */
-        .name = "bow", .bank = TILES_WT_BANK_CLASSIC,
-        .wave = F(3),
-        .unison = 2, .detune_cents = 7.0f, .width = 0.6f,
-        .filter = SYNTH_FILTER_BP12, .cutoff_hz = 2200.0f, .resonance = 0.45f, .key_track = 0.5f, .body = 0.4f,
-        .pressure_oct = 1.0f, .slide_oct = 1.2f,
-        .amp = {150.0f, 600.0f, 0.9f, 700.0f, 0.0f}, .mod = {1.0f, 100.0f, 1.0f, 100.0f, 0.0f},
-        .lfo = {SYNTH_LFO_SINE, false, 5.5f, false, 250.0f}, .vibrato_cents = 12.0f,
+    [37] = { /* a cello, bowed: pressure is the bow, slide its rasp (bowed_voice.h) */
+        .name = "cello", .engine = SYNTH_ENGINE_BOWED, .bowed = &g_bowed_params[TILES_BOWED_CELLO],
+        .cutoff_hz = 1100.0f, .pressure_oct = 2.6f, .slide_oct = 2.4f, /* the tone: pressure and slide brighten */
         .voice_mode = SYNTH_POLY,
-        .level = 1.36f, .velocity_level = 0.3f, .pressure_level = 0.9f,
-        .hp_hz = 200.0f,
-        .fx = {.reverb = 0.4f, .chorus = 0.5f},
+        .level = 0.80f, .velocity_level = 0.3f,
+        .fx = {.reverb = 0.3f, .delay = 0.05f},
     },
     [38] = { /* a dark techno pad breathing over two bars */
         .name = "tunnel",
@@ -579,17 +568,12 @@ const synth_patch_t g_factory_presets[TILES_PRESET_FACTORY_SLOTS] = {
         .level = 1.05f, .velocity_level = 0.4f, .pressure_level = 0.695f,
         .fx = {.reverb = 0.35f, .delay = 0.2f},
     },
-    [43] = { /* harsh to soft as it rings */
-        .name = "metal",
-        .bank = TILES_WT_BANK_GROWL,
-        .wave = 0.85f, .wave_env = -0.5f, .wave_pressure = 0.2f,
-        .unison = 1, .phase_reset = true,
-        .filter = SYNTH_FILTER_LP12, .cutoff_hz = 12000.0f, .resonance = 0.0f,
-        .amp = {1.0f, 2500.0f, 0.0f, 1500.0f, 0.0f}, .mod = {1.0f, 900.0f, 0.0f, 600.0f, 0.0f},
+    [43] = { /* a vibraphone bar under a bow (bowed_voice.h) */
+        .name = "vibes", .engine = SYNTH_ENGINE_BOWED, .bowed = &g_bowed_params[TILES_BOWED_VIBES],
+        .cutoff_hz = 4500.0f, .pressure_oct = 1.2f, .slide_oct = 1.2f, /* the tone: pressure and slide brighten */
         .voice_mode = SYNTH_POLY,
-        .level = 1.1f, .velocity_level = 0.5f, .pressure_level = 0.812f,
-        .fx = {.reverb = 0.45f, .delay = 0.25f, .chorus = 0.1f},
-        .wave_slide = 0.238f,
+        .level = 1.60f, .velocity_level = 0.3f,
+        .fx = {.reverb = 0.35f, .chorus = 0.2f},
     },
     [44] = { /* a short digital blip; pressure steps it down */
         .name = "bleep",
@@ -752,20 +736,12 @@ const synth_patch_t g_factory_presets[TILES_PRESET_FACTORY_SLOTS] = {
         .fx = {.reverb = 0.25f, .delay = 0.45f},
         .slide_oct = 1.061f,
     },
-    [55] = { /* a vowel brass: 'ah', driven, sliding in */
-        .name = "horn",
-        .bank = TILES_WT_BANK_TALK,
-        .wave = F(3), .wave_env = 0.25f, .wave_pressure = 0.4f,
-        .unison = 3, .detune_cents = 12.0f, .width = 0.5f,
-        .drive = 1.0f, .fold = 0.2f,
-        .filter = SYNTH_FILTER_LP12, .cutoff_hz = 2500.0f, .resonance = 0.25f, .key_track = 0.3f,
-        .env_oct = 1.2f, .pressure_oct = 2.096f,
-        .amp = {8.0f, 400.0f, 0.8f, 200.0f, 0.0f}, .mod = {1.0f, 250.0f, 0.3f, 200.0f, 0.0f},
-        .pitch_env_semis = -2.0f, .pitch_env_ms = 50.0f,
-        .voice_mode = SYNTH_LEGATO, .glide_ms = 50.0f,
-        .level = 0.32f, .velocity_level = 0.3f, .pressure_level = 0.676f,
-        .fx = {.reverb = 0.2f, .delay = 0.2f, .drive = 0.3f, .pump = 0.2f},
-        .slide_oct = 1.354f,
+    [55] = { /* a violin, bowed (bowed_voice.h) */
+        .name = "violin", .engine = SYNTH_ENGINE_BOWED, .bowed = &g_bowed_params[TILES_BOWED_VIOLIN],
+        .cutoff_hz = 1800.0f, .pressure_oct = 2.6f, .slide_oct = 2.4f, /* the tone: pressure and slide brighten */
+        .voice_mode = SYNTH_POLY,
+        .level = 0.80f, .velocity_level = 0.3f,
+        .fx = {.reverb = 0.3f, .delay = 0.05f},
     },
     [56] = { /* a vocal chop: 'ee' closing to 'oo' on every note */
         .name = "chop",
@@ -878,18 +854,12 @@ const synth_patch_t g_factory_presets[TILES_PRESET_FACTORY_SLOTS] = {
         .fx = {.reverb = 0.7f, .delay = 0.15f, .chorus = 0.4f, .dark = 0.3f},
         .slide_oct = 1.236f,
     },
-    [64] = { /* noise through a wandering band-pass tuned to the note */
-        .name = "wind", .bank = TILES_WT_BANK_CLASSIC,
-        .wave = 0.0f,
-        .unison = 1, .width = 1.0f,
-        .filter = SYNTH_FILTER_BP12, .cutoff_hz = 700.0f, .resonance = 0.6f, .key_track = 1.0f,
-        .pressure_oct = 1.5f, .slide_oct = 1.0f, .lfo_oct = 1.2f,
-        .amp = {800.0f, 1000.0f, 1.0f, 1500.0f, 0.0f}, .mod = {1.0f, 100.0f, 1.0f, 100.0f, 0.0f},
-        .lfo = {SYNTH_LFO_SINE, false, 0.15f, false, 0.0f},
+    [64] = { /* a drone string, rung long (bowed_voice.h) */
+        .name = "drone", .engine = SYNTH_ENGINE_BOWED, .bowed = &g_bowed_params[TILES_BOWED_DRONE],
+        .cutoff_hz = 1000.0f, .pressure_oct = 2.6f, .slide_oct = 2.4f, /* the tone: pressure and slide brighten */
         .voice_mode = SYNTH_POLY,
-        .level = 1.12f, .velocity_level = 0.3f, .pressure_level = 0.7f,
-        .noise = 1.0f,
-        .fx = {.reverb = 0.6f, .chorus = 0.3f},
+        .level = 0.80f, .velocity_level = 0.3f,
+        .fx = {.reverb = 0.45f, .delay = 0.15f},
     },
     [65] = { /* seven saws opening slowly: the build before a drop */
         .name = "swell",
@@ -964,17 +934,12 @@ const synth_patch_t g_factory_presets[TILES_PRESET_FACTORY_SLOTS] = {
         .level = 1.3f, .velocity_level = 0.4f, .pressure_level = 0.648f,
         .fx = {.reverb = 0.3f, .delay = 0.5f, .pump = 0.3f},
     },
-    [71] = { /* a soft folded bell, wide */
-        .name = "glow",
-        .bank = TILES_WT_BANK_FOLD,
-        .wave = 0.2f, .wave_env = 0.3f, .wave_pressure = 0.3f,
-        .unison = 3, .detune_cents = 8.0f, .width = 1.0f,
-        .filter = SYNTH_FILTER_LP12, .cutoff_hz = 4000.0f, .resonance = 0.0f,
-        .amp = {5.0f, 1800.0f, 0.2f, 1200.0f, 0.0f}, .mod = {1.0f, 700.0f, 0.0f, 700.0f, 0.0f},
+    [71] = { /* a glass's rim, rubbed (bowed_voice.h) */
+        .name = "rubbed", .engine = SYNTH_ENGINE_BOWED, .bowed = &g_bowed_params[TILES_BOWED_GLASSES],
+        .cutoff_hz = 5000.0f, .pressure_oct = 1.2f, .slide_oct = 1.2f, /* the tone: pressure and slide brighten */
         .voice_mode = SYNTH_POLY,
-        .level = 1.0f, .velocity_level = 0.4f, .pressure_level = 0.574f,
-        .fx = {.reverb = 0.55f, .delay = 0.2f, .chorus = 0.35f},
-        .pressure_oct = 1.084f, .slide_oct = 2.625f,
+        .level = 1.80f, .velocity_level = 0.3f,
+        .fx = {.reverb = 0.5f, .chorus = 0.2f},
     },
     /* ---- Page 4: heavy techno ---- */
     [72] = { /* a tuned kick for a bass: a sine diving two octaves in 25 ms */

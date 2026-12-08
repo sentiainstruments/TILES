@@ -19,11 +19,12 @@
 
 enum { SYNTH_FILTER_LP12 = 0, SYNTH_FILTER_BP12, SYNTH_FILTER_HP12, SYNTH_FILTER_LADDER24 };
 enum { SYNTH_POLY = 0, SYNTH_MONO, SYNTH_LEGATO };
-enum { SYNTH_ENGINE_WAVETABLE = 0, SYNTH_ENGINE_FM, SYNTH_ENGINE_GRAIN };
+enum { SYNTH_ENGINE_WAVETABLE = 0, SYNTH_ENGINE_FM, SYNTH_ENGINE_GRAIN, SYNTH_ENGINE_BOWED };
 /* The sub's wave: CLASSIC frames 0 and 4. */
 enum { SYNTH_SUB_SINE = 0, SYNTH_SUB_SQUARE };
 
 struct tiles_grain_params; /* grain_voice.h */
+struct tiles_bowed_params; /* bowed_voice.h */
 
 /* LFO rate: free in Hz, or synced to the tempo as beats per cycle. */
 typedef struct {
@@ -37,12 +38,14 @@ typedef struct {
 /* A sound. An FM one (engine SYNTH_ENGINE_FM) plays its DX7 voice and
  * uses only voice_mode, glide, the levels and fx from here; a granular one
  * (SYNTH_ENGINE_GRAIN) adds its grain settings and reads `wave` as the
- * grains' place (grain_voice.h). */
+ * grains' place (grain_voice.h); a bowed one (SYNTH_ENGINE_BOWED) plays its
+ * bowed settings with the level, velocity, glide and fx from here. */
 typedef struct {
     const char *name;
     uint8_t engine;
     const tiles_fm_patch_t *fm;
     const struct tiles_grain_params *grain;
+    const struct tiles_bowed_params *bowed; /* SYNTH_ENGINE_BOWED: the bow and the string (bowed_voice.h) */
     uint8_t bank;
     /* Wavetable position 0..1 and what moves it (in table widths). */
     float wave, wave_pressure, wave_slide, wave_env, wave_lfo;

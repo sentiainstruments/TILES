@@ -9,6 +9,7 @@
  * the flash ops, tested on the computer (test/test_presets.c). The
  * record's byte layout is in README.md ("Preset record"). */
 
+#include "bowed_voice.h"
 #include "fm_voice.h"
 #include "grain_voice.h"
 #include "kv_store.h"
@@ -31,11 +32,12 @@ _Static_assert(TILES_PRESET_GROUP_SLOTS * TILES_PRESET_RECORD_BYTES <= TILES_KV_
                "a group's records fit one kv_store payload");
 
 /* A sound with everything it points at, so it can be copied whole: patch's
- * name, fm and grain point at the members here (tiles_sound_fix()). */
+ * name, fm, grain and bowed point at the members here (tiles_sound_fix()). */
 typedef struct {
     synth_patch_t patch;
     tiles_grain_params_t grain;
     tiles_fm_patch_t fm;
+    tiles_bowed_params_t bowed;
     char name[TILES_PRESET_NAME_MAX + 1u];
 } tiles_sound_t;
 
