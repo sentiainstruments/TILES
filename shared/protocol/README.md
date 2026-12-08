@@ -586,7 +586,7 @@ range, or a float isn't finite; floats out of their range are clamped
 |---:|---:|---|
 | 0 | 2 | `TP` |
 | 2 | 1 | version (1) |
-| 3 | 1 | engine: 0 wavetable, 1 FM, 2 granular |
+| 3 | 1 | engine: 0 wavetable, 1 FM, 2 granular, 3 bowed |
 | 4 | 10 | name, ASCII, NUL-padded |
 | 14 | 4 | wavetable (0 classic, 1 glass, 2 voice, 3 talk, 4 growl, 5 fold, 6 bits, 7 sweep, 8 organ, 9 neuro, 10 hard; 16-23 the imported wavetables 1-8, see "Wavetables"; 11-15 kept for factory ones), unison (1-7), filter (0 LP, 1 BP, 2 HP, 3 ladder), voice mode (0 poly, 1 mono, 2 legato) |
 | 18 | 1 | flags: 1 phase reset, 2 LFO synced, 4 LFO retrigger |
@@ -594,7 +594,7 @@ range, or a float isn't finite; floats out of their range are clamped
 | 20 | 168 | 42 floats: wave, wave_pressure, wave_slide, wave_env, wave_lfo, detune_cents, width, drive, fold, cutoff_hz, resonance, key_track, env_oct, velocity_oct, pressure_oct, slide_oct, lfo_oct, amp attack/decay/sustain/release (ms, ms, 0-1, ms), mod the same, lfo rate, lfo delay_ms, vibrato_cents, pitch_env_semis, pitch_env_ms, glide_ms, level, velocity_level, pressure_level, drift_cents, effect sends and inserts: reverb, delay, chorus, drive, dark, crush, pump |
 | 188 | 4 | granular: source (0 wave, 1 tape), tape slot (0-7), root note, 0 |
 | 192 | 68 | 17 floats: size_ms, density, jitter, spray, scan, scatter_cents, octave_up, octave_down, fifth, reverse, spread, skew, size_pressure, density_pressure, spray_pressure, spray_slide, scatter_slide |
-| 260 | 155 | FM: the DX7 voice, unpacked (`fm_voice.h`) |
+| 260 | 155 | FM: the DX7 voice, unpacked (`fm_voice.h`). A bowed sound keeps its own block here instead (below) |
 | 415 | 1 | 0 |
 | 416 | 8 | 2 floats: FM pressure_db, slide_db |
 | 424 | 4 | sub shape (0 sine, 1 square), LFO 2 shape, LFO 2 flags (2 synced, 4 retrigger), 0 |
@@ -603,10 +603,25 @@ range, or a float isn't finite; floats out of their range are clamped
 | 492 | 12 | Macro 1, the rest of what pressure moves (with pressure_level, pressure_oct, wave_pressure above; granular: size, density and spray_pressure; FM: pressure_db): 3 floats added at full pressure, pressure_res (to the resonance, -1 to 1), pressure_drive (to the drive, -8 to 8), pressure_fold (to the fold, -1 to 1); granular sounds take only pressure_res. 0 in a record from before them: pressure moves none of them |
 | 504 | 4 | 0 |
 
-The fields are the firmware's `synth_patch_t`, `tiles_grain_params_t` and
-`tiles_fm_patch_t` (`firmware/src/audio/synth_voice.h`, `grain_voice.h`,
-`fm_voice.h` say what each means); an engine reads only its own, the rest
-stay as written.
+**A bowed sound** (engine 3) keeps its string and bow at byte 260, where
+an FM sound keeps its DX7 voice:
+
+| Offset | Size | Field |
+|---:|---:|---|
+| 260 | 1 | material: 0 string, 1 bar, 2 glass |
+| 261 | 1 | modes, 1-22 (at most this many) |
+| 262 | 2 | 0 |
+| 264 | 76 | 19 floats: stiffness, position, position_slide, position_pressure, decay_s, brightness, force, force_pressure, speed, speed_pressure, noise, body_hz, body_res, body_mix, pulse, pulse_pressure, pulse_slide, attack_ms, release_ms |
+
+Of the wavetable fields it reads only level, velocity_level, glide_ms, the
+voice mode, cutoff_hz, pressure_oct and slide_oct (its tone filter) and
+the effect sends and inserts.
+
+The fields are the firmware's `synth_patch_t`, `tiles_grain_params_t`,
+`tiles_fm_patch_t` and `tiles_bowed_params_t`
+(`firmware/src/audio/synth_voice.h`, `grain_voice.h`, `fm_voice.h`,
+`bowed_voice.h` say what each means); an engine reads only its own, the
+rest stay as written.
 
 ### Content store
 
