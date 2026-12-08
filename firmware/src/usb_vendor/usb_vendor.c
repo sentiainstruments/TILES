@@ -1095,6 +1095,14 @@ static void handle_line(char *line) {
         handle_preset();
         return;
     }
+    /* The app's mirror: MIRROR, or MIRROR KEYS with the keys and lights. */
+    if (strcmp(cmd, "MIRROR") == 0) {
+        char *what = strtok(NULL, " ");
+        char line[200];
+        tiles_op_mode_mirror(line, sizeof(line), what != NULL && strcmp(what, "KEYS") == 0);
+        reply(line);
+        return;
+    }
     if (strcmp(cmd, "WAVETABLE") == 0) {
         handle_wavetable();
         return;

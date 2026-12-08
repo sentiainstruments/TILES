@@ -25,6 +25,10 @@ void tiles_buttons_scan(void);
  * square, circle). False if out of range. */
 bool tiles_button_is_pressed(uint8_t button_id);
 
+/* Button 1-6's light as drawn, 0 (dark) to 1, the LED intensity included
+ * (the power ceiling not): for the app's mirror. */
+float tiles_button_led_level(uint8_t button_id);
+
 /* Button 1-6 as it is right now, no debounce (the boot animation's
  * triangle; the First Edition reads its expander for it). */
 bool tiles_button_raw_pressed(uint8_t button_id);

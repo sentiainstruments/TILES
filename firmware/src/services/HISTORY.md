@@ -10873,3 +10873,15 @@ that menu opens with 2 seconds of hold not more."
   next pass (the module's value moved from what was put there): it
   becomes the global value and the mode's goes back in.
 
+## 2026-12-08: MIRROR, with the keys
+
+- Owner: "add buttons to mirroring". Sam's app already polled `MIRROR`
+  (useDeviceMirror.ts) and fell back to HALL, since the firmware had no
+  such command. `MIRROR` now answers in his format (mode, open screen,
+  octave, key, scale, touched pads, notes, quarter tones, roles);
+  `MIRROR KEYS` adds the held keys and each key's light, kept out of the
+  plain reply because his parser refuses extra fields.
+- Notes are `ff` in the modes whose pads don't play the note map
+  (sequencer, drums, Volca, Ableton, the Deck). `deck` is a new mode name
+  his parser doesn't know yet.
+

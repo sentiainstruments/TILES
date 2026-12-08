@@ -4012,6 +4012,86 @@ void tiles_op_mode_nav_info(char *out, uint32_t size) {
              (unsigned)tiles_deck_mode_track() + 1u, s_nav_pending == NAV_NONE ? "-" : k_screens[s_nav_pending]);
 }
 
+static const char *mirror_mode(void) {
+    switch (s_active_mode) {
+    case OP_MODE_CHORD:
+        return "duet";
+    case OP_MODE_SEQUENCER:
+        return "sequencer";
+    case OP_MODE_GUITAR:
+        return "bass";
+    case OP_MODE_SONG:
+        return "song";
+    case OP_MODE_SCENE_LAUNCH:
+        return "ableton";
+    case OP_MODE_DRUM:
+        return s_volca_mode ? "volca" : "drums";
+    case OP_MODE_HARMONY:
+        return "prism";
+    case OP_MODE_BOUNCE:
+        return "bounce";
+    case OP_MODE_RIPPLES:
+        return "ripples";
+    case OP_MODE_SAND:
+        return "sand";
+    case OP_MODE_ORBITS:
+        return "orbits";
+    case OP_MODE_CRADLE:
+        return "cradle";
+    case OP_MODE_DECK:
+        return "deck";
+    default:
+        return "melodic";
+    }
+}
+
+void tiles_op_mode_mirror(char *out, uint32_t size, bool keys) {
+    bool deck_play = s_active_mode == OP_MODE_DECK && tiles_deck_mode_screen() == TILES_DECK_SCREEN_DRUMS;
+    const char *view = s_menu_visible            ? "modes"
+                       : s_scale_menu_visible    ? "scales"
+                       : s_pattern_bank_visible  ? "patterns"
+                       : tiles_sound_menu_is_open() || s_seq_edit_mode != OP_SEQ_EDIT_NONE || s_seq_capture_mode_active ||
+                               (s_active_mode == OP_MODE_DECK && !deck_play)
+                           ? "other"
+                           : "play";
+    /* Pads play the note map's notes, but in the modes that play steps,
+     * drums or clips. */
+    bool notes = s_active_mode != OP_MODE_SEQUENCER && s_active_mode != OP_MODE_DRUM &&
+                 s_active_mode != OP_MODE_SCENE_LAUNCH && s_active_mode != OP_MODE_DECK;
+    uint32_t touched = 0u, quarter = 0u;
+    char note_hex[TILES_NUM_PADS * 2u + 1u], roles[TILES_NUM_PADS + 1u];
+    for (uint8_t i = 0; i < TILES_NUM_PADS; i++) {
+        uint8_t pad = (uint8_t)(i + 1u);
+        bool has = notes && tiles_note_map_pad_has_note(pad);
+        touched |= tiles_touch_is_touched(pad) ? 1u << i : 0u;
+        quarter |= has && tiles_note_map_get_pad_cents(pad) != 0u ? 1u << i : 0u;
+        snprintf(&note_hex[i * 2u], 3, "%02x", has ? tiles_note_map_get_note(pad) : 0xFFu);
+        roles[i] = !has                                  ? 'n'
+                   : tiles_note_map_is_root_pad(pad)     ? 'r'
+                   : tiles_note_map_is_fifth_pad(pad)    ? 'f'
+                   : tiles_note_map_is_third_pad(pad)    ? 't'
+                   : !tiles_note_map_is_natural_pad(pad) ? 'a'
+                                                         : 'n';
+    }
+    roles[TILES_NUM_PADS] = '\0';
+    int n = snprintf(out, size, "MIRROR,%s,%s,%d,%d,%u,%06lx,%s,%06lx,%s", mirror_mode(), view,
+                     (int)tiles_note_map_get_octave_shift(), (int)tiles_note_map_get_key_offset(),
+                     (unsigned)tiles_note_map_get_scale(), (unsigned long)touched, note_hex, (unsigned long)quarter, roles);
+    if (!keys || n < 0 || (uint32_t)n >= size) {
+        return;
+    }
+    /* The six keys ("-", "+", triangle, diamond, square, circle or the
+     * encoder's push), then the wheel's click; each key's light 00-ff. */
+    uint32_t held = tiles_controls_held(TILES_CONTROL_WHEEL) ? 1u << 6 : 0u;
+    char lights[2u * 6u + 1u];
+    for (uint8_t b = 1u; b <= 6u; b++) {
+        held |= tiles_button_is_pressed(b) ? 1u << (b - 1u) : 0u;
+        float level = tiles_button_led_level(b);
+        snprintf(&lights[(b - 1u) * 2u], 3, "%02x", (unsigned)(level * 255.0f + 0.5f));
+    }
+    snprintf(out + n, size - (uint32_t)n, ",%02lx,%s", (unsigned long)held, lights);
+}
+
 void tiles_op_mode_set_phase_lock(bool on) {
     s_seq_lock = on;
     tiles_drum_seq_set_phase_lock(on);

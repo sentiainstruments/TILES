@@ -350,6 +350,13 @@ uint32_t tiles_buttons_keys_read_fails(void) {
 #endif
 }
 
+float tiles_button_led_level(uint8_t button_id) {
+    if (button_id < 1u || button_id > NUM_BUTTONS) {
+        return 0.0f;
+    }
+    return s_led_requested[button_id - 1u] * s_led_intensity;
+}
+
 bool tiles_button_is_pressed(uint8_t button_id) {
     if (button_id < 1u || button_id > NUM_BUTTONS) {
         return false;

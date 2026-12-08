@@ -51,6 +51,12 @@ bool tiles_op_mode_has_menu_open(void);
  * wheel's state (standalone-recorder.md, "Controls and navigation"). */
 void tiles_op_mode_nav_info(char *out, uint32_t size);
 
+/* The companion app's mirror (shared/protocol/README.md, "MIRROR"): the
+ * mode, the open screen, octave, key, scale, the touched pads, each pad's
+ * note, quarter tone and role; with `keys`, the held keys and their
+ * lights too. */
+void tiles_op_mode_mirror(char *out, uint32_t size, bool keys);
+
 
 
 /* Melodic echo layers: 0 = the main TILES DISPLAY (any channel but 2),
