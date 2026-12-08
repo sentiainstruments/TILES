@@ -8,6 +8,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { ProjectWorkspace } from './project/ProjectWorkspace'
 import { DeviceSettingsPage } from './DeviceSettingsPage'
 import { FirmwareUpdate } from './firmwareUpdate'
+import { AppSettings, useAppTheme } from './AppSettings'
 import './App.css'
 
 const TILES_IDS = [
@@ -16,10 +17,11 @@ const TILES_IDS = [
 ]
 
 function App() {
+  const { theme, setTheme } = useAppTheme()
   const [connected, setConnected] = useState(false)
   const [error, setError] = useState('')
   const [simFirmware, setSimFirmware] = useState<string | null>(null)
-  const [page, setPage] = useState<'workspace' | 'device' | 'synth'>('workspace')
+  const [page, setPage] = useState<'workspace' | 'device' | 'synth' | 'settings'>('workspace')
   const connecting = useRef(false)
   const updating = useRef(false)
   const [firmwareOpen, setFirmwareOpen] = useState(false)
@@ -177,6 +179,10 @@ function App() {
         <WorkspaceIcon kind="firmware" />
       </button>
       <div className="snt-nav-audio" ref={setAudioControlsHost} />
+      <button type="button" aria-current={page === 'settings' ? 'page' : undefined}
+        title="App Settings" aria-label="App Settings" onClick={() => setPage('settings')}>
+        <WorkspaceIcon kind="settings" />
+      </button>
     </nav>
     {/* Keep the workspace mounted while switching tabs so edits remain staged. */}
     <div style={{ display: page === 'workspace' ? 'block' : 'none' }}>
@@ -194,6 +200,7 @@ function App() {
     <div style={{ display: page === 'synth' ? 'block' : 'none' }}>
       <SynthWorkspace deviceMidiPreview={deviceMidiPreview} deviceMidiPortId={deviceMidiPortId} connected={connected} simulated={simFirmware !== null} active={page === 'synth'} soundSelection={soundSelection} onReturnToDevice={()=>setPage('device')} />
     </div>
+    {page === 'settings' && <AppSettings theme={theme} onThemeChange={setTheme} />}
     {firmwareOpen && <FirmwareUpdate connected={connected} simulated={simFirmware !== null}
       firmware={firmwareVersion} unit={firmwareUnit} onClose={() => setFirmwareOpen(false)}
       onBegin={() => { updating.current = true }} onFinished={firmwareFinished} />}

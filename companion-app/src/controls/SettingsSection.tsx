@@ -41,13 +41,16 @@ export function SettingsSection({ title, description, children, collapsible = fa
       <Heading className="snt-settings-disclosure-title">
         {collapsible ? <button type="button" className="snt-settings-disclosure-toggle"
           aria-expanded={expanded} aria-controls={panelId} onClick={() => setOpen(previous => !previous)}>
-          <svg className={expanded ? 'is-open' : ''} width="15" height="15" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-            <path d="m7 4 6 6-6 6" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
           {title}
         </button> : title}
       </Heading>
       <InfoIcon label={title} description={description} />
+      {collapsible && <button type="button" className={`snt-toggle snt-section-switch ${expanded ? 'active' : ''}`}
+        role="switch" aria-label={`Show ${title} settings`} aria-checked={expanded} aria-controls={panelId}
+        onClick={() => setOpen(previous => !previous)}>
+        <span className="snt-toggle-track" aria-hidden="true"><span /></span>
+        <span aria-hidden="true">{expanded ? 'On' : 'Off'}</span>
+      </button>}
     </div>
     <div id={panelId} className="snt-settings-disclosure-body" hidden={!expanded}>{children}</div>
   </section>

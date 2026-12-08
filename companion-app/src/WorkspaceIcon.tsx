@@ -1,4 +1,4 @@
-type WorkspaceKind = 'project' | 'device' | 'synth' | 'preview' | 'edit' | 'refresh' | 'speaker' | 'reset' | 'firmware'
+type WorkspaceKind = 'project' | 'device' | 'synth' | 'preview' | 'edit' | 'refresh' | 'speaker' | 'reset' | 'firmware' | 'settings'
 
 const labels: Record<WorkspaceKind, string> = {
   project: 'Project Workspace',
@@ -10,6 +10,7 @@ const labels: Record<WorkspaceKind, string> = {
   speaker: 'Audition current sound',
   reset: 'Restore factory preset',
   firmware: 'Firmware Update',
+  settings: 'App Settings',
 }
 
 export function WorkspaceIcon({ kind }: { kind: WorkspaceKind }) {
@@ -45,6 +46,10 @@ export function WorkspaceIcon({ kind }: { kind: WorkspaceKind }) {
       {kind === 'firmware' && <>
         <rect x="5" y="5" width="14" height="14" rx="2" />
         <path d="M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3M12 15V9m-3 3 3-3 3 3" />
+      </>}
+      {kind === 'settings' && <>
+        <path d="M10 2.5h4l.7 3 2.2 1.3 3-.9 2 3.5-2.3 2.1v2.6l2.3 2.1-2 3.5-3-.9-2.2 1.3-.7 3h-4l-.7-3-2.2-1.3-3 .9-2-3.5 2.3-2.1v-2.6L2.1 9.4l2-3.5 3 .9 2.2-1.3Z" />
+        <circle cx="12" cy="12" r="3.2" />
       </>}
       {kind === 'reset' && <>
         <path d="M3 12a9 9 0 1 1 2.6 6.4M3 12V5m0 7h7" />

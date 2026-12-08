@@ -233,11 +233,10 @@ export function SchemaSettings({ onlyModeKey, modeId, selectedPad }: { onlyModeK
       </div>
     )
     const section = (name: string, description: string, entries: Setting[]) => entries.length > 0 && (
-      <details className="snt-schema-group snt-mode-parameter-group" key={name} open>
-        <summary>{name}<span className="snt-mode-info" title={description} aria-label={description}>ⓘ</span></summary>
+      <SettingsSection className="snt-schema-group snt-mode-parameter-group" key={name} title={name} description={description} collapsible>
         <p className="snt-mode-parameter-note">{description}</p>
         <div className="snt-schema-grid">{entries.map(setting => renderControl(setting))}</div>
-      </details>
+      </SettingsSection>
     )
     const overrideGroups = [
       { id: 'scale', name: 'Scale and key', match: (key: string) => key.startsWith('scale.'),
@@ -285,8 +284,7 @@ export function SchemaSettings({ onlyModeKey, modeId, selectedPad }: { onlyModeK
           const fields = contextual.filter(setting => setting.key !== toggle?.key && group.match(setting.key.slice(prefix.length)))
           if (!toggle && !fields.length) return null
           const inherited = !!toggle && values[toggle.key] !== '1'
-          return <details className="snt-schema-group snt-mode-parameter-group" key={group.id} open>
-            <summary>{group.name}<span className="snt-mode-info" title={group.description} aria-label={group.description}>ⓘ</span></summary>
+          return <SettingsSection className="snt-schema-group snt-mode-parameter-group" key={group.id} title={group.name} description={group.description} collapsible>
             <p className="snt-mode-parameter-note">{group.description}</p>
             {toggle && <div className="snt-mode-override-toggle">
               {renderControl(toggle, false, 'Override global settings')}
@@ -294,26 +292,27 @@ export function SchemaSettings({ onlyModeKey, modeId, selectedPad }: { onlyModeK
             </div>}
             {inherited ? <p className="snt-mode-parameter-note">Enable this override to expose its parameters. The firmware restores saved mode values (initially firmware defaults).</p> :
               <div className="snt-schema-grid">{fields.map(setting => renderControl(setting))}</div>}
-          </details>
+          </SettingsSection>
         }) : <p className="snt-mode-parameter-note">This firmware does not advertise mode-specific overrides for {modeLabel}. Shared settings below are not mode-specific.</p>}
         {section('Additional mode parameters', 'Other parameters advertised by this firmware for this mode.', remaining)}
         {section('Shared timing and MIDI', 'Changes here affect the shared clock or routing, not just this mode.', timing)}
         {section('Melodic hardware settings (global)', 'These settings are shared device settings, not per-mode overrides.', melodicGlobal)}
-        {legacyColors.length > 0 && <details className="snt-schema-group snt-mode-parameter-group" open>
-          <summary>{hasOverrides ? 'Individual pad colors (global)' : 'Pad and scale-role colors (global)'}</summary>
+        {legacyColors.length > 0 && <SettingsSection className="snt-schema-group snt-mode-parameter-group"
+          title={hasOverrides ? 'Individual pad colors (global)' : 'Pad and scale-role colors (global)'}
+          description="Edit shared colors for melodic pads." collapsible>
           <p className="snt-mode-parameter-note">Individual pad overrides are global and apply to melodic mode only.</p>
           <PadColorSettings settings={legacyColors} values={values} busy={locked} onUpdate={update}
             renderSetting={setting => renderControl(setting)} />
           {quickPad && <div className="snt-schema-grid">{renderControl(quickPad)}</div>}
-        </details>}
+        </SettingsSection>}
         {contextMode === 'melodic' && !hasOverrides && <>
           {section('Lighting (global)', 'Legacy firmware: these edits change global settings.', schema.filter(setting => setting.key.startsWith('look.')))}
           {section('Expression (global)', 'Legacy firmware: these edits change global settings.', schema.filter(setting => setting.key.startsWith('expression.')))}
         </>}
-        {hardwareOnly[contextMode] && <details className="snt-schema-group snt-mode-parameter-group">
-          <summary>Hardware-only controls<span className="snt-mode-info" aria-hidden="true">ⓘ</span></summary>
+        {hardwareOnly[contextMode] && <SettingsSection className="snt-schema-group snt-mode-parameter-group" title="Hardware-only controls"
+          description="Controls currently available on the instrument itself." collapsible>
           <p className="snt-mode-parameter-note">{hardwareOnly[contextMode]}</p>
-        </details>}
+        </SettingsSection>}
       </>}
     </section>
   }

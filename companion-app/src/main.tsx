@@ -12,3 +12,5 @@ createRoot(document.getElementById('root')!).render(
 import './SentiaTheme.css'
 
 import './AmbientNavigation.css'
+
+import './AppAppearance.css'

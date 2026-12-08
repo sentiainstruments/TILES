@@ -3,6 +3,7 @@ import { TilesVisualizer } from './TilesVisualizer'
 import { CustomScales } from './CustomScales'
 import { GlobalDeviceSettings } from './GlobalDeviceSettings'
 import type { ModeProjectTarget } from './modeNavigation'
+import { SettingsSection } from './controls/SettingsSection'
 import './DeviceSettingsPage.css'
 
 type Props = {
@@ -25,10 +26,10 @@ export function DeviceSettingsPage({ connected, connectionMessage, onEditSound, 
     <div className="snt-device-grid">
       <div className="snt-device-left">
           <TilesVisualizer audioControlsHost={audioControlsHost} onDeviceMidiPreviewChange={onDeviceMidiPreviewChange} onDeviceMidiPortChange={onDeviceMidiPortChange} livePreviewActive={livePreviewActive} connected={connected} onEditSound={onEditSound} onEditModeProject={onEditModeProject}/>
-        <details className="snt-scales-details">
-          <summary>Custom scales </summary>
+        <SettingsSection className="snt-scales-details snt-scales-switch-section" title="Custom scales"
+          description="Edit the instrument's custom scale slots." collapsible>
           {connected ? <CustomScales /> : <p className="snt-muted">Connect TILES to edit custom scale slots.</p>}
-        </details>
+        </SettingsSection>
       </div>
       <aside className="snt-panel snt-global-panel">
         <GlobalDeviceSettings connected={connected} />
