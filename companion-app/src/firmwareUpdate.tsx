@@ -1,106 +1,95 @@
-import { useEffect, useState, type ChangeEvent, type CSSProperties } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import type { FirmwareFile, FirmwareStatus } from './firmwareProtocol'
+import './FirmwareUpdate.css'
 
-type Uf2Summary = { name: string; bytes: number; blocks: number; family: string }
-
-const MAGIC_0 = 0x0a324655
-const MAGIC_1 = 0x9e5d5157
-const MAGIC_END = 0x0ab16f30
-const RP2350_FAMILY = 0xe48bff59
-
-function inspectUf2(name: string, buffer: ArrayBuffer): Uf2Summary {
-  if (!/\.uf2$/i.test(name)) throw new Error('Select a .uf2 firmware file.')
-  if (!buffer.byteLength || buffer.byteLength > 16 * 1024 * 1024 || buffer.byteLength % 512 !== 0) {
-    throw new Error('UF2 must contain complete 512-byte blocks and be 16 MB or smaller.')
-  }
-
-  const data = new DataView(buffer)
-  const total = buffer.byteLength / 512
-  const seen = new Set<number>()
-  for (let index = 0; index < total; index++) {
-    const base = index * 512
-    const word = (at: number) => data.getUint32(base + at, true)
-    if (word(0) !== MAGIC_0 || word(4) !== MAGIC_1 || word(508) !== MAGIC_END) {
-      throw new Error(`Invalid UF2 header/footer in block ${index + 1}.`)
-    }
-    if (!(word(8) & 0x2000) || word(28) !== RP2350_FAMILY) {
-      throw new Error('UF2 file does not identify the RP2350 chip family.')
-    }
-    const payload = word(16)
-    if (payload < 1 || payload > 476 || word(12) < 0x10000000 ||
-        word(12) + payload > 0x12000000 || word(24) !== total ||
-        word(20) >= total || seen.has(word(20))) {
-      throw new Error('UF2 contains invalid addresses, payload size, or block numbering.')
-    }
-    seen.add(word(20))
-  }
-  return { name, bytes: buffer.byteLength, blocks: total, family: 'RP2350' }
+type Props = {
+  connected: boolean
+  simulated: boolean
+  firmware: string
+  unit: string
+  onClose: () => void
+  onBegin: () => void
+  onFinished: (refresh: boolean) => void
 }
 
-export function FirmwareUpdate() {
-  const [file, setFile] = useState<Uf2Summary | null>(null)
-  const [error, setError] = useState('')
-  const [info, setInfo] = useState<Record<string, string>>({})
-  const [loading, setLoading] = useState(true)
+const phases = ['checking', 'bootloader', 'flashing', 'reconnecting'] as const
+const labels = ['Preflight checks', 'Enter BOOTSEL', 'Write and verify', 'Reconnect']
 
+export function FirmwareUpdate({ connected, simulated, firmware, unit, onClose, onBegin, onFinished }: Props) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const lock = useRef(false)
+  const rebootStarted = useRef(false)
+  const [file, setFile] = useState<FirmwareFile | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [choosing, setChoosing] = useState(false)
+  const [status, setStatus] = useState<FirmwareStatus | null>(null)
+  const [error, setError] = useState('')
+  const [result, setResult] = useState('')
+  const [warning, setWarning] = useState('')
+  const [ack, setAck] = useState(false)
   useEffect(() => {
-    let cancelled = false
-    void window.tiles.usb.command('INFO', true).then(rows => {
-      if (cancelled) return
-      setInfo(Object.fromEntries(rows.filter(row => row.includes('=')).map(row => {
-        const at = row.indexOf('=')
-        return [row.slice(0, at), row.slice(at + 1)]
-      })))
-    }).catch(() => {
-      if (!cancelled) setInfo({})
-    }).finally(() => {
-      if (!cancelled) setLoading(false)
+    const el = dialog.current
+    el?.showModal()
+    const unsubscribe = window.tiles.firmware.onStatus(next => {
+      if (next.phase !== 'checking') rebootStarted.current = true
+      setStatus(next)
     })
-    return () => { cancelled = true }
+    return () => { unsubscribe(); el?.close() }
   }, [])
 
-  async function chooseFile(event: ChangeEvent<HTMLInputElement>) {
-    setError('')
-    setFile(null)
-    const selected = event.currentTarget.files?.[0]
-    if (!selected) return
-    try {
-      setFile(inspectUf2(selected.name, await selected.arrayBuffer()))
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause))
-    }
+  async function choose() {
+    setChoosing(true); setFile(null); setAck(false); setError(''); setResult(''); setWarning(''); setStatus(null)
+    try { setFile(await window.tiles.firmware.choose()) }
+    catch (e) { setError(String(e)) }
+    finally { setChoosing(false) }
   }
 
-  const card: CSSProperties = {
-    border: '1px solid var(--border)', borderRadius: 12,
-    padding: 22, display: 'grid', gap: 12,
+  async function install() {
+    if (lock.current || !file || !connected || simulated || !ack) return
+    lock.current = true; rebootStarted.current = false; setBusy(true); setError(''); setResult(''); setWarning('')
+    setStatus({ phase: 'checking', message: 'Starting firmware preflight…' })
+    onBegin()
+    try {
+      const installed = await window.tiles.firmware.install()
+      if (installed.outcome === 'cancelled') { setStatus(null); return }
+      rebootStarted.current = true
+      setResult(installed.firmware ? `Flash verified. Running firmware: ${installed.firmware}` : 'Flash verified by picotool.')
+      setWarning(installed.warning ?? '')
+      setFile(null); setAck(false)
+    } catch (e) { setError(String(e)); setAck(false) }
+    finally { lock.current = false; setBusy(false); onFinished(rebootStarted.current) }
   }
-  return (
-    <section style={{ maxWidth: 780, margin: '0 auto', padding: 28, display: 'grid', gap: 20, textAlign: 'left' }}>
-      <header>
-        <h2>Firmware Update</h2>
-        <p>Inspect local firmware files for SENTIA TILES.</p>
-      </header>
-      <section style={card}>
-        <h3>1. Instrument</h3>
-        <p>{loading ? 'Reading device information…' : info.simulator === '1' ? 'Virtual TILES (simulator)' : info.firmware ? 'TILES connected' : 'Device information unavailable'}</p>
-        <p>Current firmware: <strong>{info.firmware ?? 'Unknown'}</strong></p>
-        <p>Unit: <strong>{info.unit ?? 'Unknown'}</strong></p>
-      </section>
-      <section style={card}>
-        <h3>2. Select a .uf2 file</h3>
-        <p>Use a trusted file built for the correct TILES unit. This checks the UF2 container, not its authenticity or device-specific firmware compatibility.</p>
-        <input type="file" accept=".uf2" aria-label="Select TILES UF2 firmware" onChange={e => void chooseFile(e)} />
-        {file && <>
-          <p><strong>{file.name}</strong></p>
-          <p>{(file.bytes / 1024).toFixed(1)} KB · {file.blocks} blocks · {file.family}</p>
-        </>}
-        {error && <p role="alert" style={{ color: '#e57373' }}>{error}</p>}
-      </section>
-      <section style={card}>
-        <h3>3. Install</h3>
-        <button type="button" disabled>Install Firmware (coming next)</button>
-        <p>Flashing is intentionally disabled until the update workflow can be verified on physical hardware. Selecting a file does not reboot or modify the instrument.</p>
-      </section>
+
+  return <dialog ref={dialog} className="snt-firmware-dialog" aria-labelledby="snt-firmware-title"
+    onCancel={e => { e.preventDefault(); if (!lock.current && !choosing) onClose() }}>
+    <header className="snt-firmware-header">
+      <div><h2 id="snt-firmware-title">Firmware Update</h2><p>Install a local TILES firmware image over USB.</p></div>
+      <button type="button" title="Close firmware update" aria-label="Close firmware update" disabled={busy || choosing} onClick={onClose}>×</button>
+    </header>
+    <section className="snt-firmware-card">
+      <h3>Connected instrument</h3>
+      <p>{simulated ? 'Simulator — flashing unavailable' : connected ? 'Physical TILES connected' : 'Connect TILES in normal operating mode'}</p>
+      <div className="snt-firmware-info"><span>Firmware <strong>{firmware || 'Unknown'}</strong></span><span>Unit <strong>{unit || 'Unknown'}</strong></span></div>
     </section>
-  )
+    <section className="snt-firmware-card">
+      <h3>Firmware file</h3>
+      <button type="button" disabled={busy || choosing || simulated} onClick={() => void choose()}>{choosing ? 'Selecting…' : file ? 'Choose another UF2' : 'Choose .uf2 file'}</button>
+      {file && <><strong>{file.name}</strong><small>{(file.bytes / 1024).toFixed(1)} KB · {file.blocks} blocks · {file.family}</small></>}
+      <small>Use only a team-approved image for this board and unit. File validation does not establish authenticity or compatibility with your instrument.</small>
+    </section>
+    <section className="snt-firmware-card">
+      <h3>Install firmware</h3>
+      <small>Requires picotool 2.x (macOS: <code>brew install picotool</code>). Back up settings, presets and samples before changing firmware. Disconnect other TILES and Pico boards.</small>
+      <label className="snt-firmware-ack"><input type="checkbox" checked={ack} disabled={!file || busy} onChange={e => setAck(e.currentTarget.checked)} /> I have the correct unit-specific firmware and have backed up important data.</label>
+      <button className="snt-firmware-install" type="button" disabled={!file || !connected || simulated || busy || choosing || !ack} onClick={() => void install()}>{busy ? 'Updating…' : 'Install Firmware'}</button>
+      {status && <ol className="snt-firmware-steps" aria-label="Update progress">
+        {phases.map((phase, index) => <li key={phase} data-active={phase === status.phase} data-done={index < phases.indexOf(status.phase) || Boolean(result && !warning)}>{labels[index]}</li>)}
+      </ol>}
+      {busy && status && <p role="status">{status.message}</p>}
+      {result && <p role="status" className="snt-firmware-success">{result}</p>}
+      {warning && <p role="status" className="snt-firmware-warning">{warning}</p>}
+      {error && <p role="alert" className="snt-firmware-warning">{error}</p>}
+    </section>
+    <small>Do not disconnect the instrument or remove power during flashing. If an update fails in BOOTSEL, follow the firmware team's recovery procedure; the app will not automatically flash an unidentified bootloader device.</small>
+  </dialog>
 }

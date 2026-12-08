@@ -13,10 +13,39 @@ const dispose = (s: Session | null) => {
   if (s.context.state !== 'closed') void s.context.close().catch(() => {})
 }
 
-export function HardwareAudioMonitor({ onActiveChange }: { onActiveChange: (active: boolean) => void }) {
+type Props = {
+  connected: boolean
+  onActiveChange: (active: boolean) => void
+  previewEnabled: boolean
+  previewStarting: boolean
+  onTogglePreview: () => void
+  previewError: string
+  standalonePreview: boolean
+  onStandalonePreviewChange: (value: boolean) => void
+  midiPorts: MIDIInput[]
+  midiPortId: string
+  onMidiPortChange: (value: string) => void
+  midiError: string
+  mirrorStatus: string
+  buttonStatus: string
+}
+
+export function HardwareAudioMonitor({ connected, onActiveChange, previewEnabled, previewStarting, onTogglePreview, previewError,
+  standalonePreview, onStandalonePreviewChange, midiPorts, midiPortId, onMidiPortChange,
+  midiError, mirrorStatus, buttonStatus }: Props) {
   // Keep the audio session mounted even when the floating controls are hidden.
   const panelId = useId()
   const [panelOpen, setPanelOpen] = useState(false)
+  const [reportedMode, setReportedMode] = useState<string | null>(null)
+  useEffect(() => {
+    setReportedMode(null)
+    if (!panelOpen || !connected) return
+    let cancelled = false
+    void window.tiles.usb.command('INFO', true).then(lines => {
+      if (!cancelled) setReportedMode(lines.find(line => line.startsWith('device.mode='))?.slice('device.mode='.length) ?? null)
+    }).catch(() => {})
+    return () => { cancelled = true }
+  }, [panelOpen, connected])
   const [position, setPosition] = useState<{ x: number; y: number } | null>(null)
   const panelRef = useRef<HTMLElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
@@ -222,10 +251,11 @@ export function HardwareAudioMonitor({ onActiveChange }: { onActiveChange: (acti
   return <>
     <button ref={triggerRef} type="button" className="snt-hw-floating-trigger"
       aria-haspopup="dialog" aria-expanded={panelOpen} aria-controls={panelOpen ? panelId : undefined}
-      title={state === 'on' ? 'Hardware audio is monitoring' : 'Open hardware audio monitor'}
+      title={state === 'on' ? 'Hardware audio is monitoring' : 'Audio & monitoring'}
+      aria-label="Audio & monitoring"
       onClick={() => panelOpen ? closePanel() : setPanelOpen(true)}>
-      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 14v-2a9 9 0 0 1 18 0v2M3 14h3a2 2 0 0 1 2 2v3H6a3 3 0 0 1-3-3v-2Zm18 0h-3a2 2 0 0 0-2 2v3h2a3 3 0 0 0 3-3v-2Z" /></svg>
-      <span>Monitor</span><span className={`snt-hw-live-dot ${state === 'on' ? 'is-live' : state === 'starting' ? 'is-starting' : ''}`} aria-label={state === 'on' ? 'Monitoring active' : state === 'starting' ? 'Opening audio' : 'Monitoring off'} />
+      <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 14v-2a9 9 0 0 1 18 0v2M3 14h3a2 2 0 0 1 2 2v3H6a3 3 0 0 1-3-3v-2Zm18 0h-3a2 2 0 0 0-2 2v3h2a3 3 0 0 0 3-3v-2Z" /></svg>
+      <span className={`snt-hw-live-dot ${state === 'on' || previewEnabled ? 'is-live' : state === 'starting' ? 'is-starting' : ''}`} aria-hidden="true" />
     </button>
     {panelOpen && createPortal(<section ref={panelRef} id={panelId} className="snt-hw-monitor snt-hw-floating-panel"
       role="dialog" aria-modal="false" aria-labelledby={`${panelId}-title`}
@@ -234,10 +264,12 @@ export function HardwareAudioMonitor({ onActiveChange }: { onActiveChange: (acti
       <div className="snt-hw-floating-titlebar">
         <div className="snt-hw-drag-handle" tabIndex={0} role="button" aria-label="Move hardware audio panel with arrow keys" title="Drag to move; arrow keys also move the panel"
           onPointerDown={beginDrag} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag} onLostPointerCapture={endDrag} onKeyDown={moveByKey}>
-          <span aria-hidden="true" className="snt-hw-grip">⠿</span><strong id={`${panelId}-title`}>Hardware audio</strong>
+          <span aria-hidden="true" className="snt-hw-grip">⠿</span><strong id={`${panelId}-title`}>Audio &amp; monitoring</strong>
         </div>
         <button ref={closeRef} className="snt-hw-close" type="button" onClick={closePanel} title="Hide panel (keep monitoring active)" aria-label="Hide hardware audio panel">×</button>
       </div>
+    <div className="snt-hw-section-label">Hardware / standalone audio</div>
+    <small>Device mode: {connected ? reportedMode ?? 'Not reported by firmware' : 'Disconnected'}</small>
     <div className="snt-hw-monitor-heading">
       <span role="status">{state === 'on' ? 'Monitoring' : state === 'starting' ? 'Opening stream…' : 'Off'}</span>
       <button type="button" onClick={() => state === 'off' ? void start() : stop()}
@@ -250,7 +282,7 @@ export function HardwareAudioMonitor({ onActiveChange }: { onActiveChange: (acti
       </select>
       <button type="button" disabled={state !== 'off' || discovering} onClick={() => void discover()} title="If labels are hidden, briefly request audio-input permission without monitoring the default microphone">{discovering ? 'Finding…' : 'Find audio input'}</button>
     </div>
-    {detail && <small>{detail} · Default Mac output</small>}
+    {detail && <small>{detail} · Default system output</small>}
     {state === 'on' && <>
       <div className="snt-hw-meter" aria-label="Left and right input peak meters">
         {levels.map((level, i) => <div key={i}><span>{i === 0 ? 'L' : 'R'}</span><div className="snt-hw-meter-track"><div style={{ width: `${level}%` }} /></div></div>)}
@@ -258,7 +290,27 @@ export function HardwareAudioMonitor({ onActiveChange }: { onActiveChange: (acti
       <label className="snt-hw-volume">Volume <input type="range" min="0" max="100" value={volume} onChange={e => changeVolume(Number(e.currentTarget.value))} /><span>{volume}%</span></label>
     </>}
     {error && <small className="snt-hw-error" role="alert">{error}</small>}
-    {state === 'off' && !error && <small>Listen to the onboard synth and drum sampler through your Mac. Local synth playback is paused while monitoring.</small>}
+    {state === 'off' && !error && <small>Listen to the onboard synth and drum sampler through your computer. Enable standalone audio on the instrument first, if required.</small>}
+    <div className="snt-hw-section-label">Local MIDI preview</div>
+    <div className="snt-hw-monitor-heading">
+      <span>{previewStarting ? 'Starting…' : previewEnabled ? 'Local preview enabled' : 'Off'}</span>
+      <button type="button" disabled={state !== 'off' || previewStarting} onClick={onTogglePreview}>{previewEnabled ? 'Stop preview' : 'Enable preview'}</button>
+    </div>
+    {previewEnabled && <label className="snt-hw-monitor-input">MIDI input
+      <select value={midiPortId} onChange={e => onMidiPortChange(e.currentTarget.value)}>
+        <option value="">Select TILES MIDI input</option>
+        {midiPorts.map(port => <option key={port.id} value={port.id}>{port.name ?? port.id}</option>)}
+      </select>
+    </label>}
+    {(previewError || midiError) && <small role="alert" className="snt-hw-error">{previewError || midiError}</small>}
+    <small>Local MIDI preview follows the current workspace: the melodic preview in Device/Project or the draft sound in Synth (enable its patch audio to audition). Hardware monitoring and local MIDI playback are mutually exclusive.</small>
+    <div className="snt-hw-section-label">Simulator</div>
+    <label className="snt-hw-monitor-heading">
+      <span>Standalone control layout</span>
+      <input type="checkbox" checked={standalonePreview} onChange={e => onStandalonePreviewChange(e.currentTarget.checked)} />
+    </label>
+    <small>Changes virtual Diamond / Sound Menu behavior only; does not change device firmware mode.</small>
+    <small>{mirrorStatus} · {buttonStatus}</small>
     </section>, document.body)}
   </>
 }

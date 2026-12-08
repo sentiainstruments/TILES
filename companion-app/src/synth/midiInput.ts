@@ -27,7 +27,7 @@ export function handleMidi(data: Uint8Array, h: TilesMidiHandlers): void {
 
 // Prefer the currently selected physical TILES port; reconnect after USB hotplug.
 // Only one instrument is listened to at a time, avoiding cross-device channel collisions.
-export function connectTilesMidi(h: TilesMidiHandlers): () => void {
+export function connectTilesMidi(h: TilesMidiHandlers, selectedPortId = ''): () => void {
   let disposed = false;
   let access: MIDIAccess | undefined;
   let input: MIDIInput | undefined;
@@ -49,7 +49,7 @@ export function connectTilesMidi(h: TilesMidiHandlers): () => void {
     access.inputs.forEach(port => {
       if (port.state === 'connected' && /sentia\s+tiles/i.test(port.name ?? '')) candidates.push(port);
     });
-    input = candidates[0];
+    input = selectedPortId ? candidates.find(port => port.id === selectedPortId) : candidates[0];
     if (!input) {
       h.status('MIDI: waiting for TILES');
       return;

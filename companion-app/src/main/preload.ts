@@ -3,6 +3,15 @@ import { contextBridge, ipcRenderer,} from 'electron'
 contextBridge.exposeInMainWorld(
   'tiles',
   {
+    firmware: {
+      choose: () => ipcRenderer.invoke('firmware:choose'),
+      install: () => ipcRenderer.invoke('firmware:install'),
+      onStatus: (callback: (status: unknown) => void) => {
+        const listener = (_event: Electron.IpcRendererEvent, status: unknown) => callback(status)
+        ipcRenderer.on('firmware:status', listener)
+        return () => ipcRenderer.removeListener('firmware:status', listener)
+      },
+    },
     project: {
       open: () => ipcRenderer.invoke('project:open'),
       save: (project: unknown, saveAs = false) =>

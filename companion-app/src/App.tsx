@@ -7,6 +7,7 @@ import { SynthWorkspace } from './synth/SynthWorkspace'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ProjectWorkspace } from './project/ProjectWorkspace'
 import { DeviceSettingsPage } from './DeviceSettingsPage'
+import { FirmwareUpdate } from './firmwareUpdate'
 import './App.css'
 
 const TILES_IDS = [
@@ -20,6 +21,14 @@ function App() {
   const [simFirmware, setSimFirmware] = useState<string | null>(null)
   const [page, setPage] = useState<'workspace' | 'device' | 'synth'>('workspace')
   const connecting = useRef(false)
+  const updating = useRef(false)
+  const [firmwareOpen, setFirmwareOpen] = useState(false)
+  const [firmwareVersion, setFirmwareVersion] = useState('')
+  const [firmwareUnit, setFirmwareUnit] = useState('')
+  const [deviceEpoch, setDeviceEpoch] = useState(0)
+  const [audioControlsHost, setAudioControlsHost] = useState<HTMLDivElement | null>(null)
+  const [deviceMidiPreview, setDeviceMidiPreview] = useState(false)
+  const [deviceMidiPortId, setDeviceMidiPortId] = useState('')
 
   const [soundSelection, setSoundSelection] = useState<SoundSelection | null>(null)
   function editSound(selection: SoundSelection) {
@@ -36,7 +45,7 @@ function App() {
 
 
   const connect = useCallback(async () => {
-  if (connecting.current) return
+  if (connecting.current || updating.current) return
 
   connecting.current = true
 
@@ -73,6 +82,8 @@ function App() {
       info.find(line => line.startsWith('firmware='))?.slice(9)
       ?? 'unknown'
 
+    setFirmwareVersion(firmware)
+    setFirmwareUnit(info.find(line => line.startsWith('unit='))?.slice(5) ?? '')
     console.log('TILES firmware:', firmware)
 
     setSimFirmware(
@@ -83,6 +94,8 @@ function App() {
   } catch (reason) {
     setConnected(false)
     setSimFirmware(null)
+    setFirmwareVersion('')
+    setFirmwareUnit('')
     setError(
       reason instanceof Error
         ? reason.message
@@ -111,6 +124,7 @@ function App() {
   useEffect(() => {
     if (simFirmware !== null) return
     return window.tiles.usb.onChanged(devices => {
+      if (updating.current) return
       const present = devices.some(device => TILES_IDS.some(([vid, pid]) =>
         device.vendorId === vid && device.productId === pid))
       if (!present) {
@@ -121,6 +135,14 @@ function App() {
       }
     })
   }, [connect, connected, simFirmware])
+
+  function firmwareFinished(refresh: boolean) {
+    updating.current = false
+    // Refresh INFO and the device settings/mirror hooks after reboot, but keep
+    // the Project and Synth Workspace drafts mounted.
+    if (refresh) setDeviceEpoch(value => value + 1)
+    void connect()
+  }
 
   return <main>
     <nav style={{ display: 'flex', gap: 12, padding: '14px 22px',
@@ -151,6 +173,10 @@ function App() {
       </div>}
       {error && <p role="alert" className="snt-error" style={{ margin: 16 }}>{error}</p>}
     </span>
+      <button type="button" title="Firmware Update" aria-label="Firmware Update" onClick={() => setFirmwareOpen(true)}>
+        <WorkspaceIcon kind="firmware" />
+      </button>
+      <div className="snt-nav-audio" ref={setAudioControlsHost} />
     </nav>
     {/* Keep the workspace mounted while switching tabs so edits remain staged. */}
     <div style={{ display: page === 'workspace' ? 'block' : 'none' }}>
@@ -159,14 +185,18 @@ function App() {
     </div>
     <section style={{ display: page === 'device' ? 'block' : 'none' }}>
 
-      <div key={simFirmware ?? 'real-device'}>
-        <DeviceSettingsPage connected={connected} connectionMessage={error}
+      <div key={`${simFirmware ?? 'real-device'}:${deviceEpoch}`}>
+        <DeviceSettingsPage connected={connected} connectionMessage={error} audioControlsHost={audioControlsHost} onDeviceMidiPreviewChange={setDeviceMidiPreview}
+          onDeviceMidiPortChange={setDeviceMidiPortId} livePreviewActive={page !== 'synth'}
           onReconnect={() => { void connect() }} onEditSound={editSound} onEditModeProject={editModeProject} />
       </div>
     </section>
     <div style={{ display: page === 'synth' ? 'block' : 'none' }}>
-      <SynthWorkspace connected={connected} simulated={simFirmware !== null} active={page === 'synth'} soundSelection={soundSelection} onReturnToDevice={()=>setPage('device')} />
+      <SynthWorkspace deviceMidiPreview={deviceMidiPreview} deviceMidiPortId={deviceMidiPortId} connected={connected} simulated={simFirmware !== null} active={page === 'synth'} soundSelection={soundSelection} onReturnToDevice={()=>setPage('device')} />
     </div>
+    {firmwareOpen && <FirmwareUpdate connected={connected} simulated={simFirmware !== null}
+      firmware={firmwareVersion} unit={firmwareUnit} onClose={() => setFirmwareOpen(false)}
+      onBegin={() => { updating.current = true }} onFinished={firmwareFinished} />}
   </main>
 }
 export default App

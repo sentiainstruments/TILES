@@ -11,6 +11,11 @@ type UsbDeviceInfo = {
 declare global {
   interface Window {
     tiles: {
+      firmware: {
+        choose(): Promise<import('./firmwareProtocol').FirmwareFile | null>
+        install(): Promise<import('./firmwareProtocol').FirmwareResult>
+        onStatus(callback: (status: import('./firmwareProtocol').FirmwareStatus) => void): () => void
+      }
       project: {
         open(): Promise<{
           project: import('./project/model').TilesProject

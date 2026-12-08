@@ -7,20 +7,24 @@ import './DeviceSettingsPage.css'
 
 type Props = {
   connected: boolean
+  audioControlsHost: HTMLDivElement | null
+  onDeviceMidiPreviewChange: (enabled: boolean) => void
+  onDeviceMidiPortChange: (portId: string) => void
+  livePreviewActive: boolean
   connectionMessage?: string
   onReconnect: () => void
   onEditSound: (selection: SoundSelection) => void
   onEditModeProject: (target: ModeProjectTarget) => void
 }
 
-export function DeviceSettingsPage({ connected, connectionMessage, onEditSound, onEditModeProject }: Props) {
+export function DeviceSettingsPage({ connected, connectionMessage, onEditSound, onEditModeProject, audioControlsHost, onDeviceMidiPreviewChange, onDeviceMidiPortChange, livePreviewActive }: Props) {
   return <section className="device-settings-page">
 
     {!connected && connectionMessage &&
       <p className="snt-connection-note">{connectionMessage}</p>}
     <div className="snt-device-grid">
       <div className="snt-device-left">
-          <TilesVisualizer connected={connected} onEditSound={onEditSound} onEditModeProject={onEditModeProject}/>
+          <TilesVisualizer audioControlsHost={audioControlsHost} onDeviceMidiPreviewChange={onDeviceMidiPreviewChange} onDeviceMidiPortChange={onDeviceMidiPortChange} livePreviewActive={livePreviewActive} connected={connected} onEditSound={onEditSound} onEditModeProject={onEditModeProject}/>
         <details className="snt-scales-details">
           <summary>Custom scales </summary>
           {connected ? <CustomScales /> : <p className="snt-muted">Connect TILES to edit custom scale slots.</p>}
