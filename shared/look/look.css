@@ -80,13 +80,10 @@
   color: var(--tl-ink-l); font-variant-numeric: tabular-nums; letter-spacing: .02em; }
 .tl-knob .rim { fill: none; stroke: rgba(230, 233, 246, .5); stroke-width: 1.5; vector-effect: non-scaling-stroke; transition: stroke .9s ease; }
 .tl-knob .trk { fill: none; stroke: rgba(148, 171, 249, .18); stroke-width: 2; stroke-linecap: round; }
-.tl-knob .arc { fill: none; stroke: var(--tl-pink); stroke-linecap: round; transition: opacity .9s ease; }
-.tl-knob .a1 { stroke-width: 10; opacity: .08; } .tl-knob .a2 { stroke-width: 5; opacity: .2; } .tl-knob .a3 { stroke-width: 2.2; }
-.tl-knob .tip-glow { fill: var(--tl-pink); opacity: .35; transition: opacity .9s ease; }
-.tl-knob .tip { fill: var(--tl-paper); }
+/* The arc and its dot are drawn (knob.js), on a canvas reaching past the ring for the glow. */
+.tl-knob .dial canvas.lit { position: absolute; left: -15%; top: -15%; width: 130%; height: 130%; pointer-events: none; }
 .tl-knob.live .rim { stroke: var(--tl-peri); }
-.tl-knob.live .a1 { opacity: .2; } .tl-knob.live .a2 { opacity: .4; } .tl-knob.live .tip-glow { opacity: .7; }
-.tl-knob.live :is(.rim, .arc, .tip-glow) { transition-duration: .15s; }
+.tl-knob.live .rim { transition-duration: .15s; }
 .tl-knob b { font: 500 var(--tl-t-label)/1 var(--tl-body); letter-spacing: .1em; text-transform: uppercase; transition: text-shadow .9s ease; }
 .tl-knob.live b { text-shadow: 0 0 .6em rgba(148, 171, 249, .9); transition-duration: .15s; }
 .tl-knob span { font-size: var(--tl-t-label); color: var(--tl-ink-2d); }
@@ -97,3 +94,15 @@
   .tl-page::before, .tl-names button[aria-current="true"], .tl-knob.learn .rim { animation: none; }
   .tl-face .ring { display: none; }
 }
+
+/* The synth pictures (lfo.js, envelope.js, filter.js, curve.js): voids like
+ * the display; their lines, dots and tails are drawn. */
+:is(.tl-lfo, .tl-env, .tl-filter, .tl-curve) { position: relative; height: 100px; }
+:is(.tl-lfo, .tl-env, .tl-filter) canvas, .tl-curve canvas { width: 100%; height: 100%; display: block; }
+.tl-wide { height: clamp(170px, 20vw, 240px); }
+.tl-curve { height: clamp(180px, 22vw, 260px); }
+.tl-pic-name { font: 300 var(--tl-t-label) var(--tl-body); color: var(--tl-ink-2d); text-transform: lowercase; letter-spacing: .04em; }
+/* A key that plays a note: TILES's pad outline, magenta while pressed. */
+.tl-note { font: 300 1.05rem var(--tl-display); color: var(--tl-ink-l); background: none; border: 1.5px solid rgba(230, 233, 246, .5); border-radius: 10px; padding: 14px 26px; cursor: pointer; transition: border-color .4s ease; touch-action: none; user-select: none; }
+.tl-note:hover { border-color: var(--tl-peri); }
+.tl-note:active, .tl-note[aria-pressed="true"] { border-color: var(--tl-pink); background: rgba(255, 0, 255, .18); transition: none; }

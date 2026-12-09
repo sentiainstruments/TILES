@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Sentia look: the synth's pictures</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Exo+2:wght@300;600&family=Sora:wght@300;400;500&display=swap">
+<link rel="stylesheet" href="look.css">
+<style>
+  html, body { margin: 0; min-height: 100%; background: var(--tl-ink); }
+  main { display: grid; gap: 30px; padding: 28px 32px 48px; min-height: 100vh; box-sizing: border-box; align-content: start; max-width: 1100px; margin: 0 auto; }
+  section { display: grid; gap: 12px; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 18px; flex-wrap: wrap; }
+  .tl-knobs { grid-template-columns: repeat(4, minmax(0, 110px)); }
+  .curves { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 18px 28px; }
+  .play { display: flex; align-items: center; gap: 16px; position: sticky; bottom: 16px; justify-self: start; }
+  .tl-note { padding: 22px 40px; }
+</style>
+</head>
+<body>
+<!-- The synth's pictures, playable without TILES: hold "note" (slide up while holding for pressure), turn the dials. -->
+<main class="tl-page">
+  <section>
+    <div class="row"><span class="tl-pic-name">lfo</span><div class="tl-opts" id="shape" role="group" aria-label="LFO shape"></div></div>
+    <div class="tl-lfo tl-wide"><canvas id="lfo" role="img" aria-label="The LFO: its shape as it plays, and a dot pulsing with it"></canvas></div>
+    <div class="tl-knobs" id="lfo-knobs"></div>
+  </section>
+  <section>
+    <span class="tl-pic-name">amp envelope</span>
+    <div class="tl-env tl-wide"><canvas id="env" role="img" aria-label="The envelope: its shape, and a dot riding it while a note plays"></canvas></div>
+    <div class="tl-knobs" id="env-knobs"></div>
+  </section>
+  <section>
+    <div class="row"><span class="tl-pic-name">filter</span><div class="tl-opts" id="ftype" role="group" aria-label="Filter type"></div></div>
+    <div class="tl-filter tl-wide"><canvas id="filter" role="img" aria-label="The filter: what it lets through, moving with the strike, pressure and the LFO"></canvas></div>
+    <div class="tl-knobs" id="filter-knobs"></div>
+  </section>
+  <section>
+    <span class="tl-pic-name">response curves (drag the two points)</span>
+    <div class="curves">
+      <figure style="margin:0"><div class="tl-curve"><canvas id="vel" role="img" aria-label="The velocity curve"></canvas></div><figcaption class="tl-pic-name">velocity</figcaption></figure>
+      <figure style="margin:0"><div class="tl-curve"><canvas id="press" role="img" aria-label="The pressure curve"></canvas></div><figcaption class="tl-pic-name">pressure</figcaption></figure>
+    </div>
+  </section>
+  <div class="play"><button class="tl-note" id="note" aria-pressed="false">note</button><span class="tl-pic-name">hold, slide up for pressure</span></div>
+</main>
+<script type="module">
+  import { createKnob, createLfo, LFO_SHAPES, createEnvelope, createFilter, FILTER_TYPES, createCurve, curveAt } from "./index.js";
+
+  const lfo = createLfo(document.getElementById("lfo"), { shape: 0, rate: 2, depth: 0.6 });
+  const env = createEnvelope(document.getElementById("env"), { attack: 40, decay: 500, sustain: 0.6, release: 700 });
+  const filter = createFilter(document.getElementById("filter"), { type: 0, cutoff: 900, resonance: 0.45 });
+  const vel = createCurve(document.getElementById("vel"), { low: 0.2, high: 0.55 });
+  const press = createCurve(document.getElementById("press"), { low: 0.45, high: 0.8 });
+  [lfo, env, filter, vel, press].forEach((p) => p.start());
+
+  function opts(host, names, chosen, pick) {
+    names.forEach((n, i) => {
+      const b = document.createElement("button");
+      b.textContent = n;
+      b.setAttribute("aria-pressed", String(i === chosen));
+      b.onclick = () => { host.querySelectorAll("button").forEach((x, j) => x.setAttribute("aria-pressed", String(j === i))); pick(i); };
+      host.appendChild(b);
+    });
+  }
+  function knobs(host, list) {
+    list.forEach((k) => { const d = document.createElement("div"); host.appendChild(d); createKnob(d, k); });
+  }
+  const log = (lo, hi) => ({ to: (v) => lo * Math.pow(hi / lo, v), from: (x) => Math.log(x / lo) / Math.log(hi / lo) });
+
+  /* The LFO, also moving the filter (half an octave at full depth). */
+  const state = { lfoDepth: 0.6, lfoToCutoff: 0.5, pressure: 0, strike: 0, pressureOct: 2 };
+  opts(document.getElementById("shape"), LFO_SHAPES, 0, (i) => lfo.set({ shape: i }));
+  const rate = log(0.05, 20);
+  knobs(document.getElementById("lfo-knobs"), [
+    { label: "rate", sub: "hz", value: rate.from(2), def: rate.from(2), format: (v) => { const h = rate.to(v); return h < 1 ? h.toFixed(2) : h.toFixed(1); }, onInput: (v) => lfo.set({ rate: rate.to(v) }) },
+    { label: "depth", value: 0.6, def: 0.6, onInput: (v) => { state.lfoDepth = v; lfo.set({ depth: v }); } },
+    { label: "delay", sub: "after a note", value: 0, def: 0, format: (v) => Math.round(v * 2000) + " ms", onInput: (v) => lfo.set({ delay: v * 2000 }) },
+    { label: "to cutoff", sub: "octaves", value: 0.25, def: 0.25, format: (v) => (v * 2).toFixed(1), onInput: (v) => { state.lfoToCutoff = v * 2; } },
+  ]);
+
+  const ms = log(1, 8000);
+  knobs(document.getElementById("env-knobs"), [
+    { label: "attack", sub: "ms", value: ms.from(40), format: (v) => Math.round(ms.to(v)), onInput: (v) => env.set({ attack: ms.to(v) }) },
+    { label: "decay", sub: "ms", value: ms.from(500), format: (v) => Math.round(ms.to(v)), onInput: (v) => env.set({ decay: ms.to(v) }) },
+    { label: "sustain", value: 0.6, onInput: (v) => env.set({ sustain: v }) },
+    { label: "release", sub: "ms", value: ms.from(700), format: (v) => Math.round(ms.to(v)), onInput: (v) => env.set({ release: ms.to(v) }) },
+  ]);
+
+  opts(document.getElementById("ftype"), FILTER_TYPES, 0, (i) => filter.set({ type: i }));
+  const hz = log(40, 18000);
+  knobs(document.getElementById("filter-knobs"), [
+    { label: "cutoff", sub: "hz", value: hz.from(900), format: (v) => { const h = hz.to(v); return h < 1000 ? Math.round(h) : (h / 1000).toFixed(1) + "k"; }, onInput: (v) => filter.set({ cutoff: hz.to(v) }) },
+    { label: "resonance", value: 0.45, onInput: (v) => filter.set({ resonance: v }) },
+    { label: "pressure", sub: "octaves", value: 0.5, format: (v) => (v * 4).toFixed(1), onInput: (v) => { state.pressureOct = v * 4; } },
+  ]);
+
+  /* The filter follows the strike (fading over 250 ms, as TILES's), pressure and the LFO. */
+  (function move() {
+    state.strike *= 0.93;
+    filter.moveBy(state.strike + state.pressureOct * curveAt(press.get().low, press.get().high, state.pressure) + state.lfoToCutoff * lfo.value());
+    requestAnimationFrame(move);
+  })();
+
+  /* The note: a strike where you press it (higher: harder), pressure as you slide up. */
+  const note = document.getElementById("note");
+  let downY = 0, holding = false;
+  note.addEventListener("pointerdown", (e) => {
+    holding = true;
+    note.setPointerCapture(e.pointerId);
+    note.setAttribute("aria-pressed", "true");
+    downY = e.clientY;
+    const r = note.getBoundingClientRect(), v = Math.min(Math.max(1 - (e.clientY - r.top) / r.height, 0.05), 1);
+    vel.strike(v);
+    state.strike = 1.5 * (curveAt(vel.get().low, vel.get().high, v) - 0.5);
+    env.noteOn();
+    lfo.retrigger();
+  });
+  note.addEventListener("pointermove", (e) => {
+    if (!holding) return;
+    state.pressure = Math.min(Math.max((downY - e.clientY) / 160, 0), 1);
+    press.follow(state.pressure);
+  });
+  const up = () => { if (!holding) return; holding = false; note.setAttribute("aria-pressed", "false"); state.pressure = 0; env.noteOff(); };
+  note.addEventListener("pointerup", up);
+  note.addEventListener("pointercancel", up);
+</script>
+</body>
+</html>
