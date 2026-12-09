@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Sentia look</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Exo+2:wght@300;600&family=Sora:wght@300;400;500&display=swap">
+<link rel="stylesheet" href="look.css">
+<style>
+  html, body { margin: 0; min-height: 100%; background: var(--tl-ink); }
+  main { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: center; gap: 12px 28px; padding: 16px 32px; min-height: 100vh; }
+  .side { display: grid; gap: 18px; min-width: 0; } /* the names row is one long line: keep it inside */
+  .tl-face { max-width: 520px; margin: 0 auto; }
+  @media (max-width: 899px) { main { grid-template-columns: minmax(0, 1fr); } }
+</style>
+</head>
+<body>
+<!-- Every piece of the look, playable without TILES: the engine runs on this page for the pictures. -->
+<main class="tl-page">
+  <div class="tl-screen"><canvas id="screen" role="img" aria-label="Moving picture of the sound as it plays"></canvas></div>
+  <div class="side">
+    <div class="tl-opts" id="engines" role="group" aria-label="Sound engine"></div>
+    <div class="tl-browse">
+      <button class="tl-step" id="prev" aria-label="Previous sound"><svg viewBox="-2 -2 81.6 65.4" aria-hidden="true"><path d="M77.6 0H30.7A30.7 30.7 0 0 0 30.7 61.4H77.6Z"/><text x="44" y="42">-</text></svg></button>
+      <div class="tl-names" id="names" role="group" aria-label="Sound"></div>
+      <button class="tl-step" id="next" aria-label="Next sound"><svg viewBox="-2 -2 84.6 65.4" aria-hidden="true"><path d="M0 0H49.9A30.7 30.7 0 0 1 49.9 61.4H0Z"/><text x="36" y="42">+</text></svg></button>
+    </div>
+    <svg id="face" role="group" aria-label="TILES's keys and 24 pads. Press a pad; slide up for pressure."></svg>
+    <div class="tl-knobs" id="knobs"></div>
+  </div>
+</main>
+<script type="module">
+  import { createDisplay, loadEngine, factorySounds, pictureFromEngine, engineScope, createFace, createKnob } from "./index.js";
+
+  const ENGINES = ["wavetable", "fm", "granular", "bowed"];
+  const MINOR = [0, 2, 3, 5, 7, 8, 10];
+  const degreeOf = (pad) => (3 - Math.floor(pad / 6)) * 6 + (pad % 6);
+  const noteOf = (pad) => 48 + 12 * Math.floor(degreeOf(pad) / 7) + MINOR[degreeOf(pad) % 7];
+
+  const lib = await loadEngine(new URL("tiles_engine.wasm", import.meta.url));
+  const display = createDisplay(document.getElementById("screen"));
+  const scope = engineScope(lib);
+  const lists = ENGINES.map((_, e) => factorySounds(lib).filter((s) => s.engine === e && s.slot !== 17));
+  let eng = 0;
+  const at = ENGINES.map(() => 0);
+
+  function choose(e, i) {
+    const list = lists[e];
+    if (!list.length) return;
+    eng = e; at[e] = (i + list.length) % list.length;
+    const slot = list[at[e]].slot;
+    display.setPicture(pictureFromEngine(lib, slot));
+    scope.setSlot(slot);
+    drawMenu();
+  }
+  function drawMenu() {
+    const opts = document.getElementById("engines");
+    opts.innerHTML = "";
+    ENGINES.forEach((name, e) => {
+      const b = document.createElement("button");
+      b.textContent = name; b.setAttribute("aria-pressed", String(e === eng));
+      b.onclick = () => choose(e, at[e]);
+      opts.appendChild(b);
+    });
+    const row = document.getElementById("names"), list = lists[eng], n = list.length;
+    const show = n >= 5 ? 5 : n % 2 ? n : n - 1, half = (show - 1) / 2;
+    row.innerHTML = "";
+    for (let k = -half; k <= half; k++) {
+      const i = (at[eng] + k + n) % n, b = document.createElement("button");
+      b.textContent = list[i].name;
+      if (k === 0) b.setAttribute("aria-current", "true");
+      b.onclick = () => choose(eng, i);
+      row.appendChild(b);
+    }
+  }
+  document.getElementById("prev").onclick = () => choose(eng, at[eng] - 1);
+  document.getElementById("next").onclick = () => choose(eng, at[eng] + 1);
+
+  /* The pads play the engine here; on TILES, face.applyMirror() and TILES's MIDI drive the same calls. */
+  const channels = {};
+  const face = createFace(document.getElementById("face"), {
+    onPress: (pad, t) => { channels[pad] = pad % 8; scope.pressure(pad % 8, t.pressure); scope.noteOn(pad % 8, noteOf(pad), 100); display.press(pad, t.pressure); },
+    onMove: (pad, t) => { scope.pressure(channels[pad], t.pressure); display.move(pad, t.pressure); },
+    onRelease: (pad) => { scope.noteOff(channels[pad], noteOf(pad)); display.release(pad); }
+  });
+  let roles = "";
+  for (let p = 0; p < 24; p++) roles += degreeOf(p) % 7 === 0 ? "r" : "n";
+  face.applyMirror("MIRROR,melodic,play,0,0,1,000000," + "ff".repeat(24) + ",000000," + roles + ",00,0000000000ff");
+
+  [["reverb", "space", 0.35], ["release", "tail", 0.4], ["timbre", "tone", 0.5], ["mod", "wheel", 0]].forEach(([label, sub, v]) => {
+    const host = document.createElement("div");
+    document.getElementById("knobs").appendChild(host);
+    createKnob(host, { label, sub, value: v, def: v });
+  });
+
+  /* The front line: the engine's output, rendered here a frame at a time. */
+  (function feed() { display.setOutput(scope.render()); requestAnimationFrame(feed); })();
+  choose(0, 0);
+  display.start();
+</script>
+</body>
+</html>

@@ -1,0 +1,99 @@
+/* The Sentia console look (README.md): ink throughout, lines of light,
+ * magenta only for what's pressed or lit, periwinkle for what you see or
+ * hear. Fonts: Exo 2 and Sora only (README.md says how to load them).
+ * Everything is under .tl-* classes, so it sits beside other styles. */
+
+:root {
+  --tl-ink: #171d3a;
+  --tl-ink-l: #e6e9f6;    /* text and lines on ink */
+  --tl-ink-2d: #9ca3c6;   /* secondary text */
+  --tl-line: rgba(201, 207, 238, .16);
+  --tl-line-2: rgba(201, 207, 238, .34);
+  --tl-peri: #94abf9;
+  --tl-pink: #ff00ff;
+  --tl-paper: #ffffff;
+  --tl-display: "Exo 2", Arial, system-ui, sans-serif;
+  --tl-body: "Sora", "Helvetica Neue", Arial, sans-serif;
+  /* The manual's five text sizes. */
+  --tl-t-title: clamp(1.75rem, 1.35rem + 1.25vw, 2.375rem);
+  --tl-t-lede: clamp(1.0625rem, 1rem + .25vw, 1.25rem);
+  --tl-t-text: clamp(1rem, .95rem + .2vw, 1.125rem);
+  --tl-t-small: clamp(.875rem, .84rem + .15vw, 1rem);
+  --tl-t-label: clamp(.75rem, .72rem + .1vw, .8125rem);
+}
+
+/* A page or panel in the look: ink, one soft light from above breathing (10 s). */
+.tl-page { position: relative; isolation: isolate; background: var(--tl-ink); color: var(--tl-ink-l); font: 300 var(--tl-t-text)/1.5 var(--tl-body); color-scheme: dark; }
+.tl-page::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: radial-gradient(80% 65% at 50% -15%, rgba(148, 171, 249, .3), rgba(148, 171, 249, .08) 55%, transparent 82%);
+  animation: tl-breathe 10s ease-in-out infinite alternate; }
+@keyframes tl-breathe { from { opacity: .6; } to { opacity: 1; } }
+.tl-page :focus-visible { outline: 2px solid var(--tl-pink); outline-offset: 3px; }
+
+/* The display: a void, no window, frame, fill or label (display.js). */
+.tl-screen { position: relative; height: clamp(300px, 36vw, 500px); }
+.tl-screen canvas { width: 100%; height: 100%; display: block; }
+
+/* Small options (engines, modes): plain words, the chosen one lit. */
+.tl-opts { display: flex; align-items: baseline; flex-wrap: wrap; }
+.tl-opts button { font: 300 1.05rem var(--tl-display); color: rgba(230, 233, 246, .4); background: none; border: 0; padding: 4px .55em; cursor: pointer; }
+.tl-opts button + button { border-left: 1px solid rgba(230, 233, 246, .16); }
+.tl-opts button[aria-pressed="true"] { color: var(--tl-ink-l); }
+
+/* The names: one big lowercase row, the chosen one centred, periwinkle, breathing. */
+.tl-browse { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.tl-names { flex: 1; min-width: 0; display: flex; justify-content: center; white-space: nowrap; overflow: hidden; padding: 6px 0 2px;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent);
+          mask-image: linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent); }
+.tl-names button { font: 300 var(--tl-t-title)/1.1 var(--tl-display); text-transform: lowercase; color: rgba(230, 233, 246, .3); background: none; border: 0; padding: 0 .4em; cursor: pointer; flex: none; }
+.tl-names button + button { border-left: 1px solid rgba(230, 233, 246, .14); }
+.tl-names button[aria-current="true"] { color: var(--tl-peri); text-shadow: 0 0 18px rgba(148, 171, 249, .55); animation: tl-cursor 3s ease-in-out infinite; }
+@keyframes tl-cursor { 50% { text-shadow: 0 0 6px rgba(148, 171, 249, .2); } }
+
+/* - and +, the footprint's keys, either side of the names (markup in README.md). */
+.tl-step { flex: none; width: 3.4rem; background: none; border: 0; padding: 0; cursor: pointer; }
+.tl-step svg { display: block; width: 100%; height: auto; overflow: visible; }
+.tl-step path { fill: none; stroke: rgba(230, 233, 246, .5); stroke-width: 1.5; vector-effect: non-scaling-stroke; transition: stroke .4s ease; }
+.tl-step text { font: 300 30px var(--tl-display); fill: var(--tl-ink-l); text-anchor: middle; }
+.tl-step:hover path { stroke: var(--tl-peri); }
+.tl-step:active path { stroke: var(--tl-pink); fill: rgba(255, 0, 255, .18); transition: none; }
+
+/* TILES's face (face.js): keys and pads outlined; root pads glow, pressed ones fill and ring. */
+.tl-face { display: block; width: 100%; height: auto; overflow: visible; user-select: none; -webkit-user-select: none; }
+.tl-face .pad, .tl-face .key { fill: rgba(23, 29, 58, .01); stroke: rgba(230, 233, 246, .42); stroke-width: 1.5; vector-effect: non-scaling-stroke; transition: stroke .5s ease, fill .5s ease; }
+.tl-face .pad { cursor: pointer; }
+.tl-face .pad.root { stroke: rgba(255, 0, 255, .75); filter: drop-shadow(0 0 7px rgba(255, 0, 255, .55)); }
+.tl-face .pad.down, .tl-face .key.down { stroke: var(--tl-pink); fill: rgba(255, 0, 255, .22); stroke-width: 2.5; filter: drop-shadow(0 0 12px rgba(255, 0, 255, .8)); transition: none; }
+.tl-face .key.lit { stroke: color-mix(in srgb, var(--tl-pink) calc(var(--lit, 1) * 100%), rgba(230, 233, 246, .42)); filter: drop-shadow(0 0 calc(var(--lit, 1) * 9px) rgba(255, 0, 255, .6)); }
+.tl-face .ring { fill: none; stroke: var(--tl-pink); stroke-width: 1.5; vector-effect: non-scaling-stroke; transform-box: fill-box; transform-origin: center;
+  animation: tl-ring 1s cubic-bezier(.2, .7, .3, 1) forwards; pointer-events: none; }
+@keyframes tl-ring { from { opacity: .8; transform: scale(1); } to { opacity: 0; transform: scale(1.7); } }
+
+/* Dials (knob.js): four in a row. */
+.tl-knobs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.tl-knob { display: grid; justify-items: center; gap: 6px; width: 100%; padding: 4px 0; touch-action: none; user-select: none; -webkit-user-select: none; cursor: ns-resize; border-radius: 10px; }
+.tl-knob:focus { outline: none; }
+.tl-knob:focus-visible { outline: 2px solid var(--tl-pink); outline-offset: 2px; }
+.tl-knob .dial { position: relative; width: min(96px, 100%); aspect-ratio: 1; margin-bottom: 4px; }
+.tl-knob .dial svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.tl-knob .dial em { position: absolute; inset: 0; display: grid; place-items: center; font: 600 var(--tl-t-small)/1 var(--tl-display); font-style: normal;
+  color: var(--tl-ink-l); font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+.tl-knob .rim { fill: none; stroke: rgba(230, 233, 246, .5); stroke-width: 1.5; vector-effect: non-scaling-stroke; transition: stroke .9s ease; }
+.tl-knob .trk { fill: none; stroke: rgba(148, 171, 249, .18); stroke-width: 2; stroke-linecap: round; }
+.tl-knob .arc { fill: none; stroke: var(--tl-pink); stroke-linecap: round; transition: opacity .9s ease; }
+.tl-knob .a1 { stroke-width: 10; opacity: .08; } .tl-knob .a2 { stroke-width: 5; opacity: .2; } .tl-knob .a3 { stroke-width: 2.2; }
+.tl-knob .tip-glow { fill: var(--tl-pink); opacity: .35; transition: opacity .9s ease; }
+.tl-knob .tip { fill: var(--tl-paper); }
+.tl-knob.live .rim { stroke: var(--tl-peri); }
+.tl-knob.live .a1 { opacity: .2; } .tl-knob.live .a2 { opacity: .4; } .tl-knob.live .tip-glow { opacity: .7; }
+.tl-knob.live :is(.rim, .arc, .tip-glow) { transition-duration: .15s; }
+.tl-knob b { font: 500 var(--tl-t-label)/1 var(--tl-body); letter-spacing: .1em; text-transform: uppercase; transition: text-shadow .9s ease; }
+.tl-knob.live b { text-shadow: 0 0 .6em rgba(148, 171, 249, .9); transition-duration: .15s; }
+.tl-knob span { font-size: var(--tl-t-label); color: var(--tl-ink-2d); }
+.tl-knob span:empty { display: none; }
+.tl-knob.learn .rim { stroke: var(--tl-peri); animation: tl-breathe 1.6s ease-in-out infinite alternate; }
+
+@media (prefers-reduced-motion: reduce) {
+  .tl-page::before, .tl-names button[aria-current="true"], .tl-knob.learn .rim { animation: none; }
+  .tl-face .ring { display: none; }
+}

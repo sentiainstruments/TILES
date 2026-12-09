@@ -218,3 +218,21 @@
   color: #171322;
   transition: none;
 }
+
+/* Match the physical faceplate: two half-capsules, gap, four shape keys. */
+.tiles-device .tiles-device-header { display: block; margin-bottom: clamp(12px, 3vw, 25px); }
+.tiles-device .tiles-buttons { position: relative; display: block; width: 100%; aspect-ratio: 1000 / 86; }
+#root .tiles-device .tiles-function-button { position: absolute; top: 0; height: 100%; width: 8.4%; min-width: 0; padding: 0; border: 0; border-radius: 0; background: transparent; opacity: 1; }
+#root .tiles-device .tiles-function-button[data-button="minus"] { left: 4.9%; width: 10.3%; }
+#root .tiles-device .tiles-function-button[data-button="plus"] { left: 16.6%; width: 10.7%; }
+#root .tiles-device .tiles-function-button[data-button="triangle"] { left: 51.8%; }
+#root .tiles-device .tiles-function-button[data-button="diamond"] { left: 64.9%; }
+#root .tiles-device .tiles-function-button[data-button="square"] { left: 77.9%; }
+#root .tiles-device .tiles-function-button[data-button="circle"] { left: 91.1%; }
+#root .tiles-device .tiles-function-button svg { display: block; width: 100%; height: 100%; overflow: visible; }
+#root .tiles-device .tiles-function-button path { fill: #555b73; stroke: #969db8; stroke-width: 1.5; vector-effect: non-scaling-stroke; transition: fill 70ms, stroke 70ms, filter 70ms; }
+#root .tiles-device .tiles-function-button:not(:disabled):hover path, #root .tiles-device .tiles-function-button.is-selected path { fill: #80608c; stroke: #d3a7e4; }
+#root .tiles-device .tiles-function-button[data-hardware-pressed="true"] path, #root .tiles-device .tiles-function-button:not(:disabled):active path { fill: #e4e9ff; stroke: #fff; filter: drop-shadow(0 0 5px #cbd7ff); }
+#root .tiles-device .tiles-function-button:disabled { cursor: default; }
+
+#root .tiles-device .tiles-function-button:hover, #root .tiles-device .tiles-function-button.is-selected { background: transparent; border-color: transparent; }

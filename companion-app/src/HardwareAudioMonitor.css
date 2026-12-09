@@ -14,12 +14,16 @@
 .snt-hw-monitor .snt-hw-error { color: #ffb0bb; overflow-wrap: anywhere; }
 
 /* Modeless: no backdrop, so the pads and other editors remain usable. */
-.tiles-midi-input .snt-hw-floating-trigger {
-  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
-  white-space: nowrap; padding: 5px 8px; color: #dce7f6; background: #1e3047;
-  border: 1px solid #536883; border-radius: 5px; font: inherit; cursor: pointer;
+.snt-nav-audio { display: flex; align-items: center; flex: 0 0 auto; }
+.snt-nav-audio .snt-hw-floating-trigger {
+  position: relative; display: grid; place-items: center; width: 46px; height: 46px;
+  box-sizing: border-box; padding: 0; color: var(--sentia-ice, #dce9fc);
+  background: var(--sentia-recess, #101a2d); border: 1px solid color-mix(in srgb, var(--sentia-control, #ff54eb) 54%, #394c69); box-shadow: inset 0 0 8px #0008;
+  border-radius: 8px; cursor: pointer;
 }
-.tiles-midi-input .snt-hw-floating-trigger[aria-expanded="true"] { border-color: #ff49db; }
+.snt-nav-audio .snt-hw-floating-trigger[aria-expanded="true"] { border-color: #ff49db; }
+.snt-nav-audio .snt-hw-live-dot { position: absolute; right: 5px; bottom: 5px; }
+.snt-hw-section-label { font-weight: 600; border-top: 1px solid #3b4e67; padding-top: 8px; }
 .snt-hw-live-dot { width: 7px; height: 7px; border-radius: 50%; background: #758399; flex: 0 0 7px; }
 .snt-hw-live-dot.is-live { background: #54cba2; box-shadow: 0 0 6px #54cba277; }
 .snt-hw-live-dot.is-starting { background: #e5c15e; }

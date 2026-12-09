@@ -13,6 +13,9 @@ protocol or drawing knowledge.
   companion app to `manuals/`. Not frozen yet; see its README.
 - **`footprint/`** — TILES' face (key outlines, pad grid) from the
   instrument footprint, for every drawing of TILES.
+- **`look/`** — the Sentia look for any TILES screen (the site's
+  display, TILES's face, the dials, the colours and fonts), ready to drop
+  into the companion app.
 - **`protocol/`** — the USB vendor interface wire protocol: command/
   response message IDs, packet framing, versioning, and the calibration/
   diagnostics/remap message definitions.
