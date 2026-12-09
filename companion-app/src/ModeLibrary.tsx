@@ -16,22 +16,8 @@ type Props = {
   busy: boolean
   onUpdate: (key: string, value: '0' | '1') => Promise<void>
 }
-const colors: Record<string, string> = {
-  melodic: '#ff00ff', duet: '#ff598c', sequencer: '#ff2200', drums: '#f48a15',
-  song: '#ffac18', prism: '#487bff', bass: '#ac81ed', ableton: '#00bfa2',
-  volca: '#43c4ec', bounce: '#b9ee43', cradle: '#a3b4ce', sand: '#e0ad5b',
-  ripples: '#266ae8', orbits: '#6856c9',
-}
 function modeName(key: string) {
   return key.slice('modes.'.length).replace(/[_-]/g, ' ').replace(/\b\w/g, c => c.toUpperCase())
-}
-function ModeGlyph({ modeKey }: { modeKey: string }) {
-  const color = colors[modeKey.slice('modes.'.length)] ?? '#ad83ed'
-  return <svg className="snt-library-glyph" viewBox="0 0 30 26" aria-hidden="true">
-    {Array.from({ length: 12 }, (_, i) => <rect key={i} x={3 + (i % 4) * 6}
-      y={4 + Math.floor(i / 4) * 6} width="4.5" height="4.5" rx="1"
-      fill={color} opacity={i % 4 === 0 ? .42 : .95} />)}
-  </svg>
 }
 export function ModeLibrary({ settings, values, busy, onUpdate }: Props) {
   const [search,] = useState('')
@@ -95,7 +81,7 @@ export function ModeLibrary({ settings, values, busy, onUpdate }: Props) {
 
     <div className="snt-library-scroll">
       {(!search.trim() || 'melodic'.includes(search.trim().toLowerCase())) && <div className="snt-library-tile snt-library-fixed">
-        <ModeGlyph modeKey="modes.melodic" /><div className="snt-library-name"><span>Melodic</span><small>Base mode · On TILES</small></div>
+        <div className="snt-library-name"><span>Melodic</span></div>
         <span className="snt-library-fixed-label">Fixed</span></div>}
       {filtered.map(setting => {
         const name = modeName(setting.key)
@@ -103,15 +89,15 @@ export function ModeLibrary({ settings, values, busy, onUpdate }: Props) {
         const available = values[setting.key] === '0'
         return <div key={setting.key} className={`snt-library-tile${dragging === setting.key ? ' is-dragging' : ''}${onDevice ? ' is-installed' : ''}`}
           draggable={!disabled && available} onDragStart={event => dragStart(event, setting.key)} onDragEnd={clearDrag}>
-          <span className="snt-library-grip" aria-hidden="true">{onDevice ? '✓' : '⠿'}</span>
-          <ModeGlyph modeKey={setting.key} />
+          
+          
           <button type="button" className="snt-library-name" onClick={() => openModeEditor(setting.key)} title={`Open ${name} editor`}>
-            <span>{name}</span><small>{onDevice ? 'On TILES' : available ? 'Factory mode · Available' : 'State unavailable'}</small>
+            <span>{name}</span>
           </button>
           <button type="button" className="snt-library-action" disabled={disabled || (!onDevice && !available)}
             aria-label={`${onDevice ? 'Remove' : 'Add'} ${name} ${onDevice ? 'from' : 'to'} TILES`}
             onClick={() => { if (!onDevice) showMenu(); void change(setting.key, !onDevice) }}>
-            {pending === setting.key ? '…' : onDevice ? '×' : '+'}
+            {pending === setting.key ? 'Saving…' : onDevice ? 'Remove' : 'Add'}
           </button>
         </div>
       })}

@@ -1,92 +1,1424 @@
-import { saveVirtualPreset, slotName, exactFactory, factoryRevision, markDraftDirty, selectSlot } from './soundMenu'
-import { FullPresetFields } from './FullPresetFields'
-import type { SoundSelection } from './soundMenu'
-import {useEffect,useRef,useState} from 'react'
-import type {ReactNode} from 'react'
-import {banks,engines,makePreset,f,g,x,byte,setF,setG,setX,name,rename,download,validate,parseRecord,fmDb,setFmDb} from './preset'
-import type {Common,Grain,Extra,Engine} from './preset'
-import {Preview,wavePoints} from './preview'
-import { connectTilesMidi, midiVoiceId } from './midiInput'
-import './SynthWorkspace.css'
-type Props={connected:boolean;simulated:boolean;active:boolean;deviceMidiPreview?:boolean;deviceMidiPortId?:string;soundSelection?:SoundSelection|null;onReturnToDevice?:()=>void}
-type Slot={id:number;name:string;type:string}
-const keys=['a','w','s','e','d','f','t','g','y','h','u','j','k']
-const noteNames=['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B','C']
-function Panel({title,children,tag}:{title:string;children:ReactNode;tag?:string}){return <section className="sw-panel"><header><h3>{title}</h3><small>{tag}</small></header>{children}</section>}
-function Dial({label,value,min,max,step,onChange,unit='',preview=true}:{label:string;value:number;min:number;max:number;step:number;onChange:(v:number)=>void;unit?:string;preview?:boolean}){const fraction=Math.max(0,Math.min(1,(value-min)/(max-min)));const drag=useRef<{y:number;v:number}|null>(null);return <div className="sw-dial"><svg viewBox="0 0 76 76" aria-hidden="true" onPointerDown={e=>{drag.current={y:e.clientY,v:value};e.currentTarget.setPointerCapture(e.pointerId)}} onPointerMove={e=>{if(drag.current){const n=drag.current.v+(drag.current.y-e.clientY)*(max-min)/140;onChange(Math.min(max,Math.max(min,Math.round(n/step)*step)))}}} onPointerUp={()=>{drag.current=null}} onPointerCancel={()=>{drag.current=null}}><path d="M13 59 A32 32 0 1 1 63 59" fill="none" stroke="#45495b" strokeWidth="3"/><path d="M13 59 A32 32 0 1 1 63 59" pathLength="100" strokeDasharray={`${fraction*100} 100`} fill="none" stroke="#b79afc" strokeWidth="3"/><circle cx="38" cy="37" r="25" fill="#282b39" stroke="#53576b"/><line x1="38" y1="15" x2="38" y2="26" transform={`rotate(${fraction*270-135} 38 37)`} stroke="#decaff" strokeWidth="3" strokeLinecap="round"/></svg><strong>{Number(value.toFixed(step<1?2:0))}{unit}</strong><label>{label}{!preview&&<sup>†</sup>}<input type="range" aria-label={label} min={min} max={max} step={step} value={value} onChange={e=>onChange(Number(e.target.value))}/></label></div>}
-function Select({label,value,options,onChange}:{label:string;value:number;options:string[];onChange:(n:number)=>void}){return <label className="sw-select">{label}<select value={value} onChange={e=>onChange(+e.target.value)}>{options.map((s,i)=><option key={s} value={i}>{s}</option>)}</select></label>}
-function WaveGraph({bank,position}:{bank:number;position:number}){return <svg className="sw-graph" viewBox="0 0 420 190" aria-label="Illustrative wavetable frames">{Array.from({length:8},(_,i)=>{const points=wavePoints(bank,i/7);const peak=Math.max(1,...points.map(Math.abs));return <path key={i} d={points.map((v,j)=>`${j===0?'M':'L'}${16+j*2.65+i*7} ${35+i*17-v/peak*24}`).join(' ')} stroke={Math.round(position*7)===i?'#e2d0ff':'#8261c2'} strokeWidth={Math.round(position*7)===i?2.6:1.1} fill="none" opacity={Math.round(position*7)===i?1:.5}/>})}</svg>}
-function Env({p,mod=false}:{p:Uint8Array;mod?:boolean}){const a=f(p,mod?'modAttack':'attack'),d=f(p,mod?'modDecay':'decay'),s=f(p,mod?'modSustain':'sustain'),r=f(p,mod?'modRelease':'release');const total=a+d+r+500;const xx=(n:number)=>10+300*n/total;const yy=93-80*s;return <svg className="sw-graph sw-env" viewBox="0 0 320 105"><path d={`M10 93 L${xx(a)} 13 L${xx(a+d)} ${yy} L${xx(a+d+500)} ${yy} L310 93 Z`} fill="#a982ed25" stroke="#bd9fff" strokeWidth="2"/></svg>}
-export function SynthWorkspace({connected,simulated,active,deviceMidiPreview=false,deviceMidiPortId='',soundSelection,onReturnToDevice}:Props){
- const [p, setP] = useState<Uint8Array>(()=>makePreset(0));const [engine,setEngine]=useState<number>(0);const [enabled,setEnabled]=useState(false);const [velocity,setVelocity]=useState(.8);const [octave,setOctave]=useState(4);const [held,setHeld]=useState<number[]>([]);const [slots,setSlots]=useState<Slot[]>([]);const [slot,setSlot]=useState(96);const [track,setTrack]=useState(2);const [supported,setSupported]=useState(false);const [standalone,setStandalone]=useState(false);const [busy,setBusy]=useState(false);const [status,setStatus]=useState('Local sound design. Connect a compatible device to read and store presets.');const [advanced,setAdvanced]=useState(false);const [editingLocal,setEditingLocal]=useState(false);const [localNew,setLocalNew]=useState(false);const [localSlot,setLocalSlot]=useState(24);const preview=useRef<Preview|null>(null);const file=useRef<HTMLInputElement>(null);const waveCanvas=useRef<HTMLCanvasElement>(null);const pRef=useRef(p);pRef.current=p;const current=useRef({octave,velocity,enabled,engine,active,deviceMidiPreview});current.current={octave,velocity,enabled,engine,active,deviceMidiPreview};
- const [midiStatus,setMidiStatus]=useState('MIDI: waiting for TILES');
- const [midiHeld,setMidiHeld]=useState<number[]>([]);
- const midiNotes=useRef(new Map<number,{channel:number;note:number}>());
- const resetMidi=()=>{midiNotes.current.clear();preview.current?.stopMidi();setMidiHeld([])};
- const baseline=useRef(p.slice());
- useEffect(()=>{markDraftDirty(engine!==3&&p.some((v,i)=>v!==baseline.current[i]))},[p,engine]);
- const getPreview=()=>preview.current??(preview.current=new Preview());
- const panic=()=>{preview.current?.panic();midiNotes.current.clear();setMidiHeld([]);setHeld([])};
- useEffect(()=>{preview.current?.update(p)},[p]);
- useEffect(()=>{
-   if(!soundSelection)return;
-   panic();baseline.current=soundSelection.record.slice();setP(validate(soundSelection.record.slice()));setEngine(soundSelection.record[3]);setSlot(soundSelection.slot);setLocalSlot(soundSelection.slot);setTrack(soundSelection.track);setEditingLocal(true);setLocalNew(Boolean(soundSelection.isNew));
-   setStatus(`Simulator track ${soundSelection.track}, slot ${soundSelection.slot}: ${soundSelection.label}. No device data was read or written.`)
- },[soundSelection]);
- useEffect(()=>{if(!active){panic()}},[active]);
- useEffect(()=>()=>{preview.current?.close()},[]);
- useEffect(()=>{setSupported(false);setStandalone(false);setSlots([])},[connected,simulated]);
- useEffect(()=>{let raf=0;const draw=()=>{const canvas=waveCanvas.current;const an=preview.current?.analyser;if(canvas&&an){const ctx=canvas.getContext('2d');const a=new Float32Array(an.fftSize);an.getFloatTimeDomainData(a);if(ctx){ctx.clearRect(0,0,canvas.width,canvas.height);ctx.strokeStyle='#bda1ff';ctx.beginPath();a.forEach((v,i)=>{const x=i/(a.length-1)*canvas.width,y=(.5-v*.45)*canvas.height;if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y)});ctx.stroke()}}raf=requestAnimationFrame(draw)};if(active&&engine!==3)raf=requestAnimationFrame(draw);return()=>cancelAnimationFrame(raf)},[active,engine]);
- function noteOn(note:number){if(!enabled||engine===3)return;getPreview().noteOn(note,p,velocity);setHeld(h=>[...new Set([...h,note])])}
- function noteOff(note:number){preview.current?.noteOff(note);setHeld(h=>h.filter(n=>n!==note))}
- useEffect(()=>{const map=new Map<string,number>();const down=(e:KeyboardEvent)=>{const c=current.current;if(!c.active||c.engine===3||!c.enabled||e.repeat||e.ctrlKey||e.metaKey||e.altKey||/INPUT|SELECT|TEXTAREA|BUTTON/.test((e.target as HTMLElement)?.tagName))return;const k=keys.indexOf(e.key.toLowerCase());if(k<0)return;e.preventDefault();const n=(c.octave+1)*12+k;map.set(e.key.toLowerCase(),n);preview.current?.noteOn(n,pRef.current,c.velocity);setHeld(h=>[...new Set([...h,n])])};const up=(e:KeyboardEvent)=>{const n=map.get(e.key.toLowerCase());if(n===undefined)return;map.delete(e.key.toLowerCase());preview.current?.noteOff(n);setHeld(h=>h.filter(k=>k!==n))};const blur=()=>{map.clear();panic()};window.addEventListener('keydown',down);window.addEventListener('keyup',up);window.addEventListener('blur',blur);return()=>{window.removeEventListener('keydown',down);window.removeEventListener('keyup',up);window.removeEventListener('blur',blur)}},[])
- // The MIDI connection is separate from the USB vendor configuration connection.
- useEffect(()=>{
-  if(!active||!deviceMidiPreview||!deviceMidiPortId){resetMidi();setMidiStatus(deviceMidiPreview?'MIDI: select a TILES input in Audio & monitoring':'MIDI: enable local preview in Audio & monitoring');return;}
-  const syncHeld=()=>setMidiHeld([...new Set(Array.from(midiNotes.current.values(),v=>v.note))]);
-  const release=(channel:number,note:number)=>{
-   const id=midiVoiceId(channel,note);
-   if(!midiNotes.current.delete(id))return;
-   preview.current?.noteOff(id);syncHeld();
+import {
+  saveVirtualPreset,
+  slotRecord,
+  markDraftDirty,
+  selectSlot,
+} from "./soundMenu";
+import { FullPresetFields } from "./FullPresetFields";
+import type { SoundSelection } from "./soundMenu";
+import { useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
+import {
+  banks,
+  engines,
+  makePreset,
+  f,
+  g,
+  x,
+  byte,
+  setF,
+  setG,
+  setX,
+  name,
+  rename,
+  download,
+  validate,
+  parseRecord,
+  fmDb,
+  setFmDb,
+} from "./preset";
+import type { Common, Grain, Extra, Engine } from "./preset";
+import { Preview } from "./preview";
+import { SentiaDial as Dial, SentiaSoundDisplay } from "./SentiaLook";
+import type { Display } from "../../../shared/look/index.js";
+import { bowedFields, bowedValue, setBowedValue } from "./preset";
+import { connectTilesMidi, midiVoiceId } from "./midiInput";
+import "./SynthWorkspace.css";
+type Props = {
+  connected: boolean;
+  simulated: boolean;
+  active: boolean;
+  deviceMidiPreview?: boolean;
+  deviceMidiPortId?: string;
+  soundSelection?: SoundSelection | null;
+  onReturnToDevice?: () => void;
+};
+type Slot = { id: number; name: string; type: string };
+function firstEmptySoundSlot() {
+  return (
+    Array.from({ length: 96 }, (_, i) => i + 1).find((id) => !slotRecord(id)) ??
+    0
+  );
+}
+
+async function readDeviceCatalog() {
+  const info = await window.tiles.usb.command("INFO", true);
+  if (info.some((line) => line.startsWith("ERR "))) throw Error(info.join(" "));
+  const reply = await window.tiles.usb.command("PRESET LIST", true);
+  if (reply.some((line) => line.startsWith("ERR "))) {
+    throw Error(
+      "This firmware does not expose PRESET LIST: " + reply.join(" "),
+    );
+  }
+  const rows: Slot[] = reply.map((line) => {
+    const match = /^(\d+) (.+) (factory|stored)$/.exec(line);
+    if (!match) throw Error("Unexpected preset list response: " + line);
+    return { id: +match[1], name: match[2], type: match[3] };
+  });
+  return { rows, standalone: info.includes("device.mode=standalone") };
+}
+
+const keys = ["a", "w", "s", "e", "d", "f", "t", "g", "y", "h", "u", "j", "k"];
+function Panel({
+  title,
+  children,
+  tag,
+}: {
+  title?: string;
+  children: ReactNode;
+  tag?: string;
+}) {
+  return (
+    <section className="sw-panel">
+      <header>
+        <h3>{title}</h3>
+        <small>{tag}</small>
+      </header>
+      {children}
+    </section>
+  );
+}
+function Select({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  options: string[];
+  onChange: (n: number) => void;
+}) {
+  return (
+    <label className="sw-select">
+      {label}
+      <select value={value} onChange={(e) => onChange(+e.target.value)}>
+        {options.map((s, i) => (
+          <option key={s} value={i}>
+            {s}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+function Env({ p, mod = false }: { p: Uint8Array; mod?: boolean }) {
+  const a = f(p, mod ? "modAttack" : "attack"),
+    d = f(p, mod ? "modDecay" : "decay"),
+    s = f(p, mod ? "modSustain" : "sustain"),
+    r = f(p, mod ? "modRelease" : "release");
+  const total = a + d + r + 500;
+  const xx = (n: number) => 10 + (300 * n) / total;
+  const yy = 93 - 80 * s;
+  return (
+    <svg className="sw-graph sw-env" viewBox="0 0 320 105">
+      <path
+        d={`M10 93 L${xx(a)} 13 L${xx(a + d)} ${yy} L${xx(a + d + 500)} ${yy} L310 93 Z`}
+        fill="#a982ed25"
+        stroke="#bd9fff"
+        strokeWidth="2"
+      />
+    </svg>
+  );
+}
+export function SynthWorkspace({
+  connected,
+  simulated,
+  active,
+  deviceMidiPreview = false,
+  deviceMidiPortId = "",
+  soundSelection,
+  onReturnToDevice,
+}: Props) {
+  const [p, setP] = useState<Uint8Array>(() =>
+    rename(makePreset(0), "New Preset"),
+  );
+  const [engine, setEngine] = useState<number>(0);
+  const [audioReady, setAudioReady] = useState(false);
+  const [synthAudioError, setSynthAudioError] = useState("");
+  const enabled = audioReady && active && deviceMidiPreview;
+  const velocity = 0.8;
+  const octave = 4;
+  const [slots, setSlots] = useState<Slot[]>([]);
+  const [slot, setSlot] = useState(96);
+  const [track, setTrack] = useState(2);
+  const [supported, setSupported] = useState(false);
+  const [, setStandalone] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [, setStatus] = useState(
+    "Local sound design. Connect a compatible device to read and store presets.",
+  );
+  const [advanced, setAdvanced] = useState(false);
+  const [editingLocal, setEditingLocal] = useState(true);
+  const [localNew, setLocalNew] = useState(true);
+  const [localSlot, setLocalSlot] = useState(firstEmptySoundSlot);
+  const [, setSaveNotice] = useState("New sound · not saved");
+  const [, setLibraryRevision] = useState(0);
+  const [catalogLoading, setCatalogLoading] = useState(false);
+  const [libraryOpen, setLibraryOpen] = useState(false);
+  const [libraryQuery, setLibraryQuery] = useState("");
+  const [libraryEngine, setLibraryEngine] = useState("all");
+  const [deviceEngines, setDeviceEngines] = useState<
+    Record<number, { name: string; engine: number }>
+  >({});
+  const [deviceSource, setDeviceSource] = useState<{
+    id: number;
+    name: string;
+  } | null>(null);
+  const libraryHost = useRef<HTMLDivElement>(null);
+  const libraryTrigger = useRef<HTMLButtonElement>(null);
+  const librarySearch = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (!libraryOpen) return;
+    librarySearch.current?.focus();
+    const outside = (event: PointerEvent) => {
+      if (
+        event.target instanceof Node &&
+        !libraryHost.current?.contains(event.target)
+      )
+        setLibraryOpen(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setLibraryOpen(false);
+        libraryTrigger.current?.focus();
+      }
+    };
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [libraryOpen]);
+  useEffect(() => {
+    if (!active) setLibraryOpen(false);
+  }, [active]);
+  useEffect(() => {
+    setDeviceEngines({});
+    setDeviceSource(null);
+  }, [connected, simulated]);
+  const connectionEpoch = useRef(0);
+  const preview = useRef<Preview | null>(null);
+
+  const soundDisplay = useRef<Display | null>(null);
+  const pRef = useRef(p);
+  pRef.current = p;
+  const current = useRef({
+    octave,
+    velocity,
+    enabled,
+    engine,
+    active,
+    deviceMidiPreview,
+  });
+  current.current = {
+    octave,
+    velocity,
+    enabled,
+    engine,
+    active,
+    deviceMidiPreview,
   };
-  return connectTilesMidi({
-   status:setMidiStatus,
-   reset:resetMidi,
-   noteOn:(channel,note,velocity)=>{
-    const c=current.current,player=preview.current;
-    if(!c.active||!c.deviceMidiPreview||!c.enabled||c.engine===3||!player?.context||player.context.state!=='running')return;
-    const id=midiVoiceId(channel,note);
-    player.noteOn(note,pRef.current,velocity,id,true);
-    midiNotes.current.set(id,{channel,note});syncHeld();
-   },
-   noteOff:release,
-   pressure:(channel,pressure)=>{
-    for(const [id,v] of midiNotes.current){if(v.channel===channel)preview.current?.setPressure(id,pressure,pRef.current)}
-   },
-   allNotesOff:channel=>{
-    for(const v of Array.from(midiNotes.current.values())){if(v.channel===channel)release(channel,v.note)}
-   }
-  },deviceMidiPortId);
- },[active,deviceMidiPreview,deviceMidiPortId]);
- function selectEngine(n:number){if(n===engine)return;if(!window.confirm('Change engine? This initializes a new sound and replaces the current draft.'))return;panic();setEngine(n);if(n!==3)setP(rename(makePreset(n as Engine),localNew?'New Preset':name(p)))}
- function installPreset(q:Uint8Array){panic();const valid=validate(q);baseline.current=valid.slice();setP(valid);setEngine(q[3]);markDraftDirty(false)}
- async function task(fn:()=>Promise<void>){if(busy)return;setBusy(true);try{await fn()}catch(e){setStatus(String(e))}finally{setBusy(false)}}
- async function listDevice(){const info=await window.tiles.usb.command('INFO',true);if(info.some(s=>s.startsWith('ERR ')))throw Error(info.join(' '));const reply=await window.tiles.usb.command('PRESET LIST',true);if(reply.some(s=>s.startsWith('ERR ')))throw Error('This firmware does not expose PRESET LIST: '+reply.join(' '));const rows=reply.map(s=>{const m=/^(\d+) (.+) (factory|stored)$/.exec(s);if(!m)throw Error('Unexpected preset list response: '+s);return {id:+m[1],name:m[2],type:m[3]}});setSlots(rows);setStandalone(info.includes('device.mode=standalone'));setSupported(true);setStatus(`${rows.length} device presets found. No data written.`)}
- const readDevice=()=>task(async()=>{setEditingLocal(false);setLocalNew(false);const data=parseRecord(await window.tiles.usb.command(`PRESET GET ${slot}`,true));installPreset(data);setStatus(`Loaded slot ${slot}: ${name(data)}`)})
- const saveDevice=()=>{if(engine===3||!supported||!connected||simulated||busy)return;let q:Uint8Array;try{q=validate(p.slice())}catch(e){setStatus(String(e));return}if(!window.confirm(`Write ${name(q)} to TILES slot ${slot}? This replaces its existing record. Stop playing before continuing.`))return;void task(async()=>{const existing=await window.tiles.usb.command(`PRESET GET ${slot}`,true);if(existing[0]!=='ERR empty'){const backup=parseRecord(existing);download(backup)};const put=window.tiles.usb.putPreset;if(!put)throw Error('Binary preset IPC not installed');await put(slot,Array.from(q));const check=parseRecord(await window.tiles.usb.command(`PRESET GET ${slot}`,true));if(!check.every((b,i)=>b===q[i]))throw Error('Device readback does not match; inspect the slot before retrying.');await listDevice();setStatus(`Saved and verified slot ${slot}: ${name(q)}. Load it on a track to play.`)})}
- const clearDevice=()=>{if(!connected||simulated||!supported||busy)return;const entry=slots.find(s=>s.id===slot);if(entry?.type!=='stored'){setStatus('Factory slots cannot be emptied with current firmware.');return}if(!window.confirm(`Remove custom preset in physical slot ${slot}? The original factory sound will return if present. A backup file will be downloaded first. Stop playback before proceeding.`))return;void task(async()=>{const backup=parseRecord(await window.tiles.usb.command(`PRESET GET ${slot}`,true));download(backup);const reply=await window.tiles.usb.command(`PRESET CLEAR ${slot}`);if(reply[0]!=='OK')throw Error(reply.join(' '));await listDevice();setStatus(`Cleared custom record in slot ${slot}. Restore your backup with Import preset then Save to TILES.`)})}
- const dial=(label:string,k:Common,min:number,max:number,step:number,unit='',audition=true)=><Dial key={k} label={label} value={f(p,k)} min={min} max={max} step={step} unit={unit} preview={audition} onChange={v=>setP(prev=>setF(prev,k,v))}/>
- const gd=(label:string,k:Grain,min:number,max:number,step:number,unit='',audition=true)=><Dial key={k} label={label} value={g(p,k)} min={min} max={max} step={step} unit={unit} preview={audition} onChange={v=>setP(prev=>setG(prev,k,v))}/>
- const xd=(label:string,k:Extra,min:number,max:number,step:number,audition=true)=><Dial key={k} label={label} value={x(p,k)} min={min} max={max} step={step} preview={audition} onChange={v=>setP(prev=>setX(prev,k,v))}/>
- return <div className="sw-root"><header className="sw-top"><div><small>SENTIA / SOUND DESIGN</small><h1>{editingLocal?(localNew?`New preset · Slot ${localSlot}`:`Edit preset · Slot ${localSlot}`):'Synth Workspace'}<span>.</span></h1><p>Design a sound. Audition locally. Store to compatible TILES firmware.</p></div><div className="sw-actions">{editingLocal&&<button onClick={onReturnToDevice}>Back to device</button>}<button onClick={()=>void getPreview().enable().then(()=>setEnabled(true)).catch(e=>setStatus(String(e)))} disabled={enabled||engine===3}>{enabled?'Audio enabled':'Enable audio'}</button><small className="sw-muted" role="status">{midiStatus}{engine===3?' (LAB input unavailable)':''}</small><button onClick={()=>{try{download(validate(p))}catch(e){setStatus(String(e))}}} disabled={engine===3}>Export preset</button><button onClick={()=>file.current?.click()}>Import preset</button><input ref={file} type="file" accept=".tiles-preset,.bin" hidden onChange={async e=>{const a=e.target.files?.[0];try{if(a)installPreset(new Uint8Array(await a.arrayBuffer()))}catch(err){setStatus(String(err))}e.target.value=''}}/></div></header>
- <div className="sw-tabs">{[...engines,'Modal / Resonance'].map((n,i)=><button key={n} className={engine===i?'selected':''} onClick={()=>selectEngine(i)}>{n}{i===3?' · LAB':''}</button>)}</div>
- {engine===3?<div className="sw-modal"><p>Experimental standalone C/WASM engine. Not a TILES TP preset; no hardware transfer.</p>{active&&<iframe title="Resonance Studio" src={`${import.meta.env.BASE_URL}sound-lab/index.html`} allow="autoplay"/>}</div>:<><div className="sw-layout"><div className="sw-main"><Panel title={engines[engine]+' engine'} tag="TP v1"><div className="sw-inline"><label>Preset name <input maxLength={10} value={name(p)} onChange={e=>setP(old=>rename(old,e.target.value))}/></label>{engine!==1&&<Select label="Bank" value={p[14]} options={banks} onChange={v=>setP(old=>byte(old,14,v))}/>}</div>
- {engine===0&&<><WaveGraph bank={p[14]} position={f(p,'wave')}/><div className="sw-knobs">{dial('Position','wave',0,1,.01)}<Dial label="Unison" value={Math.max(1,p[15])} min={1} max={7} step={1} onChange={v=>setP(old=>byte(old,15,v))}/>{dial('Detune','detune',0,100,1,'¢')}{dial('Width','width',0,1,.01)}{xd('Sub','sub',0,1,.01)}{xd('Noise','noise',0,1,.01,false)}{dial('Drive','drive',0,8,.01,'',false)}{dial('Fold','fold',0,1,.01,'',false)}</div></>}
- {engine===1&&<><p className="sw-muted">Six DX7 operators stored in the real preset record. Local audio approximates only operators 1 and 2, not the selected DX7 algorithm.</p><div className="sw-inline"><Dial label="Algorithm" value={p[394]+1} min={1} max={32} step={1} preview={false} onChange={v=>setP(old=>byte(old,394,v-1))}/><Dial label="Feedback" value={p[395]} min={0} max={7} step={1} preview={false} onChange={v=>setP(old=>byte(old,395,v))}/></div><div className="sw-operators">{Array.from({length:6},(_,i)=>{const off=260+(5-i)*21;return <div key={i}><b>OP {i+1}</b><label>Output {i>1?'†':''} <input type="range" min={0} max={99} value={p[off+16]} onChange={e=>setP(old=>byte(old,off+16,+e.target.value))}/>{p[off+16]}</label><label>Coarse {i>1?'†':''} <input type="number" min={0} max={31} value={p[off+18]} onChange={e=>setP(old=>byte(old,off+18,Math.max(0,Math.min(31,+e.target.value))))}/></label><label>Fine † <input type="number" min={0} max={99} value={p[off+19]} onChange={e=>setP(old=>byte(old,off+19,Math.max(0,Math.min(99,+e.target.value))))}/></label></div>})}</div></>}
- {engine===2&&<><WaveGraph bank={p[14]} position={f(p,'wave')}/><div className="sw-knobs">{gd('Size','size',15,500,1,' ms')}{gd('Density','density',2,45,1,'/s')}{gd('Spray','spray',0,1,.01)}{gd('Scatter','scatter',0,1200,1,'¢')}{gd('Spread','spread',0,1,.01)}{gd('Jitter','jitter',0,1,.01,'',false)}{gd('Scan','scan',-8,8,.01,'',false)}{gd('Reverse','reverse',0,1,.01,'',false)}</div><Select label="Grain source †" value={p[188]} options={['Wavetable','Tape / drum slot']} onChange={v=>setP(old=>byte(old,188,v))}/>{p[188]===1&&<Select label="Tape slot †" value={p[189]} options={Array.from({length:8},(_,i)=>`Drum ${i+1}`)} onChange={v=>setP(old=>byte(old,189,v))}/>}</>}
- </Panel><div className="sw-pair"><Panel title="Filter" tag={engine===1?'WAVETABLE / GRAIN':'VOICE'}><Select label="Type" value={p[16]} options={['LP 12','BP 12','HP 12','Ladder 24 †']} onChange={v=>setP(old=>byte(old,16,v))}/><div className="sw-knobs">{dial('Cutoff','cutoff',40,20000,10,' Hz')}{dial('Resonance','resonance',0,1,.01)}{dial('Key track','keyTrack',-1,2,.01,'',false)}</div></Panel><Panel title="Amp envelope" tag="ADSR"><Env p={p}/><div className="sw-knobs">{dial('Attack','attack',0,6000,10,' ms')}{dial('Decay','decay',0,6000,10,' ms')}{dial('Sustain','sustain',0,1,.01)}{dial('Release','release',0,6000,10,' ms')}</div></Panel></div>
- <Panel title="Modulation & effects" tag="DEVICE PRESET FIELDS"><div className="sw-knobs">{dial('LFO rate','lfoRate',0,30,.1,' Hz',false)}{dial('Wave LFO','waveLfo',-2,2,.01,'',false)}{dial('Reverb','reverb',0,1,.01,'',false)}{dial('Delay','delay',0,1,.01,'',false)}{dial('Chorus','chorus',0,1,.01,'',false)}{dial('FX drive','fxDrive',0,1,.01,'',false)}{dial('Crush','crush',0,1,.01,'',false)}{dial('Pump','pump',0,1,.01,'',false)}</div><button onClick={()=>setAdvanced(!advanced)}>{advanced?'Hide advanced':'Show advanced'}</button>{advanced&&<><Env p={p} mod/><div className="sw-knobs">{dial('Mod attack','modAttack',0,6000,10,' ms',false)}{dial('Mod decay','modDecay',0,6000,10,' ms',false)}{dial('Mod sustain','modSustain',0,1,.01,'',false)}{dial('Mod release','modRelease',0,6000,10,' ms',false)}{xd('LFO 2 rate','lfo2Rate',0,30,.1,false)}{dial('Glide','glide',0,1000,1,' ms',false)}{dial('Drift','drift',0,100,1,'¢',false)}</div><Select label="Voice mode †" value={p[17]} options={['Poly','Mono','Legato']} onChange={v=>setP(old=>byte(old,17,v))}/></>}</Panel><FullPresetFields p={p} setP={setP}/></div>
- <aside className="sw-side"><Panel title="Expression" tag="MPE / PATCH"><div className="sw-knobs">{dial('Velocity level','velocityLevel',0,1,.01,'')}{dial('Pressure level','pressureLevel',0,2,.01,'')}{dial('Pressure cutoff','pressureOct',-8,8,.1,' oct')}{dial('Slide cutoff','slideOct',-8,8,.1,' oct',false)}{dial('Pressure wave','wavePressure',-2,2,.01,'',engine===0)}{dial('Slide wave','waveSlide',-2,2,.01,'',false)}{engine===1&&<><Dial label="FM pressure" value={fmDb(p,false)} min={0} max={24} step={.1} unit=" dB" preview={false} onChange={v=>setP(old=>setFmDb(old,false,v))}/><Dial label="FM slide" value={fmDb(p,true)} min={0} max={24} step={.1} unit=" dB" preview={false} onChange={v=>setP(old=>setFmDb(old,true,v))}/></>}</div></Panel><Panel title="Simulator preset slots" tag="LOCAL LIBRARY"><p className="sw-muted">{exactFactory?`Factory records from ${factoryRevision}.`:'Factory drafts are partial approximations.'} Saves remain in this app's local storage. No hardware write.</p><label className="sw-select">Local target slot<select value={localSlot} onChange={e=>setLocalSlot(+e.target.value)}>{Array.from({length:96},(_,i)=><option key={i} value={i+1}>{i+1} · {slotName(i+1)||'Empty'}</option>)}</select></label><button onClick={()=>{try{if(slotName(localSlot)&&!window.confirm(`Replace simulator slot ${localSlot}: ${slotName(localSlot)}?`))return;saveVirtualPreset(localSlot,p);selectSlot(track,localSlot);baseline.current=p.slice();markDraftDirty(false);setEditingLocal(true);setLocalNew(false);setStatus(`Saved ${name(p)} to simulator slot ${localSlot}. No hardware write.`)}catch(e){setStatus(String(e))}}}>{localNew?'Create preset':'Save simulator slot'}</button></Panel><Panel title="Device presets" tag={simulated?'SIMULATOR':connected?'CONNECTED':'OFFLINE'}><p className="sw-muted">Requires development firmware with PRESET commands. Writes replace a slot; the current record is downloaded first.</p><button disabled={!connected||simulated||busy} onClick={()=>void task(listDevice)}>Discover device presets</button><label className="sw-select">Slot<select value={slot} onChange={e=>setSlot(+e.target.value)}>{Array.from({length:96},(_,i)=>{const s=slots.find(x=>x.id===i+1);return <option key={i} value={i+1}>{i+1} · {s?`${s.name} (${s.type})`:'Unknown / empty'}</option>})}</select></label><div className="sw-actions"><button disabled={!supported||!connected||busy||simulated} onClick={()=>void readDevice()}>Read slot</button><button disabled={!supported||!connected||busy||simulated||!window.tiles.usb.putPreset} onClick={saveDevice}>Save to TILES</button></div><button disabled={!supported||!connected||busy||simulated||!window.tiles.usb.putPreset||slots.find(s=>s.id===slot)?.type!=='stored'} onClick={clearDevice}>Remove custom / restore factory</button><p className="sw-muted">Factory slots cannot be emptied by current firmware. Import a backed-up preset to restore a removed custom sound.</p><Select label="Synth track" value={track-1} options={['Track 1','Track 2','Track 3','Track 4']} onChange={n=>setTrack(n+1)}/><button disabled={!supported||!connected||!standalone||busy||simulated} onClick={()=>void task(async()=>{const r=await window.tiles.usb.command(`SYNTH PATCH ${track} ${slot}`);if(r[0]!=='OK')throw Error(r.join(' '));setStatus(`Track ${track}: slot ${slot} accepted by TILES. Play the instrument.`)})}>Load stored slot on track</button><p role="status" className="sw-status">{status}</p></Panel><Panel title="Local audio" tag="APPROXIMATION"><canvas className="sw-scope" ref={waveCanvas} width="320" height="100"/><p className="sw-muted">Local Web Audio preview is not the embedded DSP. Controls marked † are preset-only. Wavetable position, detune, stereo width and filter update held notes. Other preview controls affect newly struck notes. FM and granular preview are simplified. Physical TILES MIDI supports velocity and channel pressure (level, cutoff and wavetable position). Slide, pitch bend, effects and exact bank spectra are not reproduced.</p><button onClick={panic}>All notes off</button></Panel></aside></div>
- <Panel title="Performance" tag="A W S E D F T G Y H U J K"><div className="sw-inline"><label>Velocity <input type="range" min="0.05" max="1" step=".01" value={velocity} onChange={e=>setVelocity(+e.target.value)}/>{velocity.toFixed(2)}</label><label>Octave <button onClick={()=>{panic();setOctave(o=>Math.max(1,o-1))}}>−</button> C{octave} <button onClick={()=>{panic();setOctave(o=>Math.min(6,o+1))}}>+</button></label></div><div className="sw-keys">{keys.map((k,i)=>{const n=(octave+1)*12+i;return <button key={k} disabled={!enabled} className={`${[1,3,6,8,10].includes(i)?'black':'white'} ${held.includes(n)||midiHeld.includes(n)?'held':''}`} onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);noteOn(n)}} onPointerUp={()=>noteOff(n)} onPointerCancel={()=>noteOff(n)} onLostPointerCapture={()=>noteOff(n)}><b>{noteNames[i]}</b><small>{k.toUpperCase()}</small></button>})}</div></Panel></>}
- </div>
+  const [midiStatus, setMidiStatus] = useState("MIDI: waiting for TILES");
+  const midiNotes = useRef(
+    new Map<number, { channel: number; note: number }>(),
+  );
+  const resetMidi = () => {
+    midiNotes.current.clear();
+    preview.current?.stopMidi();
+    soundDisplay.current?.releaseAll();
+  };
+  const baseline = useRef(p.slice());
+  useEffect(() => {
+    const dirty = p.some((v, i) => v !== baseline.current[i]);
+    markDraftDirty(dirty);
+    if (!dirty || !editingLocal || localNew || !localSlot) return;
+    try {
+      // If the sound was removed elsewhere, don't silently recreate it.
+      if (!slotRecord(localSlot))
+        throw Error("Sound was removed from the local library");
+      saveVirtualPreset(localSlot, p);
+      baseline.current = p.slice();
+      markDraftDirty(false);
+      setSaveNotice("All changes saved locally");
+    } catch (error) {
+      setSaveNotice(`Not saved: ${String(error)}`);
+    }
+  }, [p, editingLocal, localNew, localSlot]);
+  useEffect(() => {
+    const refresh = () => setLibraryRevision((n) => n + 1);
+    window.addEventListener("tiles:sim-presets-changed", refresh);
+    return () =>
+      window.removeEventListener("tiles:sim-presets-changed", refresh);
+  }, []);
+  const panic = () => {
+    preview.current?.panic();
+    soundDisplay.current?.releaseAll();
+    midiNotes.current.clear();
+  };
+  // The global Audio & monitoring switch owns local playback.
+  // The synth keeps its own voice bank for the currently edited patch.
+  useEffect(() => {
+    let cancelled = false;
+    setAudioReady(false);
+    setSynthAudioError("");
+    if (!active || !deviceMidiPreview) {
+      panic();
+      return;
+    }
+    const player = preview.current ?? (preview.current = new Preview());
+    void player
+      .enable()
+      .then(() => {
+        if (!cancelled) setAudioReady(true);
+      })
+      .catch((error) => {
+        if (!cancelled) setSynthAudioError(String(error));
+      });
+    return () => {
+      cancelled = true;
+      player.panic();
+    };
+  }, [active, deviceMidiPreview]);
+
+  // Report synth-specific audio status in the global monitor, not the editor.
+  useEffect(() => {
+    const detail = !active
+      ? ""
+      : engine === 3
+        ? "Bowed: visual preview only; local audio is not implemented."
+        : !deviceMidiPreview
+          ? "Synth local preview is off."
+          : synthAudioError
+            ? `Synth audio: ${synthAudioError}`
+            : !enabled
+              ? "Starting synth preview…"
+              : `Synth preview ready. ${midiStatus}`;
+    window.dispatchEvent(
+      new CustomEvent("tiles:synth-audio-status", { detail }),
+    );
+  }, [active, engine, deviceMidiPreview, enabled, synthAudioError, midiStatus]);
+
+  useEffect(() => {
+    const stop = () => panic();
+    window.addEventListener("tiles:all-notes-off", stop);
+    return () => window.removeEventListener("tiles:all-notes-off", stop);
+  }, []);
+
+  useEffect(() => {
+    preview.current?.update(p);
+  }, [p]);
+  useEffect(() => {
+    if (!soundSelection) return;
+    setDeviceSource(null);
+    panic();
+    baseline.current = soundSelection.record.slice();
+    setP(validate(soundSelection.record.slice()));
+    setEngine(soundSelection.record[3]);
+    setSlot(soundSelection.slot);
+    setLocalSlot(soundSelection.slot);
+    setTrack(soundSelection.track);
+    setEditingLocal(true);
+    setLocalNew(Boolean(soundSelection.isNew));
+    markDraftDirty(false);
+    setSaveNotice(
+      soundSelection.isNew ? "New sound · not saved" : "Loaded local sound",
+    );
+    setStatus(
+      `Simulator track ${soundSelection.track}, slot ${soundSelection.slot}: ${soundSelection.label}. No device data was read or written.`,
+    );
+  }, [soundSelection]);
+  useEffect(() => {
+    if (!active) {
+      panic();
+    }
+  }, [active]);
+  useEffect(
+    () => () => {
+      preview.current?.close();
+    },
+    [],
+  );
+  useEffect(() => {
+    const epoch = ++connectionEpoch.current;
+    setSupported(false);
+    setStandalone(false);
+    setSlots([]);
+    setCatalogLoading(false);
+    if (!active || !connected || simulated) return;
+    setCatalogLoading(true);
+    void readDeviceCatalog()
+      .then(({ rows, standalone }) => {
+        if (connectionEpoch.current !== epoch) return;
+        setSlots(rows);
+        setStandalone(standalone);
+        setSupported(true);
+        setStatus(`${rows.length} device presets found. No data written.`);
+      })
+      .catch((error) => {
+        if (connectionEpoch.current === epoch) setStatus(String(error));
+      })
+      .finally(() => {
+        if (connectionEpoch.current === epoch) setCatalogLoading(false);
+      });
+    return () => {
+      if (connectionEpoch.current === epoch) connectionEpoch.current++;
+    };
+  }, [active, connected, simulated]);
+
+  useEffect(() => {
+    const map = new Map<string, number>();
+    const down = (e: KeyboardEvent) => {
+      const c = current.current;
+      if (
+        !c.active ||
+        (c.engine !== 3 && !c.enabled) ||
+        e.repeat ||
+        e.ctrlKey ||
+        e.metaKey ||
+        e.altKey ||
+        /INPUT|SELECT|TEXTAREA|BUTTON/.test((e.target as HTMLElement)?.tagName)
+      )
+        return;
+      const k = keys.indexOf(e.key.toLowerCase());
+      if (k < 0) return;
+      e.preventDefault();
+      const n = (c.octave + 1) * 12 + k;
+      map.set(e.key.toLowerCase(), n);
+      if (c.engine !== 3) preview.current?.noteOn(n, pRef.current, c.velocity);
+      soundDisplay.current?.press(`local-${n}`, c.velocity);
+    };
+    const up = (e: KeyboardEvent) => {
+      const n = map.get(e.key.toLowerCase());
+      if (n === undefined) return;
+      map.delete(e.key.toLowerCase());
+      preview.current?.noteOff(n);
+      soundDisplay.current?.release(`local-${n}`);
+    };
+    const blur = () => {
+      map.clear();
+      panic();
+    };
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    window.addEventListener("blur", blur);
+    return () => {
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+      window.removeEventListener("blur", blur);
+    };
+  }, []);
+  // The MIDI connection is separate from the USB vendor configuration connection.
+  useEffect(() => {
+    if (!active || !deviceMidiPreview || !deviceMidiPortId) {
+      resetMidi();
+      setMidiStatus(
+        deviceMidiPreview
+          ? "MIDI: select a TILES input in Audio & monitoring"
+          : "MIDI: enable local preview in Audio & monitoring",
+      );
+      return;
+    }
+    const release = (channel: number, note: number) => {
+      const id = midiVoiceId(channel, note);
+      if (!midiNotes.current.delete(id)) return;
+      preview.current?.noteOff(id);
+      soundDisplay.current?.release(`midi-${id}`);
+    };
+    return connectTilesMidi(
+      {
+        status: setMidiStatus,
+        reset: resetMidi,
+        noteOn: (channel, note, velocity) => {
+          const c = current.current,
+            player = preview.current;
+          if (!c.active || !c.deviceMidiPreview) return;
+          if (
+            c.engine !== 3 &&
+            (!c.enabled ||
+              !player?.context ||
+              player.context.state !== "running")
+          )
+            return;
+          const id = midiVoiceId(channel, note);
+          if (c.engine !== 3)
+            player?.noteOn(note, pRef.current, velocity, id, true);
+          soundDisplay.current?.press(`midi-${id}`, velocity);
+          midiNotes.current.set(id, { channel, note });
+        },
+        noteOff: release,
+        pressure: (channel, pressure) => {
+          for (const [id, v] of midiNotes.current) {
+            if (v.channel === channel) {
+              preview.current?.setPressure(id, pressure, pRef.current);
+              soundDisplay.current?.move(`midi-${id}`, pressure);
+            }
+          }
+        },
+        allNotesOff: (channel) => {
+          for (const v of Array.from(midiNotes.current.values())) {
+            if (v.channel === channel) release(channel, v.note);
+          }
+        },
+      },
+      deviceMidiPortId,
+    );
+  }, [active, deviceMidiPreview, deviceMidiPortId]);
+  function selectEngine(n: number) {
+    if (n === engine) return;
+    if (
+      !window.confirm(
+        "Change engine? This initializes a new sound and replaces the current draft.",
+      )
+    )
+      return;
+    panic();
+    setEngine(n);
+    setP(rename(makePreset(n as Engine), localNew ? "New Preset" : name(p)));
+  }
+  function installPreset(q: Uint8Array) {
+    panic();
+    const valid = validate(q);
+    baseline.current = valid.slice();
+    setP(valid);
+    setEngine(q[3]);
+    markDraftDirty(false);
+  }
+  async function task(fn: () => Promise<void>) {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await fn();
+    } catch (e) {
+      setStatus(String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function listDevice() {
+    setDeviceEngines({});
+    const epoch = connectionEpoch.current;
+    const { rows, standalone } = await readDeviceCatalog();
+    if (connectionEpoch.current !== epoch) return;
+    setSlots(rows);
+    setStandalone(standalone);
+    setSupported(true);
+    setStatus(`${rows.length} device presets found. No data written.`);
+  }
+  function mayLeaveSound() {
+    const dirty = p.some((v, i) => v !== baseline.current[i]);
+    return !dirty || window.confirm("Discard unsaved changes to this sound?");
+  }
+  function openNewSound(record: Uint8Array, target = firstEmptySoundSlot()) {
+    setDeviceSource(null);
+    installPreset(record);
+    setEditingLocal(true);
+    setLocalNew(true);
+    setLocalSlot(target);
+    setSaveNotice("New sound · not saved");
+  }
+  function chooseLocalSound(id: number) {
+    // A local selection replaces any previous device-only association.
+    if (busy) return;
+    const record = id ? slotRecord(id) : undefined;
+    if ((record || !localNew) && !mayLeaveSound()) return;
+    if (!record) {
+      // Move an unsaved draft between empty slots without losing its parameters.
+      if (localNew) {
+        setLocalSlot(id);
+        return;
+      }
+      openNewSound(rename(makePreset(engine as Engine), "New Preset"), id);
+      return;
+    }
+    setDeviceSource(null);
+    installPreset(record);
+    setEditingLocal(true);
+    setLocalNew(false);
+    setLocalSlot(id);
+    setSlot(id);
+    selectSlot(track, id);
+    setSaveNotice("Loaded local sound");
+  }
+  function saveNewSound() {
+    try {
+      if (!localNew) throw Error("This sound already exists");
+      if (!localSlot) throw Error("No empty local slot is available");
+      if (slotRecord(localSlot))
+        throw Error("That slot is now occupied. Choose another empty slot.");
+      saveVirtualPreset(localSlot, validate(p.slice()));
+      selectSlot(track, localSlot);
+      baseline.current = p.slice();
+      markDraftDirty(false);
+      setEditingLocal(true);
+      setLocalNew(false);
+      setSlot(localSlot);
+      setSaveNotice("All changes saved locally");
+    } catch (error) {
+      setSaveNotice(`Not saved: ${String(error)}`);
+    }
+  }
+  const readDevice = (target = slot) => {
+    if (
+      busy ||
+      catalogLoading ||
+      !connected ||
+      simulated ||
+      !supported ||
+      !mayLeaveSound()
+    )
+      return;
+    const epoch = connectionEpoch.current;
+    const previousDraft = pRef.current;
+    void task(async () => {
+      const data = parseRecord(
+        await window.tiles.usb.command(`PRESET GET ${target}`, true),
+      );
+      if (connectionEpoch.current !== epoch) return;
+      if (pRef.current !== previousDraft) {
+        setStatus(
+          "Sound changed while reading TILES. Read the slot again when ready.",
+        );
+        return;
+      }
+      openNewSound(data, slotRecord(target) ? firstEmptySoundSlot() : target);
+      setDeviceSource({ id: target, name: name(data) });
+      setSlot(target);
+      setStatus(
+        `Loaded physical slot ${target}: ${name(data)}. Save sound to create a local copy.`,
+      );
+    });
+  };
+  const realCatalog = connected && !simulated && supported;
+  const localSounds = Array.from({ length: 96 }, (_, i) => i + 1).flatMap(
+    (id) => {
+      const record = slotRecord(id);
+      return record
+        ? [
+            {
+              id,
+              label: name(record),
+              engine: record[3],
+              source: "local" as const,
+              device: realCatalog
+                ? slots.find(
+                    (entry) => entry.id === id && entry.name === name(record),
+                  )
+                : undefined,
+            },
+          ]
+        : [];
+    },
+  );
+  const deviceOnlySounds = realCatalog
+    ? slots
+        .filter(
+          (entry) => !localSounds.some((row) => row.device?.id === entry.id),
+        )
+        .map((entry) => ({
+          id: entry.id,
+          label: entry.name,
+          source: "device" as const,
+          device: entry,
+          engine:
+            deviceEngines[entry.id]?.name === entry.name
+              ? deviceEngines[entry.id].engine
+              : -1,
+        }))
+    : [];
+  const selectedDevice = realCatalog
+    ? deviceSource
+      ? slots.find(
+          (entry) =>
+            entry.id === deviceSource.id && entry.name === deviceSource.name,
+        )
+      : !localNew && editingLocal
+        ? slots.find(
+            (entry) => entry.id === localSlot && entry.name === name(p),
+          )
+        : undefined
+    : undefined;
+  const deviceOccupied =
+    realCatalog && slots.some((entry) => entry.id === localSlot);
+  const canAdd =
+    realCatalog &&
+    !catalogLoading &&
+    !busy &&
+    !localNew &&
+    editingLocal &&
+    !!localSlot &&
+    !deviceOccupied &&
+    engine !== 3 &&
+    !!window.tiles.usb.putPreset &&
+    !!name(p).trim();
+  const canRemove =
+    realCatalog &&
+    !catalogLoading &&
+    !busy &&
+    selectedDevice?.type === "stored";
+  const deviceActionHint = !realCatalog
+    ? "Connect firmware that supports PRESET LIST"
+    : catalogLoading || busy
+      ? "Device operation in progress"
+      : selectedDevice?.type === "factory"
+        ? "Factory sounds cannot be removed by this firmware"
+        : selectedDevice
+          ? "Remove the custom record; its factory sound may return"
+          : localNew
+            ? "Save the sound locally first"
+            : engine === 3
+              ? "Bowed hardware writes are not verified yet"
+              : deviceOccupied
+                ? "This device slot contains another sound. Use the explicit device preset controls to choose another slot."
+                : !window.tiles.usb.putPreset
+                  ? "Binary preset IPC is not available"
+                  : "Copy this sound to the same empty slot on TILES";
+  const visibleSounds = [...localSounds, ...deviceOnlySounds].filter((row) => {
+    const query = libraryQuery.trim().toLowerCase();
+    const kind = engines[row.engine] ?? "Unknown engine";
+    return (
+      (libraryEngine === "all" || row.engine === Number(libraryEngine)) &&
+      (!query || `${row.label} ${kind} ${row.id}`.toLowerCase().includes(query))
+    );
+  });
+  function startNewPreset() {
+    if (busy || !mayLeaveSound()) return;
+    openNewSound(rename(makePreset(engine as Engine), "New Preset"));
+    setLibraryOpen(false);
+  }
+  function saveFromToolbar() {
+    if (localNew) {
+      saveNewSound();
+      return;
+    }
+    if (!editingLocal || !localSlot) return;
+    try {
+      if (!slotRecord(localSlot))
+        throw Error("Sound was removed from the local library");
+      saveVirtualPreset(localSlot, validate(p.slice()));
+      baseline.current = p.slice();
+      markDraftDirty(false);
+      setSaveNotice("All changes saved locally");
+    } catch (error) {
+      setSaveNotice(`Not saved: ${String(error)}`);
+    }
+  }
+  function changeLibraryEngine(value: string) {
+    setLibraryEngine(value);
+    if (value === "all" || busy || catalogLoading) return;
+    const unknown = deviceOnlySounds.filter((row) => row.engine < 0);
+    if (!unknown.length) return;
+    const epoch = connectionEpoch.current;
+    void task(async () => {
+      for (const row of unknown) {
+        if (connectionEpoch.current !== epoch) return;
+        try {
+          const record = parseRecord(
+            await window.tiles.usb.command(`PRESET GET ${row.id}`, true),
+          );
+          if (connectionEpoch.current !== epoch) return;
+          if (name(record) === row.label)
+            setDeviceEngines((old) => ({
+              ...old,
+              [row.id]: { name: row.label, engine: record[3] },
+            }));
+        } catch {
+          /* Keep unknown entries explicit; do not guess their engine. */
+        }
+      }
+    });
+  }
+  function chooseLibraryRow(row: (typeof visibleSounds)[number]) {
+    if (busy || catalogLoading) return;
+    if (row.source === "device") readDevice(row.id);
+    else chooseLocalSound(row.id);
+    setLibraryOpen(false);
+    libraryTrigger.current?.focus();
+  }
+  function toggleSelectedDevice() {
+    if (selectedDevice) {
+      if (!canRemove) return;
+      const target = selectedDevice.id;
+      const expectedName = selectedDevice.name;
+      if (
+        !window.confirm(
+          `Remove ${expectedName} from TILES slot ${target}? A factory sound may return. Your local copy is retained. Stop playing before continuing.`,
+        )
+      )
+        return;
+      const epoch = connectionEpoch.current;
+      void task(async () => {
+        const { rows } = await readDeviceCatalog();
+        if (connectionEpoch.current !== epoch) return;
+        if (
+          !rows.some(
+            (row) =>
+              row.id === target &&
+              row.name === expectedName &&
+              row.type === "stored",
+          )
+        )
+          throw Error("Device sound changed; refresh and try again");
+        const backup = parseRecord(
+          await window.tiles.usb.command(`PRESET GET ${target}`, true),
+        );
+        if (connectionEpoch.current !== epoch) return;
+        if (name(backup) !== expectedName)
+          throw Error("Device sound changed; nothing removed");
+        download(backup);
+        const reply = await window.tiles.usb.command(`PRESET CLEAR ${target}`);
+        if (reply[0] !== "OK") throw Error(reply.join(" "));
+        await listDevice();
+        if (connectionEpoch.current === epoch) {
+          setDeviceSource(null);
+          setDeviceEngines({});
+          setStatus(
+            `Custom sound removed from slot ${target}. Local sounds are unchanged; any factory sound is restored.`,
+          );
+        }
+      });
+      return;
+    }
+    if (!canAdd) return;
+    const target = localSlot;
+    let record: Uint8Array;
+    try {
+      record = validate(p.slice());
+    } catch (error) {
+      setStatus(String(error));
+      return;
+    }
+    if (
+      !window.confirm(
+        `Add ${name(record)} to empty TILES slot ${target}? Stop playing before continuing.`,
+      )
+    )
+      return;
+    const epoch = connectionEpoch.current;
+    void task(async () => {
+      const { rows } = await readDeviceCatalog();
+      if (connectionEpoch.current !== epoch) return;
+      if (rows.some((row) => row.id === target))
+        throw Error("Device slot is occupied. Nothing overwritten.");
+      const put = window.tiles.usb.putPreset;
+      if (!put) throw Error("Binary preset IPC not installed");
+      await put(target, Array.from(record));
+      if (connectionEpoch.current !== epoch) return;
+      const check = parseRecord(
+        await window.tiles.usb.command(`PRESET GET ${target}`, true),
+      );
+      if (!check.every((byte, i) => byte === record[i]))
+        throw Error(
+          "Device readback differs; inspect the slot before retrying",
+        );
+      await listDevice();
+      if (connectionEpoch.current === epoch)
+        setStatus(
+          `Added and verified ${name(record)} on TILES slot ${target}.`,
+        );
+    });
+  }
+
+  const dial = (
+    label: string,
+    k: Common,
+    min: number,
+    max: number,
+    step: number,
+    unit = "",
+    audition = true,
+  ) => (
+    <Dial
+      key={k}
+      label={label}
+      value={f(p, k)}
+      min={min}
+      max={max}
+      step={step}
+      unit={unit}
+      preview={audition}
+      onChange={(v) => setP((prev) => setF(prev, k, v))}
+    />
+  );
+  const gd = (
+    label: string,
+    k: Grain,
+    min: number,
+    max: number,
+    step: number,
+    unit = "",
+    audition = true,
+  ) => (
+    <Dial
+      key={k}
+      label={label}
+      value={g(p, k)}
+      min={min}
+      max={max}
+      step={step}
+      unit={unit}
+      preview={audition}
+      onChange={(v) => setP((prev) => setG(prev, k, v))}
+    />
+  );
+  const xd = (
+    label: string,
+    k: Extra,
+    min: number,
+    max: number,
+    step: number,
+    audition = true,
+  ) => (
+    <Dial
+      key={k}
+      label={label}
+      value={x(p, k)}
+      min={min}
+      max={max}
+      step={step}
+      preview={audition}
+      onChange={(v) => setP((prev) => setX(prev, k, v))}
+    />
+  );
+  return (
+    <div className="sw-root tl-page">
+      <div className="sw-sound-toolbar">
+        <div className="sw-tabs tl-opts" aria-label="Synth engine">
+          {engines.map((n, i) => (
+            <button
+              key={n}
+              aria-pressed={engine === i}
+              onClick={() => selectEngine(i)}
+            >
+              {n}
+            </button>
+          ))}
+        </div>
+        <div className="sw-sound-actions">
+          {onReturnToDevice && soundSelection && (
+            <button type="button" onClick={onReturnToDevice}>
+              Back to device
+            </button>
+          )}
+          <input
+            aria-label="Sound name"
+            placeholder="Sound name"
+            maxLength={10}
+            value={name(p)}
+            onChange={(event) => setP((old) => rename(old, event.target.value))}
+          />
+          <button type="button" disabled={busy} onClick={startNewPreset}>
+            New Preset
+          </button>
+          <button
+            type="button"
+            className="sw-save-sound"
+            disabled={
+              busy ||
+              !localSlot ||
+              !name(p).trim() ||
+              (!localNew && !editingLocal) ||
+              (localNew && !!slotRecord(localSlot))
+            }
+            onClick={saveFromToolbar}
+          >
+            Save Sound
+          </button>
+          <button
+            type="button"
+            className="sw-device-action"
+            title={deviceActionHint}
+            disabled={selectedDevice ? !canRemove : !canAdd}
+            onClick={toggleSelectedDevice}
+          >
+            {selectedDevice ? "Remove from device" : "Add to device"}
+          </button>
+          <div className="sw-library-host" ref={libraryHost}>
+            <button
+              type="button"
+              className="sw-library-trigger"
+              ref={libraryTrigger}
+              aria-label="Sound library"
+              title="Sound library"
+              aria-expanded={libraryOpen}
+              aria-controls="sw-sound-library"
+              onClick={() => setLibraryOpen((open) => !open)}
+            >
+              <svg
+                viewBox="0 0 24 24"
+                width="22"
+                height="22"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+                aria-hidden="true"
+              >
+                <path d="M4 6h16M4 12h16M4 18h16" />
+              </svg>
+            </button>
+            {libraryOpen && (
+              <section
+                className="sw-library-popover"
+                id="sw-sound-library"
+                aria-label="Sound library"
+              >
+                <header>
+                  <strong>Sound library</strong>
+                  <button
+                    type="button"
+                    aria-label="Close sound library"
+                    onClick={() => {
+                      setLibraryOpen(false);
+                      libraryTrigger.current?.focus();
+                    }}
+                  >
+                    ×
+                  </button>
+                </header>
+                <input
+                  ref={librarySearch}
+                  type="search"
+                  aria-label="Search sounds"
+                  placeholder="Search sounds…"
+                  value={libraryQuery}
+                  onChange={(event) => setLibraryQuery(event.target.value)}
+                />
+                <div className="sw-library-filters">
+                  <label>
+                    Engine{" "}
+                    <select
+                      aria-label="Filter by synth engine"
+                      value={libraryEngine}
+                      disabled={busy || catalogLoading}
+                      onChange={(event) =>
+                        changeLibraryEngine(event.target.value)
+                      }
+                    >
+                      <option value="all">All engines</option>
+                      {engines.map((kind, i) => (
+                        <option key={kind} value={i}>
+                          {kind}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <button
+                    type="button"
+                    disabled={!connected || simulated || busy || catalogLoading}
+                    onClick={() => void task(listDevice)}
+                  >
+                    Refresh device
+                  </button>
+                </div>
+
+                <div className="sw-library-list">
+                  {visibleSounds.map((row) => {
+                    const chosen =
+                      row.source === "device"
+                        ? deviceSource?.id === row.id &&
+                          deviceSource.name === row.label
+                        : !localNew && !deviceSource && row.id === localSlot;
+                    return (
+                      <button
+                        type="button"
+                        key={`${row.source}:${row.id}`}
+                        className="sw-library-row"
+                        aria-current={chosen ? "true" : undefined}
+                        disabled={busy || catalogLoading}
+                        onClick={() => chooseLibraryRow(row)}
+                      >
+                        <span className="sw-library-index">
+                          {String(row.id).padStart(2, "0")}
+                        </span>
+                        <span className="sw-library-name">
+                          {row.label}
+                          <small>
+                            {engines[row.engine] ?? "Unknown engine"}
+                            {row.source === "device" ? " · Device only" : ""}
+                          </small>
+                        </span>
+                        {row.device ? (
+                          <span
+                            className="sw-library-check"
+                            title={
+                              row.device.type === "factory"
+                                ? "On TILES · factory sound"
+                                : "On TILES · stored sound"
+                            }
+                            aria-label="On TILES"
+                          >
+                            ✓
+                          </span>
+                        ) : (
+                          <span
+                            className="sw-library-check sw-library-unverified"
+                            title={
+                              realCatalog
+                                ? "Not matched on TILES"
+                                : "Device presence unknown"
+                            }
+                          >
+                            —
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                  {!visibleSounds.length && (
+                    <p className="sw-library-meta">No matching sounds.</p>
+                  )}
+                </div>
+              </section>
+            )}
+          </div>
+        </div>
+      </div>
+      <div className="sw-layout">
+        <div className="sw-main">
+          <Panel>
+            <div className="sw-inline">
+              {(engine === 0 || engine === 2) && (
+                <Select
+                  label=""
+                  value={p[14]}
+                  options={banks}
+                  onChange={(v) => setP((old) => byte(old, 14, v))}
+                />
+              )}
+            </div>
+            <SentiaSoundDisplay
+              record={p}
+              active={active}
+              analyser={
+                enabled && engine !== 3
+                  ? (preview.current?.analyser ?? null)
+                  : null
+              }
+              displayRef={soundDisplay}
+            />
+            {engine === 0 && (
+              <>
+                <div className="sw-knobs">
+                  {dial("Position", "wave", 0, 1, 0.01)}
+                  <Dial
+                    label="Unison"
+                    value={Math.max(1, p[15])}
+                    min={1}
+                    max={7}
+                    step={1}
+                    onChange={(v) => setP((old) => byte(old, 15, v))}
+                  />
+                  {dial("Detune", "detune", 0, 100, 1, "¢")}
+                  {dial("Width", "width", 0, 1, 0.01)}
+                  {xd("Sub", "sub", 0, 1, 0.01)}
+                  {xd("Noise", "noise", 0, 1, 0.01, false)}
+                  {dial("Drive", "drive", 0, 8, 0.01, "", false)}
+                  {dial("Fold", "fold", 0, 1, 0.01, "", false)}
+                </div>
+              </>
+            )}
+            {engine === 1 && (
+              <>
+                <div className="sw-inline">
+                  <Dial
+                    label="Algorithm"
+                    value={p[394] + 1}
+                    min={1}
+                    max={32}
+                    step={1}
+                    preview={false}
+                    onChange={(v) => setP((old) => byte(old, 394, v - 1))}
+                  />
+                  <Dial
+                    label="Feedback"
+                    value={p[395]}
+                    min={0}
+                    max={7}
+                    step={1}
+                    preview={false}
+                    onChange={(v) => setP((old) => byte(old, 395, v))}
+                  />
+                </div>
+                <div className="sw-operators">
+                  {Array.from({ length: 6 }, (_, i) => {
+                    const off = 260 + (5 - i) * 21;
+                    return (
+                      <div key={i}>
+                        <b>OP {i + 1}</b>
+                        <label>
+                          Output {i > 1 ? "†" : ""}{" "}
+                          <input
+                            type="range"
+                            min={0}
+                            max={99}
+                            value={p[off + 16]}
+                            onChange={(e) =>
+                              setP((old) =>
+                                byte(old, off + 16, +e.target.value),
+                              )
+                            }
+                          />
+                          {p[off + 16]}
+                        </label>
+                        <label>
+                          Coarse {i > 1 ? "†" : ""}{" "}
+                          <input
+                            type="number"
+                            min={0}
+                            max={31}
+                            value={p[off + 18]}
+                            onChange={(e) =>
+                              setP((old) =>
+                                byte(
+                                  old,
+                                  off + 18,
+                                  Math.max(0, Math.min(31, +e.target.value)),
+                                ),
+                              )
+                            }
+                          />
+                        </label>
+                        <label>
+                          Fine †{" "}
+                          <input
+                            type="number"
+                            min={0}
+                            max={99}
+                            value={p[off + 19]}
+                            onChange={(e) =>
+                              setP((old) =>
+                                byte(
+                                  old,
+                                  off + 19,
+                                  Math.max(0, Math.min(99, +e.target.value)),
+                                ),
+                              )
+                            }
+                          />
+                        </label>
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
+            )}
+            {engine === 2 && (
+              <>
+                <div className="sw-knobs">
+                  {gd("Size", "size", 15, 500, 1, " ms")}
+                  {gd("Density", "density", 2, 45, 1, "/s")}
+                  {gd("Spray", "spray", 0, 1, 0.01)}
+                  {gd("Scatter", "scatter", 0, 1200, 1, "¢")}
+                  {gd("Spread", "spread", 0, 1, 0.01)}
+                  {gd("Jitter", "jitter", 0, 1, 0.01, "", false)}
+                  {gd("Scan", "scan", -8, 8, 0.01, "", false)}
+                  {gd("Reverse", "reverse", 0, 1, 0.01, "", false)}
+                </div>
+                <Select
+                  label="Grain source †"
+                  value={p[188]}
+                  options={["Wavetable", "Tape / drum slot"]}
+                  onChange={(v) => setP((old) => byte(old, 188, v))}
+                />
+                {p[188] === 1 && (
+                  <Select
+                    label="Tape slot †"
+                    value={p[189]}
+                    options={Array.from(
+                      { length: 8 },
+                      (_, i) => `Drum ${i + 1}`,
+                    )}
+                    onChange={(v) => setP((old) => byte(old, 189, v))}
+                  />
+                )}
+              </>
+            )}
+            {engine === 3 && (
+              <>
+                <p className="sw-muted">
+                  Physical modelling preset. The shared display uses the real
+                  record; local Bowed audio is not yet implemented.
+                </p>
+                <Select
+                  label="Material"
+                  value={p[260]}
+                  options={["String", "Bar", "Glass"]}
+                  onChange={(v) => setP((old) => byte(old, 260, v))}
+                />
+                <div className="sw-knobs">
+                  <Dial
+                    label="Modes"
+                    value={p[261]}
+                    min={1}
+                    max={22}
+                    step={1}
+                    preview={false}
+                    onChange={(v) => setP((old) => byte(old, 261, v))}
+                  />
+                  {bowedFields
+                    .slice(0, 7)
+                    .map(({ key, label, min, max, step, unit }) => (
+                      <Dial
+                        key={key}
+                        label={label}
+                        value={bowedValue(p, key)}
+                        min={min}
+                        max={max}
+                        step={step}
+                        unit={unit}
+                        preview={false}
+                        onChange={(v) =>
+                          setP((old) => setBowedValue(old, key, v))
+                        }
+                      />
+                    ))}
+                </div>
+                <details>
+                  <summary>All bowed parameters</summary>
+                  <div className="sw-knobs">
+                    {bowedFields
+                      .slice(7)
+                      .map(({ key, label, min, max, step, unit }) => (
+                        <Dial
+                          key={key}
+                          label={label}
+                          value={bowedValue(p, key)}
+                          min={min}
+                          max={max}
+                          step={step}
+                          unit={unit}
+                          preview={false}
+                          onChange={(v) =>
+                            setP((old) => setBowedValue(old, key, v))
+                          }
+                        />
+                      ))}
+                  </div>
+                </details>
+              </>
+            )}
+          </Panel>
+          <div className="sw-pair">
+            <Panel
+              title="Filter"
+              tag={engine === 1 ? "WAVETABLE / GRAIN" : "VOICE"}
+            >
+              <Select
+                label="Type"
+                value={p[16]}
+                options={["LP 12", "BP 12", "HP 12", "Ladder 24 †"]}
+                onChange={(v) => setP((old) => byte(old, 16, v))}
+              />
+              <div className="sw-knobs">
+                {dial("Cutoff", "cutoff", 40, 20000, 10, " Hz")}
+                {dial("Resonance", "resonance", 0, 1, 0.01)}
+                {dial("Key track", "keyTrack", -1, 2, 0.01, "", false)}
+              </div>
+            </Panel>
+            <Panel title="Amp envelope" tag="ADSR">
+              <Env p={p} />
+              <div className="sw-knobs">
+                {dial("Attack", "attack", 0, 6000, 10, " ms")}
+                {dial("Decay", "decay", 0, 6000, 10, " ms")}
+                {dial("Sustain", "sustain", 0, 1, 0.01)}
+                {dial("Release", "release", 0, 6000, 10, " ms")}
+              </div>
+            </Panel>
+          </div>
+          <Panel title="Modulation & effects" tag="DEVICE PRESET FIELDS">
+            <div className="sw-knobs">
+              {dial("LFO rate", "lfoRate", 0, 30, 0.1, " Hz", false)}
+              {dial("Wave LFO", "waveLfo", -2, 2, 0.01, "", false)}
+              {dial("Reverb", "reverb", 0, 1, 0.01, "", false)}
+              {dial("Delay", "delay", 0, 1, 0.01, "", false)}
+              {dial("Chorus", "chorus", 0, 1, 0.01, "", false)}
+              {dial("FX drive", "fxDrive", 0, 1, 0.01, "", false)}
+              {dial("Crush", "crush", 0, 1, 0.01, "", false)}
+              {dial("Pump", "pump", 0, 1, 0.01, "", false)}
+            </div>
+            <button onClick={() => setAdvanced(!advanced)}>
+              {advanced ? "Hide advanced" : "Show advanced"}
+            </button>
+            {advanced && (
+              <>
+                <Env p={p} mod />
+                <div className="sw-knobs">
+                  {dial("Mod attack", "modAttack", 0, 6000, 10, " ms", false)}
+                  {dial("Mod decay", "modDecay", 0, 6000, 10, " ms", false)}
+                  {dial("Mod sustain", "modSustain", 0, 1, 0.01, "", false)}
+                  {dial("Mod release", "modRelease", 0, 6000, 10, " ms", false)}
+                  {xd("LFO 2 rate", "lfo2Rate", 0, 30, 0.1, false)}
+                  {dial("Glide", "glide", 0, 1000, 1, " ms", false)}
+                  {dial("Drift", "drift", 0, 100, 1, "¢", false)}
+                </div>
+                <Select
+                  label="Voice mode †"
+                  value={p[17]}
+                  options={["Poly", "Mono", "Legato"]}
+                  onChange={(v) => setP((old) => byte(old, 17, v))}
+                />
+              </>
+            )}
+          </Panel>
+          <FullPresetFields p={p} setP={setP} />
+        </div>
+        <aside className="sw-side">
+          <Panel title="Expression" tag="MPE / PATCH">
+            <div className="sw-knobs">
+              {dial("Velocity level", "velocityLevel", 0, 1, 0.01, "")}
+              {dial("Pressure level", "pressureLevel", 0, 2, 0.01, "")}
+              {dial("Pressure cutoff", "pressureOct", -8, 8, 0.1, " oct")}
+              {dial("Slide cutoff", "slideOct", -8, 8, 0.1, " oct", false)}
+              {dial(
+                "Pressure wave",
+                "wavePressure",
+                -2,
+                2,
+                0.01,
+                "",
+                engine === 0,
+              )}
+              {dial("Slide wave", "waveSlide", -2, 2, 0.01, "", false)}
+              {engine === 1 && (
+                <>
+                  <Dial
+                    label="FM pressure"
+                    value={fmDb(p, false)}
+                    min={0}
+                    max={24}
+                    step={0.1}
+                    unit=" dB"
+                    preview={false}
+                    onChange={(v) => setP((old) => setFmDb(old, false, v))}
+                  />
+                  <Dial
+                    label="FM slide"
+                    value={fmDb(p, true)}
+                    min={0}
+                    max={24}
+                    step={0.1}
+                    unit=" dB"
+                    preview={false}
+                    onChange={(v) => setP((old) => setFmDb(old, true, v))}
+                  />
+                </>
+              )}
+            </div>
+          </Panel>
+        </aside>
+      </div>
+    </div>
+  );
 }

@@ -19,6 +19,7 @@ type Props = {
   previewEnabled: boolean
   previewStarting: boolean
   onTogglePreview: () => void
+  onPanicPreview: () => void
   previewError: string
   standalonePreview: boolean
   onStandalonePreviewChange: (value: boolean) => void
@@ -30,12 +31,22 @@ type Props = {
   buttonStatus: string
 }
 
-export function HardwareAudioMonitor({ connected, onActiveChange, previewEnabled, previewStarting, onTogglePreview, previewError,
+export function HardwareAudioMonitor({ connected, onActiveChange, previewEnabled, previewStarting, onTogglePreview, onPanicPreview, previewError,
   standalonePreview, onStandalonePreviewChange, midiPorts, midiPortId, onMidiPortChange,
   midiError, mirrorStatus, buttonStatus }: Props) {
   // Keep the audio session mounted even when the floating controls are hidden.
   const panelId = useId()
-  const [panelOpen, setPanelOpen] = useState(false)
+  
+  const [synthAudioStatus, setSynthAudioStatus] = useState('')
+  useEffect(() => {
+    const receive = (event: Event) => {
+      const detail = (event as CustomEvent<unknown>).detail
+      if (typeof detail === 'string') setSynthAudioStatus(detail)
+    }
+    window.addEventListener('tiles:synth-audio-status', receive)
+    return () => window.removeEventListener('tiles:synth-audio-status', receive)
+  }, [])
+const [panelOpen, setPanelOpen] = useState(false)
   const [reportedMode, setReportedMode] = useState<string | null>(null)
   useEffect(() => {
     setReportedMode(null)
@@ -303,7 +314,9 @@ export function HardwareAudioMonitor({ connected, onActiveChange, previewEnabled
       </select>
     </label>}
     {(previewError || midiError) && <small role="alert" className="snt-hw-error">{previewError || midiError}</small>}
-    <small>Local MIDI preview follows the current workspace: the melodic preview in Device/Project or the draft sound in Synth (enable its patch audio to audition). Hardware monitoring and local MIDI playback are mutually exclusive.</small>
+    {synthAudioStatus && <small role="status">{synthAudioStatus}</small>}
+    {previewEnabled && <button type="button" onClick={onPanicPreview}>All notes off</button>}
+    <small>Local preview follows the current workspace. In Synth, enable preview here to audition the current draft using your computer keyboard or selected MIDI input. Bowed is visual-only for now; other local engines approximate the firmware. Hardware monitoring and local playback are mutually exclusive.</small>
     <div className="snt-hw-section-label">Simulator</div>
     <label className="snt-hw-monitor-heading">
       <span>Standalone control layout</span>

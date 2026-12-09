@@ -51,6 +51,11 @@ export function TilesAmbient() {
     if (!canvas) return
     const ctx = canvas.getContext('2d')
     if (!ctx) return
+    const palette = getComputedStyle(document.documentElement)
+    const ink = palette.getPropertyValue('--tl-ink-l').trim() || '#e6e9f6'
+    const peri = palette.getPropertyValue('--tl-peri').trim() || '#94abf9'
+    const rgb = (hex: string) => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16))
+    const pale = rgb(ink), blue = rgb(peri)
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
     let frame = 0
     let last = -Infinity
@@ -82,10 +87,13 @@ export function TilesAmbient() {
         const alpha = level * fade * 0.75
         if (alpha < 0.012) continue
         const x = (col - 0.5) * w / 6, y = (row + 0.5) * h / 5
-        const color = hue === null ? '207, 224, 255' : null
+        // Keep the moving color scene, but interpolate only between official
+        // ink-light and periwinkle. Magenta remains reserved for active LEDs.
+        const blend = hue === null ? 0.72 : clamp((hue - 220) / 65)
+        const color = pale.map((v, i) => Math.round(v + (blue[i] - v) * blend)).join(', ')
         const gradient = ctx.createRadialGradient(x, y, 0, x, y, radius)
-        gradient.addColorStop(0, color ? `rgba(${color}, ${alpha})` : `hsla(${hue}, 92%, 65%, ${alpha})`)
-        gradient.addColorStop(1, color ? `rgba(${color}, 0)` : `hsla(${hue}, 92%, 65%, 0)`)
+        gradient.addColorStop(0, `rgba(${color}, ${alpha})`)
+        gradient.addColorStop(1, `rgba(${color}, 0)`)
         ctx.fillStyle = gradient
         ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2)
       }

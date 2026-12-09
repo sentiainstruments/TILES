@@ -174,7 +174,25 @@ export function selectSlot(track:number,slot:number){const p=slotRecord(slot);if
 export function getEffects(track:number){return effects[track-1].slice()}
 export function setEffect(track:number,col:number,value:number){effects[track-1][col]=Math.max(0,Math.min(1,value))}
 export function effectValue(pad:number){return (3-Math.floor((pad-1)/6))/3}
-export function saveVirtualPreset(slot:number,p:Uint8Array){checkSlot(slot);saved.set(slot,validate(p.slice()));removed.delete(slot);persist()}
+export function saveVirtualPreset(slot: number, p: Uint8Array) {
+  checkSlot(slot);
+  const record = validate(p.slice());
+  const previous = saved.get(slot);
+  const wasRemoved = removed.has(slot);
+  if (typeof window !== "undefined" && typeof localStorage === "undefined") {
+    throw Error("Local storage is unavailable");
+  }
+  saved.set(slot, record);
+  removed.delete(slot);
+  try {
+    persist();
+  } catch (error) {
+    if (previous) saved.set(slot, previous);
+    else saved.delete(slot);
+    if (wasRemoved) removed.add(slot);
+    throw error;
+  }
+}
 export function makeSelection(track:number):SoundSelection|null{const slot=selectedSlot(track);let record=slotRecord(slot);if(!record)return null;getEffects(track).forEach((v,i)=>{record=setF(record!,fxKeys[i],v)});return {slot,track,record:record!,label:isSaved(slot)?'Local saved preset':exactFactory?'Factory preset · source snapshot':'Factory-inspired preview draft'}}
 for(let t=1;t<=4;t++)selectSlot(t,trackSlots[t-1])
 export function editSelection(track:number,slot:number):SoundSelection {const record=slotRecord(slot);if(!record)return newSelection(track,slot);return {slot,track,record,label:isSaved(slot)?'Local saved preset':exactFactory?'Factory preset · source snapshot':'Factory-inspired preview draft'}}
