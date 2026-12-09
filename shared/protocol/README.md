@@ -677,7 +677,7 @@ an FM sound keeps its DX7 voice:
 | 260 | 1 | material: 0 string, 1 bar, 2 glass |
 | 261 | 1 | modes, 1-22 (at most this many) |
 | 262 | 2 | 0 |
-| 264 | 76 | 19 floats: stiffness, position, position_slide, position_pressure, decay_s, brightness, force, force_pressure, speed, speed_pressure, noise, body_hz, body_res, body_mix, pulse, pulse_pressure, pulse_slide, attack_ms, release_ms |
+| 264 | 80 | 20 floats: stiffness, position, position_slide, position_pressure, decay_s, brightness, force, force_pressure, speed, speed_pressure, noise, body_hz, body_res, body_mix, pulse, pulse_pressure, pulse_slide, attack_ms, release_ms, force_slide (0 in a record written before it) |
 
 Of the wavetable fields it reads only level, velocity_level, glide_ms, the
 voice mode, cutoff_hz, pressure_oct and slide_oct (its tone filter) and
