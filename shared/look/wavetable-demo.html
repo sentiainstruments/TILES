@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Sentia look: choosing a wavetable</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Exo+2:wght@300;600&family=Sora:wght@300;400;500&display=swap">
+<link rel="stylesheet" href="look.css">
+<style>
+  html, body { margin: 0; min-height: 100%; background: var(--tl-ink); }
+  main { display: grid; gap: 18px; padding: 24px 32px 40px; min-height: 100vh; box-sizing: border-box; align-content: start; max-width: 1100px; margin: 0 auto; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 18px; flex-wrap: wrap; }
+  .said { font: 300 var(--tl-t-label) var(--tl-body); color: var(--tl-ink-2d); min-height: 1.4em; overflow-wrap: anywhere; }
+  input[type=file] { display: none; }
+</style>
+</head>
+<body>
+<!-- Choosing a wavetable, playable without TILES: the names (- and +, or click one), the
+     display sweeping through its frames, and a WAV imported in the page. -->
+<main class="tl-page">
+  <div class="row"><span class="tl-pic-name">wavetable</span><span class="tl-pic-name" id="kind"></span></div>
+  <div class="tl-screen"><canvas id="screen" role="img" aria-label="The wavetable's eight frames, a note sweeping through them"></canvas></div>
+  <div class="tl-browse">
+    <button class="tl-step" id="prev" aria-label="Previous wavetable"><svg viewBox="-2 -2 81.6 65.4" aria-hidden="true"><path d="M77.6 0H30.7A30.7 30.7 0 0 0 30.7 61.4H77.6Z"/><text x="44" y="42">-</text></svg></button>
+    <div class="tl-names" id="names" role="group" aria-label="Wavetable"></div>
+    <button class="tl-step" id="next" aria-label="Next wavetable"><svg viewBox="-2 -2 84.6 65.4" aria-hidden="true"><path d="M0 0H49.9A30.7 30.7 0 0 1 49.9 61.4H0Z"/><text x="36" y="42">+</text></svg></button>
+  </div>
+  <div class="row">
+    <div class="tl-opts"><button id="import">import a wav</button></div>
+    <span class="said" id="said"></span>
+  </div>
+  <input type="file" id="file" accept=".wav,audio/wav,audio/*">
+</main>
+<script type="module">
+  import { createDisplay, loadEngine, pictureOfWavetable } from "./index.js";
+  import { wavetableFromSamples, wavetablePutCommand, wavetableName } from "../protocol/wavetable.js";
+
+  /* As WAVETABLE BANKS lists them; imported ones join at 16 and up. */
+  const FACTORY = ["classic", "glass", "voice", "talk", "growl", "fold", "bits", "sweep", "organ", "neuro", "hard"];
+  const list = FACTORY.map((name, bank) => ({ bank, name, kind: "factory" }));
+  const lib = await loadEngine(new URL("tiles_engine.wasm", import.meta.url));
+  const display = createDisplay(document.getElementById("screen"));
+  display.start();
+  let at = 0;
+
+  function choose(i) {
+    at = (i + list.length) % list.length;
+    const w = list[at];
+    display.setPicture(pictureOfWavetable(lib, w.bank, w.bytes));
+    document.getElementById("kind").textContent = w.kind + " · " + w.bank;
+    document.getElementById("said").textContent = "SYNTH WAVETABLE 2 " + w.bank;
+    showNames();
+  }
+  /* Five names (as the site's sounds), the chosen one in the middle. */
+  const names = document.getElementById("names");
+  function showNames() {
+    const n = list.length, show = n >= 5 ? 5 : n % 2 ? n : n - 1, half = (show - 1) / 2;
+    names.innerHTML = "";
+    for (let k = -half; k <= half; k++) {
+      const i = (at + k + n) % n, b = document.createElement("button");
+      b.textContent = list[i].name;
+      if (k === 0) b.setAttribute("aria-current", "true");
+      b.onclick = () => choose(i);
+      names.appendChild(b);
+    }
+  }
+  choose(0);
+  document.getElementById("prev").onclick = () => choose(at - 1);
+  document.getElementById("next").onclick = () => choose(at + 1);
+
+  /* A held note sweeping through the frames, slowly, as pressure would. */
+  display.press("sweep", 0);
+  (function sweep() { display.move("sweep", 0.5 - 0.5 * Math.cos(performance.now() / 1000 * 2 * Math.PI / 6)); requestAnimationFrame(sweep); })();
+
+  /* Import: the WAV decoded here, converted as TILES wants it, shown; the app would send it. */
+  const file = document.getElementById("file");
+  document.getElementById("import").onclick = () => file.click();
+  file.onchange = async () => {
+    const f = file.files[0];
+    if (!f) return;
+    try {
+      const audio = await new AudioContext().decodeAudioData(await f.arrayBuffer());
+      const mono = new Float32Array(audio.length);
+      for (let c = 0; c < audio.numberOfChannels; c++) audio.getChannelData(c).forEach((v, i) => { mono[i] += v / audio.numberOfChannels; });
+      const bytes = wavetableFromSamples(mono);
+      const bank = 16 + list.filter((w) => w.kind === "imported").length;
+      list.push({ bank, name: wavetableName(f.name.replace(/\.[^.]+$/, "")).toLowerCase(), kind: "imported", bytes });
+      choose(list.length - 1);
+      document.getElementById("said").textContent = wavetablePutCommand(bank - 15, f.name.replace(/\.[^.]+$/, ""), bytes) + "  (then the 16,384 bytes)";
+    } catch (err) {
+      document.getElementById("said").textContent = String(err.message || err);
+    }
+    file.value = "";
+  };
+</script>
+</body>
+</html>

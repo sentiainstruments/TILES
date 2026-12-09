@@ -11,10 +11,17 @@ types. Owner: Mats2000. The companion app uses it so it looks like the site.
 | `display.js` | The display: a sound as lines of light in depth, each engine its own picture (wavetable frames, FM operators, grains, a bowed string's modes), the camera swaying and nodding, the sound itself as the magenta line in front. |
 | `pictures.js` | What the display draws for a sound, from TILES's own engine: a factory slot, or any sound's preset record (`PRESET GET`). |
 | `face.js` | TILES's face from the footprint: the six keys and 24 pads, root pads glowing, pressed pads filling with a ring going out, lit keys. One `MIRROR KEYS` line drives it. |
-| `knob.js` | The console dial: a thin ring, one magenta arc to the value, the value inside. |
+| `knob.js` | The console dial: a thin ring, one magenta arc of light to the value (sharp at the value, softer toward the start), a solid dot at its end, the value inside. Use it for every dial in the app. |
+| `lfo.js` | The LFO: a dot pulsing with its value, its shape drawn as it plays with a tail that spreads and fades (TILES's shapes, rate, sync, delay, depth). |
+| `envelope.js` | An envelope: its shape as a line of light; while a note plays a dot rides it, the way it came glowing behind it; let go, it rides the release. |
+| `filter.js` | A filter: TILES's own responses (low-, band-, high-pass, ladder) as a line of light, a dot at the cutoff, afterimages as it moves with expression. |
+| `curve.js` | A response curve: the line, its two points to drag; a strike drops onto it and rings out, a held touch rides it. |
+| `light.js` | What the pictures share: glowing lines, tails, solid dots, the frame loop. |
 | `index.js`, `index.d.ts` | Everything from one import, with types. |
 | `tiles_engine.wasm` | TILES's sound engine as WebAssembly (`tools/web_engine`), here for the pictures. |
 | `demo.html` | Every piece working, without TILES. |
+| `synth-demo.html` | The synth's pictures and dials together: hold "note", slide up for pressure. |
+| `wavetable-demo.html` | Choosing a wavetable: the names, the display sweeping its frames, importing a WAV (needs `../protocol/` beside it, as in the repo). |
 
 ## See it
 
@@ -105,7 +112,24 @@ press the pads (slide up for pressure), turn the dials.
      for any 0-1 control; `knob.set(v)` when TILES moves it (it lights
      without calling `onInput`).
 
-6. **Other pieces in the look:** small options (`.tl-opts` buttons with
+6. **The synth screen** (`synth-demo.html` shows them wired together):
+   - Each picture is a `<canvas>` in a `.tl-lfo`, `.tl-env`, `.tl-filter`
+     or `.tl-curve` (add `.tl-wide` for a full-width one); `create...()`
+     then `start()`. Feed them the preset's values (`set({...})`); from
+     TILES's MIDI: a note on is `env.noteOn()` and `lfo.retrigger()`, its
+     velocity `curve.strike(v / 127)`, channel pressure
+     `curve.follow(p / 127)` and `filter.moveBy(octaves)`, note off
+     `env.noteOff()`.
+   - Every dial is `createKnob()`, not the app's own.
+   - **Wavetables:** `WAVETABLE BANKS` gives the list for a names row
+     (`.tl-browse`); show the chosen one with
+     `display.setPicture(pictureOfWavetable(lib, bank, bytes))` (`bytes`
+     from `WAVETABLE GET` for an imported one); try it on with
+     `SYNTH WAVETABLE <track> <bank>`, keep it in the preset's byte 14.
+     Import with `../protocol/wavetable.js`
+     (`shared/protocol/README.md`, "Wavetables").
+
+7. **Other pieces in the look:** small options (`.tl-opts` buttons with
    `aria-pressed`), the big row of names (`.tl-browse` with `.tl-names`
    buttons, `aria-current` on the chosen one, between two `.tl-step`
    keys). `demo.html` has their markup to copy.
