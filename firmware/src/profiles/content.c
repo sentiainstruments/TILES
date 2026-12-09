@@ -2,6 +2,7 @@
 
 #include "flash_staging.h"
 
+#include "menu_order.h"
 #include "note_map.h"
 
 #include <string.h>
@@ -145,6 +146,34 @@ static void apply_scales(void) {
     }
 }
 
+/* A menu record's order, if it's intact and valid. */
+static bool menu_record(uint8_t menu, uint8_t *out, uint16_t n) {
+    int32_t pos = find_record(TILES_CONTENT_TYPE_MENU, menu);
+    if (pos < 0 || get_u16(&s_blob[pos + 2]) != 2u + n) {
+        return false;
+    }
+    const uint8_t *body = &s_blob[pos + RECORD_HEADER];
+    if (body[0] != 1u || body[1] != (uint8_t)n) {
+        return false;
+    }
+    memcpy(out, &body[2], n);
+    return true;
+}
+
+/* Pushes both menus' orders into menu_order; no record (or a damaged one):
+ * the default. */
+static void apply_menus(void) {
+    uint8_t modes[TILES_MENU_ORDER_PADS], sounds[TILES_MENU_ORDER_SOUNDS];
+    if (!menu_record(TILES_CONTENT_MENU_MODES, modes, sizeof(modes)) || !tiles_menu_order_modes_valid(modes)) {
+        tiles_menu_order_default_modes(modes);
+    }
+    if (!menu_record(TILES_CONTENT_MENU_SOUNDS, sounds, sizeof(sounds)) || !tiles_menu_order_sounds_valid(sounds)) {
+        tiles_menu_order_default_sounds(sounds);
+    }
+    (void)tiles_menu_order_set_modes(modes);
+    (void)tiles_menu_order_set_sounds(sounds);
+}
+
 void tiles_content_init(const tiles_kv_ops_t *ops) {
     s_len = 0u;
     s_newer_format = false;
@@ -162,6 +191,7 @@ void tiles_content_init(const tiles_kv_ops_t *ops) {
         }
     }
     apply_scales();
+    apply_menus();
 }
 
 /* Writes work()[0..len) as the new store, then makes it current. */
@@ -176,6 +206,7 @@ static tiles_content_result_t commit(uint16_t len) {
     s_len = len;
     s_newer_format = false;
     apply_scales();
+    apply_menus();
     return TILES_CONTENT_OK;
 }
 
@@ -244,6 +275,49 @@ bool tiles_content_get_scale(uint8_t slot, tiles_content_scale_t *out) {
         return false;
     }
     return decode_scale(slot, &s_blob[pos + RECORD_HEADER], get_u16(&s_blob[pos + 2]), out);
+}
+
+tiles_content_result_t tiles_content_put_menu(uint8_t menu, const uint8_t *order) {
+    uint16_t n = menu == TILES_CONTENT_MENU_MODES ? TILES_MENU_ORDER_PADS
+                 : menu == TILES_CONTENT_MENU_SOUNDS ? TILES_MENU_ORDER_SOUNDS
+                                                     : 0u;
+    if (n == 0u) {
+        return TILES_CONTENT_BAD_SLOT;
+    }
+    if (order == NULL || (n == TILES_MENU_ORDER_PADS ? !tiles_menu_order_modes_valid(order)
+                                                     : !tiles_menu_order_sounds_valid(order))) {
+        return TILES_CONTENT_BAD_ORDER;
+    }
+    if (s_newer_format) {
+        return TILES_CONTENT_NEWER_FORMAT;
+    }
+    if (!s_storage) {
+        return TILES_CONTENT_NO_STORAGE;
+    }
+    uint8_t standard[TILES_MENU_ORDER_SOUNDS];
+    if (n == TILES_MENU_ORDER_PADS) {
+        tiles_menu_order_default_modes(standard);
+    } else {
+        tiles_menu_order_default_sounds(standard);
+    }
+    uint16_t len = copy_without(TILES_CONTENT_TYPE_MENU, menu);
+    if (memcmp(order, standard, n) == 0) {
+        if (find_record(TILES_CONTENT_TYPE_MENU, menu) < 0) {
+            return TILES_CONTENT_OK; /* already the default: no flash write */
+        }
+        return commit(len);
+    }
+    if ((uint32_t)len + RECORD_HEADER + 2u + n > TILES_KV_MAX_PAYLOAD) {
+        return TILES_CONTENT_FULL;
+    }
+    uint8_t *w = work();
+    w[len] = TILES_CONTENT_TYPE_MENU;
+    w[len + 1u] = menu;
+    put_u16(&w[len + 2u], (uint16_t)(2u + n));
+    w[len + RECORD_HEADER] = 1u;
+    w[len + RECORD_HEADER + 1u] = (uint8_t)n;
+    memcpy(&w[len + RECORD_HEADER + 2u], order, n);
+    return commit((uint16_t)(len + RECORD_HEADER + 2u + n));
 }
 
 tiles_content_result_t tiles_content_clear(void) {

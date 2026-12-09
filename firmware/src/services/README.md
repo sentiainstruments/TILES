@@ -56,6 +56,7 @@ before re-tuning a constant or reviving an approach that was dropped.
 | `lighting` | Pad LEDs and underglow; power-derived brightness ceiling; idle colors by note role; indicator priority on the underglow; on touched pads, every mode: hue turns toward Sentia blue with pressure, brightness swells down with bend; LED intensity (Feel menu row 4) scales pads, underglow and button LEDs. |
 | `standby` | Screensaver animations and deep sleep; circle holds. |
 | `sound_menu` | Standalone mode's sound and effects menus on the diamond (see "Sound menus"). |
+| `menu_order` | Where each mode sits on the mode menu and each sound on the sound menu's pages: an order the companion app changes (`MENU` over USB), saved in the content store, so neither is tied to a pad. A mode keeps its name, a sound its preset slot; only the place moves. Tested on the computer (`test/test_menu_order.c`). |
 | `deck`, `deck_core` | Standalone's home, the Deck: a tape recorder of four synth tracks and a drum track (see "The Deck"). The tapes, their playback (launches on the bar, the steps' stop and play on thirty-seconds) and the takes are `deck_core` (no hardware; tested); the board side, screens, keys, saving, is `deck`. |
 | `show_link` | Show takeover: a computer's light show (Show Control) streams the music as SysEx and, while it does, owns every LED (see "Show link"). |
 | `boot_sequence` | Power-on animation (+ a Hall baseline recapture); its last pulse shows the device mode, and triangle during it switches it. |
@@ -67,7 +68,10 @@ before re-tuning a constant or reviving an approach that was dropped.
 ## Modes and keys
 
 Triangle opens the mode menu: one column per family, the first of each on
-row 1, each mode in its menu colour (`MENU_SLOTS` in `op_mode.c`).
+row 1, each mode in its menu colour (`MENU_SLOTS` in `op_mode.c`). That's
+the order TILES ships with: the companion app can put any mode on any pad,
+or take it off the menu (`menu_order`, `MENU MODES`); melodic always stays,
+the way back. The table is the default.
 
 | Column | Modes |
 |---|---|
@@ -242,7 +246,10 @@ circle + "-"/"+" step through the tracks (in the effects menu "-"/"+"
 alone), the underglow in the track's sequencer lane colour. No DAW
 transport here.
 
-- **Sounds:** the 96 preset slots (`../audio/presets.h`), 24 a page,
+- **Sounds:** the 96 preset slots (`../audio/presets.h`), 24 a page, in
+  the order the companion app sets (`menu_order`, `MENU SOUNDS`); a sound
+  keeps its home page's colour and its role's preview note wherever it
+  sits. By default slot by slot,
   row by row, a role a row, top to bottom: basses, plucks and leads,
   pads, bells and keys. Page 1: acid, reese, wobble, sub, solid, rumble /
   pluck, lead, stab, hoover, tine, super / haze, air, choir, cloud, dust,

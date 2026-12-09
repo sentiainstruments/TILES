@@ -150,8 +150,12 @@ cc -std=c11 -Wall -Wextra -Wpedantic -Isrc/profiles -Isrc/storage test/test_sett
 /tmp/sentia_tiles_test_settings
 
 # Content store (custom scales) on its own simulated flash region, into the real note map.
-cc -std=c11 -Wall -Wextra -Wpedantic -Itest/stubs -Isrc/storage -Isrc/services -Isrc/board -Isrc/profiles test/test_content.c src/profiles/content.c src/storage/kv_store.c src/storage/flash_staging.c src/services/note_map.c src/board/pad_config.c -o /tmp/sentia_tiles_test_content
+cc -std=c11 -Wall -Wextra -Wpedantic -Itest/stubs -Isrc/storage -Isrc/services -Isrc/board -Isrc/profiles test/test_content.c src/profiles/content.c src/storage/kv_store.c src/storage/flash_staging.c src/services/note_map.c src/services/menu_order.c src/board/pad_config.c -o /tmp/sentia_tiles_test_content
 /tmp/sentia_tiles_test_content
+
+# The menus' order (where each mode and sound sits) and its record in the content store.
+cc -std=c11 -Wall -Wextra -Wpedantic -Itest/stubs -Isrc/storage -Isrc/services -Isrc/board -Isrc/profiles test/test_menu_order.c src/profiles/content.c src/storage/kv_store.c src/storage/flash_staging.c src/services/note_map.c src/services/menu_order.c src/board/pad_config.c -o /tmp/sentia_tiles_test_menu_order
+/tmp/sentia_tiles_test_menu_order
 
 cc -std=c11 -Wall -Wextra -Wpedantic -Isrc/midi test/test_identity.c -o /tmp/sentia_tiles_test_identity
 /tmp/sentia_tiles_test_identity

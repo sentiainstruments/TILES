@@ -6,6 +6,7 @@
 #include "hall.h"
 #include "haptics.h"
 #include "lighting.h"
+#include "menu_order.h"
 #include "midi_channels.h"
 #include "presets.h"
 #include "touch.h"
@@ -31,10 +32,11 @@
 /* After a page change the top row shows its number this long. */
 #define PAGE_FLASH_MS 500u
 
-/* The page's preset slots row by row (presets.h): a role a row, top to
- * bottom (basses, plucks and leads, pads, bells); the preview note suits
- * the role. Each page its own colour family, a shade a row, so the page
- * shows at a glance. First guesses. */
+/* A preset slot's home is its page and row (presets.h): a role a row, top
+ * to bottom (basses, plucks and leads, pads, bells); the preview note suits
+ * the role. Each home page its own colour family, a shade a row. A sound
+ * keeps its home's colour and note wherever the menu's order puts it
+ * (menu_order.h). First guesses. */
 static const float k_page_rgb[PAGES][ROWS][3] = {
     {{1.0f, 0.0f, 0.45f}, {1.0f, 0.3f, 0.65f}, {0.6f, 0.1f, 1.0f}, {0.85f, 0.55f, 1.0f}}, /* magenta */
     {{0.0f, 0.15f, 1.0f}, {0.0f, 0.55f, 1.0f}, {0.0f, 0.9f, 0.85f}, {0.55f, 0.85f, 1.0f}}, /* blue */
@@ -90,19 +92,27 @@ static void preview_off(void) {
     }
 }
 
-/* The page's slots, a row a role (presets.h). */
+/* The page's sounds, by the menu's order (menu_order.h). */
 static bool load_page(uint8_t page) {
     bool any = false;
+    const uint8_t *order = tiles_menu_order_sounds();
     for (uint32_t r = 0; r < ROWS; r++) {
         for (uint32_t c = 0; c < COLS; c++) {
-            char name[TILES_PRESET_NAME_MAX + 1u];
-            uint8_t slot = (uint8_t)(page * ROWS * COLS + r * COLS + c);
-            tiles_preset_name(slot, name);
+            char name[TILES_PRESET_NAME_MAX + 1u] = "";
+            uint8_t slot = order[page * ROWS * COLS + r * COLS + c];
+            if (slot != TILES_MENU_ORDER_EMPTY) {
+                tiles_preset_name(slot, name);
+            }
             s_patch_at[r][c] = name[0] != '\0' ? (int16_t)slot : -1;
             any |= name[0] != '\0';
         }
     }
     return any;
+}
+
+/* A slot's home colour (its home page's family, its row's shade). */
+static const float *home_rgb(uint8_t slot) {
+    return k_page_rgb[(slot / (ROWS * COLS)) % PAGES][(slot % (ROWS * COLS)) / COLS];
 }
 
 /* The track's sound, its effects, and the page its sound is on. */
@@ -112,7 +122,8 @@ static void load_track(void) {
         s_fx[c] = tiles_audio_engine_fx(s_track, k_fx_param[c]);
         s_fx_sent_ms[c] = 0u;
     }
-    s_page = s_patch < TILES_PRESET_SLOTS ? (uint8_t)(s_patch / (ROWS * COLS)) : 0u;
+    uint8_t at = s_patch < TILES_PRESET_SLOTS ? tiles_menu_order_sound_position(s_patch) : TILES_MENU_ORDER_EMPTY;
+    s_page = at != TILES_MENU_ORDER_EMPTY ? (uint8_t)(at / (ROWS * COLS)) : 0u;
     (void)load_page(s_page);
 }
 
@@ -185,7 +196,7 @@ static void pick_sound(uint32_t row, uint32_t col, uint32_t now_ms) {
         }
         s_patch = (uint8_t)p;
     }
-    s_preview_note = k_row_preview[row];
+    s_preview_note = k_row_preview[((uint8_t)p % (ROWS * COLS)) / COLS]; /* its role's note */
     s_preview_wait = true;
     s_preview_until = now_ms + PREVIEW_WAIT_MS;
 }
@@ -287,7 +298,7 @@ static void render(void) {
                 level = col <= s_page ? 1.0f : 0.0f;
             } else {
                 int16_t p = s_patch_at[row][col];
-                rgb = k_page_rgb[s_page][row];
+                rgb = p < 0 ? k_page_rgb[s_page][row] : home_rgb((uint8_t)p);
                 level = p < 0 ? 0.0f : (uint8_t)p == s_patch ? 1.0f : DIM;
             }
             px[0] = rgb[0] * level;

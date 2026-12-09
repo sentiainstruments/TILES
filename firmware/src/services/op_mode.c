@@ -25,6 +25,7 @@
 #include "midi_clock.h"
 #include "midi_in.h"
 #include "midi_channels.h"
+#include "menu_order.h"
 #include "midi_out.h"
 #include "note_map.h"
 #include "octave_control.h"
@@ -112,8 +113,10 @@ static void part_note_off(uint8_t channel, uint8_t note, uint8_t release_velocit
 }
 
 
-/* The mode menu, one column per family (README, "Modes and keys"). A mode's
- * underglow and resting pads are its menu colour. A new mode is a row here. */
+/* The mode menu (README, "Modes and keys"): its modes and colours here,
+ * their pads menu_order's, which the companion app can rearrange. A mode's
+ * underglow and resting pads are its menu colour. A new mode is a row here
+ * and an item in menu_order.h. */
 /* play_state's saved mode numbers past the drum mode: Volca (drum mode with
  * its flag) and Harmony. Fixed: they're in flash. */
 #define OP_PLAY_STATE_VOLCA 7u
@@ -1259,7 +1262,7 @@ static void menu_exit(void) {
 }
 
 typedef struct {
-    uint8_t row, col;
+    uint8_t item; /* tiles_menu_item_t: its place is menu_order's; EMPTY: not on the menu */
     tiles_op_mode_t mode;
     bool volca;   /* drum mode's Volca routing (drum_seq.h) */
     int8_t entry; /* tiles_op_mode_menu_entry_t, or -1: always on (melodic) */
@@ -1267,31 +1270,34 @@ typedef struct {
     uint8_t drums; /* standalone's drum track instruments: 1 the sampler, 2 the drum machine */
 } menu_slot_t;
 
+#define NOT_ON_MENU TILES_MENU_ORDER_EMPTY
 static const menu_slot_t MENU_SLOTS[] = {
-    {1u, 1u, OP_MODE_MELODIC, false, -1, OP_MENU_MELODIC_R, OP_MENU_MELODIC_G, OP_MENU_MELODIC_B},
-    {2u, 1u, OP_MODE_CHORD, false, TILES_MENU_DUET, OP_MENU_CHORD_R, OP_MENU_CHORD_G, OP_MENU_CHORD_B},
-    {3u, 1u, OP_MODE_GUITAR, false, TILES_MENU_BASS, OP_MENU_GUITAR_R, OP_MENU_GUITAR_G, OP_MENU_GUITAR_B},
-    {1u, 2u, OP_MODE_DECK, false, -1, TILES_DECK_COLOR_R, TILES_DECK_COLOR_G, TILES_DECK_COLOR_B},
+    {TILES_MENU_ITEM_MELODIC, OP_MODE_MELODIC, false, -1, OP_MENU_MELODIC_R, OP_MENU_MELODIC_G, OP_MENU_MELODIC_B},
+    {TILES_MENU_ITEM_DUET, OP_MODE_CHORD, false, TILES_MENU_DUET, OP_MENU_CHORD_R, OP_MENU_CHORD_G, OP_MENU_CHORD_B},
+    {TILES_MENU_ITEM_BASS, OP_MODE_GUITAR, false, TILES_MENU_BASS, OP_MENU_GUITAR_R, OP_MENU_GUITAR_G, OP_MENU_GUITAR_B},
+    {NOT_ON_MENU, OP_MODE_DECK, false, -1, TILES_DECK_COLOR_R, TILES_DECK_COLOR_G, TILES_DECK_COLOR_B},
     /* Standalone's drum track, its two instruments: the Deck's drum pads on each. */
-    {2u, 2u, OP_MODE_DECK, false, -1, TILES_DRUM_SEQ_COLOR_R, TILES_DRUM_SEQ_COLOR_G, TILES_DRUM_SEQ_COLOR_B, 1u},
-    {3u, 2u, OP_MODE_DECK, false, -1, 1.0f, 0.62f, 0.0f, 2u}, /* amber: the drum machine */
-    {1u, 2u, OP_MODE_SEQUENCER, false, TILES_MENU_SEQUENCER, OP_MENU_SEQUENCER_R, OP_MENU_SEQUENCER_G,
-     OP_MENU_SEQUENCER_B},
-    {2u, 2u, OP_MODE_DRUM, false, TILES_MENU_DRUMS, TILES_DRUM_SEQ_COLOR_R, TILES_DRUM_SEQ_COLOR_G,
+    {NOT_ON_MENU, OP_MODE_DECK, false, -1, TILES_DRUM_SEQ_COLOR_R, TILES_DRUM_SEQ_COLOR_G, TILES_DRUM_SEQ_COLOR_B, 1u},
+    {NOT_ON_MENU, OP_MODE_DECK, false, -1, 1.0f, 0.62f, 0.0f, 2u}, /* amber: the drum machine */
+    {TILES_MENU_ITEM_SEQUENCER, OP_MODE_SEQUENCER, false, TILES_MENU_SEQUENCER, OP_MENU_SEQUENCER_R,
+     OP_MENU_SEQUENCER_G, OP_MENU_SEQUENCER_B},
+    {TILES_MENU_ITEM_DRUMS, OP_MODE_DRUM, false, TILES_MENU_DRUMS, TILES_DRUM_SEQ_COLOR_R, TILES_DRUM_SEQ_COLOR_G,
      TILES_DRUM_SEQ_COLOR_B},
-    {1u, 3u, OP_MODE_HARMONY, false, TILES_MENU_PRISM, TILES_HARMONY_COLOR_R, TILES_HARMONY_COLOR_G,
+    {TILES_MENU_ITEM_PRISM, OP_MODE_HARMONY, false, TILES_MENU_PRISM, TILES_HARMONY_COLOR_R, TILES_HARMONY_COLOR_G,
      TILES_HARMONY_COLOR_B},
-    {1u, 4u, OP_MODE_SCENE_LAUNCH, false, TILES_MENU_ABLETON, OP_MENU_SCENE_LAUNCH_R, OP_MENU_SCENE_LAUNCH_G,
-     OP_MENU_SCENE_LAUNCH_B},
-    {2u, 4u, OP_MODE_DRUM, true, TILES_MENU_VOLCA, TILES_VOLCA_COLOR_R, TILES_VOLCA_COLOR_G, TILES_VOLCA_COLOR_B},
-    {1u, 5u, OP_MODE_BOUNCE, false, TILES_MENU_BOUNCE, TILES_BOUNCE_COLOR_R, TILES_BOUNCE_COLOR_G,
+    {TILES_MENU_ITEM_ABLETON, OP_MODE_SCENE_LAUNCH, false, TILES_MENU_ABLETON, OP_MENU_SCENE_LAUNCH_R,
+     OP_MENU_SCENE_LAUNCH_G, OP_MENU_SCENE_LAUNCH_B},
+    {TILES_MENU_ITEM_VOLCA, OP_MODE_DRUM, true, TILES_MENU_VOLCA, TILES_VOLCA_COLOR_R, TILES_VOLCA_COLOR_G,
+     TILES_VOLCA_COLOR_B},
+    {TILES_MENU_ITEM_BOUNCE, OP_MODE_BOUNCE, false, TILES_MENU_BOUNCE, TILES_BOUNCE_COLOR_R, TILES_BOUNCE_COLOR_G,
      TILES_BOUNCE_COLOR_B},
-    {2u, 5u, OP_MODE_CRADLE, false, TILES_MENU_CRADLE, TILES_CRADLE_COLOR_R, TILES_CRADLE_COLOR_G,
+    {TILES_MENU_ITEM_CRADLE, OP_MODE_CRADLE, false, TILES_MENU_CRADLE, TILES_CRADLE_COLOR_R, TILES_CRADLE_COLOR_G,
      TILES_CRADLE_COLOR_B},
-    {3u, 5u, OP_MODE_SAND, false, TILES_MENU_SAND, TILES_SAND_COLOR_R, TILES_SAND_COLOR_G, TILES_SAND_COLOR_B},
-    {1u, 6u, OP_MODE_RIPPLES, false, TILES_MENU_RIPPLES, TILES_RIPPLES_COLOR_R, TILES_RIPPLES_COLOR_G,
-     TILES_RIPPLES_COLOR_B},
-    {2u, 6u, OP_MODE_ORBITS, false, TILES_MENU_ORBITS, TILES_ORBITS_COLOR_R, TILES_ORBITS_COLOR_G,
+    {TILES_MENU_ITEM_SAND, OP_MODE_SAND, false, TILES_MENU_SAND, TILES_SAND_COLOR_R, TILES_SAND_COLOR_G,
+     TILES_SAND_COLOR_B},
+    {TILES_MENU_ITEM_RIPPLES, OP_MODE_RIPPLES, false, TILES_MENU_RIPPLES, TILES_RIPPLES_COLOR_R,
+     TILES_RIPPLES_COLOR_G, TILES_RIPPLES_COLOR_B},
+    {TILES_MENU_ITEM_ORBITS, OP_MODE_ORBITS, false, TILES_MENU_ORBITS, TILES_ORBITS_COLOR_R, TILES_ORBITS_COLOR_G,
      TILES_ORBITS_COLOR_B},
 };
 #define MENU_SLOT_COUNT (sizeof(MENU_SLOTS) / sizeof(MENU_SLOTS[0]))
@@ -1320,9 +1326,12 @@ static bool slot_enabled(const menu_slot_t *slot) {
     return slot_in_device_mode(slot) && (slot->entry < 0 || s_menu_entry_enabled[slot->entry]);
 }
 
+/* The mode on a menu pad, by the menu's order (menu_order.h), if this
+ * device mode has it. */
 static const menu_slot_t *slot_at(uint8_t row, uint8_t col) {
-    for (size_t i = 0; i < MENU_SLOT_COUNT; i++) {
-        if (MENU_SLOTS[i].row == row && MENU_SLOTS[i].col == col && slot_in_device_mode(&MENU_SLOTS[i])) {
+    uint8_t item = tiles_menu_order_modes()[board_pad_for_row_col(row, col) - 1u];
+    for (size_t i = 0; item != NOT_ON_MENU && i < MENU_SLOT_COUNT; i++) {
+        if (MENU_SLOTS[i].item == item && slot_in_device_mode(&MENU_SLOTS[i])) {
             return &MENU_SLOTS[i];
         }
     }

@@ -5,8 +5,10 @@
  * in a two-slot kv_store region, records of:
  *   u8 type, u8 slot, u16 len, body   (little-endian)
  * Unknown types are kept as-is. Scale body: u16 version, u8 count, count x
- * i8 interval, then name, pack, item (u8 length + bytes). Every change is
- * saved before it's applied, so "OK" means saved. Tested natively. */
+ * i8 interval, then name, pack, item (u8 length + bytes). Menu body (the
+ * order of the mode menu or the sound menu, services/menu_order.h): u8
+ * version, u8 count, count x u8. Every change is saved before it's
+ * applied, so "OK" means saved. Tested natively. */
 
 #include "kv_store.h"
 
@@ -17,6 +19,9 @@
 #define TILES_CONTENT_BLOB_VERSION 1u
 
 #define TILES_CONTENT_TYPE_SCALE 1u
+#define TILES_CONTENT_TYPE_MENU 2u
+#define TILES_CONTENT_MENU_MODES 1u  /* the menu record's slot: the mode menu */
+#define TILES_CONTENT_MENU_SOUNDS 2u /* the sound menu */
 
 /* Name, pack and item: 1-16 printable ASCII characters, no spaces (the
  * vendor protocol is space-separated; an app shows '_' as a space if it
@@ -42,6 +47,7 @@ typedef enum {
     TILES_CONTENT_NEWER_FORMAT,  /* flash holds a newer firmware's blob: read-only until CLEAR */
     TILES_CONTENT_NO_STORAGE,    /* no flash region (image overlaps it): changes refused */
     TILES_CONTENT_SAVE_FAILED,   /* the kv write failed; see tiles_content_get_info().kv.last_result */
+    TILES_CONTENT_BAD_ORDER,     /* a menu order that isn't valid (menu_order.h) */
 } tiles_content_result_t;
 
 typedef struct {
@@ -67,6 +73,11 @@ tiles_content_result_t tiles_content_delete_scale(uint8_t slot);
 
 /* Copies slot 1-9 into `out`; false if empty. */
 bool tiles_content_get_scale(uint8_t slot, tiles_content_scale_t *out);
+
+/* Saves then applies a menu's order (TILES_CONTENT_MENU_*): its
+ * TILES_MENU_ORDER_PADS or TILES_MENU_ORDER_SOUNDS entries. The default
+ * order is kept as no record. */
+tiles_content_result_t tiles_content_put_menu(uint8_t menu, const uint8_t *order);
 
 /* Wipes everything, including records of unknown types and a newer-format
  * blob (the way out of TILES_CONTENT_NEWER_FORMAT). */

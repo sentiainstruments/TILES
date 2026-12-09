@@ -97,17 +97,20 @@ ripples, sand, orbits, cradle, sequencer, drums, deck.
 
 ## The content store
 
-Things the companion app *pushes* rather than tunes (`content.{h,c}`): today
-custom scales for the picker's 9 custom slots, each with the pack, item and
-version it came from. Its own two-sector flash region (`../storage/flash_map.h`),
+Things the companion app *pushes* rather than tunes (`content.{h,c}`): custom
+scales for the picker's 9 custom slots, each with the pack, item and
+version it came from, and the menus' order (where each mode and each sound
+sits, `../services/menu_order.h`; the order TILES ships with is kept as no
+record). Its own two-sector flash region (`../storage/flash_map.h`),
 one blob of typed records, so layouts and other data join later as new record
 types. Unlike settings, a change is written to flash before it's applied or
 acknowledged (the app pushes deliberately; no debounce). Records of an unknown
 type are kept; a blob from a newer format makes the store read-only until
-`CONTENT CLEAR`. Commands: `SCALES`, `SCALE GET/PUT/DELETE`, `CONTENT
+`CONTENT CLEAR`. Commands: `SCALES`, `SCALE GET/PUT/DELETE`, `MENU`, `CONTENT
 LIST/CLEAR` (`shared/protocol/README.md`). Where it's heading (layouts, paid
 packs, unlocking modes): `docs/architecture/content-packs.md`. Tested natively
-in `firmware/test/test_content.c`, against the real note map.
+in `firmware/test/test_content.c`, against the real note map, and
+`test_menu_order.c`.
 
 ## Not built yet
 

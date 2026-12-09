@@ -18,6 +18,7 @@
 #include "hall.h"
 #include "haptics.h"
 #include "lighting.h"
+#include "menu_order.h"
 #include "midi_clock.h"
 #include "note_map.h"
 #include "op_mode.h"
@@ -302,7 +303,12 @@ static bool listing_row(char *text, size_t cap) {
                 snprintf(&text[n], cap - (size_t)n, " item=%s", r.item);
             }
         } else {
-            snprintf(text, cap, "type%u %u bytes=%u", (unsigned)r.type, (unsigned)r.slot, (unsigned)r.bytes);
+            if (r.type == TILES_CONTENT_TYPE_MENU) {
+                snprintf(text, cap, "menu %s bytes=%u", r.slot == TILES_CONTENT_MENU_MODES ? "modes" : "sounds",
+                         (unsigned)r.bytes);
+            } else {
+                snprintf(text, cap, "type%u %u bytes=%u", (unsigned)r.type, (unsigned)r.slot, (unsigned)r.bytes);
+            }
         }
         return true;
     }
@@ -412,8 +418,102 @@ static void reply_content_result(tiles_content_result_t r) {
         snprintf(text, sizeof(text), "save-failed-%s", kv_result_name(tiles_content_get_info().kv.last_result));
         reply_err(text);
         return;
+    case TILES_CONTENT_BAD_ORDER:
+        reply_err("bad-order");
+        return;
     }
     reply_err("unknown");
+}
+
+/* A number first..last, or 0. */
+static long parse_in(const char *text, long first, long last) {
+    if (text == NULL || *text == '\0') {
+        return 0;
+    }
+    char *end;
+    long v = strtol(text, &end, 10);
+    return *end == '\0' && v >= first && v <= last ? v : 0;
+}
+
+/* MENU MODES: the mode menu by pad rows, a mode's name or "-" a pad;
+ * MENU SOUNDS: the sound menu by pages, a preset slot (1-96) or "-" a pad.
+ * MENU MODES <pad 1-24> <name|->, MENU SOUNDS <position 1-96> <slot|->: put
+ * one there (what was there takes its old place); MENU RESET MODES|SOUNDS.
+ * Saved before OK (the content store). */
+static void handle_menu(void) {
+    char *what = strtok(NULL, " ");
+    char line[200];
+    if (what != NULL && strcmp(what, "RESET") == 0) {
+        char *which = strtok(NULL, " ");
+        uint8_t order[TILES_MENU_ORDER_SOUNDS];
+        if (which != NULL && strcmp(which, "MODES") == 0) {
+            tiles_menu_order_default_modes(order);
+            reply_content_result(tiles_content_put_menu(TILES_CONTENT_MENU_MODES, order));
+        } else if (which != NULL && strcmp(which, "SOUNDS") == 0) {
+            tiles_menu_order_default_sounds(order);
+            reply_content_result(tiles_content_put_menu(TILES_CONTENT_MENU_SOUNDS, order));
+        } else {
+            reply_err(which == NULL ? "missing-key" : "unknown-key");
+        }
+        return;
+    }
+    bool modes = what != NULL && strcmp(what, "MODES") == 0;
+    if (!modes && (what == NULL || strcmp(what, "SOUNDS") != 0)) {
+        reply_err(what == NULL ? "missing-key" : "unknown-key");
+        return;
+    }
+    char *at = strtok(NULL, " ");
+    if (at == NULL) {
+        const uint8_t *order = modes ? tiles_menu_order_modes() : tiles_menu_order_sounds();
+        uint32_t lines = modes ? 4u : TILES_MENU_ORDER_SOUNDS / 24u;
+        for (uint32_t l = 0; l < lines; l++) {
+            int n = snprintf(line, sizeof(line), modes ? "row %u" : "page %u", (unsigned)(l + 1u));
+            for (uint32_t i = 0; i < (modes ? 6u : 24u); i++) {
+                uint8_t v = order[l * (modes ? 6u : 24u) + i];
+                if (v == TILES_MENU_ORDER_EMPTY) {
+                    n += snprintf(&line[n], sizeof(line) - (size_t)n, " -");
+                } else if (modes) {
+                    n += snprintf(&line[n], sizeof(line) - (size_t)n, " %s", tiles_menu_item_name(v));
+                } else {
+                    n += snprintf(&line[n], sizeof(line) - (size_t)n, " %u", (unsigned)v + 1u);
+                }
+            }
+            reply(line);
+        }
+        reply_ok();
+        return;
+    }
+    char *who = strtok(NULL, " ");
+    long place = parse_in(at, 1, modes ? (long)TILES_MENU_ORDER_PADS : (long)TILES_MENU_ORDER_SOUNDS);
+    if (place == 0) {
+        reply_err(modes ? "bad-pad" : "bad-position");
+        return;
+    }
+    if (who == NULL) {
+        reply_err("missing-value");
+        return;
+    }
+    uint8_t id = TILES_MENU_ORDER_EMPTY;
+    if (strcmp(who, "-") != 0) {
+        long v = modes ? tiles_menu_item_from_name(who) + 1 : parse_in(who, 1, (long)TILES_MENU_ORDER_SOUNDS);
+        if (v <= 0) {
+            reply_err(modes ? "unknown-mode" : "bad-slot");
+            return;
+        }
+        id = (uint8_t)(v - 1);
+    }
+    uint8_t order[TILES_MENU_ORDER_SOUNDS];
+    if (modes) {
+        memcpy(order, tiles_menu_order_modes(), TILES_MENU_ORDER_PADS);
+        if (!tiles_menu_order_place_mode(order, (uint8_t)(place - 1), id)) {
+            reply_err("melodic-stays"); /* the menu's way back */
+            return;
+        }
+    } else {
+        memcpy(order, tiles_menu_order_sounds(), TILES_MENU_ORDER_SOUNDS);
+        (void)tiles_menu_order_place_sound(order, (uint8_t)(place - 1), id);
+    }
+    reply_content_result(tiles_content_put_menu(modes ? TILES_CONTENT_MENU_MODES : TILES_CONTENT_MENU_SOUNDS, order));
 }
 
 static uint8_t parse_slot(const char *text) {
@@ -1231,6 +1331,10 @@ static void handle_line(char *line) {
     }
     if (strcmp(cmd, "SCALE") == 0) {
         handle_scale();
+        return;
+    }
+    if (strcmp(cmd, "MENU") == 0) {
+        handle_menu();
         return;
     }
 

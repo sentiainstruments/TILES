@@ -32,6 +32,7 @@ add_executable(sentia_tiles_firmware
     services/standby.c
     services/show_link.c
     services/sound_menu.c
+    services/menu_order.c
     services/haptics.c
     services/boot_sequence.c
     services/octave_control.c
