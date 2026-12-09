@@ -96,6 +96,7 @@ typedef struct {
     float pitch;      /* the note glided so far */
     float glide_coef;
     float pressure_s, slide_s;
+    float strike;     /* the strike's lift of the modulators left, dB (fades) */
     float level;      /* last block's output level */
     float hz;         /* the pitch the operators' steps are for */
     bool sounding;
@@ -114,7 +115,8 @@ void tiles_fm_init(void);
  * carry on. */
 void tiles_fm_voice_start(tiles_fm_voice_t *v, const tiles_fm_patch_t *patch, const tiles_fm_input_t *in,
                           float glide_ms, bool legato);
-void tiles_fm_voice_release(tiles_fm_voice_t *v);
+/* lift: 0..1, or SYNTH_LIFT_NONE: the release's time scaled by it. */
+void tiles_fm_voice_release(tiles_fm_voice_t *v, float lift);
 /* Ends quickly (a voice given away): ~5 ms. */
 void tiles_fm_voice_kill(tiles_fm_voice_t *v);
 bool tiles_fm_voice_active(const tiles_fm_voice_t *v);

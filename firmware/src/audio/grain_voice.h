@@ -50,7 +50,7 @@ typedef struct {
     uint8_t frame, level, fshift, on;
 } tiles_grain_t;
 
-/* 364 bytes on the board: the voices' union's size before it (FM's). */
+/* 372 bytes on the board, under the voices' union (the wavetable voice's). */
 typedef struct {
     tiles_grain_t g[TILES_GRAIN_MAX];
     synth_env_t amp, mod;
@@ -66,12 +66,15 @@ typedef struct {
     float next;          /* samples to the next grain */
     float scan_pos;      /* the scan's offset of the place */
     float norm;          /* 1 / sqrt(grains overlapping), set as grains start */
+    float strike;        /* the strike's brightness left, octaves */
+    float hand;          /* the player's own vibrato (synth_hand_follow()) */
     uint32_t rng;
 } tiles_grain_voice_t;
 
 void tiles_grain_voice_start(tiles_grain_voice_t *v, const synth_patch_t *patch, const synth_input_t *in,
                              uint32_t seed, bool sounding, bool legato);
-void tiles_grain_voice_release(tiles_grain_voice_t *v);
+/* lift: 0..1, or SYNTH_LIFT_NONE. */
+void tiles_grain_voice_release(tiles_grain_voice_t *v, float lift);
 void tiles_grain_voice_kill(tiles_grain_voice_t *v);
 
 static inline bool tiles_grain_voice_active(const tiles_grain_voice_t *v) {

@@ -100,6 +100,7 @@ typedef struct {
     float velocity;  /* 0..1 */
     float pressure;  /* 0..1 */
     float slide;     /* 0..1 (CC74) */
+    float macro;     /* the track's Macro 2, -1..1 (0: as made); a bowed sound's bow place */
 } synth_input_t;
 
 typedef struct {
@@ -142,6 +143,8 @@ typedef struct {
     /* The drive's and folder's last input, per channel (synth_sat_adaa()). */
     float sat_x[2], fold_x[2];
     float drive_now, fold_now; /* the shapers' amounts this step */
+    float strike;           /* the strike's brightness left, octaves (synth_strike_oct()) */
+    float hand;             /* the player's own vibrato (synth_hand_follow()) */
 } synth_voice_t;
 
 /* The engine's shared state the voices read. */
@@ -155,7 +158,8 @@ typedef struct {
 
 void synth_voice_start(synth_voice_t *v, const synth_patch_t *patch, const synth_input_t *in, uint32_t seed,
                        bool legato);
-void synth_voice_release(synth_voice_t *v);
+/* lift: 0..1, or SYNTH_LIFT_NONE. */
+void synth_voice_release(synth_voice_t *v, float lift);
 void synth_voice_kill(synth_voice_t *v);
 
 static inline bool synth_voice_active(const synth_voice_t *v) {

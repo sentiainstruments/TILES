@@ -213,6 +213,11 @@ a player learns them once:
   within 2.5 dB. (The pads don't send slide yet; external MPE
   controllers do.)
 - **Bend** bends the pitch (the engine, every sound).
+- **The strike** (2026-12-09): a hard one (127 against 32) starts brighter
+  (x1.08 over the first 150 ms) or sooner (half its loudest 20% sooner);
+  pure tones, open-filtered sounds and hits whose envelope sets their tone
+  are named in `test_mpe.c`, and a bowed string's hard strike plucks
+  (`synth-engines.md`, "Expression every engine shares").
 
 Each sound reaches it through its own controls: the filter
 (`pressure_oct`, `slide_oct`), the wave (`wave_pressure`, `wave_slide`)

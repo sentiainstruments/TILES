@@ -4,12 +4,14 @@
  * resonators (each mode a decaying rotation), played by a bow through a
  * friction curve, so it sticks and slips as a real bow does. Pressure is
  * the bow (its speed and its weight), slide its rasp and tone, bend the
- * pitch; let go and it rings out. What's heard is the bridge (every mode's
- * speed) and a little of the bow's own pulse (the brightness a low note's
- * few modes can't reach); the body's resonances are the track's, once for
- * all its notes (tiles_bowed_body_render). A voice fits the engine's voice
- * slot: no RAM of its own. Plain C, tested on the computer
- * (test/test_bowed.c); docs/architecture/synth-engines.md, "Bowed". */
+ * pitch, the track's Macro 2 (the wheel) the bow's place; a hard strike
+ * plucks it as the bow comes down, a quick lift lets it ring. What's heard
+ * is the bridge (every mode's speed) and a little of the bow's own pulse
+ * (the brightness a low note's few modes can't reach); the body's
+ * resonances are the track's, once for all its notes
+ * (tiles_bowed_body_render). A voice fits the engine's voice slot: no RAM
+ * of its own. Plain C, tested on the computer (test/test_bowed.c);
+ * docs/architecture/synth-engines.md, "Bowed". */
 
 #include "synth_voice.h"
 
@@ -46,31 +48,37 @@ typedef struct {
     uint8_t modes;
     bool sounding;
     bool released;
-    bool bowing;          /* the bow on the string (false: lifted, ringing) */
+    bool bowing;          /* the bow on the string (false: not yet, or lifted: ringing) */
+    bool up;              /* an up-bow: its speed runs the other way */
     float semis;          /* the pitch the coefficients are for */
-    float pitch, glide_coef;
+    float pitch;          /* the note with its own tuning, settled or glided so far */
+    float tune;           /* this note's few cents off true (a player's intonation) */
     float bow, bow_to;    /* the bow's speed and where it's heading */
     float force;
-    float win_hi;         /* a string's heaviest weight for one slip a period, at the bow's place now */
+    float x;              /* the bow's place kappa and sum_phi are for */
     float pressure_s, slide_s;
-    float phi1, c2, kappa; /* the bow point: sin(pi x), 2 cos(pi x), 1 / sum of the modes' shapes squared */
+    float kappa;          /* 1 / the modes' shapes squared, summed at the bow */
     float sum_phi;        /* the modes' shapes summed: a push's share at the bridge */
-    float reach;          /* the grip's scale for the bow's place now: more nearer the bridge */
     float push;           /* the bow's push last sample, given at the next */
     float hp_x, hp_y;     /* the pulse's DC blocker */
-    float vib_phase, age; /* the vibrato's turn; seconds since the bow went on */
+    float vib_phase, age; /* the vibrato's turn; seconds since the bow came on (negative: a pluck before it) */
+    float hand;           /* the player's own vibrato (synth_hand_follow()) */
     float ramp;           /* the bow's speed gained a sample while it starts (0: started) */
     float bite;           /* seconds the start's extra weight holds yet */
+    float stroke;         /* bow left in this stroke (seconds at full speed) */
+    float turn;           /* seconds the bow change goes on yet */
+    float ring;           /* let go: the time it dies away in (-60 dB), set by the lift */
     float drift[5];       /* slow wander: vibrato rate, vibrato depth, weight, speed, pitch */
     float tone[2];        /* the tone filter's state (two one-pole low-passes: 12 dB an octave) */
-    float gain;
     float energy;         /* the output, smoothed: ringing out, and the guard */
     uint32_t rng;
 } tiles_bowed_voice_t;
 
 void tiles_bowed_voice_start(tiles_bowed_voice_t *v, const synth_patch_t *patch, const synth_input_t *in,
                              uint32_t seed, bool legato);
-void tiles_bowed_voice_release(tiles_bowed_voice_t *v);
+/* lift: 0..1, or SYNTH_LIFT_NONE. A quick lift takes the bow off and lets
+ * the string ring; a slow one stops the bow on it. */
+void tiles_bowed_voice_release(tiles_bowed_voice_t *v, float lift);
 void tiles_bowed_voice_kill(tiles_bowed_voice_t *v);
 
 static inline bool tiles_bowed_voice_active(const tiles_bowed_voice_t *v) {

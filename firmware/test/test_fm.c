@@ -263,7 +263,7 @@ static void test_envelope(void) {
         memset(&v, 0, sizeof(v));
         tiles_fm_voice_start(&v, &p, &in, 0.0f, false);
         render(&v, &in, FS / 10u);
-        tiles_fm_voice_release(&v);
+        tiles_fm_voice_release(&v, SYNTH_LIFT_NONE);
         uint32_t t = 0;
         while (tiles_fm_voice_active(&v) && t < FS * 4u) {
             render(&v, &in, 16u);

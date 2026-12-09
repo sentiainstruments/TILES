@@ -23,6 +23,7 @@
 #define WINDOW_LO 0.38f
 #define WINDOW_HI_A 0.35f
 #define WINDOW_HI_B 3.0f
+#define WINDOW_HI_NEAR 6.5f /* nearer the bridge than 0.1 the most falls faster: ~6.5 x place (the same points) */
 #ifndef BOW_GRIP
 #define BOW_GRIP 1.3f        /* the static friction's limit over kappa x the bow's speed at full weight (by render: 0.4 airy, 2.6 pressed flat, 6 crunch) */
 #endif
@@ -49,6 +50,46 @@
 #define BITE_S 0.05f
 #define VIB_FADE_S 0.35f     /* the vibrato grows in over this, after the sound's LFO delay */
 #define DRIFT_HZ 0.6f        /* the slow wander's pace (tuned by ear: no source measures it) */
+/* The vibrato quickens over a held note, VIB_LATE more after VIB_LATE_S
+ * (Prame 1994: ~15% toward a note's end). */
+#define VIB_LATE 0.12f
+#define VIB_LATE_S 3.0f
+/* A string player's intonation: each note its own few cents off true, and
+ * a start from up to SCOOP_SEMIS below (most on a soft start) settling
+ * with a SCOOP_S time constant. First guesses. */
+#define TUNE_SEMIS 0.04f
+#define SCOOP_SEMIS 0.1f
+#define SCOOP_S 0.025f
+#define SCOOP_END_S 0.12f
+/* The pluck: a strike past PLUCK_FROM plucks the string at PLUCK_AT of
+ * its length as it lands (a bar or glass: a mallet), the bow following up
+ * to PLUCK_WAIT_S later; let go first and the bow never touches it
+ * (pizzicato). Levels by render (dry): a string's peak ~4-6 dB under the
+ * bowed note's, a bar's or glass's about at it. */
+#define PLUCK_FROM 0.8f
+#define PLUCK_WAIT_S 0.08f
+#define PLUCK_AT 0.23f
+#define PLUCK_GAIN 2.0f
+#define PLUCK_GAIN_BAR 0.8f
+/* Let go: the string dies away over four release times, x0.5 for the
+ * slowest lift to x16 for the quickest; from LIFT_OFF up the bow leaves the
+ * string at once, below it slows on it. */
+#define LIFT_OFF 0.5f
+/* A string's bow changes direction when a stroke runs out: STROKE_S at
+ * full speed (longer slower), +-STROKE_VAR, turning over CHANGE_S. */
+#define STROKE_S 2.5f
+#define STROKE_VAR 0.35f
+#define CHANGE_S 0.08f
+#define CHANGE_MS 30.0f
+/* The wheel (Macro 2): a string's bow toward PLACE_NEAR (away from you:
+ * near the bridge, glassy) or up to PLACE_FAR farther (toward you: over
+ * the fingerboard, warm), its tone MACRO_TONE octaves open or closed;
+ * beyond, it slips more than once a period (synth-engines.md, "Bowed").
+ * A bar's or glass's place halves or doubles. */
+#define PLACE_NEAR 0.12f
+#define PLACE_FAR 0.15f
+#define PLACE_MIN 0.085f
+#define MACRO_TONE 1.5f
 
 /* The wander's spread (one standard deviation): vibrato rate and depth,
  * the bow's weight and speed (fractions), the pitch (semitones). */
@@ -116,29 +157,30 @@ static void TILES_AUDIO_HOT(retune)(tiles_bowed_voice_t *v, const tiles_bowed_pa
     v->semis = semis;
 }
 
-/* Where the bow touches: its mode shapes, how much a push there moves the
- * string under it (kappa: the push that moves it by one), and how much it
- * moves the bridge. */
-static void TILES_AUDIO_HOT(place_bow)(tiles_bowed_voice_t *v, const tiles_bowed_params_t *b) {
-    float x = synth_clamp(b->position + b->position_slide * v->slide_s + b->position_pressure * v->pressure_s, 0.03f, 0.5f);
-    /* A string's least force for one slip a period goes as 1 / place
-     * squared (Schelleng): the grip scaled by it, so a sound's force means
-     * the same at any place (on the host a violin at 0.1 slipped twice a
-     * period below force 1 without it). A bar's or glass's as placed. */
+/* Where the bow touches: the sound's place, moved by the wheel, slide
+ * and pressure. */
+static float place_of(const tiles_bowed_params_t *b, float slide, float pressure, float macro) {
+    float m = synth_clamp(macro, -1.0f, 1.0f), x = b->position;
     if (b->material == TILES_BOWED_STRING) {
-        v->reach = (POS_REF * POS_REF) / (x * x);
-        v->win_hi = WINDOW_HI_A + WINDOW_HI_B * x;
-    } else {
-        v->reach = b->position / x;
+        x += m > 0.0f ? m * (PLACE_NEAR < x ? PLACE_NEAR - x : 0.0f) : -m * PLACE_FAR * x;
+        x += b->position_slide * slide + b->position_pressure * pressure;
+        return synth_clamp(x, PLACE_MIN, 0.5f);
     }
-    v->phi1 = synth_sin_turns(0.5f * x);
-    v->c2 = 2.0f * synth_sin_turns(0.5f * x + 0.25f);
-    float prev = 0.0f, phi = v->phi1, sum = 0.0f;
+    x = x * (m > 0.0f ? 1.0f - 0.5f * m : 1.0f - m) + b->position_slide * slide + b->position_pressure * pressure;
+    return synth_clamp(x, 0.03f, 0.5f);
+}
+
+/* The bow at x: how much a push there moves the string under it (kappa:
+ * the push that moves it by one), and how much it moves the bridge. */
+static void TILES_AUDIO_HOT(place_bow)(tiles_bowed_voice_t *v, float x) {
+    v->x = x;
+    float c2 = 2.0f * synth_sin_turns(0.5f * x + 0.25f);
+    float prev = 0.0f, phi = synth_sin_turns(0.5f * x), sum = 0.0f;
     v->sum_phi = 0.0f;
     for (uint32_t k = 0; k < v->modes; k++) {
         sum += phi * phi;
         v->sum_phi += phi;
-        float next = v->c2 * phi - prev;
+        float next = c2 * phi - prev;
         prev = phi;
         phi = next;
     }
@@ -149,44 +191,84 @@ static float approach(float ms) {
     return ms > 0.1f ? 1.0f - synth_exp2(-1.4426950f * 1000.0f / (ms * RATE)) : 1.0f;
 }
 
-void tiles_bowed_voice_start(tiles_bowed_voice_t *v, const synth_patch_t *patch, const synth_input_t *in,
-                             uint32_t seed, bool legato) {
+static TILES_AUDIO_COLD float rand01(uint32_t *rng) {
+    return 0.5f + 0.5f * synth_rand_bipolar(rng);
+}
+
+/* A finger's pluck at `at` of the length: each mode let go from rest, its
+ * speed after a triangle's (sin(k pi at) / k). */
+static TILES_AUDIO_COLD void pluck(tiles_bowed_voice_t *v, float at, float amount) {
+    float c2 = 2.0f * synth_sin_turns(0.5f * at + 0.25f);
+    float prev = 0.0f, s = synth_sin_turns(0.5f * at);
+    for (uint32_t k = 0; k < v->modes; k++) {
+        v->zi[k] += amount * s / (float)(k + 1u);
+        float next = c2 * s - prev;
+        prev = s;
+        s = next;
+    }
+}
+
+/* A note's start and end, once each: in flash (RAM is short; core 1
+ * takes them between blocks). */
+TILES_AUDIO_COLD void tiles_bowed_voice_start(tiles_bowed_voice_t *v, const synth_patch_t *patch,
+                                              const synth_input_t *in, uint32_t seed, bool legato) {
     const tiles_bowed_params_t *b = params_of(patch);
     if (b == NULL) {
         v->sounding = false;
         return;
     }
     bool keep = legato && v->sounding && v->patch == patch;
-    if (!keep) {
-        memset(v, 0, sizeof(*v));
-        v->rng = seed | 1u;
-        v->pitch = in->note;
-        v->pressure_s = in->pressure;
-        v->slide_s = in->slide;
-    }
     v->patch = patch;
     v->sounding = true;
     v->released = false;
-    v->bowing = true;
-    v->glide_coef = patch->glide_ms > 0.0f ? approach(patch->glide_ms) : 1.0f;
-    float velocity = 1.0f - patch->velocity_level + patch->velocity_level * in->velocity * in->velocity;
-    v->gain = patch->level * velocity;
-    if (!keep) {
-        /* The bow's weight before its speed: heavier for a hard note, held
-         * for BITE_PERIODS; its speed ramps in a time the velocity sets. */
-        float weight = synth_clamp(b->force + b->force_pressure * in->pressure + b->force_slide * in->slide, 0.0f, 1.0f);
-        v->force = weight * (1.0f + BITE * in->velocity * in->velocity);
-        v->bite = synth_clamp(BITE_PERIODS / (440.0f * synth_exp2((in->note - 69.0f) * (1.0f / 12.0f))), 0.0f, BITE_MAX_S);
-        float to = synth_clamp(b->speed * (0.35f + 0.65f * in->velocity) + b->speed_pressure * in->pressure, 0.0f, 1.0f);
-        float ms = b->attack_ms * (RAMP_SLOW - (RAMP_SLOW - RAMP_FAST) * in->velocity);
-        v->ramp = to / ((ms > 3.0f ? ms : 3.0f) * 0.001f * RATE);
-        retune(v, b, v->pitch);
+    if (keep) {
+        v->bowing = v->age >= 0.0f;
+        return;
     }
-    place_bow(v, b);
+    memset(v, 0, sizeof(*v));
+    v->patch = patch;
+    v->sounding = true;
+    v->rng = seed | 1u;
+    v->pressure_s = in->pressure;
+    v->slide_s = in->slide;
+    float pluck_amount = synth_clamp((in->velocity - PLUCK_FROM) * (1.0f / (1.0f - PLUCK_FROM)), 0.0f, 1.0f);
+    v->pitch = in->note;
+    if (b->material == TILES_BOWED_STRING) {
+        v->tune = TUNE_SEMIS * synth_rand_bipolar(&v->rng);
+        float scoop = SCOOP_SEMIS * (0.4f + 0.6f * rand01(&v->rng)) * (1.0f - 0.6f * in->velocity);
+        v->pitch = in->note + v->tune - scoop * (1.0f - pluck_amount);
+        v->stroke = STROKE_S * (1.0f + STROKE_VAR * synth_rand_bipolar(&v->rng));
+    }
+    /* The bow's weight before its speed: heavier for a hard note, held
+     * for BITE_PERIODS; its speed ramps in a time the velocity sets. */
+    float weight = synth_clamp(b->force + b->force_pressure * in->pressure + b->force_slide * in->slide, 0.0f, 1.0f);
+    v->force = weight * (1.0f + BITE * in->velocity * in->velocity);
+    v->bite = synth_clamp(BITE_PERIODS / (440.0f * synth_exp2((in->note - 69.0f) * (1.0f / 12.0f))), 0.0f, BITE_MAX_S);
+    float to = synth_clamp(b->speed * (0.35f + 0.65f * in->velocity) + b->speed_pressure * in->pressure, 0.0f, 1.0f);
+    float ms = b->attack_ms * (RAMP_SLOW - (RAMP_SLOW - RAMP_FAST) * in->velocity);
+    v->ramp = to / ((ms > 3.0f ? ms : 3.0f) * 0.001f * RATE);
+    v->age = -PLUCK_WAIT_S * sqrtf(pluck_amount);
+    v->bowing = v->age >= 0.0f;
+    retune(v, b, v->pitch);
+    place_bow(v, place_of(b, v->slide_s, v->pressure_s, in->macro));
+    if (pluck_amount > 0.0f) {
+        float gain = b->material == TILES_BOWED_STRING ? PLUCK_GAIN : PLUCK_GAIN_BAR;
+        pluck(v, PLUCK_AT * (1.0f + 0.1f * synth_rand_bipolar(&v->rng)), gain * BOW_SCALE * pluck_amount);
+    }
 }
 
-void tiles_bowed_voice_release(tiles_bowed_voice_t *v) {
+TILES_AUDIO_COLD void tiles_bowed_voice_release(tiles_bowed_voice_t *v, float lift) {
+    const tiles_bowed_params_t *b = v->patch != NULL ? params_of(v->patch) : NULL;
     v->released = true;
+    float t60 = 4.0f * (b != NULL && b->release_ms > 10.0f ? b->release_ms : 10.0f) * 0.001f;
+    if (lift >= 0.0f) {
+        float l = synth_clamp(lift, 0.0f, 1.0f);
+        t60 *= synth_exp2(5.0f * l - 1.0f);
+        if (l >= LIFT_OFF) {
+            v->bowing = false;
+        }
+    }
+    v->ring = t60;
 }
 
 void tiles_bowed_voice_kill(tiles_bowed_voice_t *v) {
@@ -208,7 +290,7 @@ static inline float friction(float dv, float kappa, float limit, float v0) {
 
 /* What a block's samples share, worked out once a block. */
 typedef struct {
-    float k_bow, limit, rosin, jitter, pulse, hp_a, tone_g, gain;
+    float k_bow, limit, rosin, jitter, pulse, hp_a, tone_g, gain, phi1, c2;
 } block_t;
 
 /* Once a block: small rather than fast (RAM). */
@@ -220,76 +302,109 @@ typedef struct {
 
 static SMALL void control(tiles_bowed_voice_t *v, const tiles_bowed_params_t *b, const synth_input_t *in, uint32_t n,
                           block_t *k) {
-    float pressure = v->pressure_s + 0.3f * (in->pressure - v->pressure_s);
-    float slide = v->slide_s + 0.3f * (in->slide - v->slide_s);
-    bool moved = __builtin_fabsf(slide - v->slide_s) > 1e-4f ||
-                 (b->position_pressure != 0.0f && __builtin_fabsf(pressure - v->pressure_s) > 1e-4f);
-    v->pressure_s = pressure;
-    v->slide_s = slide;
-    v->pitch += v->glide_coef * (in->note - v->pitch);
+    const synth_patch_t *pp = v->patch;
+    bool string = b->material == TILES_BOWED_STRING;
+    v->pressure_s += 0.3f * (in->pressure - v->pressure_s);
+    v->slide_s += 0.3f * (in->slide - v->slide_s);
+    float p = v->pressure_s;
+    float dt = (float)n / RATE, k_drift_now = 6.2831853f * DRIFT_HZ * dt;
     /* A player is never quite steady: each voice's own slow wander (lowpassed
      * noise) in its vibrato, its bow and its pitch. */
-    const synth_patch_t *pp = v->patch;
-    float dt = (float)n / RATE, k_drift_now = 6.2831853f * DRIFT_HZ * dt;
     float scale = 1.0f / __builtin_sqrtf(0.5f * k_drift_now);
     for (uint32_t j = 0; j < 5u; j++) {
         v->drift[j] += k_drift_now * (k_drift[j] * scale * synth_rand_bipolar(&v->rng) * 1.7320508f - v->drift[j]);
     }
+    /* The pitch: the start settles from below, then glides (or follows at
+     * once); the bend's movement after it is the player's own vibrato. */
+    float target = in->note + v->tune, follow = 1.0f;
+    if (v->age < SCOOP_END_S) {
+        follow = 1.0f - synth_exp2(-1.4426950f * dt / SCOOP_S);
+    } else {
+        synth_hand_follow(&v->hand, target - v->pitch, dt);
+        follow = pp->glide_ms > 0.0f ? 1.0f - synth_exp2(-1.4426950f * dt * 1000.0f / pp->glide_ms) : 1.0f;
+    }
+    v->pitch += follow * (target - v->pitch);
     float semis = v->pitch + v->drift[4];
     /* The sound's vibrato (vibrato_cents at its LFO's rate), growing in
-     * after its delay, as a player's does on a held note; higher notes
-     * vibrate a little faster and wider. */
+     * after its delay, as a player's does on a held note: higher notes a
+     * little faster and wider, quickening as the note goes on, wider with
+     * pressure, and giving way to the player's own. */
     if (pp->vibrato_cents != 0.0f) {
         float oct = synth_clamp((v->pitch - 60.0f) * (1.0f / 12.0f), -2.0f, 2.0f);
-        float rate = (pp->lfo.synced ? 5.5f : synth_clamp(pp->lfo.rate, 0.1f, 12.0f)) * (1.0f + 0.05f * oct + v->drift[0]);
-        float depth = pp->vibrato_cents * 0.01f * synth_clamp(1.0f + 0.2f * oct + v->drift[1], 0.4f, 2.0f);
+        float rate = (pp->lfo.synced ? 5.5f : synth_clamp(pp->lfo.rate, 0.1f, 12.0f)) * (1.0f + 0.05f * oct + v->drift[0]) *
+                     (1.0f + VIB_LATE * synth_clamp(v->age * (1.0f / VIB_LATE_S), 0.0f, 1.0f));
+        float depth = pp->vibrato_cents * 0.01f * synth_clamp(1.0f + 0.2f * oct + v->drift[1], 0.4f, 2.0f) *
+                      synth_vibrato_pressure(p) * synth_hand_yield(v->hand);
         float grown = synth_clamp((v->age - pp->lfo.delay_ms * 0.001f) * (1.0f / VIB_FADE_S), 0.0f, 1.0f);
         v->vib_phase += rate * dt;
         v->vib_phase -= v->vib_phase >= 1.0f ? 1.0f : 0.0f;
         semis += depth * grown * synth_sin_turns(v->vib_phase);
     }
     v->age += dt;
+    uint8_t had = v->modes;
     if (__builtin_fabsf(semis - v->semis) > RETUNE_SEMIS) {
-        uint8_t had = v->modes;
         retune(v, b, semis);
-        moved |= v->modes != had; /* the bow's shapes don't move with the pitch, only with how many modes */
     }
-    if (moved) {
-        place_bow(v, b);
+    float x = place_of(b, v->slide_s, p, in->macro);
+    if (__builtin_fabsf(x - v->x) > 1e-4f || v->modes != had) {
+        place_bow(v, x); /* the shapes move with the place and how many modes, not the pitch */
     }
-    float p = v->pressure_s;
-    float speed = b->speed * (0.35f + 0.65f * in->velocity) + b->speed_pressure * p;
-    v->bow_to = v->released ? 0.0f : synth_clamp(speed * (1.0f + v->drift[3]), 0.0f, 1.0f);
+    k->phi1 = synth_sin_turns(0.5f * v->x);
+    k->c2 = 2.0f * synth_sin_turns(0.5f * v->x + 0.25f);
+    /* A string's least force for one slip a period goes as 1 / place
+     * squared (Schelleng): the grip scaled by it, so a sound's force means
+     * the same at any place (on the host a violin at 0.1 slipped twice a
+     * period below force 1 without it). A bar's or glass's as placed. */
+    float reach = string ? (POS_REF * POS_REF) / (v->x * v->x) : b->position / v->x;
+    if (!v->released) {
+        v->bowing = v->age >= 0.0f; /* after a pluck's wait */
+    }
+    /* Bow changes: a stroke runs out by how fast the bow has gone. */
+    if (string && v->bowing && !v->released && v->ramp == 0.0f) {
+        v->stroke -= __builtin_fabsf(v->bow) * dt;
+        if (v->stroke <= 0.0f) {
+            v->up = !v->up;
+            v->stroke = STROKE_S * (1.0f + STROKE_VAR * synth_rand_bipolar(&v->rng));
+            v->turn = CHANGE_S;
+        }
+    }
+    v->turn = v->turn > dt ? v->turn - dt : 0.0f;
+    float speed = synth_clamp((b->speed * (0.35f + 0.65f * in->velocity) + b->speed_pressure * p) * (1.0f + v->drift[3]),
+                              0.0f, 1.0f);
+    v->bow_to = v->released ? 0.0f : v->up ? -speed : speed;
     /* Pressure is the bow's speed and weight, slide its weight: brightness
      * from the bow, as a player's. */
-    float weight = synth_clamp((b->force + b->force_pressure * p + b->force_slide * v->slide_s) * (1.0f + v->drift[2]), 0.0f, 1.0f);
-    if (v->bite > 0.0f) {
+    float macro = synth_clamp(in->macro, -1.0f, 1.0f);
+    float weight = synth_clamp((b->force + b->force_pressure * p + b->force_slide * v->slide_s) * (1.0f + v->drift[2]),
+                               0.0f, 1.0f);
+    if (v->bowing && v->bite > 0.0f) {
         float f0 = 440.0f * synth_exp2((v->semis - 69.0f) * (1.0f / 12.0f));
         v->force *= 1.0f - 0.006f * f0 * dt; /* ~0.6% a period */
         v->force = v->force > weight ? v->force : weight;
         v->bite -= dt;
-    } else {
+    } else if (v->bowing) {
         v->force += (1.0f - synth_exp2(-1.4426950f * dt / BITE_S)) * (weight - v->force);
     }
-    k->k_bow = approach(v->released ? b->release_ms : b->attack_ms);
-    if (v->released || v->bow_to < v->bow) {
+    k->k_bow = approach(v->released ? b->release_ms : v->turn > 0.0f ? CHANGE_MS : b->attack_ms);
+    if (v->released || __builtin_fabsf(v->bow_to) < __builtin_fabsf(v->bow)) {
         v->ramp = 0.0f; /* let go, or eased off, before it got there */
     }
     /* The grip follows the bow's speed, so the weight over the speed (the
      * timbre) stays put as the bow speeds up; while it starts, the speed
      * it's heading for: the weight is there before the speed. */
-    float grip_speed = v->ramp > 0.0f ? v->bow_to : v->bow;
+    float grip_speed = __builtin_fabsf(v->ramp > 0.0f ? v->bow_to : v->bow);
     float weight_now = v->force;
-    if (b->material == TILES_BOWED_STRING) {
-        weight_now = WINDOW_LO + v->force * (v->win_hi - WINDOW_LO);
+    if (string) {
+        float hi = WINDOW_HI_A + WINDOW_HI_B * v->x, near = WINDOW_HI_NEAR * v->x;
+        weight_now = WINDOW_LO + v->force * ((hi < near ? hi : near) - WINDOW_LO);
     }
-    k->limit = BOW_GRIP * weight_now * v->reach * v->kappa * grip_speed * BOW_SCALE;
-    if (v->released && v->bow < 0.03f) {
+    k->limit = BOW_GRIP * weight_now * reach * v->kappa * grip_speed * BOW_SCALE;
+    if (v->released && __builtin_fabsf(v->bow) < 0.03f) {
         v->bowing = false; /* nearly stopped, lifted: the string rings on its own */
     }
     k->rosin = b->noise * ROSIN * k->limit;
     k->jitter = b->noise * 0.2f;
-    k->pulse = b->pulse * PULSE_NORM * (1.0f + b->pulse_pressure * v->pressure_s + b->pulse_slide * v->slide_s);
+    k->pulse = b->pulse * PULSE_NORM * (1.0f + b->pulse_pressure * p + b->pulse_slide * v->slide_s);
     /* The pulse (the slip's sharp edge) from its PULSE_HARMONIC-th harmonic
      * up: the presence a pressed bow adds, above the low partials the
      * modes carry. */
@@ -299,17 +414,18 @@ static SMALL void control(tiles_bowed_voice_t *v, const tiles_bowed_params_t *b,
      * pressure_oct and slide_oct), as every engine brightens (0: open). */
     k->tone_g = 1.0f;
     if (pp->cutoff_hz > 0.0f) {
-        float hz = pp->cutoff_hz * synth_exp2(pp->pressure_oct * v->pressure_s + pp->slide_oct * v->slide_s);
+        float hz = pp->cutoff_hz * synth_exp2(pp->pressure_oct * p + pp->slide_oct * v->slide_s + MACRO_TONE * macro);
         hz = synth_clamp(hz, 20.0f, 0.45f * RATE);
         k->tone_g = 1.0f - synth_exp2(-6.2831853f * 1.4426950f * hz / RATE);
     }
-    k->gain = v->gain * OUT_NORM;
+    float velocity = 1.0f - pp->velocity_level + pp->velocity_level * in->velocity * in->velocity;
+    k->gain = pp->level * velocity * OUT_NORM;
 }
 
-/* Let go: it rings on, dying away over four release times (a hand damping
- * it), so no note rings for ever. */
-static SMALL void damp(tiles_bowed_voice_t *v, const tiles_bowed_params_t *b, uint32_t n) {
-    float t60 = 4.0f * (b->release_ms > 10.0f ? b->release_ms : 10.0f) * 0.001f;
+/* Let go: it rings on, dying away in the time the lift set (a hand
+ * damping it), so no note rings for ever. */
+static SMALL void damp(tiles_bowed_voice_t *v, uint32_t n) {
+    float t60 = v->ring > 0.01f ? v->ring : 0.01f;
     float d = synth_exp2(-6.9077553f * 1.4426950f * (float)n / (t60 * RATE));
     for (uint32_t k = 0; k < v->modes; k++) {
         v->zr[k] *= d;
@@ -330,7 +446,9 @@ void TILES_AUDIO_HOT(tiles_bowed_voice_render)(tiles_bowed_voice_t *v, const syn
     uint32_t modes = v->modes;
     float energy = v->energy;
     for (uint32_t i = 0; i < n; i++) {
-        if (v->ramp > 0.0f) {
+        if (!v->bowing) {
+            /* off the string: waiting after a pluck, or lifted */
+        } else if (v->ramp > 0.0f) {
             v->bow += v->ramp; /* a steady acceleration, as a bow starts */
             if (v->bow >= v->bow_to) {
                 v->bow = v->bow_to;
@@ -342,7 +460,7 @@ void TILES_AUDIO_HOT(tiles_bowed_voice_render)(tiles_bowed_voice_t *v, const syn
         /* Every mode takes the last push at its shape under the bow, turns
          * and decays, and adds to the string's speed there (free of this
          * sample's push) and at the bridge. */
-        float push = v->push, prev = 0.0f, phi = v->phi1, vfree = 0.0f, bridge = 0.0f;
+        float push = v->push, prev = 0.0f, phi = c.phi1, vfree = 0.0f, bridge = 0.0f;
         for (uint32_t k = 0; k < modes; k++) {
             float r0 = v->zr[k] + phi * push;
             float zr = v->cr[k] * r0 - v->ci[k] * v->zi[k];
@@ -351,7 +469,7 @@ void TILES_AUDIO_HOT(tiles_bowed_voice_render)(tiles_bowed_voice_t *v, const syn
             v->zi[k] = zi;
             vfree += phi * zr;
             bridge += zr;
-            float next = v->c2 * phi - prev;
+            float next = c.c2 * phi - prev;
             prev = phi;
             phi = next;
         }
@@ -369,13 +487,13 @@ void TILES_AUDIO_HOT(tiles_bowed_voice_render)(tiles_bowed_voice_t *v, const syn
             }
 #endif
             if (__builtin_fabsf(v->kappa * dv) > c.limit) {
-                rasp = c.rosin * synth_rand_bipolar(&v->rng); /* the c.rosin rasps only while the string slips */
+                rasp = c.rosin * synth_rand_bipolar(&v->rng); /* the rosin rasps only while the string slips */
             }
         }
         v->push = f; /* the rasp is heard, not fed back: it would shake the string out of one slip a period */
         f += rasp;
         bridge += f * v->sum_phi; /* this sample's push, in each mode from the next sample on */
-        /* The bow's c.pulse above the top mode (a one-pole high-pass). */
+        /* The bow's pulse above the top mode (a one-pole high-pass). */
         float hp = c.hp_a * (v->hp_y + f - v->hp_x);
         v->hp_x = f;
         v->hp_y = hp;
@@ -389,16 +507,16 @@ void TILES_AUDIO_HOT(tiles_bowed_voice_render)(tiles_bowed_voice_t *v, const syn
     }
     v->energy = energy;
     if (v->released) {
-        damp(v, b, n);
+        damp(v, n);
     }
-    if (!v->bowing && energy < SILENT) {
+    if (!v->bowing && energy < SILENT && v->age >= 0.0f) {
         v->sounding = false;
     }
 }
 
 float tiles_bowed_cost(const tiles_bowed_params_t *b) {
     uint32_t modes = b->modes >= 1u && b->modes <= TILES_BOWED_MODES ? b->modes : TILES_BOWED_MODES;
-    return 160.0f + 26.0f * (float)modes; /* unit 4's synth bench: 735 for 22 modes, 318 for 6; learned live */
+    return 185.0f + 27.0f * (float)modes; /* unit 4's synth bench: 774 for 22 modes, 344 for 6; learned live */
 }
 
 /* A violin's body over its lowest resonance (A0, the air): its CBR, the

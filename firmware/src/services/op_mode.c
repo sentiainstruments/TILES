@@ -2191,8 +2191,9 @@ static int8_t ov_mode_of(tiles_op_mode_t mode) {
  * Triangle's click goes Home and back, held it opens the layout menu;
  * shift + the encoder browses Play, Home, Mix, Sound, Effects and Clock
  * (a preview each detent, landing when shift lets go); the wheel is
- * Change (Macro 2, the track's level) or, clicked, Select (its selection
- * blinks); the encoder is Macro 3 (the track's space). The drum track's
+ * Change (Macro 2: the track's level, a bowed sound's bow place) or,
+ * clicked, Select (its selection blinks); the encoder is Macro 3 (the
+ * track's space). The drum track's
  * two: the selected drum's decay and tune (drum_kit.h). */
 enum { NAV_PLAY = 0, NAV_HOME, NAV_MIX, NAV_SOUND, NAV_EFFECTS, NAV_CLOCK, NAV_SCREENS };
 #define NAV_NONE (-1)
@@ -2204,6 +2205,7 @@ _Static_assert(NAV_SCREENS == TILES_GRID_MAX_COL, "a screen a column on the prev
 #define SPACE_STEP 0.03f    /* Macro 3: the reverb and delay sends a detent */
 #define LEVEL_FINE 0.02f    /* Macro 2 on Mix, finer than its pads' quarter steps */
 #define LEVEL_COARSE 0.04f  /* elsewhere */
+#define MACRO_STEP 0.08f    /* Macro 2 a detent, of -1..1 (first guess) */
 
 static tiles_op_mode_t s_track_layout[5] = {OP_MODE_MELODIC, OP_MODE_MELODIC, OP_MODE_MELODIC, OP_MODE_MELODIC,
                                             OP_MODE_DECK};
@@ -2442,6 +2444,9 @@ static void nav_scan(void) {
             nav_tempo(0.1f * (float)-w, true);
         } else if (nav_screen_now() != NAV_MIX && tiles_deck_mode_track() >= 4u) {
             tiles_drum_kit_turn_decay((int16_t)-w); /* away from you: longer */
+        } else if (nav_screen_now() != NAV_MIX && tiles_audio_engine_macro_used(tiles_deck_mode_track())) {
+            uint8_t t = tiles_deck_mode_track(); /* its sound's Macro 2: a bowed one's bow place */
+            (void)tiles_usb_audio_set_macro(t, tiles_audio_engine_macro(t) + MACRO_STEP * (float)-w);
         } else {
             tiles_deck_mode_nudge_level((int16_t)-w, nav_screen_now() == NAV_MIX ? LEVEL_FINE : LEVEL_COARSE);
         }

@@ -124,6 +124,7 @@ void synth_voice_start(synth_voice_t *v, const synth_patch_t *patch, const synth
         /* Its own cutoff (+-2 %) and envelope times (+-3 %): rich, not loose. */
         v->var_oct = synth_rand_bipolar(&v->rng) * VAR_OCT;
         v->var_env = 1.0f + synth_rand_bipolar(&v->rng) * VAR_ENV;
+        v->hand = 0.0f;
     }
     /* Glide on a legato step, or always in mono mode. */
     bool glide = legato || (sounding && patch->voice_mode == SYNTH_MONO);
@@ -134,10 +135,11 @@ void synth_voice_start(synth_voice_t *v, const synth_patch_t *patch, const synth
     v->oct_base = patch->velocity_oct * in->velocity;
     v->level_base = patch->level * (1.0f - patch->velocity_level + patch->velocity_level * in->velocity * in->velocity);
     synth_adsr_t amp = patch->amp, mod = patch->mod;
-    amp.attack_ms *= v->var_env;
+    float attack = v->var_env * synth_strike_attack(in->velocity);
+    amp.attack_ms *= attack;
     amp.decay_ms *= v->var_env;
     amp.release_ms *= v->var_env;
-    mod.attack_ms *= v->var_env;
+    mod.attack_ms *= attack;
     mod.decay_ms *= v->var_env;
     mod.release_ms *= v->var_env;
     synth_env_start(&v->amp, &amp, !legato);
@@ -151,14 +153,16 @@ void synth_voice_start(synth_voice_t *v, const synth_patch_t *patch, const synth
             v->lfo2_phase = 0.0f;
         }
         v->lfo_fade = patch->lfo.delay_ms > 0.0f ? 0.0f : 1.0f;
+        v->strike = synth_strike_oct(in->velocity);
         v->pitch_env = patch->pitch_env_semis;
         v->pitch_env_k = expf(-STEP_MS / (patch->pitch_env_ms > 1.0f ? patch->pitch_env_ms : 1.0f));
     }
 }
 
-void synth_voice_release(synth_voice_t *v) {
-    synth_env_release(&v->amp);
-    synth_env_release(&v->mod);
+void synth_voice_release(synth_voice_t *v, float lift) {
+    float tail = synth_lift_tail(lift);
+    synth_env_release_scaled(&v->amp, tail);
+    synth_env_release_scaled(&v->mod, tail);
 }
 
 void synth_voice_kill(synth_voice_t *v) {
@@ -208,9 +212,15 @@ INLINE void control(synth_voice_t *v, const synth_context_t *ctx, const synth_in
         lfo2 = synth_lfo_shape(p->lfo2.shape, v->lfo2_phase, v->lfo2_held);
     }
 
-    /* Pitch: glide, pitch envelope, vibrato, drift. */
-    v->pitch += (in->note - v->pitch) * v->glide_coef;
-    float semis = v->pitch + p->vibrato_cents * 0.01f * lfo;
+    /* Pitch: glide, pitch envelope, vibrato (wider with pressure, giving
+     * way to the player's own), drift. */
+    float moved = in->note - v->pitch;
+    v->pitch += moved * v->glide_coef;
+    float semis = v->pitch;
+    if (p->vibrato_cents != 0.0f) {
+        synth_hand_follow(&v->hand, moved, STEP_MS * 0.001f);
+        semis += p->vibrato_cents * 0.01f * lfo * synth_vibrato_pressure(pressure) * synth_hand_yield(v->hand);
+    }
     if (v->lfo2_used) {
         semis += p->lfo2_cents * 0.01f * lfo2;
     }
@@ -265,8 +275,8 @@ INLINE void control(synth_voice_t *v, const synth_context_t *ctx, const synth_in
     c->table = &bank->data[v->table_offset + (uint32_t)fi];
 
     /* Filter */
-    float oct = v->var_oct + v->oct_base + p->env_oct * mod + p->pressure_oct * pressure + p->slide_oct * slide + p->lfo_oct * lfo +
-                p->key_track * (1.0f / 12.0f) * (semis - 60.0f);
+    float oct = v->var_oct + v->oct_base + v->strike + p->env_oct * mod + p->pressure_oct * pressure +
+                p->slide_oct * slide + p->lfo_oct * lfo + p->key_track * (1.0f / 12.0f) * (semis - 60.0f);
     if (v->lfo2_used) {
         oct += p->lfo2_oct * lfo2;
     }
@@ -274,6 +284,8 @@ INLINE void control(synth_voice_t *v, const synth_context_t *ctx, const synth_in
     if (p->res_env != 0.0f || p->pressure_res != 0.0f) {
         res = synth_clamp(res + p->res_env * mod + p->pressure_res * pressure, 0.0f, 1.0f);
     }
+    /* Faded out, the strike stops moving the cutoff (each move costs a set-up). */
+    v->strike = __builtin_fabsf(v->strike) > 0.01f ? v->strike * (1.0f - STEP_MS / SYNTH_STRIKE_MS) : 0.0f;
     if (oct != v->oct || res != v->res) {
         v->oct = oct;
         v->res = res;

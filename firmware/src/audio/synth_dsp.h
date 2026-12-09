@@ -328,6 +328,55 @@ static inline float synth_env_step(synth_env_t *e) {
     return e->value;
 }
 
+/* The release with its time scaled (a lift's): the coefficient over the
+ * scale, within ~10% of the exact power for releases past 5 ms. */
+static inline void synth_env_release_scaled(synth_env_t *e, float scale) {
+    e->r_coef = synth_clamp(e->r_coef / scale, 0.0f, 1.0f);
+    synth_env_release(e);
+}
+
+/* ---- Expression every engine shares (synth-engines.md, "Expression") ---- */
+
+/* The lift (release velocity) 0..1; none: a note-off with no speed (the
+ * sequencers, tapes). A slow lift shortens the tail (x0.5), a quick one
+ * lets it ring (x2); none leaves it as the sound was made. */
+#define SYNTH_LIFT_NONE (-1.0f)
+static inline float synth_lift_tail(float lift) {
+    float l = synth_clamp(lift, 0.0f, 1.0f);
+    return lift < 0.0f ? 1.0f : 0.5f + l * (0.5f + l); /* 0.5, 1, 2 at 0, 1/2, 1 */
+}
+
+/* The strike: a hard one starts up to SYNTH_STRIKE_OCT brighter than a
+ * medium one (a soft one as much darker), fading over SYNTH_STRIKE_MS,
+ * and its attack up to SYNTH_STRIKE_ATTACK octaves shorter. First
+ * guesses, by the strike rule (test/test_mpe.c). */
+#define SYNTH_STRIKE_OCT 0.75f
+#define SYNTH_STRIKE_MS 250.0f
+#define SYNTH_STRIKE_ATTACK 0.75f
+static inline float synth_strike_oct(float velocity) {
+    return SYNTH_STRIKE_OCT * (2.0f * velocity - 1.0f);
+}
+static inline float synth_strike_attack(float velocity) {
+    return synth_exp2(-SYNTH_STRIKE_ATTACK * (2.0f * velocity - 1.0f));
+}
+
+/* Vibrato widens with pressure, as a player's does when playing louder. */
+static inline float synth_vibrato_pressure(float pressure) {
+    return 1.0f + 0.5f * pressure;
+}
+
+/* The player's own vibrato: the bend's movement (semitones a second,
+ * smoothed over ~120 ms). The sound's vibrato fades out under it, from
+ * SYNTH_HAND_FLOOR (a still hand) to SYNTH_HAND_FULL (~10 cents at 5 Hz). */
+#define SYNTH_HAND_FLOOR 0.5f
+#define SYNTH_HAND_FULL 2.0f
+static inline void synth_hand_follow(float *hand, float moved_semis, float dt) {
+    *hand += (dt / (dt + 0.12f)) * (__builtin_fabsf(moved_semis) / dt - *hand);
+}
+static inline float synth_hand_yield(float hand) {
+    return synth_clamp(1.0f - (hand - SYNTH_HAND_FLOOR) * (1.0f / (SYNTH_HAND_FULL - SYNTH_HAND_FLOOR)), 0.0f, 1.0f);
+}
+
 /* ---- LFO ------------------------------------------------------------------- */
 
 enum { SYNTH_LFO_SINE = 0, SYNTH_LFO_TRIANGLE, SYNTH_LFO_SAW_DOWN, SYNTH_LFO_SQUARE, SYNTH_LFO_RANDOM };

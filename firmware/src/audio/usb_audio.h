@@ -63,6 +63,9 @@ void tiles_usb_audio_set_tempo(float beats_per_minute);
 void tiles_usb_audio_click(bool accent);
 /* A track's level, 0-1 (0-3, or 4: the drums), in order with the notes. */
 bool tiles_usb_audio_set_level(uint8_t track, float level);
+/* A track's Macro 2, -1..1 (tiles_audio_engine_set_macro()), in order
+ * with the notes. */
+bool tiles_usb_audio_set_macro(uint8_t track, float value);
 /* The track live play goes to (tiles_audio_engine_set_live_track()). */
 void tiles_usb_audio_set_live_track(uint8_t track);
 

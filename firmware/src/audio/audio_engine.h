@@ -44,9 +44,9 @@
  * live, to learn their cost and run the load guard. */
 void tiles_audio_engine_init(uint8_t bend_range_semitones, uint32_t clk_mhz, uint32_t (*now_us)(void));
 
-/* One channel message (status 0x80-0xEF). Note on/off, poly and channel
- * pressure, pitch bend, CC 64 (sustain), CC 74 (slide), CC 120/123 (all
- * off). */
+/* One channel message (status 0x80-0xEF). Note on/off (a note-off's
+ * release velocity: the lift), poly and channel pressure, pitch bend,
+ * CC 64 (sustain), CC 74 (slide), CC 120/123 (all off). */
 void tiles_audio_engine_midi(uint8_t status, uint8_t data1, uint8_t data2);
 
 /* Renders frames (a multiple of 8) of interleaved stereo, signed 24-bit
@@ -141,6 +141,14 @@ void tiles_audio_engine_click(bool accent);
 /* A track's level, 0-1 (the Deck's mixer: its level, mute and solo), track
  * 0-3 or TILES_AUDIO_TRACK_DRUMS; ramped over a block. Core 1. */
 void tiles_audio_engine_set_level(uint8_t track, float level);
+
+/* A track's Macro 2 (the wheel), -1..1, back to 0 with each new sound:
+ * a bowed sound's bow place (toward the bridge as it rises). Set on core
+ * 1; read and asked about (macro_used: the track's sound has one, else
+ * the wheel is its level) from any core. */
+void tiles_audio_engine_set_macro(uint8_t track, float value);
+float tiles_audio_engine_macro(uint8_t track);
+bool tiles_audio_engine_macro_used(uint8_t track);
 
 /* The effects (fx.h). A track's own (TILES_FX_TRACK_*: its sound's until
  * changed, and again when the sound changes) or the shared ones'

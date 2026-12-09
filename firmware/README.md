@@ -67,7 +67,7 @@ banks). Rev A0 build, 2026-11-30, from the link map
 | Modes | 15 | physics, the sequencer's state, Bounce, Prism |
 | Pads, lights, haptics | 13 | |
 | C library, heap | 5 | |
-| Free | ~11 | measured 2026-12-08 after the bowed engine (~2.8 KB of code in RAM; 2026-12-01: ~17 after the drum kit, wavetable import and per-mode overrides) |
+| Free | ~4 | measured 2026-12-09 (the bowed rework and menu orders, then the expression work: strike, lift, pizzicato, the wheel's bow place, ~1.6 KB); 2026-12-08: ~11 after the bowed engine, 2026-12-01: ~17 |
 
 Controller mode never starts the sound, and switching modes restarts
 TILES, so controller mode's sequencer and drum-mode patterns (22 KB) live
