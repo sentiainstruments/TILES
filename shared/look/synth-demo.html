@@ -109,7 +109,7 @@
   let downY = 0, holding = false;
   note.addEventListener("pointerdown", (e) => {
     holding = true;
-    note.setPointerCapture(e.pointerId);
+    try { note.setPointerCapture(e.pointerId); } catch (err) { /* a synthetic press */ }
     note.setAttribute("aria-pressed", "true");
     downY = e.clientY;
     const r = note.getBoundingClientRect(), v = Math.min(Math.max(1 - (e.clientY - r.top) / r.height, 0.05), 1);

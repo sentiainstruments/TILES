@@ -5,7 +5,16 @@
  * it turns. Drag up or right, arrow keys, double-click for the default.
  * Styles: look.css. */
 
-import { TAIL, PINK, fit, dot, rgba } from "./light.js";
+import { PINK, fit, dot, rgba } from "./light.js";
+
+/* The arc's light from its start (0) to the value (1): the line all the way,
+ * sharp and bright at the value, softer toward the start where the glow
+ * spreads; widths in the ring's units (100 across). */
+var ARC = [
+  { w: 10, stops: [[0, 0.1], [0.5, 0.12], [1, 0.08]] },
+  { w: 5, stops: [[0, 0.12], [1, 0.35]] },
+  { w: 2.2, stops: [[0, 0.35], [0.6, 0.75], [1, 1]] },
+];
 
 var START = 225, SWEEP = 270, ARC_R = 39; /* clockwise from 12 o'clock: 7:30 to 4:30 */
 
@@ -43,8 +52,7 @@ export function createKnob(host, options) {
   var lit = 0, litTo = 0, raf = 0;
 
   function clamp(v) { return Math.min(Math.max(+v || 0, 0), 1); }
-  /* The arc as light: a conic gradient along it from faint at the start to
-   * sharp at the value, layer by layer, then the dot. The canvas reaches
+  /* The arc as light: a conic gradient along it, layer by layer, then the dot. The canvas reaches
    * past the ring (look.css) so the glow isn't cut. */
   function paint() {
     var d = fit(canvas, g), k = d.w / 130, cx = d.w / 2, cy = d.h / 2, r = ARC_R * k;
@@ -53,12 +61,12 @@ export function createKnob(host, options) {
     if (span > 0.02) {
       var path = new Path2D();
       path.arc(cx, cy, r, a0, a0 + span);
-      for (var i = 0; i < TAIL.length; i++) {
+      for (var i = 0; i < ARC.length; i++) {
         var grad = g.createConicGradient(a0, cx, cy), share = span / (2 * Math.PI);
-        TAIL[i].stops.forEach(function (st) { grad.addColorStop(st[0] * share, rgba(PINK, st[1] * strength)); });
+        ARC[i].stops.forEach(function (st) { grad.addColorStop(st[0] * share, rgba(PINK, st[1] * strength)); });
         grad.addColorStop(Math.min(share + 0.001, 1), rgba(PINK, 0));
         g.strokeStyle = grad;
-        g.lineWidth = Math.max(1.6, TAIL[i].w * k * 0.42);
+        g.lineWidth = ARC[i].w * k;
         g.stroke(path);
       }
     }
