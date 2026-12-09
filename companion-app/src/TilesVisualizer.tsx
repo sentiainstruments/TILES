@@ -1,8 +1,27 @@
-import { useEffect, useState } from 'react'
+import * as ModeDrag from './ModeLibrary'
+import type { DrumSlot } from './drumSample'
+import { HardwareAudioMonitor } from './HardwareAudioMonitor'
+import { createPortal } from 'react-dom'
+import { DrumSampleEditor } from './DrumSampleEditor'
+import { SettingsSection } from './controls/SettingsSection'
+import { TilesAmbient } from './TilesAmbient'
+import { OPEN_MODE_EDITOR } from './modeNavigation'
+import type { ModeProjectTarget } from './modeNavigation'
+import { SchemaSettings } from './SchemaSettings'
+import './ModeWorkflow.css'
+import { ScalePadEditor } from './ScaleEditor'
+import { factoryScale, makeScaleLibrary, parseScaleList } from './scalePicker'
+import type { FactoryOverrides } from './scalePicker'
+import { useEffect, useRef, useState } from 'react'
+import { Preview } from './synth/preview'
+import { pageColors, fxNames, fxColors, trackColors, previewNotes, modeTrack, slotAt, slotPage, wrap, slotName, selectedSlot, selectSlot, getEffects, setEffect as setTrackEffect, effectValue, isSaved, editSelection, makeSelection, hasFactory, restoreFactory } from './synth/soundMenu'
+import type { SoundSelection } from './synth/soundMenu'
 import type { CSSProperties } from 'react'
 import './TilesVisualizer.css'
-import { MelodicEditor } from './MelodicEditor'
 import { getMelodicPadInfo } from './melodicNoteMap'
+import { useTilesMidi } from './useTilesMidi'
+import { useDeviceMirror } from './useDeviceMirror'
+import { WorkspaceIcon } from './WorkspaceIcon'
 
 type ColorRole = 'root' | 'fifth' | 'third' | 'note' | 'accidental'
 type PreviewMode = 'press' | 'primary' | 'secondary'
@@ -10,7 +29,7 @@ type Scale = { slot: number; name: string; intervals: number[] }
 type ModeId = 'melodic' | 'duet' | 'bass' | 'sequencer' | 'drums' |
   'song' | 'prism' | 'ableton' | 'volca' | 'bounce' | 'cradle' |
   'sand' | 'ripples' | 'orbits'
-type ViewId = 'play' | 'modes' | 'scales' | 'patterns'
+type ViewId = 'play' | 'modes' | 'scales' | 'patterns' | 'sounds' | 'effects'
 
 type Mode = {
   id: ModeId
@@ -48,6 +67,16 @@ const BUTTONS = [
   { symbol: '◇', name: 'Diamond', hint: 'Transport / sequencer pattern bank' },
   { symbol: '□', name: 'Square', hint: 'Pitch-bend toggle / Feel menu (hold on hardware)' },
   { symbol: '○', name: 'Circle', hint: 'Shift (click to arm a combo in the preview)' },
+] as const
+
+// Geometry follows the physical button artwork; indices are SW1–SW6.
+const FUNCTION_BUTTON_PATHS = [
+  'M98 2 H40 A38 38 0 0 0 40 78 H98 Z',
+  'M2 2 H60 A38 38 0 0 1 60 78 H2 Z',
+  'M44 7 Q50 -1 56 7 L96 68 Q102 78 90 78 H10 Q-2 78 4 68 Z',
+  'M44 5 Q50 -1 56 5 L94 34 Q102 40 94 46 L56 75 Q50 81 44 75 L6 46 Q-2 40 6 34 Z',
+  'M25 2 H75 Q98 2 98 25 V55 Q98 78 75 78 H25 Q2 78 2 55 V25 Q2 2 25 2 Z',
+  'M50 2 A48 38 0 1 1 50 78 A48 38 0 1 1 50 2 Z',
 ] as const
 
 const DEFAULT_COLORS: Record<ColorRole, string> = {
@@ -99,10 +128,7 @@ function previewColor(mode: PreviewMode, look: Record<string, number>): string {
 }
 
 function parseScales(rows: string[]): Scale[] {
-  return rows.flatMap(row => {
-    const match = row.match(/^([1-9]) (\S+) (\d+(?:,\d+)*)/)
-    return match ? [{ slot: Number(match[1]), name: match[2], intervals: match[3].split(',').map(Number) }] : []
-  })
+  return parseScaleList(rows)
 }
 
 function dimColor(hex: string, multiplier: number): string {
@@ -159,31 +185,270 @@ function modePadPreview(mode: ModeId, pad: number, selected: Set<number>): {
   }
 }
 
-export function TilesVisualizer() {
+// Physical grid: columns 5–6, top to bottom, are sample slots 1–8.
+function drumSlotForPad(pad: number): number | null {
+  if (!Number.isInteger(pad) || pad < 1 || pad > 24) return null
+  const col = (pad - 1) % 6
+  return col < 4 ? null : Math.floor((pad - 1) / 6) * 2 + col - 3
+}
+
+export function TilesVisualizer({ connected = true, onEditSound, onEditModeProject, audioControlsHost, onDeviceMidiPreviewChange, onDeviceMidiPortChange, livePreviewActive = true }: { connected?: boolean; onEditSound?: (selection: SoundSelection) => void; onEditModeProject?: (target: ModeProjectTarget) => void; audioControlsHost?: HTMLDivElement | null; onDeviceMidiPreviewChange?: (enabled: boolean) => void; onDeviceMidiPortChange?: (portId: string) => void; livePreviewActive?: boolean } = {}) {
+  const [standalonePreview, setStandalonePreview] = useState(true)
+  const [midiEnabled, setMidiEnabled] = useState(false)
+  const midi = useTilesMidi(midiEnabled)
+  useEffect(() => { onDeviceMidiPortChange?.(midi.portId) }, [midi.portId, onDeviceMidiPortChange])
+  useEffect(() => {
+    if (midiEnabled && midi.ports.length && !midi.ports.some(port => port.id === midi.portId)) {
+      midi.setPortId(midi.ports[0].id)
+    }
+  }, [midiEnabled, midi.ports, midi.portId, midi.setPortId])
+  const [drumSlots, setDrumSlots] = useState<DrumSlot[]>([])
+  const [drumPadMessage, setDrumPadMessage] = useState('')
+
+  const mirror = useDeviceMirror(connected)
+  const hardware = connected ? mirror.snapshot : null
+  const navigation = connected ? mirror.navigation : null
+  const mirrorStatus = mirror.status === 'hall' ? (navigation ? 'USB: mode / menu + pads' : 'USB: pads only (no menu state)') : mirror.status === 'mirror' ? (navigation ? 'USB: live mirror + navigation' : 'USB: live mirror') : mirror.status === 'simulator' ? 'Simulator' : mirror.status === 'checking' ? 'Connecting…' : mirror.status === 'unavailable' ? 'USB unavailable' : 'Offline preview'
+
+  const [soundTrack, setSoundTrack] = useState(2)
+  const [soundPage, setSoundPage] = useState(0)
+  const [soundRevision, setSoundRevision] = useState(0)
+
+  const [soundEditorSlot, setSoundEditorSlot] = useState<number | null>(null)
+  useEffect(()=>{const changed=()=>setSoundRevision(n=>n+1);window.addEventListener('tiles:sim-presets-changed',changed);return()=>window.removeEventListener('tiles:sim-presets-changed',changed)},[])
+  // One user gesture unlocks the existing preview AudioContext. Use a
+  // separate voice bank for held MIDI notes so preset audition timers cannot
+  // release a live melodic voice.
+  const [audioEnabled, setAudioEnabled] = useState(false)
+  useEffect(() => {
+    onDeviceMidiPreviewChange?.(audioEnabled)
+    return () => onDeviceMidiPreviewChange?.(false)
+  }, [audioEnabled, onDeviceMidiPreviewChange])
+
+  const audioRequest = useRef(0)
+  const hardwareMonitoringRef = useRef(false)
+  function handleHardwareMonitoring(active: boolean) {
+    hardwareMonitoringRef.current = active
+    if (active) {
+      onDeviceMidiPreviewChange?.(false)
+      audioRequest.current++
+      setAudioStarting(false)
+      setAudioEnabled(false)
+      setMidiEnabled(false)
+      stopLiveNotes()
+      stopAudition()
+    }
+  }
+  const livePlayer = useRef<Preview | null>(null)
+  const liveNotes = useRef(new Set<number>())
+  const liveArmed = useRef(false)
+  const soundPadLatch = useRef({ context: '', armed: false, used: new Set<number>() })
+  const visualizerRef = useRef<HTMLElement | null>(null)
+  const audition = useRef<Preview | null>(null)
+  const auditionTimer = useRef<number | undefined>(undefined)
+  const auditionGeneration = useRef(0)
+  function stopAudition() {
+    auditionGeneration.current++
+    window.clearTimeout(auditionTimer.current)
+    audition.current?.panic()
+  }
+  useEffect(() => () => {
+    auditionGeneration.current++
+    window.clearTimeout(auditionTimer.current)
+    audition.current?.close()
+    audition.current = null
+  }, [])
+  function stopLiveNotes() {
+    livePlayer.current?.panic()
+    liveNotes.current.clear()
+    liveArmed.current = false
+  }
+  const [audioError, setAudioError] = useState('')
+  const [audioStarting, setAudioStarting] = useState(false)
+  async function toggleAudio() {
+    if (hardwareMonitoringRef.current || audioStarting) return
+    const request = ++audioRequest.current
+    if (audioEnabled) {
+      setAudioEnabled(false)
+      setMidiEnabled(false)
+      stopLiveNotes()
+      stopAudition()
+      return
+    }
+    setAudioError('')
+    setAudioStarting(true)
+    try {
+      const live = livePlayer.current ?? (livePlayer.current = new Preview())
+      const sample = audition.current ?? (audition.current = new Preview())
+      await Promise.all([live.enable(), sample.enable()])
+      if (request !== audioRequest.current) return
+      setAudioEnabled(true)
+      setMidiEnabled(true)
+    } catch (error) {
+      if (request === audioRequest.current) setAudioError(String(error))
+    } finally {
+      if (request === audioRequest.current) setAudioStarting(false)
+    }
+  }
+  useEffect(() => () => {
+    audioRequest.current++
+    livePlayer.current?.close()
+    livePlayer.current = null
+    liveNotes.current.clear()
+    liveArmed.current = false
+  }, [])
+  async function auditionSound(track: number, row: number) {
+    if (hardwareMonitoringRef.current) return
+    stopAudition()
+    const generation = auditionGeneration.current
+    const selection = makeSelection(track)
+    if (!selection) return
+    const player = audition.current ?? (audition.current = new Preview())
+    try {
+      await player.enable()
+      if (generation !== auditionGeneration.current) return
+      const note = previewNotes[row]
+      player.noteOn(note, selection.record, 100 / 127)
+      auditionTimer.current = window.setTimeout(() => player.noteOff(note), 600)
+    } catch (error) {
+      if (generation === auditionGeneration.current) console.warn('Could not audition sound', error)
+    }
+  }
+
   const [colors, setColors] = useState(DEFAULT_COLORS)
   const [padColors, setPadColors] = useState<Record<string, string>>(DEFAULT_PAD_COLORS)
   const [customPads, setCustomPads] = useState(false)
   const [look, setLook] = useState(DEFAULT_LOOK)
   const [modern, setModern] = useState(false)
   const [layout, setLayout] = useState('rows')
-  const [effect, setEffect] = useState('off')
+  const [, setEffect] = useState('off')
   const [scales, setScales] = useState<Scale[]>([])
   const [scaleChoice, setScaleChoice] = useState('chromatic')
+  const [scaleEditorSlot, setScaleEditorSlot] = useState<number | null>(null)
+  const [factoryScaleOverrides, setFactoryScaleOverrides] = useState<FactoryOverrides>({})
+  const [scaleUploadsSupported, setScaleUploadsSupported] = useState(false)
   const [activePad, setActivePad] = useState<number | null>(null)
-  const [previewMode, setPreviewMode] = useState<PreviewMode>('press')
-  const [previewPressed, setPreviewPressed] = useState(false)
-  const [activeMode, setActiveMode] = useState<ModeId>('melodic')
-  const [view, setView] = useState<ViewId>('play')
+  const [previewMode] = useState<PreviewMode>('press')
+  const [previewPressed] = useState(false)
+  const [previewActiveMode, setActiveMode] = useState<ModeId>('melodic')
+  const hardwareMode = navigation?.mode ?? hardware?.mode
+  const activeMode: ModeId = hardwareMode ?? previewActiveMode
+  const [editorMode, setEditorMode] = useState<ModeId>('melodic')
+  const [newModeSlot, setNewModeSlot] = useState<number | null>(null)
+  const [newModeName, setNewModeName] = useState('')
+  const editorAnchor = useRef<HTMLDivElement | null>(null)
+  const [editorRequest, setEditorRequest] = useState(0)
+  useEffect(() => {
+    function open(event: Event) {
+      const key = (event as CustomEvent<string>).detail
+      const found = MODES.find(candidate => candidate.setting === key)
+
+      if (!found) return
+
+      setView(current =>
+        current === 'sounds' || current === 'effects'
+          ? 'modes'
+          : current
+      )
+
+      setNewModeSlot(null)
+      setEditorMode(found.id)
+      setEditorRequest(n => n + 1)
+    }
+    window.addEventListener(OPEN_MODE_EDITOR, open)
+    return () => window.removeEventListener(OPEN_MODE_EDITOR, open)
+  }, [])
+  useEffect(() => {
+    if (editorRequest) editorAnchor.current?.scrollIntoView({ block: 'nearest', behavior: 'auto' })
+  }, [editorRequest])
+  const [previewView, setView] = useState<ViewId>('play')
+  /* mode-library-v2 */
+  const [libraryModeView, setLibraryModeView] = useState(false)
+  const [libraryDragKey, setLibraryDragKey] = useState<string | null>(null)
+  // INFO has the actual mode-menu flag on Alpha.7. Prefer it over an old
+  // MIRROR play/modes snapshot; preserve specialized views if MIRROR exposes them.
+  const reportedView = navigation && (navigation.view !== 'play' || !hardware || hardware.view === 'play' || hardware.view === 'modes')
+    ? navigation.view : hardware?.view ?? navigation?.view
+  const view = libraryModeView ? 'modes' : reportedView ?? previewView
+  // Library editing may temporarily show the mode grid, but a hardware
+  // navigation change takes precedence once the user is no longer dragging.
+  useEffect(() => {
+    if (reportedView !== undefined && !libraryDragKey) setLibraryModeView(false)
+  }, [reportedView, hardwareMode, libraryDragKey])
+  useEffect(() => {
+    function showLibraryMenu() { setLibraryModeView(true) }
+    function onLibraryDrag(event: Event) {
+      const key = (event as CustomEvent<string | null>).detail
+      setLibraryDragKey(key)
+      if (key) setLibraryModeView(true)
+    }
+    window.addEventListener(ModeDrag.MODE_MENU_EVENT, showLibraryMenu)
+    window.addEventListener(ModeDrag.MODE_DRAG_EVENT, onLibraryDrag)
+    return () => {
+      window.removeEventListener(ModeDrag.MODE_MENU_EVENT, showLibraryMenu)
+      window.removeEventListener(ModeDrag.MODE_DRAG_EVENT, onLibraryDrag)
+    }
+  }, [])
   const [modeSettings, setModeSettings] = useState<Record<string, string>>({})
   const [shiftArmed, setShiftArmed] = useState(false)
   const [octave, setOctave] = useState(0)
-  const [running, setRunning] = useState(false)
-  const [pitchBend, setPitchBend] = useState(true)
-  const [mpe, setMpe] = useState(true)
+  const [, setRunning] = useState(false)
+  const [, setPitchBend] = useState(true)
+  const [, setMpe] = useState(true)
   const [, setDrumPage] = useState(1)
   const [selectedPads, setSelectedPads] = useState<Set<number>>(new Set())
 
+  // Old firmware exposes physical pad depth but not the active menu.
+  // Only interpret presses as mode selections when the local menu is open.
+  const hallMenu = useRef<{ armed: boolean; pending: ModeId | null }>({ armed: false, pending: null })
   useEffect(() => {
+    const state = hallMenu.current
+    if (!connected || mirror.status !== 'hall' || navigation || view !== 'modes') {
+      state.armed = false
+      state.pending = null
+      return
+    }
+    // Require a clean release on entering the menu so a held note cannot select a mode.
+    if (!state.armed) {
+      if (mirror.activePads.size === 0) state.armed = true
+      return
+    }
+    if (state.pending !== null) {
+      if (mirror.activePads.size !== 0) return
+      const picked = state.pending
+      state.pending = null
+      state.armed = false
+      setActiveMode(picked)
+      setEditorMode(picked)
+      setNewModeSlot(null)
+      setSelectedPads(new Set())
+      setActivePad(null)
+      setShiftArmed(false)
+      setView('play')
+      return
+    }
+    // Same order and depth threshold as the firmware; ignore empty/disabled slots.
+    for (const pad of [...mirror.pressedPads].sort((a, b) => a - b)) {
+      const picked = padInModeMenu(pad)
+      if (!picked || (picked.setting && modeSettings[picked.setting] === '0')) continue
+      state.pending = picked.id
+      setEditorMode(picked.id)
+      setNewModeSlot(null)
+      break
+    }
+  }, [connected, mirror.status, mirror.activePads, mirror.pressedPads, view, modeSettings, navigation])
+
+  useEffect(() => {
+    if (!hardwareMode) return
+    setEditorMode(hardwareMode)
+    setNewModeSlot(null)
+    setActivePad(null)
+    setSelectedPads(new Set())
+  }, [hardwareMode])
+
+  useEffect(() => {
+    // App connects asynchronously; avoid issuing LIST/SCALES before it is ready.
+    if (!connected) return
     let cancelled = false
     async function loadSettings() {
       try {
@@ -216,10 +481,13 @@ export function TilesVisualizer() {
         if (cancelled) return
         const current = parseScales(rows)
         setScales(current)
+        setScaleUploadsSupported(true)
         setScaleChoice(previous =>
-          previous === 'chromatic' || current.some(s => String(s.slot) === previous)
-            ? previous : 'chromatic')
-      } catch (reason) { console.warn('Could not read custom scales', reason) }
+          makeScaleLibrary(current).some(s => s.id === previous && s.intervals.length) ? previous : 'chromatic')
+      } catch (reason) {
+        if (!cancelled) { setScaleUploadsSupported(false); setScales([]); setScaleChoice(previous => makeScaleLibrary([]).some(s => s.id === previous && s.intervals.length) ? previous : 'chromatic') }
+        console.warn('Could not read custom scales', reason)
+      }
     }
     function changed(event: Event) {
       const { key, value } = (event as CustomEvent<{key: string; value: string}>).detail
@@ -248,7 +516,7 @@ export function TilesVisualizer() {
       window.removeEventListener('tiles:setting-changed', changed)
       window.removeEventListener('tiles:scales-changed', loadScales)
     }
-  }, [])
+  }, [connected])
 
   function modeEnabled(mode: Mode): boolean {
     return !mode.setting || modeSettings[mode.setting] !== '0'
@@ -256,33 +524,127 @@ export function TilesVisualizer() {
 
   useEffect(() => {
     const selected = MODES.find(candidate => candidate.id === activeMode)
-    if (selected?.setting && modeSettings[selected.setting] === '0') {
+    if (!hardwareMode && selected?.setting && modeSettings[selected.setting] === '0') {
       setActiveMode('melodic')
       setView('play')
       setSelectedPads(new Set())
     }
-  }, [activeMode, modeSettings])
+  }, [activeMode, modeSettings, hardwareMode])
 
   const mode = MODES.find(m => m.id === activeMode) ?? MODES[0]
-  const intervals = scales.find(s => String(s.slot) === scaleChoice)?.intervals
+  const editingMode = MODES.find(m => m.id === editorMode) ?? MODES[0]
+  function editSelectedModePreset() {
+    if (!onEditModeProject) return
+    if (newModeSlot !== null) {
+      const name = newModeName.trim()
+      if (!name) return
+      stopAudition()
+      onEditModeProject({ slot: newModeSlot, modeId: null, name, kind: 'new' })
+      return
+    }
+    stopAudition()
+    onEditModeProject({ slot: (editingMode.row - 1) * 6 + editingMode.col,
+      modeId: editingMode.id, name: editingMode.name, kind: 'existing' })
+  }
+  function previewModeSelection(picked: Mode) {
+    if (!modeEnabled(picked)) return
+    stopAudition()
+    setActiveMode(picked.id)
+    setNewModeSlot(null)
+    setEditorMode(picked.id)
+    setView('play')
+    setSelectedPads(new Set())
+    setActivePad(null)
+  }
+  const scaleLibrary = makeScaleLibrary(scales, factoryScaleOverrides)
+  const editingScale = scaleEditorSlot === null ? undefined : scaleLibrary[scaleEditorSlot - 1]
+  const activeScale = scaleLibrary.find(s => s.id === scaleChoice && s.intervals.length) ?? scaleLibrary[0]
+  const intervals = activeScale.intervals
+
+  const soundView = view === 'sounds' || view === 'effects'
+  const chosenSlot = selectedSlot(soundTrack)
+  const editingSoundSlot = soundEditorSlot ?? chosenSlot
+  const editingSoundName = slotName(editingSoundSlot)
+  // The revision triggers a repaint of the app-session simulator store.
+  const soundFx = getEffects(soundTrack)
+  function changeSoundTrack(track: number) {
+    stopAudition()
+    setSoundTrack(track)
+    setSoundPage(slotPage(selectedSlot(track)))
+    setSoundEditorSlot(null)
+
+  }
+
+  function openSoundView(next: 'sounds' | 'effects') {
+    stopAudition()
+    setSoundEditorSlot(null)
+    if (view === next) { setView('play'); return }
+    changeSoundTrack(soundView ? soundTrack : modeTrack(activeMode))
+    setView(next)
+
+  }
+
+  function editSelectedSound() {
+    if (!onEditSound) return
+    stopAudition()
+    onEditSound(editSelection(soundTrack, editingSoundSlot))
+  }
+
+  function auditionSelectedSound() {
+    if (!editingSoundName) return
+    if (selectedSlot(soundTrack) !== editingSoundSlot) {
+      if (!selectSlot(soundTrack, editingSoundSlot)) return
+      setSoundRevision(n => n + 1)
+    }
+    void auditionSound(soundTrack, Math.floor(((editingSoundSlot - 1) % 24) / 6))
+  }
+  function restoreSelectedSound() {
+    if (!hasFactory(editingSoundSlot)) return
+    if (!window.confirm(`Restore original factory sound in slot ${editingSoundSlot}?`)) return
+
+    stopAudition()
+    try {
+      restoreFactory(editingSoundSlot)
+      // Reload the factory sound and its effect defaults for the current track.
+      selectSlot(soundTrack, editingSoundSlot)
+    } catch (error) {
+      console.warn('Could not restore factory preset', error)
+    } finally {
+      setSoundRevision(n => n + 1)
+    }
+  }
 
   function handleButton(index: number) {
+    if (hardware || navigation || scaleEditorSlot !== null) return
     if (index === 5) {
       // Circle is a held modifier on hardware. A click arms the *next*
       // combo in this mouse-operated preview, rather than faking a hold.
       setShiftArmed(current => !current)
       return
     }
+    if (soundView && (index === 0 || index === 1)) {
+      stopAudition()
+      const delta = index === 1 ? 1 : -1
+      if (view === 'effects' || shiftArmed) {
+        const t = wrap(soundTrack - 1 + delta, 4) + 1
+        changeSoundTrack(t)
+      } else setSoundPage(p => wrap(p + delta, 4))
+      setShiftArmed(false)
+      return
+    }
+    if (soundView && index === 2) stopAudition()
     if (index === 2) {
       if (shiftArmed) {
-        setView(activeMode === 'drums' || activeMode === 'volca' ? 'play' : 'scales')
+        setView(current => activeMode === 'drums' || activeMode === 'volca' || current === 'scales' ? 'play' : 'scales')
         if (activeMode === 'drums' || activeMode === 'volca')
           setDrumPage(p => p === 1 ? 2 : 1)
       } else {
         setView(current => current === 'modes' ? 'play' : 'modes')
       }
     } else if (index === 3) {
-      if (shiftArmed) {
+      if (standalonePreview && activeMode !== 'sequencer') {
+        openSoundView(shiftArmed ? 'effects' : 'sounds')
+      } else if (shiftArmed) {
         setView('play') // capture needs separate firmware-backed implementation
       } else if (activeMode === 'sequencer') {
         setView(current => current === 'patterns' ? 'play' : 'patterns')
@@ -305,20 +667,76 @@ export function TilesVisualizer() {
     setShiftArmed(false)
   }
 
+  function selectSoundPad(pad: number, play: boolean) {
+    const slot = slotAt(soundPage, pad)
+    stopAudition()
+    setSoundEditorSlot(slot)
+    const occupied = Boolean(slotName(slot))
+    if (occupied && selectedSlot(soundTrack) !== slot) {
+      if (!selectSlot(soundTrack, slot)) return
+    }
+    setSoundRevision(n => n + 1)
+    setEditorRequest(n => n + 1)
+    if (play && occupied) void auditionSound(soundTrack, Math.floor((pad - 1) / 6))
+  }
+
+  // Do not replay mirrored physical hits: firmware's drum mode already
+  // triggers its own sampler. Only explicit UI clicks send SAMPLE PLAY.
+  async function playDrumPad(slot: number) {
+    const sample = drumSlots.find(item => item.slot === slot)
+    if (sample && !sample.name) { setDrumPadMessage(`Slot ${slot} is empty.`); return }
+    try {
+      const reply = await window.tiles.usb.command(`SAMPLE PLAY ${slot} 100`)
+      if (reply.length !== 1 || reply[0] !== 'OK') throw new Error(reply.join(' ') || 'No reply')
+      setDrumPadMessage('')
+    } catch (error) { setDrumPadMessage(`Drum playback: ${String(error)}`) }
+  }
   function handlePad(pad: number) {
+    if (view === 'play' && activeMode === 'drums') {
+      const slot = drumSlotForPad(pad)
+      if (slot !== null && (mirror.status === 'hall' || mirror.status === 'mirror')) {
+        void playDrumPad(slot)
+        return
+      }
+      // Step pads retain the existing local preview behavior below.
+    }
+    if (view === 'other') return
+    if (view === 'sounds') {
+      // A mouse click is itself an audio-unlocking gesture.
+      selectSoundPad(pad, true)
+      return
+    }
+    if (view === 'effects') {
+      setTrackEffect(soundTrack, (pad - 1) % 6, effectValue(pad))
+      setSoundRevision(n => n + 1)
+      return
+    }
     if (view === 'modes') {
       const picked = padInModeMenu(pad)
-      if (picked && modeEnabled(picked)) {
-        setActiveMode(picked.id)
-        setView('play')
-        setSelectedPads(new Set())
-        setActivePad(null)
-      }
+      stopAudition()
+      if (picked) {
+          setNewModeSlot(null)
+          setEditorMode(picked.id)
+
+          if (modeEnabled(picked)) {
+            setActiveMode(picked.id)
+            setSelectedPads(new Set())
+            setActivePad(null)
+          }
+        } else if (onEditModeProject) {
+        if (newModeSlot !== pad) setNewModeName('')
+        setNewModeSlot(pad)
+      } else return
+      setEditorRequest(n => n + 1)
       return
     }
     if (view === 'scales') {
-      // Actual built-in scale picker positions are not available to the
-      // app through the USB settings protocol; use the dropdown instead.
+      if (scaleEditorSlot !== null) return
+      const scale = scaleLibrary[pad - 1]
+      if (!scale) return
+      if (scale.intervals.length || (scale.customSlot && scaleUploadsSupported)) {
+        setScaleEditorSlot(pad)
+      }
       return
     }
     if (view === 'patterns') {
@@ -343,88 +761,223 @@ export function TilesVisualizer() {
     }
   }
 
-  const note = view === 'modes'
-    ? 'Press △ to close the mode menu, or click a lit pad to select a mode. A disabled mode is dark. Mode selection here changes only the app preview; it does not change the real TILES mode.'
-    : view === 'scales'
-      ? '○ then △ opens the scale picker on TILES. Built-in picker-pad mappings are not modeled here. The scale dropdown above changes this preview only.'
-      : view === 'patterns'
-        ? '◇ opens the sequencer pattern bank. This grid is a visual placeholder: the real instrument stores six alternatives per lane. Press ◇ again to return.'
-        : `Previewing ${mode.name}: ${mode.description} ${activeMode === 'melodic' ? 'Click a pad to edit its individual color; enable Animate selected pad to show its pressed state.' : 'These pads do not send MIDI or change the physical instrument.'} Layout: ${layout}; lighting effect: ${effect}.`
+
+
+  // USB pad IDs choose preset slots; a held pad must not repeatedly audition.
+  // On older firmware use the same pressure threshold as mode selection.
+  useEffect(() => {
+    const latch = soundPadLatch.current
+    const available = connected && (mirror.status === 'hall' || mirror.status === 'mirror')
+    const visible = Boolean(visualizerRef.current?.getClientRects().length)
+    const context = available && visible && view === 'sounds' ? `${soundTrack}:${soundPage}:${mirror.status}` : ''
+    if (latch.context !== context) {
+      latch.context = context
+      latch.armed = false
+      latch.used.clear()
+    }
+    if (!context) return
+    if (!latch.armed) {
+      if (mirror.activePads.size === 0) latch.armed = true
+      return
+    }
+    for (const pad of latch.used) if (!mirror.activePads.has(pad)) latch.used.delete(pad)
+    const pressed = mirror.status === 'hall' ? mirror.pressedPads : mirror.activePads
+    for (const pad of [...pressed].sort((a, b) => a - b)) {
+      if (latch.used.has(pad)) continue
+      latch.used.add(pad)
+      selectSoundPad(pad, audioEnabled)
+      // A preset audition is monophonic; select only one new pad per frame.
+      for (const other of pressed) latch.used.add(other)
+      break
+    }
+  })
+
+  // Use actual incoming MIDI pitches, not the simulated pad note mapping.
+  // MIDI and USB serve different purposes: sound vs. physical position.
+  useEffect(() => {
+    const player = livePlayer.current
+    if (!audioEnabled || !player || !livePreviewActive || document.hidden || !midiEnabled || !midi.opened ||
+        view !== 'play' || activeMode !== 'melodic') {
+      if (liveArmed.current || liveNotes.current.size) stopLiveNotes()
+      return
+    }
+    const notes = new Set<number>()
+    for (let note = 0; note < 128; note++) if (midi.activeNotes.has(note)) notes.add(note)
+    if (!liveArmed.current) {
+      if (notes.size === 0) liveArmed.current = true
+      return
+    }
+    for (const note of liveNotes.current) {
+      if (!notes.has(note)) {
+        player.noteOff(note)
+        liveNotes.current.delete(note)
+      }
+    }
+    const selection = makeSelection(modeTrack('melodic'))
+    if (!selection) return
+    for (const note of notes) {
+      if (liveNotes.current.has(note)) continue
+      player.noteOn(note, selection.record, 100 / 127)
+      liveNotes.current.add(note)
+    }
+  })
+
+  // Keep connected-device audio available across Device and Project workspaces.
+  // Stop local audition when navigating away, and release notes on blur/hidden windows.
+  useEffect(() => {
+    const stop = () => { stopLiveNotes(); stopAudition() }
+    const onVisibility = () => { if (document.hidden) stop() }
+    const observer = new MutationObserver(() => {
+      if (!visualizerRef.current?.getClientRects().length) stopAudition()
+    })
+    for (let el = visualizerRef.current?.parentElement; el; el = el.parentElement) {
+      observer.observe(el, { attributes: true, attributeFilter: ['style', 'hidden', 'class'] })
+    }
+    window.addEventListener('blur', stop)
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('blur', stop)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
+  }, [])
+
+  const audioPanel = <HardwareAudioMonitor connected={connected} onActiveChange={handleHardwareMonitoring}
+    previewEnabled={audioEnabled} previewStarting={audioStarting} onTogglePreview={() => { void toggleAudio() }} previewError={audioError}
+    standalonePreview={standalonePreview} onStandalonePreviewChange={setStandalonePreview}
+    midiPorts={midi.ports} midiPortId={midi.portId} onMidiPortChange={midi.setPortId} midiError={midi.error}
+    mirrorStatus={mirrorStatus} buttonStatus={mirror.activeButtons === null ? 'Button state unavailable' : 'Six function buttons mirrored'} />
 
   return (
-    <section className="tiles-visualizer">
-      <div className="tiles-visualizer-heading">
-        <h2>Instrument Preview</h2>
-        <span>24 Pads · {modern ? 'RGB' : 'Legacy'} · Interactive simulation</span>
-      </div>
-      <div className="tiles-preview-controls">
-        <label>Preview scale{' '}
-          <select value={scaleChoice} onChange={e => setScaleChoice(e.currentTarget.value)}>
-            <option value="chromatic">Chromatic (C)</option>
-            {scales.map(scale =>
-              <option key={scale.slot} value={String(scale.slot)}>
-                Slot {scale.slot}: {scale.name.replace(/_/g, ' ')}
-              </option>)}
-          </select>
-        </label>
-        <label>Pad animation{' '}
-          <select value={previewMode}
-            onChange={e => setPreviewMode(e.currentTarget.value as PreviewMode)}>
-            <option value="press">Press</option>
-            <option value="primary">Primary echo</option>
-            <option value="secondary">Secondary echo</option>
-          </select>
-        </label>
-        <label><input type="checkbox" checked={previewPressed}
-          onChange={event => setPreviewPressed(event.currentTarget.checked)} />
-          Animate selected pad
-        </label>
-      </div>
-      <div className="tiles-mode-status" aria-live="polite">
-        <span className="tiles-mode-dot" style={{ background: mode.color }} />
-        <strong>{view === 'modes' ? 'Mode menu' : view === 'scales' ? 'Scale picker preview'
-          : view === 'patterns' ? 'Pattern bank preview' : mode.name}</strong>
-        <span>Octave {octave >= 0 ? `+${octave}` : octave}</span>
-        <span>{running ? 'Transport: playing' : 'Transport: stopped'}</span>
-        <span>{pitchBend ? 'Bend on' : 'Bend off'} · {mpe ? 'MPE on' : 'MPE off'}</span>
-        {shiftArmed && <strong className="tiles-shift-label">○ Shift armed — choose another button</strong>}
-      </div>
-      <div className={`tiles-preview-workspace ${activeMode === 'melodic' && view === 'play' ? 'with-melodic-editor' : ''}`}>
+    <>
+      {audioControlsHost ? createPortal(audioPanel, audioControlsHost) : null}
+      <div className="snt-panel snt-preview-panel">
+        <TilesAmbient />
+        <section className="tiles-visualizer" ref={visualizerRef}>
+          <div className="tiles-preview-workspace">
         <div className="tiles-device-and-notes">
-      <div className="tiles-device">
+      <div className={`tiles-device ${soundView ? 'tiles-sound-device' : ''}`} style={soundView ? { '--sound-track-color': trackColors[soundTrack-1] } as CSSProperties : undefined}>
+        {navigation && <p className="snt-muted" role="status" style={{ margin: '0 0 10px', fontSize: 11 }}>
+          {navigation.view === 'modes' ? 'Hardware: mode menu' : navigation.view === 'other' ? `Hardware: ${navigation.screen} (layout unavailable)` : `Hardware: ${navigation.screen}`}
+          {navigation.deviceMode ? ` · ${navigation.deviceMode}` : ''}
+        </p>}
+        {connected && mirror.navigationDiagnostic && <p className="snt-muted" style={{ margin: '0 0 8px', fontSize: 11, overflowWrap: 'anywhere' }}>
+          {mirror.navigationDiagnostic}
+        </p>}
         <div className="tiles-device-header">
-          <span className="tiles-brand">SENTIA / TILES</span>
-          <div className="tiles-buttons">
-            {BUTTONS.map((button, index) => (
-              <button key={button.symbol} type="button"
-                className={`tiles-function-button ${index === 2 && view === 'modes' ? 'is-selected' : ''} ${index === 5 && shiftArmed ? 'is-selected' : ''}`}
+          <div className="tiles-buttons" aria-label="TILES function buttons">
+            {BUTTONS.map((button, index) => {
+              const physicalPressed = mirror.activeButtons?.has(index + 1) ?? false
+              const selected = (index === 2 && view === 'modes') || (index === 3 && soundView) || (index === 5 && shiftArmed)
+              return <button key={button.symbol} type="button"
+                data-button={button.name.toLowerCase()}
+                data-hardware-pressed={physicalPressed ? 'true' : undefined}
+                className={`tiles-function-button ${selected ? 'is-selected' : ''}`}
+                disabled={hardware !== null || navigation !== null}
                 onClick={() => handleButton(index)}
-                title={button.hint} aria-label={`${button.name}: ${button.hint}`}
-                aria-pressed={(index === 2 && view === 'modes') || (index === 5 && shiftArmed)}>
-                {button.symbol}
+                title={index === 3 && standalonePreview && activeMode !== 'sequencer' ? 'Sound Menu / circle + diamond: effects' : button.hint}
+                aria-label={index === 3 && standalonePreview && activeMode !== 'sequencer' ? 'Diamond: Sound Menu' : `${button.name}: ${button.hint}`}
+                aria-pressed={physicalPressed || selected}>
+                <svg viewBox="0 0 100 80" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+                  <path d={FUNCTION_BUTTON_PATHS[index]} />
+                </svg>
               </button>
-            ))}
+            })}
           </div>
         </div>
-        <div className="tiles-pad-grid">
+        {editingScale && scaleEditorSlot !== null && <ScalePadEditor key={scaleEditorSlot}
+          scale={editingScale} factory={factoryScale(editingScale.id)}
+          initial={scales.find(s => s.slot === editingScale.customSlot)}
+          onClose={() => setScaleEditorSlot(null)}
+          onSaved={saved => {
+            setScales(saved)
+            if (!saved.some(s => String(s.slot) === scaleChoice) && !factoryScale(scaleChoice)) setScaleChoice('chromatic')
+            setView('scales')
+            window.dispatchEvent(new Event('tiles:scales-changed'))
+          }}
+          onFactorySave={edit => {
+            setFactoryScaleOverrides(previous => {
+              const next = { ...previous }
+              if (edit) next[editingScale.id] = edit
+              else delete next[editingScale.id]
+              return next
+            })
+          }}
+          onUse={() => {
+            if (!editingScale.intervals.length) return
+            setScaleChoice(editingScale.id)
+            setScaleEditorSlot(null)
+            setView('play')
+            setActivePad(null)
+            setSelectedPads(new Set())
+          }} />}
+        {/* {libraryModeView && <div className="snt-mode-board-toolbar">
+          <span>{libraryDragKey ? 'Drop onto TILES to enable the mode in its assigned pad.' : 'Mode menu · Drag an installed pad back to the library to remove it.'}</span>
+          <button type="button" className="snt-library-menu" onClick={() => {
+            setLibraryModeView(false); setLibraryDragKey(null)
+          }}>Return to live view</button>
+        </div>} */}
+        <div className={`tiles-pad-grid${libraryDragKey ? ' snt-mode-drop-active' : ''}`}
+          onDragOverCapture={event => {
+            if (!event.dataTransfer.types.includes(ModeDrag.MODE_DRAG_TYPE)) return
+            event.preventDefault(); event.stopPropagation()
+            event.dataTransfer.dropEffect = 'copy'
+          }}
+          onDropCapture={event => {
+            if (!event.dataTransfer.types.includes(ModeDrag.MODE_DRAG_TYPE)) return
+            event.preventDefault(); event.stopPropagation()
+            const key = event.dataTransfer.getData(ModeDrag.MODE_DRAG_TYPE)
+            if (MODES.some(mode => mode.setting === key)) {
+              setLibraryModeView(true)
+              window.dispatchEvent(new CustomEvent(ModeDrag.MODE_INSTALL_EVENT, { detail: key }))
+            }
+            setLibraryDragKey(null)
+          }}>
           {Array.from({ length: 24 }, (_, index) => {
             const pad = index + 1
-            const padInfo = getMelodicPadInfo(pad, layout, intervals, octave)
+            const padInfo = hardware && activeMode === 'melodic' ? hardware.pads[index] : getMelodicPadInfo(pad, layout, intervals, octave)
             const role = padInfo.role
             const override = padColors[String(pad).padStart(2, '0')]
             const isActive = activePad === pad
-            const menuMode = padInModeMenu(pad)
+            const isHardwareActive = connected && mirror.activePads.has(pad)
+            const isMidiActive = (mirror.status === 'off' || mirror.status === 'simulator' || mirror.status === 'unavailable')
+              && midiEnabled && view === 'play' && activeMode === 'melodic'
+              && padInfo.midi !== null && midi.activeNotes.has(padInfo.midi)
+            const candidateMode = padInModeMenu(pad)
+            // Alpha.7 removed Song; standalone hides controller-only modes.
+            // Preserve all library targets when explicitly editing the library.
+            const physicalMenu = !libraryModeView && navigation?.view === 'modes'
+            const controllerOnly = candidateMode && ['sequencer', 'drums', 'volca', 'ableton'].includes(candidateMode.id)
+            const menuMode = physicalMenu && (candidateMode?.id === 'song' || (navigation?.deviceMode === 'standalone' && controllerOnly)) ? undefined : candidateMode
             const enabled = menuMode ? modeEnabled(menuMode) : false
             let baseColor = ''
             let label = String(pad)
             let selected = isActive
-            if (view === 'modes') {
+            if (view === 'other') {
+              baseColor = '#242735'
+              selected = false
+            } else if (view === 'sounds') {
+              const slot = slotAt(soundPage, pad)
+              label = slotName(slot) || 'Empty'
+              selected = slot === editingSoundSlot
+              baseColor = slotName(slot) ? pageColors[soundPage][Math.floor(index / 6)] : '#242735'
+            } else if (view === 'effects') {
+              const col = index % 6
+              const threshold = effectValue(pad)
+              const amount = soundFx[col]
+              label = `${fxNames[col]} ${Math.round(threshold*100)}%`
+              selected = threshold === 0 ? amount === 0 : amount >= threshold - .001
+              baseColor = fxColors[col]
+            } else if (view === 'modes') {
               baseColor = enabled && menuMode ? menuMode.color : '#131625'
-              label = enabled && menuMode ? menuMode.name : ''
-              selected = Boolean(menuMode && menuMode.id === activeMode)
+              label = menuMode ? menuMode.name : ''
+              selected = !libraryModeView && reportedView === 'modes' ? Boolean(menuMode && hardwareMode && menuMode.id === hardwareMode) : newModeSlot !== null ? pad === newModeSlot : Boolean(menuMode && menuMode.id === editorMode)
             } else if (view === 'scales') {
-              baseColor = pad <= 9 ? '#663b87' : '#141824'
-              label = pad <= 9 ? `S${pad}` : ''
+              const scale = scaleLibrary[pad - 1]
+              const available = Boolean(scale?.intervals.length)
+              selected = available && scale.id === scaleChoice
+              baseColor = selected ? '#ffffff' : available ? '#800080' : '#141824'
+              label = available ? scale.name : 'Empty'
             } else if (view === 'patterns') {
               selected = selectedPads.has(pad)
               baseColor = selected ? '#ff89f6' : '#842c62'
@@ -439,33 +992,154 @@ export function TilesVisualizer() {
             } else {
               const result = modePadPreview(activeMode, pad, selectedPads)
               baseColor = selectedPads.has(pad) ? dimColor(result.color, 1) : result.color
-              label = result.text
+              const drumSlot = activeMode === 'drums' ? drumSlotForPad(pad) : null
+              const drumSample = drumSlot === null ? undefined : drumSlots.find(item => item.slot === drumSlot)
+              label = drumSample ? (drumSample.name || `D${drumSlot} · Empty`) : result.text
               selected = selectedPads.has(pad)
             }
             const color = dimColor(baseColor, look['look.led_intensity_percent'] / 100)
             return (
               <button key={pad} type="button"
-                className={`tiles-pad ${selected ? 'is-active' : ''} ${view === 'play' && activeMode === 'melodic' && selected ? 'is-edit-selected' : ''} ${view === 'modes' && selected ? 'is-current-mode' : ''} ${view === 'modes' && !enabled ? 'is-disabled-preview' : ''}`}
+                className={`tiles-pad ${selected ? 'is-active' : ''} ${view === 'play' && activeMode === 'melodic' && selected ? 'is-edit-selected' : ''} ${view === 'modes' && selected ? 'is-current-mode' : ''} ${view === 'modes' && !menuMode ? (onEditModeProject ? 'tiles-mode-empty' : 'is-disabled-preview') : ''} ${view === 'modes' && menuMode && !enabled ? 'tiles-mode-off' : ''} ${view === 'scales' && scaleUploadsSupported && !scaleLibrary[pad - 1]?.intervals.length ? 'tiles-scale-empty' : ''}`}
+                data-mode-drop-target={view === 'modes' && Boolean(libraryDragKey && menuMode?.setting === libraryDragKey) ? 'true' : undefined}
+                draggable={view === 'modes' && Boolean(menuMode?.setting && modeSettings[menuMode.setting] === '1')}
+                onDragStart={event => {
+                  const key = menuMode?.setting
+                  if (view !== 'modes' || !key || modeSettings[key] !== '1') { event.preventDefault(); return }
+                  event.dataTransfer.setData(ModeDrag.MODE_BOARD_DRAG_TYPE, key)
+                  event.dataTransfer.effectAllowed = 'move'
+                }}
+                data-midi-active={isHardwareActive || isMidiActive ? 'true' : undefined}
                 style={{ '--pad-color': color } as CSSProperties}
-                disabled={view === 'modes' && !enabled}
-                title={view === 'modes' ? (enabled && menuMode ? menuMode.name : 'Unavailable')
+                disabled={view === 'scales' ? (!scaleLibrary[pad - 1]?.intervals.length && !scaleUploadsSupported) : (view === 'modes' && !enabled && !onEditModeProject)}
+                data-empty={view==='sounds'&&!slotName(slotAt(soundPage,pad))?'true':undefined}
+                onContextMenu={e => {
+                  if (view === 'modes' && menuMode && enabled) { e.preventDefault(); previewModeSelection(menuMode) }
+                }}
+                title={view === 'scales' ? (scaleLibrary[pad - 1]?.intervals.length ? `Edit ${scaleLibrary[pad - 1].name}` : `Custom scale ${pad - 15}${scaleUploadsSupported ? ': create' : ': unavailable'}`) : (view === 'sounds' ? `Slot ${slotAt(soundPage,pad)} · ${label}` : view === 'effects' ? label : view === 'modes' ? (menuMode ? `${menuMode.name} · Open mode editor${enabled ? ' · Right-click to preview' : ' · Disabled'}` : onEditModeProject ? 'Name a new mode preset' : 'Unavailable')
                   : activeMode === 'melodic' ? `Pad ${pad} · ${padInfo.noteLabel} · ${role}`
-                  : `Pad ${pad} · ${mode.name}`}
-                aria-label={view === 'modes' ? `Select ${menuMode?.name ?? 'unavailable mode'}` : `Preview pad ${pad} in ${mode.name}`}
-                aria-pressed={selected}
+                  : `Pad ${pad} · ${mode.name}`)}
+                aria-label={view === 'scales' ? (scaleLibrary[pad - 1]?.intervals.length ? `Edit ${scaleLibrary[pad - 1].name}` : `Custom scale ${pad - 15}${scaleUploadsSupported ? ': create' : ': unavailable'}`) : (view === 'sounds' ? `Preset ${slotAt(soundPage,pad)}: ${label}` : view === 'effects' ? label : view === 'modes' ? (menuMode ? `Open ${menuMode.name} mode editor` : 'New mode preset') : `Preview pad ${pad} in ${mode.name}`)}
+                aria-pressed={selected || isHardwareActive || isMidiActive}
+                onKeyDown={event => {
+                  if (view === 'modes' && menuMode && enabled && event.shiftKey && event.key === 'Enter') {
+                    event.preventDefault(); previewModeSelection(menuMode)
+                  }
+                }}
                 onClick={() => handlePad(pad)}>
-                <span>{label}</span>
+                <span>{label}</span>{view === 'modes' && !menuMode && onEditModeProject && <span className="tiles-mode-add" aria-hidden="true">+</span>}{view==='sounds'&&!slotName(slotAt(soundPage,pad))&&<span className="tiles-add-preset" aria-hidden="true">+</span>}
+                {view === 'sounds' && <small>{slotAt(soundPage,pad)}{isSaved(slotAt(soundPage,pad)) ? ' · EDIT' : ''}</small>}
               </button>
             )
           })}
         </div>
       </div>
-      <p className="tiles-preview-note">{note}</p>
-
         </div>
-        {activeMode === 'melodic' && view === 'play' &&
-          <MelodicEditor selectedPad={activePad} onSelectPad={setActivePad} />}
-      </div>
-    </section>
-  )
+                </div>
+      </section>
+    </div>
+
+    <div className="snt-mode-editor-anchor" ref={editorAnchor}>
+         {soundView ? (
+          <aside className="snt-panel snt-sound-editor">
+            <div className="melodic-editor-heading">
+              <div className="snt-sound-editor-title">
+                <h3>
+                  {view === 'effects' ? 'Synth Effects' : editingSoundName || 'New sound preset'}
+                </h3>
+
+              </div>
+              {view === 'sounds' && (
+                <div className="snt-mode-preview-action">
+                  <button
+                    type="button"
+                    disabled={!editingSoundName}
+                    onClick={auditionSelectedSound}
+                    title="Audition current sound"
+                    aria-label="Audition current sound"
+                  >
+                    <WorkspaceIcon kind="speaker" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!onEditSound}
+                    onClick={editSelectedSound}
+                    title={editingSoundName ? 'Edit Preset' : 'Create Preset'}
+                    aria-label={editingSoundName ? 'Edit Preset' : 'Create Preset'}
+                  >
+                    <WorkspaceIcon kind="edit" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!hasFactory(editingSoundSlot)}
+                    onClick={restoreSelectedSound}
+                    title="Restore factory preset"
+                    aria-label="Restore factory preset"
+                  >
+                    <WorkspaceIcon kind="reset" />
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <div className="tiles-sound-toolbar" data-revision={soundRevision}>
+              <div className="tiles-sound-nav">
+
+                <button type="button" onClick={() => openSoundView(view === 'sounds' ? 'effects' : 'sounds')}>{view === 'sounds' ? 'Effects' : 'Sounds'}</button>
+              </div>
+
+             </div>
+          </aside>
+        ) : newModeSlot !== null ? (
+        <aside className="melodic-editor snt-melodic-compact snt-mode-context" aria-label="New mode preset">
+          <form onSubmit={event => { event.preventDefault(); editSelectedModePreset() }}>
+            <div className="melodic-editor-heading">
+              <h3>New mode preset</h3>
+              <button type="submit" className="snt-subtle-button" disabled={!newModeName.trim() || !onEditModeProject}>Edit Preset</button>
+            </div>
+            <section className="snt-schema-group snt-new-mode-form">
+              <label htmlFor="snt-new-mode-name">Preset name</label>
+              <input id="snt-new-mode-name" type="text" value={newModeName}
+                placeholder="Name your preset" maxLength={64}
+                onChange={event => setNewModeName(event.currentTarget.value)} />
+            </section>
+          </form>
+        </aside>
+      ) : (
+        <aside className="melodic-editor snt-melodic-compact snt-mode-context" aria-label={`${editingMode.name} mode settings`}>
+          <div className="melodic-editor-heading">
+            <h3>{editingMode.name}</h3>
+            <div className="snt-mode-preview-action">
+              <button
+                type="button"
+                disabled={!modeEnabled(editingMode)}
+                onClick={() => previewModeSelection(editingMode)}
+                title="Preview Mode"
+              >
+                <WorkspaceIcon kind="preview" />
+              </button>
+
+              <button
+                type="button"
+                disabled={!onEditModeProject}
+                onClick={editSelectedModePreset}
+                title="Edit Preset"
+              >
+                <WorkspaceIcon kind="edit" />
+              </button>
+            </div>
+          </div>
+          <SchemaSettings key={editingMode.id} modeId={editingMode.id} onlyModeKey={editingMode.setting}
+            selectedPad={editorMode === 'melodic' && activeMode === 'melodic' ? activePad : null} />
+          {editorMode === 'drums' && <div className="snt-schema-settings">
+            <SettingsSection title="Drum samples" description="Load, audition, replace or remove onboard drum samples." collapsible>
+              <DrumSampleEditor onSlotsChange={setDrumSlots} />
+              {drumPadMessage && <p role="status" className="snt-muted">{drumPadMessage}</p>}
+            </SettingsSection>
+          </div>}
+        </aside>
+      )}
+    </div>
+  </>
+)
 }

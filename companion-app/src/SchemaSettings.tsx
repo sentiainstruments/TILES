@@ -1,3 +1,9 @@
+import { ModeLibrary } from './ModeLibrary'
+import { openModeEditor } from './modeNavigation'
+import { PadColorSettings } from './controls/PadColorSettings'
+import { DeviceControl } from './controls/DeviceControl'
+import { SettingsSection, settingGroupHelp } from './controls/SettingsSection'
+import './SchemaSettings.css'
 import { useCallback, useEffect, useState } from 'react'
 
 type SettingType = 'bool' | 'enum' | 'int' | 'uint' | 'float' | 'color'
@@ -21,28 +27,76 @@ function assertNoError(lines: string[], command: string) {
 
 function parseSchema(lines: string[]): Setting[] {
   assertNoError(lines, 'SCHEMA')
-  return lines.map(line => {
+
+  const entries: Setting[] = []
+
+  for (const line of lines) {
     const fields: Record<string, string> = {}
+
     for (const token of line.trim().split(/\s+/)) {
       const separator = token.indexOf('=')
-      if (separator > 0) fields[token.slice(0, separator)] = token.slice(separator + 1)
+
+      if (separator > 0) {
+        fields[token.slice(0, separator)] =
+          token.slice(separator + 1)
+      }
     }
+
     const id = Number(fields.id)
     const type = fields.type as SettingType
-    if (!fields.key || !Number.isInteger(id) || !TYPES.has(type) || fields.default === undefined) {
-      throw new Error(`Invalid SCHEMA entry: ${line}`)
+
+    if (
+      !fields.key ||
+      !fields.id ||
+      !Number.isInteger(id) ||
+      !TYPES.has(type) ||
+      fields.default === undefined
+    ) {
+      console.warn(
+        'Skipping incomplete SCHEMA entry:',
+        line
+      )
+      continue
     }
-    const min = fields.min === undefined ? undefined : Number(fields.min)
-    const max = fields.max === undefined ? undefined : Number(fields.max)
-    if ((min !== undefined && !Number.isFinite(min)) || (max !== undefined && !Number.isFinite(max))) {
-      throw new Error(`Invalid range in SCHEMA: ${line}`)
+
+    const min =
+      fields.min === undefined
+        ? undefined
+        : Number(fields.min)
+
+    const max =
+      fields.max === undefined
+        ? undefined
+        : Number(fields.max)
+
+    if (
+      (min !== undefined && !Number.isFinite(min)) ||
+      (max !== undefined && !Number.isFinite(max))
+    ) {
+      console.warn(
+        'Skipping invalid SCHEMA range:',
+        line
+      )
+      continue
     }
-    return {
-      id, key: fields.key, type, defaultValue: fields.default,
-      persist: fields.persist !== '0', min, max,
+
+    if (entries.some(entry => entry.key === fields.key)) {
+      continue
+    }
+
+    entries.push({
+      id,
+      key: fields.key,
+      type,
+      defaultValue: fields.default,
+      persist: fields.persist !== '0',
+      min,
+      max,
       options: fields.values?.split('|'),
-    }
-  }).filter((entry, i, entries) => entries.findIndex(other => other.key === entry.key) === i)
+    })
+  }
+
+  return entries
 }
 
 function parseValues(lines: string[]) {
@@ -59,48 +113,7 @@ function title(text: string) {
   return text.replace(/_/g, ' ').replace(/\b\w/g, char => char.toUpperCase())
 }
 
-function SettingControl({ setting, value, busy, update, reset }: {
-  setting: Setting
-  value: string
-  busy: boolean
-  update: (setting: Setting, next: string) => Promise<void>
-  reset: (setting: Setting) => Promise<void>
-}) {
-  const [draft, setDraft] = useState(value)
-  useEffect(() => setDraft(value), [value])
-  const numeric = ['int', 'uint', 'float'].includes(setting.type)
-  const numberValue = Number(draft)
-  const validNumber = draft.trim() !== '' && Number.isFinite(numberValue) &&
-    (setting.type === 'float' || Number.isInteger(numberValue)) &&
-    (setting.min === undefined || numberValue >= setting.min) &&
-    (setting.max === undefined || numberValue <= setting.max)
-  const commit = () => {
-    if (!validNumber) { setDraft(value); return }
-    if (draft !== value) void update(setting, draft)
-  }
-  const hex = /^[0-9a-f]{6}$/i.test(value)
-
-  return <div style={{ display: 'grid', gridTemplateColumns: 'minmax(180px, 1fr) minmax(160px, 1fr) auto', gap: 14, alignItems: 'center', padding: '12px 0', borderBottom: '1px solid var(--border, #5553)' }}>
-    <div>
-      <div style={{ fontWeight: 600 }}>{title(setting.key.split('.').slice(1).join(' '))}</div>
-      <small style={{ opacity: .65 }}>{setting.key}{!setting.persist ? ' · Resets on reboot' : ''}</small>
-    </div>
-    <div>
-      {setting.type === 'bool' && <input aria-label={setting.key} type="checkbox" checked={value === '1'} disabled={busy} onChange={event => void update(setting, event.currentTarget.checked ? '1' : '0')} />}
-      {setting.type === 'enum' && <select aria-label={setting.key} value={value} disabled={busy} onChange={event => void update(setting, event.currentTarget.value)}>
-        {(setting.options ?? []).map(option => <option value={option} key={option}>{title(option)}</option>)}
-      </select>}
-      {numeric && <input aria-label={setting.key} type="number" value={draft} min={setting.min} max={setting.max} step={setting.type === 'float' ? 'any' : 1} disabled={busy} style={{ width: 130 }} onChange={event => setDraft(event.currentTarget.value)} onBlur={commit} onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur() }} />}
-      {setting.type === 'color' && <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        <input aria-label={setting.key} type="color" disabled={busy || !hex} value={hex ? `#${value}` : '#000000'} onChange={event => void update(setting, event.currentTarget.value.slice(1).toUpperCase())} />
-        <label><input type="checkbox" disabled={busy} checked={value === 'none'} onChange={event => void update(setting, event.currentTarget.checked ? 'none' : (/^[0-9a-f]{6}$/i.test(setting.defaultValue) ? setting.defaultValue : 'FFFFFF'))} /> None</label>
-      </div>}
-    </div>
-    <button type="button" disabled={busy || value === setting.defaultValue} onClick={() => void reset(setting)}>Reset</button>
-  </div>
-}
-
-export function SchemaSettings() {
+export function SchemaSettings({ onlyModeKey, modeId, selectedPad }: { onlyModeKey?: string; modeId?: string; selectedPad?: number | null } = {}) {
   const [schema, setSchema] = useState<Setting[]>([])
   const [values, setValues] = useState<Record<string, string>>({})
   const [loading, setLoading] = useState(true)
@@ -176,22 +189,159 @@ export function SchemaSettings() {
   }
 
   const grouped = schema.reduce<Record<string, Setting[]>>((result, setting) => {
+    // Mode settings have their own editor; do not mix them into Global Settings.
+    if (setting.key.startsWith('mode.')) return result
     const group = setting.key.split('.')[0]
     ;(result[group] ??= []).push(setting)
     return result
   }, {})
 
-  return <section style={{ padding: 24 }}>
-    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
-      <div><h2>Device Settings</h2><p style={{ marginTop: 0 }}>Generated directly from the connected TILES firmware SCHEMA.</p></div>
-      <button type="button" disabled={loading || busy !== null} onClick={() => void refresh()}>Refresh from TILES</button>
-    </div>
-    {loading && <p>Reading SCHEMA and LIST…</p>}
-    {error && <p role="alert">{error}</p>}
-    {!loading && Object.entries(grouped).map(([group, settings]) => <fieldset key={group} style={{ marginBottom: 20, padding: 18 }}>
-      <legend style={{ fontWeight: 700, fontSize: 18 }}>{title(group)}</legend>
-      {settings.map(setting => <SettingControl key={setting.id} setting={setting} value={values[setting.key] ?? ''} busy={busy !== null || values[setting.key] === undefined} update={update} reset={reset} />)}
-    </fieldset>)}
-    {!loading && schema.length > 0 && <small>{schema.length} settings reported by firmware. Settings apply live and are automatically saved by the device unless marked nonpersistent.</small>}
+  const contextMode = modeId ?? onlyModeKey?.replace(/^modes\./, '')
+  if (contextMode) {
+    const prefix = `mode.${contextMode}.`
+    const contextual = schema.filter(setting => setting.key.startsWith(prefix))
+    const byKey = new Map(schema.map(setting => [setting.key, setting]))
+    const enabled = byKey.get(onlyModeKey ?? `modes.${contextMode}`)
+    const locked = busy !== null || loading
+    const hasOverrides = contextual.length > 0
+    const modern = schema.some(setting => setting.key.startsWith('mode.'))
+    const modeLabel = title(contextMode)
+    const find = (keys: string[]) => keys.flatMap(key => {
+      const setting = byKey.get(key)
+      return setting ? [setting] : []
+    })
+    const label = (setting: Setting) => {
+      const key = setting.key.startsWith(prefix) ? setting.key.slice(prefix.length) : setting.key
+      const names: Record<string, string> = {
+        'seq.lock': 'Phase lock', 'midi.clock_lead_ms': 'Clock lead (ms)',
+        'midi.parts_port': 'Parts MIDI port', 'scale.name': 'Scale', 'scale.key': 'Key (0–11)',
+        'color.root': 'Root', 'color.third': 'Third', 'color.fifth': 'Fifth',
+        'color.note': 'Other notes', 'color.accidental': 'Accidental',
+        'look.play_effect': 'Play effect', 'layout.melodic': 'Note layout',
+        'features.melodic_harmonics': 'Melodic harmonics',
+        'expression.pitch_bend_sensitivity': 'Pitch bend sensitivity',
+        'expression.aftertouch_sensitivity': 'Aftertouch sensitivity',
+        'expression.pitch_bend_mode': 'Pitch bend mode',
+      }
+      return names[key] ?? title(key.replace(/\./g, ' '))
+    }
+    const renderControl = (setting: Setting, disabled = false, name = label(setting)) => (
+      <div key={setting.key} className="snt-schema-card">
+        <DeviceControl setting={setting} label={name} value={values[setting.key]}
+          busy={locked || disabled} onUpdate={async (_, next) => { await update(setting, next) }}
+          onReset={() => reset(setting)} />
+      </div>
+    )
+    const section = (name: string, description: string, entries: Setting[]) => entries.length > 0 && (
+      <SettingsSection className="snt-schema-group snt-mode-parameter-group" key={name} title={name} description={description} collapsible>
+        <p className="snt-mode-parameter-note">{description}</p>
+        <div className="snt-schema-grid">{entries.map(setting => renderControl(setting))}</div>
+      </SettingsSection>
+    )
+    const overrideGroups = [
+      { id: 'scale', name: 'Scale and key', match: (key: string) => key.startsWith('scale.'),
+        description: 'Use a mode-specific scale and key instead of the global musical mapping.' },
+      { id: 'lighting', name: 'Lighting and effects', match: (key: string) => key.startsWith('color.') || key.startsWith('look.') || key.startsWith('lighting.'),
+        description: 'Override scale-role colors and play effects. Modes with a dedicated grid may draw their own colors.' },
+      { id: 'expression', name: 'Expression and response curves', match: (key: string) => key.startsWith('expression.'),
+        description: 'Override sensitivity, bend mode and response curve points. Tilt is reserved for future vertical tilt support.' },
+    ]
+    const remaining = contextual.filter(setting => !overrideGroups.some(group => group.match(setting.key.slice(prefix.length))))
+    const timing = ['sequencer', 'drums', 'volca', 'deck'].includes(contextMode)
+      ? find(['seq.lock', 'midi.clock_lead_ms', 'midi.parts_port']) : []
+    const melodicGlobal = contextMode === 'melodic'
+      ? find(['layout.melodic', 'features.melodic_harmonics']) : []
+    const padSettings = contextMode === 'melodic'
+      ? schema.filter(setting => setting.key === 'color.custom_pads' || /^color\.pad\.\d{2}$/.test(setting.key)) : []
+    const quickPad = selectedPad == null ? undefined : byKey.get(`color.pad.${String(selectedPad).padStart(2, '0')}`)
+    const legacyColors = contextMode === 'melodic' && !hasOverrides
+      ? schema.filter(setting => setting.key.startsWith('color.')) : padSettings
+    const hardwareOnly: Record<string, string> = {
+      sequencer: 'Pattern notes, lane selection, step length, probability, ratchets, tempo and transport are controlled on the instrument. A production pattern-editing USB API was not found.',
+      drums: 'Drum tune, decay, instrument selection, banks, steps and transport are hardware controls; their production USB editing API was not found. The sample editor below uses the separate SAMPLE protocol.',
+      volca: 'Drum steps and banks are controlled on the instrument. Volca uses its own MIDI channel per drum.',
+      prism: 'Chord voicing, quality and extensions are instrument gestures; no dedicated settings for them were found.',
+      ableton: 'Clip and session navigation use the DAW/MIDI integration; no mode override schema was found in board-bringup.',
+      bounce: 'Gravity and note motion are instrument controls; no dedicated remote physics settings were found.',
+      ripples: 'Ripple physics are controlled by pad gestures; no dedicated remote physics settings were found.',
+      sand: 'Sand piles and their motion are controlled by pad gestures; no dedicated remote physics settings were found.',
+      orbits: 'Orbital motion is controlled by pad gestures; no dedicated remote physics settings were found.',
+      cradle: 'Cradle motion is controlled by pad gestures; no dedicated remote physics settings were found.',
+      deck: 'Deck tapes, steps and mixing need a stable production editing API; diagnostic TEST commands are not used here.',
+      song: modern ? 'Song mode was removed in board-bringup. The old enable key may still be registered but is inert.' : 'Song is a legacy mode; dedicated remote controls were not found.',
+    }
+    return <section className="snt-schema-settings snt-mode-parameters" aria-label={`${modeLabel} parameters`}>
+      <div className="snt-mode-parameter-toolbar">
+        <span>{hasOverrides ? `${contextual.length} mode-specific settings` : 'Firmware-dependent settings'}</span>
+        <button type="button" disabled={locked} onClick={() => void refresh()}>Refresh</button>
+      </div>
+      {loading && <p className="snt-muted">Reading mode settings…</p>}
+      {error && <p className="snt-error" role="alert">{error}</p>}
+      {!loading && schema.length > 0 && <>
+        {enabled?.type === 'bool' && !(contextMode === 'song' && modern) && section('Mode availability', 'Controls whether this mode appears in the instrument menu.', [enabled])}
+        {hasOverrides ? overrideGroups.map(group => {
+          const toggle = byKey.get(`${prefix}${group.id}.override`)
+          const fields = contextual.filter(setting => setting.key !== toggle?.key && group.match(setting.key.slice(prefix.length)))
+          if (!toggle && !fields.length) return null
+          const inherited = !!toggle && values[toggle.key] !== '1'
+          return <SettingsSection className="snt-schema-group snt-mode-parameter-group" key={group.id} title={group.name} description={group.description} collapsible>
+            <p className="snt-mode-parameter-note">{group.description}</p>
+            {toggle && <div className="snt-mode-override-toggle">
+              {renderControl(toggle, false, 'Override global settings')}
+              <span className="snt-mode-parameter-note">{values[toggle.key] === undefined ? 'Value unavailable' : inherited ? 'Inherits global settings' : 'Uses mode-specific settings'}</span>
+            </div>}
+            {inherited ? <p className="snt-mode-parameter-note">Enable this override to expose its parameters. The firmware restores saved mode values (initially firmware defaults).</p> :
+              <div className="snt-schema-grid">{fields.map(setting => renderControl(setting))}</div>}
+          </SettingsSection>
+        }) : <p className="snt-mode-parameter-note">This firmware does not advertise mode-specific overrides for {modeLabel}. Shared settings below are not mode-specific.</p>}
+        {section('Additional mode parameters', 'Other parameters advertised by this firmware for this mode.', remaining)}
+        {section('Shared timing and MIDI', 'Changes here affect the shared clock or routing, not just this mode.', timing)}
+        {section('Melodic hardware settings (global)', 'These settings are shared device settings, not per-mode overrides.', melodicGlobal)}
+        {legacyColors.length > 0 && <SettingsSection className="snt-schema-group snt-mode-parameter-group"
+          title={hasOverrides ? 'Individual pad colors (global)' : 'Pad and scale-role colors (global)'}
+          description="Edit shared colors for melodic pads." collapsible>
+          <p className="snt-mode-parameter-note">Individual pad overrides are global and apply to melodic mode only.</p>
+          <PadColorSettings settings={legacyColors} values={values} busy={locked} onUpdate={update}
+            renderSetting={setting => renderControl(setting)} />
+          {quickPad && <div className="snt-schema-grid">{renderControl(quickPad)}</div>}
+        </SettingsSection>}
+        {contextMode === 'melodic' && !hasOverrides && <>
+          {section('Lighting (global)', 'Legacy firmware: these edits change global settings.', schema.filter(setting => setting.key.startsWith('look.')))}
+          {section('Expression (global)', 'Legacy firmware: these edits change global settings.', schema.filter(setting => setting.key.startsWith('expression.')))}
+        </>}
+        {hardwareOnly[contextMode] && <SettingsSection className="snt-schema-group snt-mode-parameter-group" title="Hardware-only controls"
+          description="Controls currently available on the instrument itself." collapsible>
+          <p className="snt-mode-parameter-note">{hardwareOnly[contextMode]}</p>
+        </SettingsSection>}
+      </>}
+    </section>
+  }
+
+  return <section className="snt-schema-settings">
+
+    {loading && <p className="snt-muted">Reading SCHEMA and LIST…</p>}
+    {error && <p className="snt-error" role="alert">{error}</p>}
+    {!loading && Object.entries(grouped).sort(([a], [b]) => Number(b === 'modes') - Number(a === 'modes'))/* mode-library-first */.map(([group, settings]) => <SettingsSection key={group} title={title(group)} description={settingGroupHelp(group)} headingLevel={3}>
+      {group === 'modes' ? (
+        <ModeLibrary settings={settings} values={values} busy={busy !== null || loading}
+          onUpdate={async (key, value) => {
+            const setting = settings.find(item => item.key === key && item.type === 'bool')
+            if (setting) await update(setting, value)
+          }} />
+      ) : group === 'color' ? <PadColorSettings settings={settings} values={values}  onUpdate={update}  busy={busy !== null || loading}
+        renderSetting={setting => <div key={setting.key} className={`snt-schema-card ${['int', 'uint', 'float'].includes(setting.type) ? 'numeric' : ''}`}>
+          <DeviceControl onLabelClick={setting.type === 'bool' && setting.key.startsWith('modes.') ? () => openModeEditor(setting.key) : undefined} setting={setting} label={title(setting.key.split('.').slice(1).join(' ') || setting.key)}
+            value={values[setting.key]} busy={busy !== null || loading}
+            onUpdate={async (_, next) => { await update(setting, next) }}   onReset={() => reset(setting)}/>
+
+        </div>} /> : <div className={`snt-schema-grid ${group === 'modes' ? 'snt-modes-grid' : ''}`}>
+        {settings.map(setting => <div key={setting.key} className={`snt-schema-card ${['int', 'uint', 'float'].includes(setting.type) ? 'numeric' : ''}`}>
+          <DeviceControl onLabelClick={setting.type === 'bool' && setting.key.startsWith('modes.') ? () => openModeEditor(setting.key) : undefined} setting={setting} label={title(setting.key.split('.').slice(1).join(' ') || setting.key)}
+            value={values[setting.key]} busy={busy !== null || loading}
+            onUpdate={async (_, next) => { await update(setting, next) }}  onReset={() => reset(setting)} />
+
+        </div>)}
+      </div>}
+    </SettingsSection>)}
   </section>
 }

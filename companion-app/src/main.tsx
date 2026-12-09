@@ -8,3 +8,9 @@ createRoot(document.getElementById('root')!).render(
     <App />
   </StrictMode>,
 )
+
+import './SentiaTheme.css'
+
+import './AmbientNavigation.css'
+
+import './AppAppearance.css'

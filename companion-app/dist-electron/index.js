@@ -1,9 +1,13 @@
+import { usb } from "usb";
 import { BrowserWindow, app, dialog, ipcMain } from "electron";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { usb } from "usb";
-import { readFile, rename, writeFile } from "node:fs/promises";
+import { access, mkdtemp, open, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
+import { execFile } from "node:child_process";
+import { constants } from "node:fs";
+import { tmpdir } from "node:os";
+import { promisify } from "node:util";
 //#region src/main/usb.ts
 var activeDevice = null;
 var controlInterface = null;
@@ -23,6 +27,7 @@ async function listUsbDevices() {
 	}));
 }
 async function connectUsbDevice(vendorId, productId) {
+	if (drumUploadActive) throw new Error("Sample upload in progress");
 	await disconnectUsbDevice();
 	const device = await usb.findDeviceByIds(vendorId, productId);
 	if (!device) throw new Error(`USB device ${hex(vendorId)}:${hex(productId)} not found`);
@@ -38,7 +43,16 @@ async function connectUsbDevice(vendorId, productId) {
 		await device.close();
 		throw new Error("TILES control endpoints not found");
 	}
-	await device.claimInterface(iface.interfaceNumber);
+	try {
+		await device.claimInterface(iface.interfaceNumber);
+	} catch (error) {
+		try {
+			await device.close();
+		} catch (closeError) {
+			console.warn("USB cleanup failed:", closeError);
+		}
+		throw error;
+	}
 	activeDevice = device;
 	controlInterface = iface.interfaceNumber;
 	controlOut = out.endpointNumber;
@@ -59,17 +73,26 @@ async function connectUsbDevice(vendorId, productId) {
 	};
 }
 async function disconnectUsbDevice() {
-	if (activeDevice) try {
-		if (controlInterface !== null) await activeDevice.releaseInterface(controlInterface);
-		await activeDevice.close();
-	} catch (error) {
-		console.warn("USB disconnect error:", error);
-	}
+	if (drumUploadActive) throw new Error("Sample upload in progress");
+	const device = activeDevice;
+	const iface = controlInterface;
 	activeDevice = null;
 	controlInterface = null;
 	controlIn = null;
 	controlOut = null;
 	receiveBuffer = "";
+	if (device) {
+		try {
+			if (iface !== null) await device.releaseInterface(iface);
+		} catch (error) {
+			console.warn("USB release error:", error);
+		}
+		try {
+			await device.close();
+		} catch (error) {
+			console.warn("USB close error:", error);
+		}
+	}
 	return { connected: false };
 }
 async function readLine() {
@@ -132,6 +155,66 @@ async function sendTilesCommandNow(command, multiLine = false) {
 }
 function hex(value) {
 	return `0x${value.toString(16).padStart(4, "0")}`;
+}
+var drumUploadActive = false;
+function uploadDrumSample(input) {
+	if (!input || typeof input !== "object") return Promise.reject(/* @__PURE__ */ new Error("Invalid sample"));
+	const { slot, name, channels, frames, bytes } = input;
+	if (!Number.isInteger(slot) || slot < 1 || slot > 8 || typeof name !== "string" || !/^[A-Za-z0-9_-]{1,23}$/.test(name) || channels !== 1 && channels !== 2 || !Number.isInteger(frames) || frames < 1 || frames > (channels === 1 ? 96e3 : 48e3) || !Array.isArray(bytes) || bytes.length !== frames * channels * 2 || !bytes.every((b) => Number.isInteger(b) && b >= 0 && b <= 255)) return Promise.reject(/* @__PURE__ */ new Error("Invalid sample format or length"));
+	const data = Uint8Array.from(bytes);
+	let crc = 4294967295;
+	for (const b of data) {
+		crc ^= b;
+		for (let j = 0; j < 8; j++) crc = crc >>> 1 ^ (crc & 1 ? 3988292384 : 0);
+	}
+	const checksum = ((crc ^ 4294967295) >>> 0).toString(16).padStart(8, "0");
+	const result = commandQueue.then(async () => {
+		if (!activeDevice || controlOut === null) throw new Error("TILES is not connected");
+		const device = activeDevice, endpoint = controlOut;
+		const anticipatedTag = tagsSupported ? `@${nextTag} ` : "";
+		drumUploadActive = true;
+		let uncertain = true;
+		try {
+			const [reply] = await sendTilesCommandNow(`SAMPLE BEGIN ${slot} ${channels} ${frames} ${checksum} ${name}`, false);
+			if (reply?.startsWith("ERR ")) {
+				uncertain = false;
+				throw new Error(reply === "ERR playing" ? "Stop playback and wait for the instrument to become silent." : reply);
+			}
+			if (reply !== `OK ${data.length}`) throw new Error(`Unexpected sample handshake: ${reply}`);
+			const tag = tagsSupported ? anticipatedTag : "";
+			for (let i = 0; i < data.length; i += 4096) {
+				const chunk = data.slice(i, i + 4096);
+				const write = await device.transferOut(endpoint, chunk);
+				if (write.status !== "ok" || write.bytesWritten !== chunk.length) throw new Error("Incomplete sample write");
+			}
+			while (true) {
+				const raw = await readLine();
+				if (tag && !raw.startsWith(tag)) continue;
+				const verdict = tag ? raw.slice(tag.length) : raw;
+				if (verdict === "OK") {
+					uncertain = false;
+					return;
+				}
+				if (verdict.startsWith("ERR ")) {
+					uncertain = false;
+					throw new Error(verdict);
+				}
+				throw new Error(`Unexpected sample verdict: ${verdict}`);
+			}
+		} catch (error) {
+			if (uncertain) {
+				await new Promise((resolve) => setTimeout(resolve, 3500));
+				drumUploadActive = false;
+				await disconnectUsbDevice();
+				throw new Error(`${error instanceof Error ? error.message : String(error)}. Reconnect TILES and check the slot; it may be empty.`);
+			}
+			throw error;
+		} finally {
+			drumUploadActive = false;
+		}
+	});
+	commandQueue = result.then(() => void 0, () => void 0);
+	return result;
 }
 var tiles_settings_default = {
 	_comment: "Simulator catalog based on current official main protocol/settings table, identified as Alpha 6.9 in firmware/src/midi/product_identity.h (checked 2026-11-09). Alpha 6.9 extends the Alpha 6.5 settings with expression.pitch_bend_mode. Not tested against hardware; simulation does not emulate physical sensing.",
@@ -912,15 +995,110 @@ var VERSIONS = [
 	"0.2.0",
 	"0.3.6",
 	"alpha.6.5",
-	"alpha.6.9"
+	"alpha.6.9",
+	"board-bringup"
 ];
 var firmware = "alpha.6.9";
 var settings = /* @__PURE__ */ new Map();
 var scales = /* @__PURE__ */ new Map();
 var toWire = (value) => typeof value === "boolean" ? value ? "1" : "0" : String(value);
+function addBringupSettings() {
+	const add = (id, key, type, initial, extra = {}) => {
+		settings.set(key, {
+			id,
+			key,
+			type,
+			default: initial,
+			value: toWire(initial),
+			persist: true,
+			...extra
+		});
+	};
+	const scaleNames = [
+		"chromatic",
+		"ionian",
+		"dorian",
+		"phrygian",
+		"lydian",
+		"mixolydian",
+		"aeolian",
+		"locrian",
+		"blues_major",
+		"blues_minor",
+		"arabian",
+		"diminished",
+		"combination_diminished",
+		"pentatonic_major",
+		"pentatonic_minor",
+		"egyptian",
+		"whole_tone",
+		"miyakobushi",
+		"raga_todi",
+		...Array.from({ length: 9 }, (_, i) => `custom_${i + 1}`)
+	];
+	const curves = [
+		"velocity",
+		"aftertouch",
+		"pitch_bend",
+		"release",
+		"tilt"
+	];
+	curves.forEach((curve, i) => ["low", "high"].forEach((point, j) => {
+		add(516 + i * 2 + j, `expression.curve.${curve}.${point}`, "float", (j + 1) / 3, {
+			min: 0,
+			max: 1
+		});
+	}));
+	[
+		"melodic",
+		"duet",
+		"bass",
+		"prism",
+		"bounce",
+		"ripples",
+		"sand",
+		"orbits",
+		"cradle",
+		"sequencer",
+		"drums",
+		"deck"
+	].forEach((mode, i) => {
+		const base = 4096 + i * 64;
+		const prefix = `mode.${mode}.`;
+		const copy = (offset, key) => {
+			const global = settings.get(key);
+			if (global) settings.set(prefix + key, {
+				...global,
+				id: base + offset,
+				key: prefix + key,
+				value: toWire(global.default)
+			});
+		};
+		add(base, prefix + "scale.override", "bool", false);
+		add(base + 1, prefix + "scale.name", "enum", "chromatic", { values: scaleNames });
+		add(base + 2, prefix + "scale.key", "int", 0, {
+			min: 0,
+			max: 11
+		});
+		add(base + 8, prefix + "lighting.override", "bool", false);
+		[
+			"root",
+			"third",
+			"fifth",
+			"note",
+			"accidental"
+		].forEach((role, j) => copy(9 + j, `color.${role}`));
+		copy(14, "look.play_effect");
+		add(base + 16, prefix + "expression.override", "bool", false);
+		copy(17, "expression.pitch_bend_sensitivity");
+		copy(18, "expression.aftertouch_sensitivity");
+		copy(19, "expression.pitch_bend_mode");
+		curves.forEach((curve, j) => ["low", "high"].forEach((point, k) => copy(20 + j * 2 + k, `expression.curve.${curve}.${point}`)));
+	});
+}
 function loadVersion(next) {
 	firmware = next;
-	const list = next === "alpha.6.9" ? [
+	const list = next === "alpha.6.9" || next === "board-bringup" ? [
 		...tiles_settings_default.settings,
 		...tiles_settings_default.alphaSettings,
 		...tiles_settings_default.currentSettings
@@ -929,6 +1107,7 @@ function loadVersion(next) {
 		...s,
 		value: toWire(s.default)
 	}]));
+	if (next === "board-bringup") addBringupSettings();
 	scales.clear();
 }
 loadVersion(firmware);
@@ -1221,6 +1400,266 @@ function registerProjectIpc(getWindow) {
 	});
 }
 //#endregion
+//#region src/firmwareProtocol.ts
+function inspectFirmware(name, bytes) {
+	if (!/\.uf2$/i.test(name) || !bytes.length || bytes.length > 16777216 || bytes.length % 512) throw new Error("Select a complete UF2 file (512-byte blocks, up to 16 MB).");
+	const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+	const total = bytes.length / 512;
+	const seen = /* @__PURE__ */ new Set(), addresses = /* @__PURE__ */ new Set();
+	let workaround = 0;
+	for (let i = 0; i < total; i++) {
+		const word = (offset) => view.getUint32(i * 512 + offset, true);
+		if (word(0) !== 171066965 || word(4) !== 2656915799 || word(508) !== 179400496) throw new Error(`Bad UF2 magic in block ${i + 1}.`);
+		const flags = word(8), family = word(28), address = word(12);
+		if (!(flags & 8192) || flags & 1 || word(16) !== 256 || address % 256 || address < 268435456 || address + 256 > 301989888) throw new Error(`Unsupported UF2 flash block ${i + 1}.`);
+		if (i === 0 && family === 3834380119 && word(20) === 0 && word(24) === 2 && flags & 32768 && word(288) === 2572673796) {
+			workaround = 1;
+			continue;
+		}
+		if (family !== 3834380121) throw new Error("Only RP2350 Arm Secure application UF2 images are accepted. Mixed-family or older unmarked workaround files need review by the firmware team.");
+		const count = word(24), block = word(20);
+		if (count !== total - workaround || block >= count || seen.has(block) || addresses.has(address)) throw new Error("Invalid UF2 block numbering or overlapping flash addresses.");
+		seen.add(block);
+		addresses.add(address);
+	}
+	if (!seen.size || !addresses.has(268435456)) throw new Error("UF2 does not contain a flash application starting at 0x10000000.");
+	return {
+		name,
+		bytes: bytes.length,
+		blocks: seen.size,
+		family: "RP2350 Arm Secure"
+	};
+}
+//#endregion
+//#region src/main/firmware.ts
+var exec = promisify(execFile);
+var sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+var isTiles = (d) => d.vendorId === 4617 && d.productId === 1 || d.vendorId === 11914 && d.productId === 4106;
+var isBoot = (d) => d.vendorId === 11914 && (d.productId === 15 || d.productId === 3);
+var updating = false;
+var pending = /* @__PURE__ */ new Set();
+var firmwareBusy = () => updating;
+function normalUsb(operation) {
+	if (updating) return Promise.reject(/* @__PURE__ */ new Error("Firmware update in progress"));
+	const request = Promise.resolve().then(operation);
+	pending.add(request);
+	request.then(() => pending.delete(request), () => pending.delete(request));
+	return request;
+}
+async function drainUsb() {
+	let timer;
+	try {
+		await Promise.race([Promise.allSettled([...pending]), new Promise((_, reject) => {
+			timer = setTimeout(() => reject(/* @__PURE__ */ new Error("USB is still busy. Stop playback/uploads, reconnect and try again.")), 15e3);
+		})]);
+	} finally {
+		clearTimeout(timer);
+	}
+}
+async function findPicotool() {
+	const candidates = [...process.platform === "darwin" ? ["/opt/homebrew/bin/picotool", "/usr/local/bin/picotool"] : [], "picotool"];
+	for (const tool of candidates) try {
+		if (tool !== "picotool") await access(tool, constants.X_OK);
+		const { stdout } = await exec(tool, ["version"], { timeout: 5e3 });
+		if (!/picotool\s+v?2\./i.test(stdout)) continue;
+		return tool;
+	} catch {}
+	throw new Error("Install picotool 2.x before updating. On macOS: brew install picotool");
+}
+async function readInfo() {
+	const rows = await sendTilesCommand("INFO", true);
+	const error = rows.find((row) => row.startsWith("ERR "));
+	if (error) throw new Error(error);
+	const fields = Object.fromEntries(rows.filter((row) => row.includes("=")).map((row) => {
+		const at = row.indexOf("=");
+		return [row.slice(0, at), row.slice(at + 1)];
+	}));
+	if (!fields.firmware || fields.simulator === "1") throw new Error("Physical TILES firmware identity is unavailable.");
+	return fields;
+}
+function registerFirmwareIpc(getWindow, simulated) {
+	let selected = null;
+	let selecting = false;
+	function report(status) {
+		getWindow()?.webContents.send("firmware:status", status);
+	}
+	ipcMain.handle("firmware:choose", async () => {
+		if (simulated || updating || selecting) throw new Error("Firmware file selection is unavailable.");
+		selecting = true;
+		selected = null;
+		try {
+			const owner = getWindow();
+			if (!owner) throw new Error("No companion window.");
+			const choice = await dialog.showOpenDialog(owner, {
+				title: "Select TILES firmware",
+				properties: ["openFile"],
+				filters: [{
+					name: "UF2 firmware",
+					extensions: ["uf2"]
+				}]
+			});
+			if (choice.canceled || !choice.filePaths[0]) return null;
+			const path = choice.filePaths[0];
+			const handle = await open(path, "r");
+			let bytes;
+			try {
+				const stat = await handle.stat();
+				if (!stat.isFile() || stat.size < 512 || stat.size > 16777216) throw new Error("Select a regular UF2 file of at most 16 MB.");
+				bytes = Buffer.alloc(stat.size);
+				if ((await handle.read(bytes, 0, bytes.length, 0)).bytesRead !== bytes.length || (await handle.stat()).size !== bytes.length) throw new Error("Firmware file changed during selection; select it again.");
+			} finally {
+				await handle.close();
+			}
+			const summary = inspectFirmware(basename(path), bytes);
+			selected = {
+				summary,
+				bytes
+			};
+			return summary;
+		} finally {
+			selecting = false;
+		}
+	});
+	ipcMain.handle("firmware:install", async () => {
+		if (simulated || updating || selecting || !selected) throw new Error("Select a trusted firmware file for physical TILES first.");
+		const image = selected;
+		updating = true;
+		let directory;
+		let rebootRequested = false;
+		let verified = false;
+		try {
+			report({
+				phase: "checking",
+				message: "Checking the updater and connected TILES…"
+			});
+			const tool = await findPicotool();
+			await drainUsb();
+			const devices = await listUsbDevices();
+			const boards = devices.filter(isTiles);
+			if (boards.length !== 1 || devices.some(isBoot)) throw new Error("Connect exactly one TILES and disconnect any other Pico/BOOTSEL devices before updating.");
+			const board = boards[0];
+			await connectUsbDevice(board.vendorId, board.productId);
+			const before = await readInfo();
+			const owner = getWindow();
+			if (!owner) throw new Error("No companion window.");
+			if ((await dialog.showMessageBox(owner, {
+				type: "warning",
+				title: "Install TILES firmware",
+				buttons: ["Cancel", "Install firmware"],
+				defaultId: 0,
+				cancelId: 0,
+				message: `Install ${image.summary.name} on TILES ${before.unit ?? "(unit unknown)"}?`,
+				detail: `Current firmware: ${before.firmware}. Only use a team-approved UF2 for this exact hardware and unit. Back up important settings, presets and samples first. The app cannot verify model compatibility or preserve data across firmware revisions. Keep USB and power connected.`
+			})).response !== 1) return { outcome: "cancelled" };
+			const fresh = await listUsbDevices();
+			const still = fresh.filter(isTiles);
+			if (still.length !== 1 || fresh.some(isBoot) || still[0].vendorId !== board.vendorId || still[0].productId !== board.productId || still[0].serialNumber !== board.serialNumber) throw new Error("Connected devices changed; try again.");
+			const current = await readInfo();
+			if (current.unit !== before.unit || current.firmware !== before.firmware) throw new Error("TILES identity changed; try again.");
+			directory = await mkdtemp(join(tmpdir(), "tiles-firmware-"));
+			const path = join(directory, "image.uf2");
+			await writeFile(path, image.bytes, {
+				flag: "wx",
+				mode: 384
+			});
+			report({
+				phase: "bootloader",
+				message: "Restarting TILES into BOOTSEL…"
+			});
+			rebootRequested = true;
+			const [reply] = await sendTilesCommand("REBOOT BOOTSEL");
+			if (reply !== "OK") throw new Error(`TILES refused BOOTSEL: ${reply ?? "no reply"}`);
+			await disconnectUsbDevice();
+			let boot;
+			const deadline = Date.now() + 2e4;
+			while (Date.now() < deadline) {
+				const all = await listUsbDevices();
+				const candidates = all.filter(isBoot);
+				if (candidates.length > 1 || candidates.length === 1 && candidates[0].productId !== 15) throw new Error("Unexpected bootloader device; no firmware written.");
+				if (candidates.length === 1 && !all.some(isTiles)) {
+					boot = candidates[0];
+					break;
+				}
+				await sleep(350);
+			}
+			if (!boot) throw new Error("RP2350 BOOTSEL did not appear. No firmware written.");
+			const target = [
+				"--vid",
+				"0x2e8a",
+				"--pid",
+				"0x000f"
+			];
+			if (boot.serialNumber) target.push("--ser", boot.serialNumber);
+			await exec(tool, ["info", ...target], {
+				timeout: 15e3,
+				maxBuffer: 1048576
+			});
+			const latest = await listUsbDevices();
+			const boots = latest.filter(isBoot);
+			if (boots.length !== 1 || boots[0].productId !== boot.productId || boots[0].serialNumber !== boot.serialNumber || latest.some(isTiles)) throw new Error("USB targets changed; no firmware written.");
+			report({
+				phase: "flashing",
+				message: "Writing and verifying firmware. Do not unplug TILES or close the app."
+			});
+			await exec(tool, [
+				"load",
+				"-v",
+				"-x",
+				path,
+				...target
+			], { maxBuffer: 4194304 });
+			verified = true;
+			selected = null;
+			report({
+				phase: "reconnecting",
+				message: "Flash verified. Waiting for TILES to reconnect…"
+			});
+			const reconnectDeadline = Date.now() + 25e3;
+			while (Date.now() < reconnectDeadline) {
+				const all = await listUsbDevices();
+				const candidates = all.filter(isTiles);
+				if (candidates.length > 1 || all.some(isBoot)) {
+					await sleep(450);
+					continue;
+				}
+				if (candidates.length === 1 && (!board.serialNumber || candidates[0].serialNumber === board.serialNumber)) try {
+					await connectUsbDevice(candidates[0].vendorId, candidates[0].productId);
+					const after = await readInfo();
+					if (before.unit && after.unit !== before.unit) return {
+						outcome: "verified",
+						firmware: after.firmware,
+						warning: `Firmware verified, but unit identity changed (${before.unit} → ${after.unit ?? "unknown"}). Check the build's TILES_UNIT setting.`
+					};
+					return {
+						outcome: "verified",
+						firmware: after.firmware
+					};
+				} catch {
+					await disconnectUsbDevice();
+				}
+				await sleep(450);
+			}
+			return {
+				outcome: "verified",
+				warning: "Flash verified, but TILES has not answered INFO. Reconnect manually and verify the running firmware."
+			};
+		} catch (error) {
+			if (verified) return {
+				outcome: "verified",
+				warning: `Flash verified; reconnection could not be confirmed: ${String(error)}`
+			};
+			const detail = error instanceof Error ? error.message : String(error);
+			throw new Error(rebootRequested ? `${detail}\nUpdate not confirmed. Keep power connected. If TILES remains in BOOTSEL, use a known-good unit-specific UF2 and your team's recovery procedure.` : detail);
+		} finally {
+			if (directory) await rm(directory, {
+				recursive: true,
+				force: true
+			}).catch(() => {});
+			updating = false;
+		}
+	});
+}
+//#endregion
 //#region src/main/index.ts
 var __dirname = dirname(fileURLToPath(import.meta.url));
 var mainWindow = null;
@@ -1229,35 +1668,48 @@ function createWindow() {
 	mainWindow = new BrowserWindow({
 		width: 1200,
 		height: 800,
+		minWidth: 900,
+		minHeight: 600,
+		show: false,
 		webPreferences: {
 			preload: join(__dirname, "preload.mjs"),
 			contextIsolation: true,
 			nodeIntegration: false
 		}
 	});
+	mainWindow.on("close", (event) => {
+		if (firmwareBusy()) event.preventDefault();
+	});
+	mainWindow.once("ready-to-show", () => {
+		mainWindow?.maximize();
+		mainWindow?.show();
+	});
 	if (process.env.VITE_DEV_SERVER_URL) mainWindow.loadURL(process.env.VITE_DEV_SERVER_URL);
 	else mainWindow.loadFile("dist/index.html");
 }
 async function sendUsbList() {
+	if (firmwareBusy()) return;
 	const devices = await listUsbDevices();
+	if (firmwareBusy()) return;
 	mainWindow?.webContents.send("usb:changed", devices);
 }
 app.whenReady().then(() => {
 	registerProjectIpc(() => mainWindow);
+	registerFirmwareIpc(() => mainWindow, isMock);
 	ipcMain.handle("usb:list", async () => {
 		if (isMock) return [mockDevice];
-		return listUsbDevices();
+		return normalUsb(listUsbDevices);
 	});
 	ipcMain.handle("usb:connect", async (_event, vendorId, productId) => {
 		if (isMock) return {
 			connected: true,
 			...mockDevice
 		};
-		return connectUsbDevice(vendorId, productId);
+		return normalUsb(() => connectUsbDevice(vendorId, productId));
 	});
 	ipcMain.handle("usb:disconnect", async () => {
 		if (isMock) return { connected: false };
-		return disconnectUsbDevice();
+		return normalUsb(disconnectUsbDevice);
 	});
 	usb.addEventListener("connect", () => {
 		sendUsbList();
@@ -1265,11 +1717,18 @@ app.whenReady().then(() => {
 	usb.addEventListener("disconnect", () => {
 		sendUsbList();
 	});
+	ipcMain.handle("usb:sample-upload", async (_event, sample) => {
+		if (isMock) throw new Error("Sample upload requires physical TILES");
+		return normalUsb(() => uploadDrumSample(sample));
+	});
 	ipcMain.handle("usb:command", async (_event, command, multiLine = false) => {
 		if (isMock) return mockCommand(command, multiLine);
-		return sendTilesCommand(command, multiLine);
+		return normalUsb(() => sendTilesCommand(command, multiLine));
 	});
 	createWindow();
+});
+app.on("before-quit", (event) => {
+	if (firmwareBusy()) event.preventDefault();
 });
 app.on("window-all-closed", () => {
 	if (process.platform !== "darwin") app.quit();
