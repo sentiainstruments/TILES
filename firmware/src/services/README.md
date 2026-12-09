@@ -202,7 +202,8 @@ selects the drum track and shows its drum pads). Shift + encoder browses
 Play, Home, Mix, Sound, Effects, Clock: each detent previews the next (a
 screen a column, Play on the left; its colour sweeps across in the turn's
 direction and leaves its column lit), letting go of shift lands there.
-The wheel is Change (Macro 2, the selected track's level; on Clock 0.1
+The wheel is Change (Macro 2, the selected track's level, or with a
+bowed sound its bow's place, away from you toward the bridge; on Clock 0.1
 BPM) or, clicked, Select (home's rows, a tape's pages, else the track);
 what Select moves blinks, 400 ms on and off: Home's scene column, the
 page, Mix's column, elsewhere the underglow. Shift + wheel the tempo. The

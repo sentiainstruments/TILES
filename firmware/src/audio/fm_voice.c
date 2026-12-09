@@ -22,6 +22,9 @@
 /* A carrier at full output gives +-2: the mix sees +-0.5. */
 #define OUT_SCALE (0.25f / (float)Q24)
 #define INPUT_SMOOTH 0.12f
+/* The strike on the modulators: a hard one this many dB brighter than a
+ * medium one (a soft one darker), fading as the filter engines' does. */
+#define STRIKE_DB 6.0f
 
 /* ---- The algorithms ----------------------------------------------------
  * Operator 6 first: which bus it reads (IN1/IN2, none), writes (OUT1/OUT2,
@@ -372,6 +375,9 @@ void tiles_fm_voice_start(tiles_fm_voice_t *v, const tiles_fm_patch_t *patch, co
     int32_t midi = (int32_t)(note + 0.5f);
     float note_oct = 8.781360f + (note - 69.0f) / 12.0f; /* log2 Hz */
     int32_t velocity = (int32_t)(synth_clamp(in->velocity, 0.0f, 1.0f) * 127.0f + 0.5f);
+    if (!legato) {
+        v->strike = STRIKE_DB * (2.0f * synth_clamp(in->velocity, 0.0f, 1.0f) - 1.0f);
+    }
     for (uint32_t k = 0; k < 6u; k++) {
         const uint8_t *op = &d[k * TILES_DX7_OP_BYTES];
         tiles_fm_op_t *o = &v->op[k];
@@ -425,13 +431,15 @@ void tiles_fm_voice_start(tiles_fm_voice_t *v, const tiles_fm_patch_t *patch, co
     v->sounding = true;
 }
 
-void tiles_fm_voice_release(tiles_fm_voice_t *v) {
+void tiles_fm_voice_release(tiles_fm_voice_t *v, float lift) {
     const uint8_t *d = v->patch->dx7;
+    float tail = synth_lift_tail(lift);
     for (uint32_t k = 0; k < 6u; k++) {
         tiles_fm_op_t *o = &v->op[k];
         if (o->env.down) {
             o->env.down = false;
             env_stage(&o->env, &d[k * TILES_DX7_OP_BYTES], o->outlevel, o->rate_scaling, 3u);
+            o->env.inc = (int32_t)((float)o->env.inc / tail);
         }
     }
     if (v->peg_down) {
@@ -585,8 +593,10 @@ void TILES_AUDIO_HOT(tiles_fm_voice_render)(tiles_fm_voice_t *v, const tiles_fm_
     float note_hz = synth_exp2(note_oct + (float)v->peg_level * (1.0f / (float)Q24) + pitch_lfo);
     bool repitch = note_hz != v->hz; /* a held, unbent note keeps its steps */
     v->hz = note_hz;
-    int32_t boost = (int32_t)((patch->pressure_db * v->pressure_s + patch->slide_db * v->slide_s) *
+    int32_t boost = (int32_t)((patch->pressure_db * v->pressure_s + patch->slide_db * v->slide_s + v->strike) *
                               ((float)Q24 / 6.0206f));
+    v->strike = __builtin_fabsf(v->strike) > 0.05f ? v->strike * (1.0f - (float)n * (1000.0f / FS) / SYNTH_STRIKE_MS)
+                                                   : 0.0f;
 
     int32_t g_from[6], g_step[6];
     bool any = false;

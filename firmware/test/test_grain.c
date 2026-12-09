@@ -133,7 +133,7 @@ static tiles_grain_params_t plain_grains(void) {
  * the grains sounding at each control step into *mean_grains. */
 static void play(const synth_patch_t *p, float note, float pressure, uint32_t frames, double *mean_grains) {
     static tiles_grain_voice_t v;
-    synth_input_t in = {note, 0.8f, pressure, 0.0f};
+    synth_input_t in = {note, 0.8f, pressure, 0.0f, 0.0f};
     tiles_grain_voice_start(&v, p, &in, 12345u, false, false);
     memset(s_l, 0, frames * sizeof(float));
     memset(s_r, 0, frames * sizeof(float));
@@ -250,7 +250,7 @@ static void test_tape_voice(void) {
     g.size_ms = 400.0f;
     g.density = 60.0f;
     static tiles_grain_voice_t v;
-    synth_input_t in = {69.0f, 0.8f, 0.0f, 0.0f};
+    synth_input_t in = {69.0f, 0.8f, 0.0f, 0.0f, 0.0f};
     tiles_grain_voice_start(&v, &p, &in, 777u, false, false);
     double sum = 0.0;
     bool ok = true;

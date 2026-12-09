@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "audio_engine.h"
+#include "audio_hot.h"
 #include "audio_ring.h"
 #include "diagnostics/fault.h"
 #include "fx.h"
@@ -38,6 +39,7 @@
 #define BEAT_WORD 0xF9u
 #define CLICK_WORD 0xFDu /* the metronome; bit 8: beat 1 */
 #define LEVEL_WORD 0xFEu /* a track's level: track 3 bits, level x 1000 in 16 */
+#define MACRO_WORD 0xF5u /* a track's Macro 2: track 3 bits, (value + 1) x 1000 in 16 */
 /* Wavetable building on core 0, per main-loop pass (~0.3 s a bank). */
 #define BUILD_BUDGET_US 400u
 /* Drum slot 1 is the kick: it keys the pump. */
@@ -206,6 +208,9 @@ static void core1_main(void) {
                 break;
             case LEVEL_WORD:
                 tiles_audio_engine_set_level((uint8_t)((word >> 8) & 7u), (float)(word >> 16) * 0.001f);
+                break;
+            case MACRO_WORD:
+                tiles_audio_engine_set_macro((uint8_t)((word >> 8) & 7u), (float)(word >> 16) * 0.001f - 1.0f);
                 break;
             default:
                 tiles_audio_engine_midi((uint8_t)word, (uint8_t)(word >> 8), (uint8_t)(word >> 16));
@@ -414,6 +419,16 @@ bool tiles_usb_audio_set_level(uint8_t track, float level) {
     }
     float v = level < 0.0f ? 0.0f : level > 1.0f ? 1.0f : level;
     uint32_t word = LEVEL_WORD | ((uint32_t)track << 8) | ((uint32_t)(v * 1000.0f + 0.5f) << 16);
+    return tiles_spsc_push(&s_midi_ring, &word, 1u);
+}
+
+/* Core 0's, on a wheel detent: in flash. */
+TILES_AUDIO_COLD bool tiles_usb_audio_set_macro(uint8_t track, float value) {
+    if (!s_started || track >= TILES_AUDIO_TRACKS) {
+        return false;
+    }
+    float v = value < -1.0f ? -1.0f : value > 1.0f ? 1.0f : value;
+    uint32_t word = MACRO_WORD | ((uint32_t)track << 8) | ((uint32_t)((v + 1.0f) * 1000.0f + 0.5f) << 16);
     return tiles_spsc_push(&s_midi_ring, &word, 1u);
 }
 

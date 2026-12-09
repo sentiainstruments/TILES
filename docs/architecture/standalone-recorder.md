@@ -180,7 +180,10 @@ the engine's parameters (stored in the sound's preset):
 
 - **Macro 1**, pressure: the level always, and the sound's own tone moves
   (`factory-presets.md`, "Macro 1 is pressure").
-- **Macro 2**, the side wheel: by default the track's level.
+- **Macro 2**, the side wheel: by default the track's level; a bowed
+  sound's is its bow's place (owner, 2026-12-09: away from you near the
+  bridge, glassy; toward you over the fingerboard, warm), its level then
+  on Mix.
 - **Macro 3**, the top encoder: by default its space (the reverb and delay
   sends).
 - **The drum track** (owner, 2026-12-01): its two move the selected drum

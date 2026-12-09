@@ -121,16 +121,23 @@ SMALL void tiles_grain_voice_start(tiles_grain_voice_t *v, const synth_patch_t *
     if (!glide) {
         v->pitch = in->note;
     }
-    synth_env_start(&v->amp, &patch->amp, !legato);
-    synth_env_start(&v->mod, &patch->mod, !legato);
-    if (!legato && patch->lfo.retrigger) {
-        v->lfo_phase = 0.0f;
+    synth_adsr_t amp = patch->amp, mod = patch->mod;
+    amp.attack_ms *= synth_strike_attack(in->velocity);
+    mod.attack_ms *= synth_strike_attack(in->velocity);
+    synth_env_start(&v->amp, &amp, !legato);
+    synth_env_start(&v->mod, &mod, !legato);
+    if (!legato) {
+        v->strike = synth_strike_oct(in->velocity);
+        if (patch->lfo.retrigger) {
+            v->lfo_phase = 0.0f;
+        }
     }
 }
 
-void tiles_grain_voice_release(tiles_grain_voice_t *v) {
-    synth_env_release(&v->amp);
-    synth_env_release(&v->mod);
+void tiles_grain_voice_release(tiles_grain_voice_t *v, float lift) {
+    float tail = synth_lift_tail(lift);
+    synth_env_release_scaled(&v->amp, tail);
+    synth_env_release_scaled(&v->mod, tail);
 }
 
 void tiles_grain_voice_kill(tiles_grain_voice_t *v) {
@@ -283,11 +290,16 @@ static SMALL void control(tiles_grain_voice_t *v, const synth_patch_t *p,
         lfo = synth_lfo_shape(p->lfo.shape, v->lfo_phase, v->lfo_held);
     }
 
+    float moved = in->note - v->pitch;
     v->pitch += (in->note - v->pitch) * v->glide_coef;
     if (steps == 2u) {
         v->pitch += (in->note - v->pitch) * v->glide_coef;
     }
-    float semis = v->pitch + p->vibrato_cents * 0.01f * lfo;
+    float semis = v->pitch;
+    if (p->vibrato_cents != 0.0f) {
+        synth_hand_follow(&v->hand, moved, len * (1.0f / SYNTH_RATE));
+        semis += p->vibrato_cents * 0.01f * lfo * synth_vibrato_pressure(pressure) * synth_hand_yield(v->hand);
+    }
     c->repitch = semis != v->semis;
     if (c->repitch) {
         v->semis = semis;
@@ -304,10 +316,12 @@ static SMALL void control(tiles_grain_voice_t *v, const synth_patch_t *p,
         grains_due(v, p, gp, tape, frames, pressure, slide, mod, lfo);
     }
 
-    float oct = p->velocity_oct * in->velocity + p->env_oct * mod + p->pressure_oct * pressure +
+    float oct = p->velocity_oct * in->velocity + v->strike + p->env_oct * mod + p->pressure_oct * pressure +
                 p->slide_oct * slide + p->lfo_oct * lfo + p->key_track * (1.0f / 12.0f) * (semis - 60.0f);
     float res = p->pressure_res != 0.0f ? synth_clamp(p->resonance + p->pressure_res * pressure, 0.0f, 1.0f)
                                         : p->resonance;
+    v->strike = __builtin_fabsf(v->strike) > 0.01f ? v->strike * (1.0f - len * (1000.0f / SYNTH_RATE) / SYNTH_STRIKE_MS)
+                                                   : 0.0f;
     if (oct != v->oct || res != v->res) {
         v->oct = oct;
         v->res = res;

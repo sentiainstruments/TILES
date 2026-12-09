@@ -112,7 +112,7 @@ static double alias_db(float note, double hz) {
     memset(&v, 0, sizeof(v));
     memset(l, 0, sizeof(l));
     memset(r, 0, sizeof(r));
-    synth_input_t in = {note, 1.0f, 0.0f, 0.0f};
+    synth_input_t in = {note, 1.0f, 0.0f, 0.0f, 0.0f};
     synth_voice_start(&v, &saw, &in, 1u, false);
     synth_voice_render(&v, &s_ctx, &in, l, r, 7200u);
     const float *x = l + 2400; /* past the attack and the filter settling */
@@ -379,7 +379,7 @@ static synth_patch_t plain(void) {
 
 static void voice_run(const synth_patch_t *p, float note, uint32_t n) {
     static synth_voice_t v;
-    synth_input_t in = {note, 0.8f, s_press, 0.0f};
+    synth_input_t in = {note, 0.8f, s_press, 0.0f, 0.0f};
     memset(&v, 0, sizeof(v));
     synth_voice_start(&v, p, &in, 99u, false);
     memset(s_xl, 0, n * sizeof(float));

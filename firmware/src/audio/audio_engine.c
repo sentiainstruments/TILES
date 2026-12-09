@@ -45,6 +45,7 @@ typedef struct {
     bool lane;      /* a sequencer lane's note, not a played one */
     bool fast;      /* ended by the load guard: a short release */
     bool marked;    /* chosen to give way, while a note-on decides */
+    uint8_t lift;   /* its note-off's release velocity (0: none), for a release the pedal held */
     float share;    /* its part of its track's cost: less when it started with fewer copies */
     float detune;   /* its own few cents, drawn at each note (VOICE_DETUNE) */
     float velocity; /* 0..1 */
@@ -74,6 +75,7 @@ static uint32_t s_age;
 static uint8_t s_track_patch[TILES_AUDIO_TRACKS]; /* its preset slot, or TILES_AUDIO_PATCH_BANK */
 static volatile uint8_t s_live_track = TILES_AUDIO_TRACKS;
 static const synth_patch_t *s_track_sound[TILES_AUDIO_TRACKS];
+static volatile float s_macro[TILES_AUDIO_TRACKS]; /* Macro 2, -1..1: 0 with each new sound */
 
 /* Each track's sound, a RAM copy (presets.h): two, so voices still fading
  * from the last one keep theirs while core 0 fills the other
@@ -184,19 +186,21 @@ static inline bool is_fm(const voice_t *v) {
     return engine_of(v) == SYNTH_ENGINE_FM;
 }
 
-static void voice_release(voice_t *v) {
+/* One copy (note-off and the pedal's let-go both). */
+static __attribute__((noinline)) void voice_release(voice_t *v) {
+    float lift = v->lift != 0u ? (float)(v->lift - 1u) * (1.0f / 126.0f) : SYNTH_LIFT_NONE;
     switch (engine_of(v)) {
     case SYNTH_ENGINE_FM:
-        tiles_fm_voice_release(&v->u.fm);
+        tiles_fm_voice_release(&v->u.fm, lift);
         break;
     case SYNTH_ENGINE_GRAIN:
-        tiles_grain_voice_release(&v->u.gr);
+        tiles_grain_voice_release(&v->u.gr, lift);
         break;
     case SYNTH_ENGINE_BOWED:
-        tiles_bowed_voice_release(&v->u.bw);
+        tiles_bowed_voice_release(&v->u.bw, lift);
         break;
     default:
-        synth_voice_release(&v->u.sv);
+        synth_voice_release(&v->u.sv, lift);
         break;
     }
 }
@@ -625,6 +629,7 @@ TILES_AUDIO_COLD static void assign_sound(uint8_t track, const synth_patch_t *p,
     }
     s_track_patch[track] = patch;
     s_track_sound[track] = p;
+    s_macro[track] = 0.0f;
     s_mono_count[track] = 0u;
     s_cost[track] = patch_cost(p);
     s_track_fx[track] = p->fx;
@@ -833,6 +838,21 @@ void tiles_audio_engine_set_level(uint8_t track, float level) {
     }
 }
 
+void tiles_audio_engine_set_macro(uint8_t track, float value) {
+    if (track < TILES_AUDIO_TRACKS) {
+        s_macro[track] = synth_clamp(value, -1.0f, 1.0f);
+    }
+}
+
+float tiles_audio_engine_macro(uint8_t track) {
+    return track < TILES_AUDIO_TRACKS ? s_macro[track] : 0.0f;
+}
+
+TILES_AUDIO_COLD bool tiles_audio_engine_macro_used(uint8_t track) {
+    const synth_patch_t *p = track < TILES_AUDIO_TRACKS ? s_track_sound[track] : NULL;
+    return p != NULL && p->engine == SYNTH_ENGINE_BOWED;
+}
+
 void tiles_audio_engine_set_live_track(uint8_t track) {
     s_live_track = track;
 }
@@ -876,7 +896,7 @@ TILES_AUDIO_COLD uint32_t tiles_audio_engine_bench(uint8_t slot, uint32_t frames
     voice_t v;
     memset(&v, 0, sizeof(v));
     v.patch = p;
-    synth_input_t in = {48.0f, 0.8f, 0.5f, 0.5f};
+    synth_input_t in = {48.0f, 0.8f, 0.5f, 0.5f, 0.0f};
     tiles_fm_input_t fin = fm_input(&in);
     if (is_fm(&v)) {
         tiles_fm_voice_start(&v.u.fm, p->fm, &fin, 0.0f, false);
@@ -1104,7 +1124,8 @@ static voice_t *voice_for_note_on(uint8_t channel, uint8_t note, uint8_t track, 
 
 static synth_input_t voice_input(const voice_t *v) {
     float pressure = s_pressure[v->channel] > v->poly ? s_pressure[v->channel] : v->poly;
-    synth_input_t in = {(float)v->note + s_bend[v->channel] + v->detune, v->velocity, pressure, s_slide[v->channel]};
+    synth_input_t in = {(float)v->note + s_bend[v->channel] + v->detune, v->velocity, pressure, s_slide[v->channel],
+                        v->track < TILES_AUDIO_TRACKS ? s_macro[v->track] : 0.0f};
     return in;
 }
 
@@ -1120,6 +1141,7 @@ static void start_voice(voice_t *v, uint8_t channel, uint8_t note, uint8_t veloc
     v->track = track;
     v->lane = lane;
     v->fast = false;
+    v->lift = 0u;
     v->velocity = (float)velocity / 127.0f;
     v->poly = 0.0f;
     v->age = ++s_age;
@@ -1199,7 +1221,7 @@ static void note_on(uint8_t channel, uint8_t note, uint8_t velocity) {
     }
 }
 
-static void note_off(uint8_t channel, uint8_t note) {
+static void note_off(uint8_t channel, uint8_t note, uint8_t lift) {
     bool lane;
     uint8_t track = tiles_audio_engine_track(channel, &lane);
     if (track < TILES_AUDIO_TRACKS && s_track_sound[track]->voice_mode != SYNTH_POLY) {
@@ -1215,6 +1237,7 @@ static void note_off(uint8_t channel, uint8_t note) {
     for (uint32_t i = 0; i < TILES_AUDIO_VOICES; i++) {
         voice_t *v = &s_voice[i];
         if (v->state == VOICE_ON && v->channel == channel && v->note == note) {
+            v->lift = lift;
             v->state = s_sustain[channel] ? VOICE_HELD : VOICE_RELEASE;
             if (v->state == VOICE_RELEASE) {
                 voice_release(v);
@@ -1243,11 +1266,11 @@ void tiles_audio_engine_midi(uint8_t status, uint8_t data1, uint8_t data2) {
             if (data2 > 0u) {
                 note_on(channel, data1 & 0x7Fu, data2);
             } else {
-                note_off(channel, data1 & 0x7Fu);
+                note_off(channel, data1 & 0x7Fu, 0u);
             }
             break;
         case 0x80u:
-            note_off(channel, data1 & 0x7Fu);
+            note_off(channel, data1 & 0x7Fu, data2 & 0x7Fu); /* its release velocity: the lift */
             break;
         case 0xA0u:
             for (uint32_t i = 0; i < TILES_AUDIO_VOICES; i++) {
