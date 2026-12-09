@@ -69,7 +69,7 @@ cc -std=c11 -O2 -Wall -Wextra -Wpedantic -D_DEFAULT_SOURCE -Isrc/audio test/test
 # shellcheck disable=SC2086
 cc -std=c11 -O2 -Wall -Wextra -Wpedantic -D_DEFAULT_SOURCE -Isrc/audio -Isrc/services -Isrc/storage test/test_grain.c $SYNTH_SRC -lm -o /tmp/sentia_tiles_test_grain
 /tmp/sentia_tiles_test_grain
-cc -std=c11 -O2 -Wall -Wextra -Wpedantic -D_DEFAULT_SOURCE -Isrc/audio -Isrc/services -Isrc/storage test/test_bowed.c $SYNTH_SRC -lm -o /tmp/sentia_tiles_test_bowed
+cc -std=c11 -O2 -Wall -Wextra -Wpedantic -D_DEFAULT_SOURCE -DTILES_BOWED_PROBE -Isrc/audio -Isrc/services -Isrc/storage test/test_bowed.c $SYNTH_SRC -lm -o /tmp/sentia_tiles_test_bowed
 /tmp/sentia_tiles_test_bowed
 # The presets: the record, the store over a flash that loses power, factory fallback.
 # shellcheck disable=SC2086

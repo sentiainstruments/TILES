@@ -1,8 +1,10 @@
 /* The bowed engine (audio/bowed_voice.c) on the computer: every sound
  * speaks across its range without passing full scale or going NaN; a string
- * plays in tune; pressure brings it forward; where the bow touches changes
- * the tone; a released note rings out and ends; the record keeps a bowed sound
- * whole and refuses a broken one. */
+ * plays in tune; every string bows in one slip a period (Helmholtz motion)
+ * across its range and its touch; pressure brings it forward; where the bow
+ * touches changes the tone; a released note rings out and ends; the record
+ * keeps a bowed sound whole and refuses a broken one. Built with
+ * TILES_BOWED_PROBE, which counts the slips. */
 
 #include "bowed_voice.h"
 #include "presets.h"
@@ -12,6 +14,8 @@
 #include <string.h>
 
 static int s_failures;
+uint32_t g_bowed_probe_slips;
+bool g_bowed_probe_was;
 
 #define CHECK(cond, ...)                                    \
     do {                                                    \
@@ -156,6 +160,50 @@ static void test_pressure_and_place(void) {
     CHECK(near > far, "the bow near the bridge isn't brighter (%.2f then %.2f)", (double)far, (double)near);
 }
 
+/* A held string slips once a period, not twice (thin, an octave up) or
+ * at random (scratchy): across each string's range, soft to hard, light to
+ * pressed. The lowest notes at full pressure may rasp now and then, as a
+ * real low string does, so the edges of the grid are left out. */
+static void test_one_slip_a_period(void) {
+    static const struct {
+        uint32_t sound;
+        float notes[2];
+    } k_strings[] = {{TILES_BOWED_VIOLIN, {55.0f, 76.0f}}, {TILES_BOWED_CELLO, {43.0f, 60.0f}},
+                     {TILES_BOWED_BASS, {36.0f, 48.0f}},   {TILES_BOWED_DRONE, {45.0f, 62.0f}}};
+    static const float k_touch[3][2] = {{0.4f, 0.0f}, {0.6f, 0.4f}, {0.8f, 0.6f}}; /* velocity, pressure */
+    uint32_t held = 0, clean = 0;
+    for (uint32_t s = 0; s < sizeof(k_strings) / sizeof(k_strings[0]); s++) {
+        for (uint32_t n = 0; n < 2u; n++) {
+            for (uint32_t t = 0; t < 3u; t++) {
+                synth_patch_t p = patch_of(k_strings[s].sound);
+                static tiles_bowed_voice_t v;
+                synth_input_t in;
+                memset(&in, 0, sizeof(in));
+                in.note = k_strings[s].notes[n];
+                in.velocity = k_touch[t][0];
+                in.pressure = k_touch[t][1];
+                tiles_bowed_voice_start(&v, &p, &in, 11u + t, false);
+                float l[BLOCK], r[BLOCK];
+                for (uint32_t i = 0; i < RATE / 2; i += BLOCK) {
+                    tiles_bowed_voice_render(&v, &in, l, r, BLOCK);
+                }
+                g_bowed_probe_slips = 0;
+                for (uint32_t i = 0; i < RATE / 2; i += BLOCK) {
+                    tiles_bowed_voice_render(&v, &in, l, r, BLOCK);
+                }
+                float f0 = 440.0f * powf(2.0f, (in.note - 69.0f) / 12.0f);
+                float per = (float)g_bowed_probe_slips / (0.5f * f0);
+                held++;
+                clean += per > 0.9f && per < 1.1f ? 1u : 0u;
+                CHECK(per > 0.9f && per < 1.1f, "sound %u note %.0f velocity %.1f pressure %.1f: %.2f slips a period",
+                      (unsigned)k_strings[s].sound, (double)in.note, (double)in.velocity, (double)in.pressure,
+                      (double)per);
+            }
+        }
+    }
+    printf("  bowed: %u of %u held strings in one slip a period\n", (unsigned)clean, (unsigned)held);
+}
+
 static void test_release(void) {
     for (uint32_t s = 0; s < TILES_BOWED_SOUNDS; s++) {
         synth_patch_t p = patch_of(s);
@@ -186,6 +234,7 @@ int main(void) {
     test_every_sound();
     test_in_tune();
     test_pressure_and_place();
+    test_one_slip_a_period();
     test_release();
     test_record();
     if (s_failures) {

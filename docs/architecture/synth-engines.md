@@ -545,46 +545,87 @@ stick-slip friction of the physics papers).
 - **The bow** touches at `position`: each mode's share there (its shape)
   comes from a recurrence, not a sine a mode. Every sample the string's
   speed under the bow is set against the bow's: within the grip (the
-  bow's weight, its speed and how near the bridge it is) the string
-  sticks, beyond it slides with less friction, so it sticks and slips as
-  a real bow does: in tune with no tuning (within 5 cents from 65 Hz to
-  2 kHz, measured; the test holds 20). The push goes back into every mode
-  by its shape, a sample late.
-- **Expression:** pressure is the bow, faster and heavier
-  (`speed_pressure`, `force_pressure`) and rasping more (`pulse_pressure`);
-  slide rasps (`pulse_slide`); both open the tone filter (the sound's own
-  `cutoff_hz`, `pressure_oct`, `slide_oct`, two one-poles, 12 dB an
-  octave). `position_slide` and `position_pressure` move the bow toward
-  the bridge, but a nearer bow is quieter as well as brighter, against
-  the expression rule, so the factory sounds leave them at 0. Bend
-  retunes the modes when it moves (one sine and cosine, the rest by
-  recurrence).
-- **What's heard:** the bridge (every mode's speed) and the bow's own
-  pulse, DC-blocked (`pulse`: the brightness a low note's few modes can't
-  reach), then the body.
+  bow's weight, its speed and its place) the string sticks, beyond it
+  slides with less friction, so it sticks and slips as a real bow does:
+  in tune with no tuning (within 5 cents from 65 Hz to 2 kHz, measured;
+  the test holds 20). The push goes back into every mode by its shape, a
+  sample late.
+- **One slip a period** (2026-12-09, the most important fix): counting
+  slips on the host showed the violin as first built slipping *twice* a
+  period at every weight below full (a thin, airy tone an octave up),
+  because the least force for Helmholtz motion goes as 1 / place squared
+  (Schelleng) and the violin bowed at 0.1. Now a string's grip is scaled
+  by (0.15 / place)^2, and its `force` 0-1 is a place inside its playable
+  window, from the lightest weight that holds one slip a period (0.38 in
+  the grip's units) to the heaviest (0.35 + 3 x place: measured 0.6-0.7 at
+  0.1, above 1 at 0.18). So pressure and slide can't push a string out of
+  it. `test_bowed` counts the slips (built with `TILES_BOWED_PROBE`): all
+  24 held strings in its grid, four sounds, two notes, three touches, in
+  one slip a period; the lowest notes at full pressure rasp now and then,
+  as a real low string does.
+- **The start** (Guettler: a bow's weight must be there before its speed,
+  or it slips again and again): velocity sets how fast the bow gets to
+  speed, a steady ramp of `attack_ms` x 0.4 at full velocity to x 1.6 at
+  none (a violin 16 to 64 ms); while it ramps the grip is the speed it's
+  heading for, not the speed it has. A hard note starts heavier
+  (x 1 + 2 velocity squared), held 15 periods shedding ~9% but no longer
+  than 40 ms, then settling over 50 ms. Swept on the host for the start
+  that most often lands on one slip a period. Time to a steady tone,
+  velocity 0.2 / 0.5 / 0.8 / 1.0 (Guettler's listeners accept 50 ms of a
+  creaky start, 90 of a scratchy one): violin G4 42 / 33 / 25 / 17 ms,
+  cello C3 53 / 45 / 39 / 71, bass C2 62 / 80 / 130 / 49, the drone slow
+  on purpose.
+- **Expression:** pressure is the bow, faster (`speed_pressure`: louder),
+  heavier (`force_pressure`, inside the window) and nearer the bridge
+  (`position_pressure`, about -0.14 x place: brighter and a little louder,
+  as a player's); slide is weight (`force_slide`) and place
+  (`position_slide`, at most 0.3 of the way in: past ~0.4 a string leaves
+  one slip a period). The slip's sharp edge (`pulse`, from the 8th
+  harmonic up, more with `pulse_pressure` and `pulse_slide`) and the
+  rosin are the presence a pressed bow adds; the tone filter (the sound's
+  `cutoff_hz`, `pressure_oct`, `slide_oct`) is the string's edge, opened
+  up to about the bridge hill, which then rolls the top off whatever the
+  expression. Inside the window, weight alone changes a 22-mode string's
+  tone little (the sharper corner it makes sits above the modes), so the
+  place, the pulse and the filter carry the brightness. Bend retunes the
+  modes when it moves (one sine and cosine, the rest by recurrence).
+- **What's heard:** the bridge (every mode's speed), the bow's pulse,
+  the rosin, then the body.
 - **The body** is the track's, once for all its notes (they're mono and
-  the body is the same filter for each): a string's as six band-passes
-  after a violin's mobility curves, scaled to its lowest resonance
-  (`body_hz`, the air's A0): the two main plate modes (x1.7, x1.98 of A0),
-  two higher (x2.6, x3.6), and the bridge hill, which scales less than the
-  body (2.5 kHz at A0 275 Hz, ~1.4 kHz for a cello's 100); over a dry path
-  that drops to half at full `body_mix`, for its valleys. `body_res`
-  sharpens the peaks. A bar's or a glass's body is one peak. Factory
-  bodies: violin 275 Hz, cello 100, bass 60, drone 180. About 40 cycles
-  a track-sample while a bowed sound plays (estimated, not measured); the
-  voice has no body of its own.
+  the body is the same filter for each), scaled to the instrument's
+  lowest resonance (`body_hz`, the air's A0): eight band-passes shared by
+  both sides after a violin's measured modes (Bissinger 2008, 17 violins:
+  A0 275, CBR 407, B1- 475, B1+ 541 Hz; Q 25-50, Gough): A0, CBR (x1.48),
+  B1- and B1+ (x1.73, x1.97), the transitional cluster (x2.6, x3.6, x4.6)
+  and a broad bridge twist at half the hill; three more a side around the
+  hill, 3% apart left and right (a violin's radiation turns from one
+  semitone to the next up there); all through the bridge, a resonant
+  low-pass at the hill (a violin's 2.5 kHz, a cello's ~1.9: it moves as
+  the body's size to the 0.25) with ~6 dB of lift and 12 dB an octave
+  above, so the top is the instrument's, not the expression's. A dry path
+  that drops to half at full `body_mix` makes the valleys; `body_res`
+  sharpens the peaks. A bar's or a glass's body is one peak, no bridge.
+  Factory bodies: violin 275 Hz, cello 93, bass 60, drone 180. About 100
+  cycles a track-sample while a bowed sound plays (estimated). Measured
+  on the host: the cello's left-right correlation 0.74 (0.86 before); a
+  violin's partials swing a median 4.5 dB under vibrato (real ones 3-15),
+  the same as with six broad peaks: a denser body (real violins have a
+  mode every ~45 Hz) would need a dense filter of kilobytes a track.
 - **Rosin:** the hair's unevenness on the bow's speed (`noise` x 0.2,
-  which also starts a still string), and a rasp in the grip only while the
-  string slips (`noise` x 0.6 of the friction's limit): noise pulsed at
-  the note's pitch, as a real bow's is.
-- **The bite:** a hard note starts heavier (x 1 + 1.5 velocity squared)
-  and settles to the bow's weight over 50 ms, so a strong attack catches
-  before it sings.
+  which also starts a still string), and a rasp while the string slips
+  (`noise` x 0.6 of the friction's limit): noise pulsed at the note's
+  pitch, as a real bow's is, heard but not fed back into the string (fed
+  back it shook the low strings out of one slip a period).
+- **Never quite steady:** each voice's own slow wander (lowpassed noise at
+  0.6 Hz) in its vibrato's rate (5%) and depth (12%), its bow's weight and
+  speed (3% each) and its pitch (1.5 cents): a static held note sounds
+  synthetic (Gough). No source measures these, so they're by ear.
 - **Vibrato:** the sound's own (`vibrato_cents` at its LFO's rate),
   growing in over 0.35 s after its LFO delay, as a player's does on a held
-  note; the body turns it into a shimmer of level too. Factory: violin 18
-  cents at 5.8 Hz after 0.3 s, cello 14 at 5.2 after 0.35, bass 10 at 4.8
-  after 0.45; the drone, vibes and rubbed none. The modes retune every
+  note, a little faster (5% an octave) and wider (20% an octave) higher
+  up. Factory: violin 18 cents (36 peak to peak; measured 34) at 5.8 Hz
+  after 0.3 s, cello 14 (28; measured 26) at 5.2 after 0.35, bass 10 at
+  4.8 after 0.45; the drone, vibes and rubbed none. The modes retune every
   half cent.
 - **Let go** and the bow slows over `release_ms`, lifts, and the modes
   ring out, damped toward a T60 of four times `release_ms`.
@@ -594,24 +635,30 @@ stick-slip friction of the physics papers).
   `factory-presets.md`, "Bowed sounds". Each held to the expression rule
   by `test/test_mpe.c`.
 - **The preset record:** engine 3, its block where an FM sound keeps its
-  DX7 voice (byte 260: material, modes, two pad bytes, 19 floats in the
-  order of `k_bowed` in `presets.c`), clamped on the way in.
-- **RAM:** a voice fits the voices' union (22 modes of four floats and
-  the bow's state, about 30 bytes to spare); the code in RAM ~3.8 KB (the voice
-  2.2 KB, start 1 KB, the body 0.6 KB; the body's setup stays in flash);
-  the four tracks' bodies 576 bytes; ~9.8 KB free after it. The six
-  sounds' settings stay in flash (a track plays its RAM copy). Built with
-  `-ffp-contract=off` like the others.
+  DX7 voice (byte 260: material, modes, two pad bytes, 20 floats in the
+  order of `k_bowed` in `presets.c`, `force_slide` last: 0 in a record
+  from before it), clamped on the way in.
+- **RAM:** a voice fills the voices' union exactly (496 bytes: 22 modes
+  of four floats, the bow's state, the wander); the code in RAM ~7 KB
+  (retuning 1.5 KB, the block's control 1.5 KB compiled for size, the
+  sample loop 0.8 KB, start 0.8 KB, the body 1.4 KB; the body's setup in
+  flash); the four tracks' bodies 1.4 KB. ~7.5 KB free after it and the
+  menus' orders (2026-12-09). The six sounds' settings stay in flash (a
+  track plays its RAM copy). Built with `-ffp-contract=off` like the
+  others.
 - **Cost:** not measured yet. The engine's first guess is 60 + 13 cycles
   a mode (346 for a string, 138 for a bar or glass), learned live like
   the others; `synth bench` on a board is next.
 
-Next: measure it on a board, listen, tune the six sounds. Fit them to
-recordings (a held note of each instrument): the body's peaks and levels
-are from published curves, not yet from a measured sound. Not done for
-lack of RAM: more modes for low notes (a cello's C has 22 harmonics below
-1.5 kHz; the pulse stands in above), two polarizations a mode, the other
-strings ringing along.
+Next: measure it on a board (`synth bench`), listen, tune the six sounds.
+Fit them to recordings (a held note of each instrument): the body's peaks
+and levels are from published curves, not yet from a measured sound. The
+research behind this and what's left, ranked:
+`bowed-strings-research.md` (2026-12-08; its moves 1-5 are built). Not done for lack of RAM: more modes for
+low notes (a cello's C has 22 harmonics below 1.5 kHz; the pulse stands in
+above), a dense body, two polarizations a mode, the other strings ringing
+along. Needing the owner's word (new gesture meanings): a bow change on a
+pressure dip, slur or portamento chosen by velocity.
 
 ## Fidelity: the shapers anti-aliased (2026-11-24)
 

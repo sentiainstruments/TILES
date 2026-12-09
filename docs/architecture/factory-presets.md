@@ -145,10 +145,13 @@ slot of the sound most like it (owner: look-alikes; glass stays track
 | p3 pad 24 | glow | *rubbed*: a glass rim, pure, slow to speak |
 
 All poly, velocity 0.3 of the level; held to the expression rule
-(`test/test_mpe.c`) by the bow and the tone filter (strings: cutoff
-650-1,800 Hz, +2.6 octaves at full pressure, +2.4 with slide; vibes and
-rubbed brighter at rest, +1.2). Levels by render with their rows. Not yet
-heard on a board.
+(`test/test_mpe.c`) by the bow: pressure and slide make it heavier, nearer
+the bridge and sharper-edged, and open the string's edge (strings: cutoff
+0.7-1.4 kHz, +2 octaves at full pressure, +1.8 with slide, under the
+bridge's fixed roll-off; vibes and rubbed brighter at rest, +1.2). The
+violin, cello and bass vibrate after a moment (synth-engines.md, "Bowed").
+Levels by render with their rows (loudest 0.1 s). Not yet heard on a
+board.
 
 ## Recipes by genre (what makes each work)
 

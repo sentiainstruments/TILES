@@ -67,7 +67,7 @@ static const field_t k_bowed[] = {
     B(noise, 0.0f, 1.0f),         B(body_hz, 20.0f, 12000.0f),   B(body_res, 0.0f, 1.0f),
     B(body_mix, 0.0f, 2.0f),      B(pulse, 0.0f, 1.0f),          B(pulse_pressure, 0.0f, 16.0f),
     B(pulse_slide, 0.0f, 16.0f),  B(attack_ms, 0.0f, 10000.0f),
-    B(release_ms, 0.0f, 20000.0f),
+    B(release_ms, 0.0f, 20000.0f), B(force_slide, -1.0f, 1.0f), /* last: 0 in a record from before it */
 };
 #undef B
 #define N_BOWED (sizeof(k_bowed) / sizeof(k_bowed[0]))

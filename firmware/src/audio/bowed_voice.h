@@ -30,6 +30,7 @@ typedef struct tiles_bowed_params {
     float decay_s;        /* the lowest mode rings this long free (-60 dB) */
     float brightness;     /* 0: high modes die fast; 1: as slowly as the low */
     float force, force_pressure; /* the bow's weight, 0..1: at rest, added at full pressure */
+    float force_slide;    /* added at full slide: a heavier bow, brighter (the timbre control) */
     float speed, speed_pressure; /* its speed, 0..1: velocity's share at rest, added at full pressure */
     float noise;          /* rosin: noise in the bow's grip while the string slips, 0..1 */
     float body_hz, body_res, body_mix; /* the body: its lowest resonance, how sharp (0..1), mixed in */
@@ -50,14 +51,17 @@ typedef struct {
     float pitch, glide_coef;
     float bow, bow_to;    /* the bow's speed and where it's heading */
     float force;
-    float k_on, k_off;    /* the speed's approach a sample */
+    float win_hi;         /* a string's heaviest weight for one slip a period, at the bow's place now */
     float pressure_s, slide_s;
     float phi1, c2, kappa; /* the bow point: sin(pi x), 2 cos(pi x), 1 / sum of the modes' shapes squared */
     float sum_phi;        /* the modes' shapes summed: a push's share at the bridge */
-    float reach;          /* the sound's bow place over the bow's place now: more grip nearer the bridge */
+    float reach;          /* the grip's scale for the bow's place now: more nearer the bridge */
     float push;           /* the bow's push last sample, given at the next */
     float hp_x, hp_y;     /* the pulse's DC blocker */
     float vib_phase, age; /* the vibrato's turn; seconds since the bow went on */
+    float ramp;           /* the bow's speed gained a sample while it starts (0: started) */
+    float bite;           /* seconds the start's extra weight holds yet */
+    float drift[5];       /* slow wander: vibrato rate, vibrato depth, weight, speed, pitch */
     float tone[2];        /* the tone filter's state (two one-pole low-passes: 12 dB an octave) */
     float gain;
     float energy;         /* the output, smoothed: ringing out, and the guard */
@@ -84,16 +88,24 @@ void tiles_bowed_voice_render(tiles_bowed_voice_t *v, const synth_input_t *in, f
 /* Cycles a voice-sample before it's measured (the engine's guard). */
 float tiles_bowed_cost(const tiles_bowed_params_t *b);
 
-/* The body: a string's (an instrument's plates and air) as six resonances
- * after a violin's, scaled to body_hz; a bar's or a glass's one. A track's,
- * run on its bowed notes' sum (they're mono). */
-#define TILES_BOWED_BODY_PEAKS 6u
+/* The body: a string's (an instrument's plates and air) as resonances
+ * after a violin's, scaled to body_hz: eight below ~1.5 kHz shared by both
+ * sides, three above a side, a little apart left and right (the radiation
+ * turns from note to note up there), all through the bridge, a resonant
+ * low-pass. A bar's or a glass's: one resonance. A track's, run on its
+ * bowed notes' sum (they're mono). */
+#define TILES_BOWED_BODY_LOW 8u
+#define TILES_BOWED_BODY_HIGH 3u /* a side */
+#define TILES_BOWED_BODY_SECTIONS (TILES_BOWED_BODY_LOW + 2u * TILES_BOWED_BODY_HIGH)
 typedef struct {
     float hz, res, mix;   /* what the coefficients are for */
-    uint8_t material, peaks;
-    float b[TILES_BOWED_BODY_PEAKS], a1[TILES_BOWED_BODY_PEAKS], a2[TILES_BOWED_BODY_PEAKS];
-    float y1[TILES_BOWED_BODY_PEAKS], y2[TILES_BOWED_BODY_PEAKS];
+    uint8_t material, low, high;
+    bool bridge;
+    float b[TILES_BOWED_BODY_SECTIONS], a1[TILES_BOWED_BODY_SECTIONS], a2[TILES_BOWED_BODY_SECTIONS];
+    float y1[TILES_BOWED_BODY_SECTIONS], y2[TILES_BOWED_BODY_SECTIONS];
     float x1, x2;
+    float lb, la1, la2;   /* the bridge: b0 = b2 = lb, b1 = 2 lb */
+    float lx[2][2], ly[2][2];
 } tiles_bowed_body_t;
 
 void tiles_bowed_body_render(tiles_bowed_body_t *body, const tiles_bowed_params_t *b, float *l, float *r, uint32_t n);
