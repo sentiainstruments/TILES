@@ -38,21 +38,28 @@ type DialProps={label:string;value:number;min:number;max:number;step:number;onCh
 export function SentiaDial({label,value,min,max,step,onChange,unit='',preview=true}:DialProps){
  const host=useRef<HTMLDivElement>(null),knob=useRef<Knob|null>(null)
  const latest=useRef({value,onChange});latest.current={value,onChange}
- const fraction=(v:number)=>Math.max(0,Math.min(1,(v-min)/(max-min)))
+ // Frequency knobs use equal travel per octave; other dials stay linear.
+ const logarithmic=label.toLowerCase()==='cutoff' && min>0 && max>min
+ const fraction=(v:number)=>Math.max(0,Math.min(1,logarithmic?Math.log(Math.max(min,v)/min)/Math.log(max/min):(v-min)/(max-min)))
+ const fromFraction=(v:number)=>logarithmic?min*Math.pow(max/min,Math.max(0,Math.min(1,v))):min+v*(max-min)
  const digits=Math.max(0,Math.ceil(-Math.log10(step)))
  const snap=(v:number)=>Number(Math.max(min,Math.min(max,min+Math.round((v-min)/step)*step)).toFixed(digits))
  useEffect(()=>{
   const node=host.current;if(!node)return
-  const norm=(v:number)=>Math.max(0,Math.min(1,(v-min)/(max-min)))
+  const norm=fraction
   const quantize=(v:number)=>Number(Math.max(min,Math.min(max,min+Math.round((v-min)/step)*step)).toFixed(digits))
-  const format=(v:number)=>`${quantize(min+v*(max-min))}${unit}`
-  const k=createKnob(node,{label:label+(preview?'':' †'),value:norm(latest.current.value),format,onInput:v=>{const real=quantize(min+v*(max-min));latest.current.onChange(real)}})
+  const format=(v:number)=>`${quantize(fromFraction(v))}${unit}`
+  const k=createKnob(node,{label:label,value:norm(latest.current.value),format,onInput:v=>{const real=quantize(fromFraction(v));latest.current.onChange(real)}})
   knob.current=k
+  const updateTitle=()=>{const valueText=k.el.getAttribute('aria-valuetext')??'';k.el.title=`${label}: ${valueText}${preview?'':' (device preset parameter; local preview may differ)'}`}
+  updateTitle()
+  const valueObserver=new MutationObserver(updateTitle)
+  valueObserver.observe(k.el,{attributes:true,attributeFilter:['aria-valuetext']})
   // Use real parameter increments for keyboard arrows instead of 2% of a range.
   const key=(e:KeyboardEvent)=>{const delta=['ArrowUp','ArrowRight'].includes(e.key)?1:['ArrowDown','ArrowLeft'].includes(e.key)?-1:0;if(!delta)return;e.preventDefault();e.stopImmediatePropagation();const n=quantize(latest.current.value+delta*step*(e.shiftKey?10:1));k.set(norm(n));latest.current.onChange(n)}
   k.el.addEventListener('keydown',key,true)
-  return ()=>{k.el.removeEventListener('keydown',key,true);k.destroy();knob.current=null}
- },[label,min,max,step,unit,preview,digits])
- useEffect(()=>{const k=knob.current;if(k&&Math.abs(k.get()-fraction(snap(value)))>1e-7)k.set(fraction(snap(value)))},[value,min,max,step,digits])
+  return ()=>{valueObserver.disconnect();k.el.removeEventListener('keydown',key,true);k.destroy();knob.current=null}
+ },[label,min,max,step,unit,preview,digits,logarithmic])
+ useEffect(()=>{const k=knob.current;if(k&&Math.abs(k.get()-fraction(snap(value)))>1e-7)k.set(fraction(snap(value)))},[value,min,max,step,digits,logarithmic])
  return <div className="sw-dial sw-shared-dial" ref={host}/>
 }

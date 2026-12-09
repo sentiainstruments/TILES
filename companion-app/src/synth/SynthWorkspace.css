@@ -98,3 +98,152 @@
     font-size: 11px;
     line-height: 1.3;
 }
+
+
+/* Compact engine layout: display left, controls right */
+.sw-root .sw-shared-dial .tl-knob .dial em {
+  display: none !important;
+}
+.sw-root .sw-shared-dial .tl-knob .dial {
+  margin-bottom: 0 !important;
+}
+.sw-root .sw-shared-dial .tl-knob {
+  gap: 3px !important;
+}
+
+
+
+/* Explicit modular synth layout v2 (local TSX panel boundaries) */
+.sw-root [data-sw-module-layout] {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr) minmax(0, 1fr) !important;
+  grid-auto-flow: row dense;
+  align-items: stretch !important;
+  gap: 9px !important;
+}
+.sw-root [data-sw-module-layout] [data-sw-module-flow] {
+  display: contents !important;
+}
+/* Panels not in the top rack keep their normal flow below it. */
+.sw-root [data-sw-module-layout] > *,
+.sw-root [data-sw-module-layout] [data-sw-module-flow] > * {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+.sw-root [data-sw-module-layout] .sw-module-engine {grid-column: 1;grid-row: 1;}
+.sw-root [data-sw-module-layout] .sw-module-filter {grid-column: 2;grid-row: 1;}
+.sw-root [data-sw-module-layout] .sw-module-amp {grid-column: 3;grid-row: 1;}
+.sw-root [data-sw-module-layout] :is(.sw-module-engine,.sw-module-filter,.sw-module-amp) {
+  display: flex !important;
+  flex-direction: column;
+  min-width: 0;
+  align-self: stretch;
+}
+.sw-root [data-sw-module-layout] :is(.sw-module-engine,.sw-module-filter,.sw-module-amp) > .sw-panel {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 300px !important;
+  margin: 0 !important;
+}
+/* Visual on the left, parameter groups on the right. The bridge nodes are
+   real wrappers found in the current TSX, including deeply nested displays. */
+.sw-root [data-sw-module-layout] .sw-module-engine > .sw-panel {
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: center;
+  align-items: stretch;
+  padding-left: calc(48% + 4px) !important;
+  gap: 5px !important;
+  position: relative;
+}
+.sw-root .sw-module-engine [data-sw-engine-bridge] {
+  display: contents !important;
+}
+.sw-root [data-sw-module-layout] .sw-module-engine > .sw-panel > *,
+.sw-root [data-sw-module-layout] .sw-module-engine [data-sw-engine-bridge] > * {
+  grid-column: 2;
+  min-width: 0;
+}
+.sw-root [data-sw-module-layout] .sw-module-engine > .sw-panel > header {
+  grid-column: 1 / -1;
+  grid-row: 1;
+}
+.sw-root [data-sw-module-layout] .sw-module-engine :is([data-sw-engine-bank],.sw-engine-bank) {
+  grid-column: 1 !important;
+  grid-row: 2;
+  justify-self: start;
+  align-self: start;
+  position: absolute !important;
+  inset: 12px auto auto 12px !important;
+  z-index: 1;
+  max-width: calc(48% - 22px);
+}
+.sw-root [data-sw-module-layout] .sw-module-engine .sw-sound-display {
+  grid-column: 1 !important;
+  grid-row: 3 / span 12 !important;
+  justify-self: stretch;
+  align-self: start;
+  width: calc(48% - 20px) !important;
+  height: 220px !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  margin: 0 !important;
+  position: absolute !important;
+  inset: 45px auto auto 8px !important;
+}
+.sw-root [data-sw-module-layout] .sw-module-engine .sw-sound-display canvas {
+  width: 100% !important;
+  height: 100% !important;
+  display: block;
+}
+.sw-root [data-sw-module-layout] .sw-module-engine .sw-knobs {
+  grid-column: 2;
+  display: grid !important;
+  grid-template-columns: repeat(4,minmax(0,1fr)) !important;
+  gap: 13px 3px !important;
+  margin: 8px 0 !important;
+  align-items: start;
+}
+.sw-root [data-sw-module-layout] .sw-module-engine .sw-operators {
+  grid-template-columns: repeat(2,minmax(0,1fr)) !important;
+  gap: 4px !important;
+}
+.sw-root [data-sw-module-layout] .sw-module-engine .sw-operators > div {min-width:0;padding:5px;}
+.sw-root [data-sw-module-layout] .sw-module-engine .sw-operators input {max-width:100%;}
+/* Tall, narrow filter and envelope modules with graphs on top. */
+.sw-root [data-sw-module-layout] :is(.sw-module-filter,.sw-module-amp) > .sw-panel {
+  display: flex !important;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 7px;
+}
+.sw-root [data-sw-module-layout] :is(.sw-module-filter,.sw-module-amp) .sw-knobs {
+  display: grid !important;
+  grid-template-columns: repeat(2,minmax(0,1fr)) !important;
+  gap: 14px 5px !important;
+  margin: 9px 0 0 !important;
+}
+.sw-root [data-sw-module-layout] .sw-module-amp .sw-env {
+  width: 100%;
+  min-height: 95px;
+  max-height: 130px;
+}
+.sw-root [data-sw-module-layout] .sw-module-engine .sw-shared-dial .tl-knob b {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+@media (max-width: 1080px) {
+  .sw-root [data-sw-module-layout] {grid-template-columns:minmax(0,1fr) minmax(0,1fr) !important;}
+  .sw-root [data-sw-module-layout] .sw-module-engine {grid-column:1/-1;grid-row:1;}
+  .sw-root [data-sw-module-layout] .sw-module-filter {grid-column:1;grid-row:2;}
+  .sw-root [data-sw-module-layout] .sw-module-amp {grid-column:2;grid-row:2;}
+}
+@media (max-width: 620px) {
+  .sw-root [data-sw-module-layout] {grid-template-columns:minmax(0,1fr) !important;}
+  .sw-root [data-sw-module-layout] .sw-module-filter {grid-column:1;grid-row:2;}
+  .sw-root [data-sw-module-layout] .sw-module-amp {grid-column:1;grid-row:3;}
+  .sw-root [data-sw-module-layout] .sw-module-engine > .sw-panel {padding-left:12px !important;justify-content:flex-start;}
+  .sw-root [data-sw-module-layout] .sw-module-engine :is([data-sw-engine-bank],.sw-engine-bank) {position:static !important;max-width:100%;align-self:flex-start;order:-2;}
+  .sw-root [data-sw-module-layout] .sw-module-engine .sw-sound-display {position:relative !important;inset:auto !important;width:100% !important;height:150px !important;order:-1;}
+}

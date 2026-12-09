@@ -1,0 +1,170 @@
+.sw-root{background:var(--tl-ink);color:var(--tl-ink-l);text-align:left;font:13px/1.45 system-ui,sans-serif;padding:24px;min-height:calc(100vh - 90px);box-sizing:border-box;--sw-border:#34374a;--sw-muted:#a1a4b8;--sw-accent:#bda1ff;color-scheme:dark}.sw-root *{box-sizing:border-box}.sw-root h1,.sw-root h3,.sw-root p{margin:0;color:inherit}.sw-top{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:20px}.sw-top h1{font-size:34px;line-height:1.2;letter-spacing:-1.4px;font-weight:650;margin:5px 0}.sw-top h1 span{color:var(--sw-accent)}.sw-top small,.sw-panel header small{color:var(--sw-accent);font-size:10px;letter-spacing:1.5px;font-weight:700}.sw-top p,.sw-muted{color:var(--sw-muted)!important;font-size:12px;line-height:1.5}.sw-root button,.sw-root select,.sw-root input:not([type=range]){font:inherit;color:var(--tl-ink-l);border:1px solid var(--tl-line);background:var(--tl-ink);border-radius:7px;padding:8px 10px;min-width:0}.sw-root button{cursor:pointer}.sw-root button:hover:not(:disabled){border-color:var(--sw-accent)}.sw-root button:disabled{opacity:.4;cursor:not-allowed}.sw-root :focus-visible{outline:2px solid var(--tl-peri);outline-offset:2px}.sw-root input[type=range]{accent-color:var(--tl-pink);width:100%;min-width:0;margin:5px 0}.sw-tabs,.sw-actions,.sw-inline{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.sw-tabs{padding:9px 0 16px;border-top:1px solid var(--sw-border)}.sw-tabs button.selected{background:var(--tl-ink);border-color:var(--tl-peri);color:var(--tl-ink-l)}.sw-layout{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(270px,1fr);gap:12px;align-items:start}.sw-main,.sw-side{display:grid;gap:12px;min-width:0}.sw-panel{background:var(--tl-ink);border:1px solid var(--sw-border);border-radius:12px;padding:14px;min-width:0}.sw-panel>header{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px}.sw-panel h3{font-size:14px;font-weight:650}.sw-panel>p{margin:8px 0}.sw-panel>button{margin:7px 0}.sw-pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}.sw-knobs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:10px 0}.sw-side .sw-knobs,.sw-pair .sw-knobs{grid-template-columns:repeat(2,minmax(0,1fr))}.sw-dial{display:flex;flex-direction:column;align-items:center;min-width:0;text-align:center;gap:2px}.sw-dial svg{width:66px;max-width:100%;touch-action:none;cursor:ns-resize}.sw-dial strong{font-size:12px;color:var(--tl-ink-l);font-variant-numeric:tabular-nums}.sw-dial label{width:100%;font-size:11px;display:block;color:var(--tl-ink-l)}.sw-dial sup{color:var(--tl-ink-2d)}.sw-inline label,.sw-select{display:flex;gap:8px;align-items:center;flex-wrap:wrap;color:var(--tl-ink-2d);font-size:12px}.sw-select{justify-content:space-between;margin:8px 0}.sw-select select{max-width:100%;flex:1}.sw-inline input:not([type=range]){width:130px}.sw-inline input[type=range]{width:110px}.sw-graph,.sw-scope{display:block;width:100%;background-color:var(--tl-ink);background-image:linear-gradient(var(--tl-ink) 1px,transparent 1px),linear-gradient(90deg,var(--tl-ink) 1px,transparent 1px);background-size:25px 25px;border:1px solid var(--tl-line);border-radius:8px;margin:12px 0}.sw-env{max-height:120px}.sw-scope{height:100px}.sw-status{padding:10px;background:var(--tl-ink);border-radius:6px;color:var(--tl-ink-l);font-size:12px;overflow-wrap:anywhere}.sw-operators{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}.sw-operators>div{background:var(--tl-ink);border:1px solid var(--sw-border);border-radius:8px;padding:10px;min-width:0}.sw-operators b{color:var(--sw-accent)}.sw-operators label{display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin-top:5px;font-size:11px}.sw-operators input[type=number]{width:65px}.sw-root>.sw-panel:last-child{margin-top:12px}.sw-keys{display:grid;grid-template-columns:repeat(13,1fr);gap:4px;margin-top:12px}.sw-root .sw-keys button{height:82px;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:5px;padding:5px;touch-action:none}.sw-root .sw-keys .white{background:var(--tl-ink-l);color:var(--tl-ink)}.sw-root .sw-keys .black{background:var(--tl-ink);color:var(--tl-ink-l);height:66px}.sw-root .sw-keys .held{background:var(--tl-ink-l);color:var(--tl-ink)}.sw-modal p{margin-bottom:8px;color:var(--sw-muted)}.sw-modal iframe{display:block;border:1px solid var(--sw-border);width:100%;height:calc(100vh - 220px);min-height:600px;border-radius:12px;background:var(--tl-ink)}@media(max-width:900px){.sw-layout{grid-template-columns:1fr}.sw-side .sw-knobs{grid-template-columns:repeat(4,minmax(0,1fr))}}@media(max-width:550px){.sw-root{padding:12px}.sw-pair{grid-template-columns:1fr}.sw-knobs{grid-template-columns:repeat(2,1fr)}.sw-operators{grid-template-columns:1fr 1fr}.sw-keys{gap:2px}.sw-root .sw-keys button{font-size:10px;padding:1px}}
+
+/* Compact sound library typography */
+
+#root .sw-root .sw-library-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    padding: 0;
+}
+
+#root .sw-root button.sw-library-row {
+    display: grid;
+    grid-template-columns: 24px minmax(0, 1fr) 14px;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    height: auto;
+    min-height: 27px;
+    max-height: none;
+    flex-shrink: 0;
+    padding: 4px 6px;
+    margin: 0;
+    border: none;
+    border-bottom: 1px solid var(--tl-line);
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    font-family: inherit;
+    font-size: 12px;
+    line-height: 1.3;
+    text-align: left;
+}
+
+#root .sw-root .sw-library-index {
+    font-size: 10px;
+    line-height: 1.3;
+    font-variant-numeric: tabular-nums;
+    opacity: .55;
+}
+
+#root .sw-root .sw-library-name {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-width: 0;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.3;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+#root .sw-root .sw-library-name small {
+    display: inline-block;
+    position: static;
+    flex-shrink: 0;
+    margin: 0;
+    padding: 0;
+    font-family: inherit;
+    font-size: 10px;
+    font-weight: 400;
+    line-height: 1.3;
+    letter-spacing: 0;
+    text-transform: none;
+    color: var(--tl-ink-l);
+    opacity: .5;
+    white-space: nowrap;
+}
+
+#root .sw-root .sw-library-check {
+    font-size: 10px;
+    line-height: 1;
+    text-align: center;
+}
+
+#root .sw-root button.sw-library-row:hover:not(:disabled) {
+    background: rgba(150, 160, 190, .07);
+}
+
+#root .sw-root button.sw-library-row[aria-current="true"] {
+    background: rgba(150, 160, 190, .12);
+    box-shadow: inset 2px 0 var(--tl-pink);
+}
+
+#root .sw-root .sw-library-popover {
+    font-family: inherit;
+}
+
+#root .sw-root .sw-library-popover input,
+#root .sw-root .sw-library-popover select,
+#root .sw-root .sw-library-filters button {
+    font-family: inherit;
+    font-size: 11px;
+    line-height: 1.3;
+}
+
+
+/* Compact engine layout: display left, controls right */
+.sw-root .sw-shared-dial .tl-knob .dial em {
+  display: none !important;
+}
+.sw-root .sw-shared-dial .tl-knob .dial {
+  margin-bottom: 0 !important;
+}
+.sw-root .sw-shared-dial .tl-knob {
+  gap: 3px !important;
+}
+/* Direct display plus controls, or one display wrapper plus controls. */
+.sw-root :is(div, section):has(> .sw-sound-display):has(> :is(.sw-knobs,.sw-operators,.sw-inline)),
+.sw-root :is(div, section):has(> :has(> .sw-sound-display)):has(> :is(.sw-knobs,.sw-operators)) {
+  display: grid !important;
+  grid-template-columns: minmax(0, 42%) minmax(0, 1fr);
+  grid-auto-flow: row dense;
+  grid-auto-rows: auto;
+  column-gap: 16px;
+  row-gap: 0;
+  align-items: start;
+  min-width: 0;
+}
+.sw-root :is(div, section):has(> .sw-sound-display):has(> :is(.sw-knobs,.sw-operators,.sw-inline)) > *,
+.sw-root :is(div, section):has(> :has(> .sw-sound-display)):has(> :is(.sw-knobs,.sw-operators)) > * {
+  grid-column: 2;
+  min-width: 0;
+}
+/* The engine selector/bank control that precedes the sound picture stays left. */
+.sw-root :is(div, section):has(> .sw-sound-display):has(> :is(.sw-knobs,.sw-operators,.sw-inline)) > :has(~ .sw-sound-display) {
+  grid-column: 1;
+}
+.sw-root :is(div, section):has(> .sw-sound-display):has(> :is(.sw-knobs,.sw-operators,.sw-inline)) > .sw-sound-display {
+  grid-column: 1;
+  grid-row: span 10;
+}
+.sw-root :is(div, section):has(> :has(> .sw-sound-display)):has(> :is(.sw-knobs,.sw-operators)) > :has(> .sw-sound-display) {
+  grid-column: 1;
+  grid-row: span 10;
+}
+.sw-root .sw-sound-display {
+  width: 100% !important;
+  height: clamp(135px, 15vw, 220px) !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  justify-self: start;
+}
+.sw-root .sw-sound-display canvas {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+}
+.sw-root :is(div, section):has(> .sw-sound-display) > .sw-knobs,
+.sw-root :is(div, section):has(> :has(> .sw-sound-display)) > .sw-knobs {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px 6px;
+  align-self: center;
+  margin: 8px 0;
+}
+@media (max-width: 800px) {
+  .sw-root :is(div, section):has(> .sw-sound-display):has(> :is(.sw-knobs,.sw-operators,.sw-inline)),
+  .sw-root :is(div, section):has(> :has(> .sw-sound-display)):has(> :is(.sw-knobs,.sw-operators)) {
+    display: flex !important;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+}

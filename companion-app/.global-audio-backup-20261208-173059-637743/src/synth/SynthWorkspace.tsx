@@ -928,10 +928,6 @@ export function SynthWorkspace({
             )}
             {engine === 3 && (
               <>
-                <p className="sw-muted">
-                  Physical modelling preset. The shared display uses the real
-                  record; local Bowed audio is not yet implemented.
-                </p>
                 <Select
                   label="Material"
                   value={p[260]}

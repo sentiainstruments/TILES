@@ -1,0 +1,17 @@
+/* Scoped to the new LFO editor; uses Sentia theme variables. */
+.sw-root .sw-lfo-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
+.sw-root .sw-lfo-grid[data-count="1"] {grid-template-columns:minmax(0,1fr);}
+.sw-root .sw-lfo-card {min-width:0;display:flex;flex-direction:column;gap:6px;padding:8px;border:1px solid var(--tl-line, var(--sw-border));border-radius:5px;}
+.sw-root .sw-lfo-heading {font-size:12px;font-weight:500;}
+.sw-root .sw-lfo-wave {width:100%;height:76px;display:block;border:1px solid var(--tl-line, var(--sw-border));border-radius:4px;background:color-mix(in srgb,var(--tl-ink,#171d3a) 85%,black);}
+.sw-root .sw-lfo-grid line.sw-lfo-gridline {stroke:var(--tl-line, #424b69);stroke-width:.7;}
+.sw-root .sw-lfo-select {display:flex;align-items:center;gap:6px;font-size:11px;}
+.sw-root .sw-lfo-select select {flex:1;min-width:0;}
+.sw-root .sw-lfo-range {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 5px;font-size:11px;align-items:center;}
+.sw-root .sw-lfo-range input {grid-column:1/-1;margin:0;accent-color:var(--tl-pink,#ff00ff);}
+.sw-root .sw-lfo-range output {font-variant-numeric:tabular-nums;color:var(--tl-ink-2d,#9ca3c6);}
+.sw-root .sw-lfo-switches {display:flex;flex-wrap:wrap;gap:5px 12px;}
+.sw-root .sw-lfo-check {display:flex;align-items:center;gap:4px;font-size:10px;}
+.sw-root .sw-lfo-check input {accent-color:var(--tl-pink,#ff00ff);margin:0;}
+.sw-root .sw-lfo-note {font-size:10px;margin-top:6px;}
+@media(max-width:720px){.sw-root .sw-lfo-grid {grid-template-columns:minmax(0,1fr);}}

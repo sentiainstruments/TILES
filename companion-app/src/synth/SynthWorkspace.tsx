@@ -1,3 +1,5 @@
+import { LfoControls } from "./LfoControls";
+import { FilterResponse } from "./FilterResponse";
 import {
   saveVirtualPreset,
   slotRecord,
@@ -5,6 +7,7 @@ import {
   selectSlot,
 } from "./soundMenu";
 import { FullPresetFields } from "./FullPresetFields";
+import { ExpressionMapping } from "./ExpressionMapping";
 import type { SoundSelection } from "./soundMenu";
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
@@ -464,6 +467,12 @@ export function SynthWorkspace({
               preview.current?.setPressure(id, pressure, pRef.current);
               soundDisplay.current?.move(`midi-${id}`, pressure);
             }
+          }
+        },
+        slide: (channel, slide) => {
+          for (const [id, v] of midiNotes.current) {
+            if (v.channel === channel)
+              preview.current?.setSlide(id, slide, pRef.current);
           }
         },
         allNotesOff: (channel) => {
@@ -1085,211 +1094,187 @@ export function SynthWorkspace({
           </div>
         </div>
       </div>
-      <div className="sw-layout">
-        <div className="sw-main">
-          <Panel>
-            <div className="sw-inline">
-              {(engine === 0 || engine === 2) && (
-                <Select
-                  label=""
-                  value={p[14]}
-                  options={banks}
-                  onChange={(v) => setP((old) => byte(old, 14, v))}
-                />
-              )}
-            </div>
-            <SentiaSoundDisplay
-              record={p}
-              active={active}
-              analyser={
-                enabled && engine !== 3
-                  ? (preview.current?.analyser ?? null)
-                  : null
-              }
-              displayRef={soundDisplay}
-            />
-            {engine === 0 && (
-              <>
-                <div className="sw-knobs">
-                  {dial("Position", "wave", 0, 1, 0.01)}
-                  <Dial
-                    label="Unison"
-                    value={Math.max(1, p[15])}
-                    min={1}
-                    max={7}
-                    step={1}
-                    onChange={(v) => setP((old) => byte(old, 15, v))}
-                  />
-                  {dial("Detune", "detune", 0, 100, 1, "¢")}
-                  {dial("Width", "width", 0, 1, 0.01)}
-                  {xd("Sub", "sub", 0, 1, 0.01)}
-                  {xd("Noise", "noise", 0, 1, 0.01, false)}
-                  {dial("Drive", "drive", 0, 8, 0.01, "", false)}
-                  {dial("Fold", "fold", 0, 1, 0.01, "", false)}
-                </div>
-              </>
-            )}
-            {engine === 1 && (
-              <>
-                <div className="sw-inline">
-                  <Dial
-                    label="Algorithm"
-                    value={p[394] + 1}
-                    min={1}
-                    max={32}
-                    step={1}
-                    preview={false}
-                    onChange={(v) => setP((old) => byte(old, 394, v - 1))}
-                  />
-                  <Dial
-                    label="Feedback"
-                    value={p[395]}
-                    min={0}
-                    max={7}
-                    step={1}
-                    preview={false}
-                    onChange={(v) => setP((old) => byte(old, 395, v))}
-                  />
-                </div>
-                <div className="sw-operators">
-                  {Array.from({ length: 6 }, (_, i) => {
-                    const off = 260 + (5 - i) * 21;
-                    return (
-                      <div key={i}>
-                        <b>OP {i + 1}</b>
-                        <label>
-                          Output {i > 1 ? "†" : ""}{" "}
-                          <input
-                            type="range"
-                            min={0}
-                            max={99}
-                            value={p[off + 16]}
-                            onChange={(e) =>
-                              setP((old) =>
-                                byte(old, off + 16, +e.target.value),
-                              )
-                            }
-                          />
-                          {p[off + 16]}
-                        </label>
-                        <label>
-                          Coarse {i > 1 ? "†" : ""}{" "}
-                          <input
-                            type="number"
-                            min={0}
-                            max={31}
-                            value={p[off + 18]}
-                            onChange={(e) =>
-                              setP((old) =>
-                                byte(
-                                  old,
-                                  off + 18,
-                                  Math.max(0, Math.min(31, +e.target.value)),
-                                ),
-                              )
-                            }
-                          />
-                        </label>
-                        <label>
-                          Fine †{" "}
-                          <input
-                            type="number"
-                            min={0}
-                            max={99}
-                            value={p[off + 19]}
-                            onChange={(e) =>
-                              setP((old) =>
-                                byte(
-                                  old,
-                                  off + 19,
-                                  Math.max(0, Math.min(99, +e.target.value)),
-                                ),
-                              )
-                            }
-                          />
-                        </label>
-                      </div>
-                    );
-                  })}
-                </div>
-              </>
-            )}
-            {engine === 2 && (
-              <>
-                <div className="sw-knobs">
-                  {gd("Size", "size", 15, 500, 1, " ms")}
-                  {gd("Density", "density", 2, 45, 1, "/s")}
-                  {gd("Spray", "spray", 0, 1, 0.01)}
-                  {gd("Scatter", "scatter", 0, 1200, 1, "¢")}
-                  {gd("Spread", "spread", 0, 1, 0.01)}
-                  {gd("Jitter", "jitter", 0, 1, 0.01, "", false)}
-                  {gd("Scan", "scan", -8, 8, 0.01, "", false)}
-                  {gd("Reverse", "reverse", 0, 1, 0.01, "", false)}
-                </div>
-                <Select
-                  label="Grain source †"
-                  value={p[188]}
-                  options={["Wavetable", "Tape / drum slot"]}
-                  onChange={(v) => setP((old) => byte(old, 188, v))}
-                />
-                {p[188] === 1 && (
+      <div data-sw-module-layout="true" className="sw-layout">
+        <div data-sw-module-flow="true" className="sw-main">
+          <div className="sw-module-engine">
+            <Panel>
+              <div className="sw-inline">
+                {(engine === 0 || engine === 2) && (
                   <Select
-                    label="Tape slot †"
-                    value={p[189]}
-                    options={Array.from(
-                      { length: 8 },
-                      (_, i) => `Drum ${i + 1}`,
-                    )}
-                    onChange={(v) => setP((old) => byte(old, 189, v))}
+                    label=""
+                    value={p[14]}
+                    options={banks}
+                    onChange={(v) => setP((old) => byte(old, 14, v))}
                   />
                 )}
-              </>
-            )}
-            {engine === 3 && (
-              <>
-                <p className="sw-muted">
-                  Physical modelling preset. The shared display uses the real
-                  record; local Bowed audio is not yet implemented.
-                </p>
-                <Select
-                  label="Material"
-                  value={p[260]}
-                  options={["String", "Bar", "Glass"]}
-                  onChange={(v) => setP((old) => byte(old, 260, v))}
-                />
-                <div className="sw-knobs">
-                  <Dial
-                    label="Modes"
-                    value={p[261]}
-                    min={1}
-                    max={22}
-                    step={1}
-                    preview={false}
-                    onChange={(v) => setP((old) => byte(old, 261, v))}
-                  />
-                  {bowedFields
-                    .slice(0, 7)
-                    .map(({ key, label, min, max, step, unit }) => (
-                      <Dial
-                        key={key}
-                        label={label}
-                        value={bowedValue(p, key)}
-                        min={min}
-                        max={max}
-                        step={step}
-                        unit={unit}
-                        preview={false}
-                        onChange={(v) =>
-                          setP((old) => setBowedValue(old, key, v))
-                        }
-                      />
-                    ))}
-                </div>
-                <details>
-                  <summary>All bowed parameters</summary>
+              </div>
+              <SentiaSoundDisplay
+                record={p}
+                active={active}
+                analyser={
+                  enabled && engine !== 3
+                    ? (preview.current?.analyser ?? null)
+                    : null
+                }
+                displayRef={soundDisplay}
+              />
+              {engine === 0 && (
+                <>
                   <div className="sw-knobs">
+                    {dial("Position", "wave", 0, 1, 0.01)}
+                    <Dial
+                      label="Unison"
+                      value={Math.max(1, p[15])}
+                      min={1}
+                      max={7}
+                      step={1}
+                      onChange={(v) => setP((old) => byte(old, 15, v))}
+                    />
+                    {dial("Detune", "detune", 0, 100, 1, "¢")}
+                    {dial("Width", "width", 0, 1, 0.01)}
+                    {xd("Sub", "sub", 0, 1, 0.01)}
+                    {xd("Noise", "noise", 0, 1, 0.01, false)}
+                    {dial("Drive", "drive", 0, 8, 0.01, "", false)}
+                    {dial("Fold", "fold", 0, 1, 0.01, "", false)}
+                  </div>
+                </>
+              )}
+              {engine === 1 && (
+                <>
+                  <div className="sw-inline">
+                    <Dial
+                      label="Algorithm"
+                      value={p[394] + 1}
+                      min={1}
+                      max={32}
+                      step={1}
+                      preview={false}
+                      onChange={(v) => setP((old) => byte(old, 394, v - 1))}
+                    />
+                    <Dial
+                      label="Feedback"
+                      value={p[395]}
+                      min={0}
+                      max={7}
+                      step={1}
+                      preview={false}
+                      onChange={(v) => setP((old) => byte(old, 395, v))}
+                    />
+                  </div>
+                  <div className="sw-operators">
+                    {Array.from({ length: 6 }, (_, i) => {
+                      const off = 260 + (5 - i) * 21;
+                      return (
+                        <div key={i}>
+                          <b>OP {i + 1}</b>
+                          <label>
+                            Output {i > 1 ? "†" : ""}{" "}
+                            <input
+                              type="range"
+                              min={0}
+                              max={99}
+                              value={p[off + 16]}
+                              onChange={(e) =>
+                                setP((old) =>
+                                  byte(old, off + 16, +e.target.value),
+                                )
+                              }
+                            />
+                            {p[off + 16]}
+                          </label>
+                          <label>
+                            Coarse {i > 1 ? "†" : ""}{" "}
+                            <input
+                              type="number"
+                              min={0}
+                              max={31}
+                              value={p[off + 18]}
+                              onChange={(e) =>
+                                setP((old) =>
+                                  byte(
+                                    old,
+                                    off + 18,
+                                    Math.max(0, Math.min(31, +e.target.value)),
+                                  ),
+                                )
+                              }
+                            />
+                          </label>
+                          <label>
+                            Fine †{" "}
+                            <input
+                              type="number"
+                              min={0}
+                              max={99}
+                              value={p[off + 19]}
+                              onChange={(e) =>
+                                setP((old) =>
+                                  byte(
+                                    old,
+                                    off + 19,
+                                    Math.max(0, Math.min(99, +e.target.value)),
+                                  ),
+                                )
+                              }
+                            />
+                          </label>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
+              {engine === 2 && (
+                <>
+                  <div className="sw-knobs">
+                    {gd("Size", "size", 15, 500, 1, " ms")}
+                    {gd("Density", "density", 2, 45, 1, "/s")}
+                    {gd("Spray", "spray", 0, 1, 0.01)}
+                    {gd("Scatter", "scatter", 0, 1200, 1, "¢")}
+                    {gd("Spread", "spread", 0, 1, 0.01)}
+                    {gd("Jitter", "jitter", 0, 1, 0.01, "", false)}
+                    {gd("Scan", "scan", -8, 8, 0.01, "", false)}
+                    {gd("Reverse", "reverse", 0, 1, 0.01, "", false)}
+                  </div>
+                  <Select
+                    label="Grain source"
+                    value={p[188]}
+                    options={["Wavetable", "Tape / drum slot"]}
+                    onChange={(v) => setP((old) => byte(old, 188, v))}
+                  />
+                  {p[188] === 1 && (
+                    <Select
+                      label="Tape slot"
+                      value={p[189]}
+                      options={Array.from(
+                        { length: 8 },
+                        (_, i) => `Drum ${i + 1}`,
+                      )}
+                      onChange={(v) => setP((old) => byte(old, 189, v))}
+                    />
+                  )}
+                </>
+              )}
+              {engine === 3 && (
+                <>
+                  <Select
+                    label="Material"
+                    value={p[260]}
+                    options={["String", "Bar", "Glass"]}
+                    onChange={(v) => setP((old) => byte(old, 260, v))}
+                  />
+                  <div className="sw-knobs">
+                    <Dial
+                      label="Modes"
+                      value={p[261]}
+                      min={1}
+                      max={22}
+                      step={1}
+                      preview={false}
+                      onChange={(v) => setP((old) => byte(old, 261, v))}
+                    />
                     {bowedFields
-                      .slice(7)
+                      .slice(0, 7)
                       .map(({ key, label, min, max, step, unit }) => (
                         <Dial
                           key={key}
@@ -1306,28 +1291,106 @@ export function SynthWorkspace({
                         />
                       ))}
                   </div>
-                </details>
-              </>
-            )}
-          </Panel>
+                  <details>
+                    <summary>All bowed parameters</summary>
+                    <div className="sw-knobs">
+                      {bowedFields
+                        .slice(7)
+                        .map(({ key, label, min, max, step, unit }) => (
+                          <Dial
+                            key={key}
+                            label={label}
+                            value={bowedValue(p, key)}
+                            min={min}
+                            max={max}
+                            step={step}
+                            unit={unit}
+                            preview={false}
+                            onChange={(v) =>
+                              setP((old) => setBowedValue(old, key, v))
+                            }
+                          />
+                        ))}
+                    </div>
+                  </details>
+                </>
+              )}
+            </Panel>
+          </div>
+
           <div className="sw-pair">
-            <Panel
-              title="Filter"
-              tag={engine === 1 ? "WAVETABLE / GRAIN" : "VOICE"}
-            >
+            <Panel title="Modulation">
+              <LfoControls p={p} setP={setP} />
+            </Panel>
+
+            <Panel title="Effects">
+              <div className="sw-knobs">
+                {dial("Reverb", "reverb", 0, 1, 0.01, "", false)}
+                {dial("Delay", "delay", 0, 1, 0.01, "", false)}
+                {dial("Chorus", "chorus", 0, 1, 0.01, "", false)}
+                {dial("FX drive", "fxDrive", 0, 1, 0.01, "", false)}
+                {dial("Crush", "crush", 0, 1, 0.01, "", false)}
+                {dial("Pump", "pump", 0, 1, 0.01, "", false)}
+              </div>
+              <button onClick={() => setAdvanced(!advanced)}>
+                {advanced ? "Hide advanced" : "Show advanced"}
+              </button>
+              {advanced && (
+                <>
+                  <Env p={p} mod />
+                  <div className="sw-knobs">
+                    {dial("Mod attack", "modAttack", 0, 6000, 10, " ms", false)}
+                    {dial("Mod decay", "modDecay", 0, 6000, 10, " ms", false)}
+                    {dial("Mod sustain", "modSustain", 0, 1, 0.01, "", false)}
+                    {dial(
+                      "Mod release",
+                      "modRelease",
+                      0,
+                      6000,
+                      10,
+                      " ms",
+                      false,
+                    )}
+                    {xd("LFO 2 rate", "lfo2Rate", 0, 30, 0.1, false)}
+                    {dial("Glide", "glide", 0, 1000, 1, " ms", false)}
+                    {dial("Drift", "drift", 0, 100, 1, "¢", false)}
+                  </div>
+                  <Select
+                    label="Voice mode"
+                    value={p[17]}
+                    options={["Poly", "Mono", "Legato"]}
+                    onChange={(v) => setP((old) => byte(old, 17, v))}
+                  />
+                </>
+              )}
+            </Panel>
+          </div>
+          <ExpressionMapping p={p} setP={setP} />
+          <FullPresetFields p={p} setP={setP} />
+        </div>
+        <aside data-sw-module-flow="true" className="sw-side">
+          <div className="sw-module-filter">
+            <Panel title="Filter">
+              <FilterResponse
+                type={p[16]}
+                cutoff={f(p, "cutoff")}
+                resonance={f(p, "resonance")}
+              />
               <Select
                 label="Type"
                 value={p[16]}
-                options={["LP 12", "BP 12", "HP 12", "Ladder 24 †"]}
+                options={["LP 12", "BP 12", "HP 12", "Ladder 24"]}
                 onChange={(v) => setP((old) => byte(old, 16, v))}
               />
               <div className="sw-knobs">
-                {dial("Cutoff", "cutoff", 40, 20000, 10, " Hz")}
+                {dial("Cutoff", "cutoff", 40, 20000, 1, " Hz")}
                 {dial("Resonance", "resonance", 0, 1, 0.01)}
                 {dial("Key track", "keyTrack", -1, 2, 0.01, "", false)}
               </div>
             </Panel>
-            <Panel title="Amp envelope" tag="ADSR">
+          </div>
+          <div className="sw-module-amp">
+            <Panel title="Amp envelope">
               <Env p={p} />
               <div className="sw-knobs">
                 {dial("Attack", "attack", 0, 6000, 10, " ms")}
@@ -1337,86 +1400,6 @@ export function SynthWorkspace({
               </div>
             </Panel>
           </div>
-          <Panel title="Modulation & effects" tag="DEVICE PRESET FIELDS">
-            <div className="sw-knobs">
-              {dial("LFO rate", "lfoRate", 0, 30, 0.1, " Hz", false)}
-              {dial("Wave LFO", "waveLfo", -2, 2, 0.01, "", false)}
-              {dial("Reverb", "reverb", 0, 1, 0.01, "", false)}
-              {dial("Delay", "delay", 0, 1, 0.01, "", false)}
-              {dial("Chorus", "chorus", 0, 1, 0.01, "", false)}
-              {dial("FX drive", "fxDrive", 0, 1, 0.01, "", false)}
-              {dial("Crush", "crush", 0, 1, 0.01, "", false)}
-              {dial("Pump", "pump", 0, 1, 0.01, "", false)}
-            </div>
-            <button onClick={() => setAdvanced(!advanced)}>
-              {advanced ? "Hide advanced" : "Show advanced"}
-            </button>
-            {advanced && (
-              <>
-                <Env p={p} mod />
-                <div className="sw-knobs">
-                  {dial("Mod attack", "modAttack", 0, 6000, 10, " ms", false)}
-                  {dial("Mod decay", "modDecay", 0, 6000, 10, " ms", false)}
-                  {dial("Mod sustain", "modSustain", 0, 1, 0.01, "", false)}
-                  {dial("Mod release", "modRelease", 0, 6000, 10, " ms", false)}
-                  {xd("LFO 2 rate", "lfo2Rate", 0, 30, 0.1, false)}
-                  {dial("Glide", "glide", 0, 1000, 1, " ms", false)}
-                  {dial("Drift", "drift", 0, 100, 1, "¢", false)}
-                </div>
-                <Select
-                  label="Voice mode †"
-                  value={p[17]}
-                  options={["Poly", "Mono", "Legato"]}
-                  onChange={(v) => setP((old) => byte(old, 17, v))}
-                />
-              </>
-            )}
-          </Panel>
-          <FullPresetFields p={p} setP={setP} />
-        </div>
-        <aside className="sw-side">
-          <Panel title="Expression" tag="MPE / PATCH">
-            <div className="sw-knobs">
-              {dial("Velocity level", "velocityLevel", 0, 1, 0.01, "")}
-              {dial("Pressure level", "pressureLevel", 0, 2, 0.01, "")}
-              {dial("Pressure cutoff", "pressureOct", -8, 8, 0.1, " oct")}
-              {dial("Slide cutoff", "slideOct", -8, 8, 0.1, " oct", false)}
-              {dial(
-                "Pressure wave",
-                "wavePressure",
-                -2,
-                2,
-                0.01,
-                "",
-                engine === 0,
-              )}
-              {dial("Slide wave", "waveSlide", -2, 2, 0.01, "", false)}
-              {engine === 1 && (
-                <>
-                  <Dial
-                    label="FM pressure"
-                    value={fmDb(p, false)}
-                    min={0}
-                    max={24}
-                    step={0.1}
-                    unit=" dB"
-                    preview={false}
-                    onChange={(v) => setP((old) => setFmDb(old, false, v))}
-                  />
-                  <Dial
-                    label="FM slide"
-                    value={fmDb(p, true)}
-                    min={0}
-                    max={24}
-                    step={0.1}
-                    unit=" dB"
-                    preview={false}
-                    onChange={(v) => setP((old) => setFmDb(old, true, v))}
-                  />
-                </>
-              )}
-            </div>
-          </Panel>
         </aside>
       </div>
     </div>

@@ -5,6 +5,7 @@ export type TilesMidiHandlers = {
   noteOn: (channel: number, note: number, velocity: number) => void;
   noteOff: (channel: number, note: number) => void;
   pressure: (channel: number, value: number) => void;
+  slide?: (channel: number, value: number) => void;
   allNotesOff: (channel: number) => void;
 };
 
@@ -22,6 +23,7 @@ export function handleMidi(data: Uint8Array, h: TilesMidiHandlers): void {
   if (kind === 0x90 && data.length >= 3 && b > 0) h.noteOn(channel, a, b / 127);
   else if ((kind === 0x80 || kind === 0x90) && data.length >= 3) h.noteOff(channel, a);
   else if (kind === 0xd0) h.pressure(channel, a / 127);
+  else if (kind === 0xb0 && data.length >= 3 && a === 74) h.slide?.(channel, b / 127);
   else if (kind === 0xb0 && data.length >= 3 && (a === 120 || a === 123)) h.allNotesOff(channel);
 }
 

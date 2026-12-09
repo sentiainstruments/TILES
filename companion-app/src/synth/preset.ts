@@ -16,7 +16,7 @@ export function validate(p:Uint8Array) {
  if(p.length!==508||p[0]!==84||p[1]!==80||p[2]!==1||p[3]>3) throw Error('Expected a TILES TP v1 508-byte preset')
  const n=Array.from(p.slice(4,14));const end=n.indexOf(0);const chars=end<0?n:n.slice(0,end);if(!chars.length||chars.some(c=>c<32||c>126))throw Error('Invalid preset name')
  if(p[14]>10||p[15]>7||p[16]>3||p[17]>2||p[188]>1||p[189]>7||p[190]>127||p[424]>1||p[19]>4||p[425]>4)throw Error('Invalid preset enum')
- const d=new DataView(p.buffer,p.byteOffset,p.byteLength);for(const [start,count] of [[20,42],[192,17],[416,2],[428,7]]) for(let i=0;i<count;i++)if(!Number.isFinite(d.getFloat32(start+i*4,true)))throw Error('Non-finite preset value')
+ const d=new DataView(p.buffer,p.byteOffset,p.byteLength);for(const [start,count] of [[20,42],[192,17],[416,2],[428,7],[492,3]]) for(let i=0;i<count;i++)if(!Number.isFinite(d.getFloat32(start+i*4,true)))throw Error('Non-finite preset value')
  if(p[3]===3){if(p[260]>2||p[261]<1||p[261]>22)throw Error('Invalid bowed material or modes');for(let i=0;i<bowedFields.length;i++)if(!Number.isFinite(d.getFloat32(264+i*4,true)))throw Error('Non-finite bowed parameter')}
  return p
 }
