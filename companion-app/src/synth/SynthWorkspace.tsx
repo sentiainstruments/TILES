@@ -1,3 +1,5 @@
+import { useState as useLayeredState, useEffect as useLayeredEffect } from 'react'
+import { LayeredSynth } from './LayeredSynth'
 import { LfoControls } from "./LfoControls";
 import { FilterResponse } from "./FilterResponse";
 import {
@@ -134,7 +136,7 @@ function Env({ p, mod = false }: { p: Uint8Array; mod?: boolean }) {
     </svg>
   );
 }
-export function SynthWorkspace({
+function DevicePresetWorkspace({
   connected,
   simulated,
   active,
@@ -1404,4 +1406,20 @@ export function SynthWorkspace({
       </div>
     </div>
   );
+}
+
+
+// SENTIA_LAYERED_SYNTH_PROTOTYPE: retain both editors and their drafts.
+export function SynthWorkspace(props: Props) {
+  const [layered, setLayered] = useLayeredState(false)
+  useLayeredEffect(() => { if (props.soundSelection) setLayered(false) }, [props.soundSelection])
+  return <>
+    <div className="ls-switch" aria-label="Synth editor">
+      <button type="button" aria-pressed={!layered} onClick={() => setLayered(false)}>Device Preset</button>
+      <button type="button" aria-pressed={layered} onClick={() => setLayered(true)}>Layered Synth</button>
+      {layered && <small>Experimental · local only</small>}
+    </div>
+    <div style={{display: layered ? 'none' : 'block'}}><DevicePresetWorkspace {...props} active={props.active && !layered}/></div>
+    <div style={{display: layered ? 'block' : 'none'}}><LayeredSynth active={props.active && layered} deviceMidiPreview={props.deviceMidiPreview} deviceMidiPortId={props.deviceMidiPortId}/></div>
+  </>
 }

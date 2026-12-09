@@ -1,0 +1,777 @@
+.ls-root {
+  --ls-panel: var(--sentia-panel, var(--bg));
+  --ls-text: var(--sentia-ice, var(--text-h));
+  --ls-muted: var(--sentia-muted, var(--text));
+  --ls-border: var(--sentia-line, var(--border));
+  --ls-accent: var(--sentia-control, var(--accent));
+  text-align: left;
+  color: var(--ls-text);
+  font-size: 12px;
+  padding: 12px;
+  display: grid;
+  gap: 8px;
+  box-sizing: border-box;
+  min-width: 0;
+}
+.ls-root * {
+  box-sizing: border-box;
+}
+.ls-root h2,
+.ls-root h3,
+.ls-root p {
+  margin: 0;
+  color: inherit;
+}
+.ls-root h2 {
+  font-size: 19px;
+  letter-spacing: 0;
+}
+.ls-root h3 {
+  font-size: 12px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.ls-root small {
+  font-size: 10px;
+  color: var(--ls-muted);
+  line-height: 1.4;
+}
+.ls-root button,
+.ls-root select,
+.ls-root input:not([type="range"]):not([type="file"]) {
+  font: inherit;
+  color: var(--ls-text);
+  background: var(--sentia-input, var(--ls-panel));
+  border: 1px solid var(--ls-border);
+  border-radius: 5px;
+  min-height: 26px;
+  padding: 3px 7px;
+  max-width: 100%;
+}
+.ls-root button {
+  cursor: pointer;
+  line-height: 1.15;
+}
+.ls-root button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.ls-root button[aria-pressed="true"],
+.ls-root button:hover:not(:disabled) {
+  border-color: var(--ls-accent);
+  color: var(--ls-accent);
+}
+.ls-root input[type="range"] {
+  accent-color: var(--ls-accent);
+  min-width: 0;
+  margin: 0;
+  cursor: pointer;
+}
+.ls-root input:focus-visible,
+.ls-root button:focus-visible,
+.ls-root select:focus-visible {
+  outline: 2px solid var(--ls-accent);
+  outline-offset: 2px;
+}
+.ls-top,
+.ls-section-title,
+.ls-actions,
+.ls-panel > header,
+.ls-panel > header > div,
+.ls-sample,
+.ls-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ls-top,
+.ls-panel > header {
+  justify-content: space-between;
+}
+.ls-top {
+  flex-wrap: wrap;
+}
+.ls-actions {
+  flex-wrap: wrap;
+}
+.ls-actions > input:not([type="file"]) {
+  width: 165px;
+}
+.ls-section-title {
+  min-height: 28px;
+}
+.ls-section-title > small {
+  margin-left: auto;
+}
+.ls-rack {
+  display: grid;
+  grid-template-columns: minmax(290px, 1.65fr) minmax(100px, 0.65fr) minmax(
+      275px,
+      1.25fr
+    );
+  align-items: start;
+  gap: 8px;
+}
+.ls-voices {
+  display: grid;
+  gap: 6px;
+}
+.ls-shaping {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  align-items: stretch;
+}
+.ls-panel {
+  border: 1px solid var(--ls-border);
+  background: var(--sentia-card, var(--ls-panel));
+  border-radius: 7px;
+  min-width: 0;
+  overflow: hidden;
+  padding: 8px;
+}
+.ls-panel > header {
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--ls-border);
+  margin-bottom: 6px;
+  min-height: 24px;
+}
+.ls-panel > header > div {
+  flex-shrink: 0;
+}
+.ls-root .ls-power,
+.ls-root .ls-icon {
+  padding: 0;
+  width: 24px;
+  min-height: 23px;
+  display: inline-grid;
+  place-items: center;
+  border-color: transparent;
+  background: transparent;
+}
+.ls-root .ls-power[aria-pressed="true"] {
+  color: var(--ls-accent);
+  border-color: var(--ls-border);
+  background: var(--sentia-recess, var(--ls-panel));
+}
+.ls-root .ls-power[aria-pressed="false"] {
+  color: var(--ls-muted);
+  opacity: 0.6;
+}
+.ls-body.ls-off {
+  opacity: 0.35;
+  pointer-events: none;
+}
+.ls-body fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+}
+.ls-body select {
+  width: 100%;
+}
+.ls-voicebody {
+  display: grid;
+  grid-template-columns: minmax(105px, 0.9fr) minmax(130px, 1fr);
+  gap: 6px;
+  align-items: center;
+}
+.ls-visual {
+  width: 100%;
+  height: 70px;
+  display: block;
+  background: var(--sentia-recess, var(--ls-panel));
+  border: 1px solid var(--ls-border);
+  border-radius: 4px;
+}
+.ls-dials {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  justify-content: center;
+  gap: 2px 5px;
+}
+.ls-dial {
+  width: 45px;
+  min-width: 0;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+  cursor: ns-resize;
+  font-size: 9px;
+  line-height: 1.25;
+  text-align: center;
+  color: var(--ls-muted);
+}
+.ls-dial svg {
+  width: 36px;
+  height: 36px;
+  touch-action: none;
+}
+.ls-dial input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  bottom: 0;
+}
+.ls-dial:focus-within svg {
+  outline: 1px solid var(--ls-accent);
+  border-radius: 5px;
+}
+.ls-dial span {
+  white-space: nowrap;
+}
+.ls-sample {
+  flex-wrap: wrap;
+  font-size: 10px;
+}
+.ls-sample > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ls-mixer {
+  margin-top: 34px;
+}
+.ls-channels {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(44px, 1fr));
+  gap: 3px;
+}
+.ls-channel {
+  background: var(--sentia-recess, var(--ls-panel));
+  border: 1px solid var(--ls-border);
+  border-radius: 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 2px;
+  min-width: 0;
+}
+.ls-channel small {
+  font-size: 8px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ls-channel input.ls-fader {
+  writing-mode: vertical-lr;
+  direction: rtl;
+  width: 17px;
+  height: 100px;
+}
+.ls-channel > div {
+  display: flex;
+  gap: 2px;
+}
+.ls-channel > div button {
+  font-size: 9px;
+  min-height: 20px;
+  padding: 2px 4px;
+}
+.ls-route {
+  display: grid;
+  grid-template-columns:
+    24px minmax(80px, 1fr) 14px minmax(110px, 1.4fr)
+    minmax(70px, 1fr) 36px 24px;
+  gap: 5px;
+  align-items: center;
+}
+.ls-route > small {
+  text-align: right;
+}
+.ls-play header {
+  flex-wrap: wrap;
+}
+.ls-play header > div {
+  flex-wrap: wrap;
+}
+.ls-play header input {
+  width: 65px;
+}
+.ls-keys {
+  display: flex;
+  gap: 3px;
+  max-width: 700px;
+}
+.ls-root .ls-keys button {
+  flex: 1;
+  background: var(--sentia-surface, var(--ls-panel));
+  height: 57px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: end;
+  gap: 2px;
+  padding: 4px;
+  color: var(--ls-text);
+  touch-action: none;
+}
+.ls-root .ls-keys button.black {
+  height: 43px;
+  background: var(--sentia-recess, var(--ls-panel));
+}
+.ls-root .ls-keys button.held {
+  border-color: var(--ls-accent);
+  box-shadow: inset 0 -3px var(--ls-accent);
+}
+.ls-status {
+  margin-top: 7px;
+  flex-wrap: wrap;
+}
+.ls-status span {
+  font-size: 10px;
+  color: var(--ls-muted);
+  flex: 1;
+}
+.ls-status meter {
+  width: 85px;
+}
+.ls-switch {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 8px 12px 0;
+  color: var(--sentia-ice, var(--text-h));
+  text-align: left;
+}
+.ls-switch button {
+  font: inherit;
+  font-size: 11px;
+  border: 1px solid var(--sentia-line, var(--border));
+  border-radius: 5px;
+  color: inherit;
+  background: var(--sentia-panel, var(--bg));
+  padding: 5px 9px;
+  cursor: pointer;
+}
+.ls-switch button[aria-pressed="true"] {
+  border-color: var(--sentia-control, var(--accent));
+  color: var(--sentia-control, var(--accent));
+}
+.ls-switch small {
+  font-size: 10px;
+  color: var(--sentia-muted, var(--text));
+}
+@media (max-width: 1050px) {
+  .ls-rack {
+    grid-template-columns: minmax(260px, 1.4fr) minmax(110px, 0.6fr);
+  }
+  .ls-shaping {
+    grid-column: 1/-1;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 640px) {
+  .ls-rack {
+    grid-template-columns: 1fr;
+  }
+  .ls-mixer {
+    margin-top: 0;
+  }
+  .ls-shaping {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ls-route {
+    grid-template-columns: 24px 1fr 12px 1fr;
+  }
+  .ls-route input {
+    grid-column: 2/3;
+  }
+  .ls-voicebody {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+/* Layered experiment blueprint: four equal rack columns, two upper rows. */
+.ls-root .ls-blueprint {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-areas: "voices voices filter1 amp" "voices voices filter2 env" "utilities utilities seq effects";
+  grid-template-rows: auto auto minmax(210px, auto);
+  align-items: stretch;
+  gap: 7px;
+}
+.ls-blueprint .ls-voice-pair {
+  grid-area: voices;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: 1fr auto;
+  position: relative;
+  gap: 7px;
+  min-width: 0;
+  isolation: isolate;
+}
+.ls-blueprint .ls-voice {
+  grid-row: 1/3;
+  padding-bottom: 158px;
+  min-width: 0;
+  align-self: stretch;
+}
+.ls-blueprint .ls-voice-1 {
+  grid-column: 1;
+}
+.ls-blueprint .ls-voice-2 {
+  grid-column: 2;
+}
+.ls-blueprint .ls-mixer {
+  grid-row: 2;
+  grid-column: 1/3;
+  justify-self: center;
+  align-self: end;
+  z-index: 1;
+  width: 76%;
+  margin: 0 0 1px;
+  min-width: 0;
+  border-radius: 10px 10px 6px 6px;
+  box-shadow: 0 0 0 4px var(--ls-panel);
+  background: var(--sentia-card, var(--ls-panel));
+  padding: 6px;
+}
+.ls-blueprint .ls-mixer > header {
+  margin: 0 0 3px;
+  padding-bottom: 3px;
+}
+.ls-mix-grid {
+  display: grid;
+  grid-template-columns: 1fr 0.8fr 1fr;
+  align-items: end;
+  gap: 3px;
+}
+.ls-mix-voice,
+.ls-mix-noise {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+}
+.ls-mix-noise {
+  align-self: start;
+}
+.ls-mix-extra {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0;
+}
+.ls-mix-extra > div {
+  display: flex;
+  gap: 2px;
+}
+.ls-root .ls-mix-extra button {
+  padding: 2px 4px;
+  min-height: 18px;
+  font-size: 9px;
+}
+.ls-mix-extra .ls-dial svg {
+  width: 24px;
+  height: 24px;
+}
+.ls-mix-extra .ls-dial {
+  width: 30px;
+}
+.ls-blueprint .ls-filter-1 {
+  grid-area: filter1;
+}
+.ls-blueprint .ls-filter-2 {
+  grid-area: filter2;
+}
+.ls-blueprint .ls-amp {
+  grid-area: amp;
+}
+.ls-blueprint .ls-env {
+  grid-area: env;
+}
+.ls-blueprint .ls-utilities {
+  grid-area: utilities;
+}
+.ls-blueprint .ls-seq {
+  grid-area: seq;
+}
+.ls-blueprint .ls-effects {
+  grid-area: effects;
+}
+.ls-blueprint .ls-panel {
+  padding: 7px;
+}
+.ls-blueprint .ls-voice {
+  padding-bottom: 158px;
+}
+.ls-blueprint .ls-panel > header {
+  position: relative;
+  justify-content: center;
+  min-height: 23px;
+  padding: 0 23px 5px;
+  margin-bottom: 6px;
+}
+.ls-blueprint .ls-panel > header > div {
+  position: absolute;
+  right: 0;
+  top: 0;
+}
+.ls-blueprint .ls-panel > header h3 {
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  text-align: center;
+  border: 1px solid var(--ls-border);
+  border-radius: 0 0 5px 5px;
+  padding: 2px 7px;
+  background: var(--sentia-recess, var(--ls-panel));
+}
+.ls-root .ls-blueprint .ls-power {
+  min-height: 20px;
+}
+.ls-blueprint .ls-voicebody {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+}
+.ls-blueprint .ls-visual {
+  height: 58px;
+}
+.ls-blueprint .ls-voice .ls-visual {
+  height: 80px;
+}
+.ls-blueprint .ls-dials {
+  gap: 3px;
+  justify-content: center;
+}
+.ls-blueprint .ls-dial {
+  width: 42px;
+}
+.ls-blueprint .ls-dial svg {
+  width: 32px;
+  height: 32px;
+}
+.ls-blueprint .ls-dial span {
+  font-size: 9px;
+}
+.ls-blueprint .ls-voice .ls-dials {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  justify-items: center;
+}
+.ls-blueprint .ls-mix-extra .ls-dial {
+  width: 30px;
+}
+.ls-blueprint .ls-mix-extra .ls-dial svg {
+  width: 24px;
+  height: 24px;
+}
+.ls-utility-lfos {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+.ls-utility-lfos .ls-panel {
+  background: var(--sentia-recess, var(--ls-panel));
+}
+.ls-utility-map {
+  display: grid;
+  gap: 4px;
+}
+.ls-map-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-top: 1px solid var(--ls-border);
+  padding-top: 4px;
+  gap: 4px;
+  font-size: 10px;
+}
+.ls-root .ls-map-heading button {
+  font-size: 10px;
+  min-height: 20px;
+  padding: 2px 5px;
+}
+.ls-blueprint .ls-route {
+  grid-template-columns:
+    20px minmax(62px, 0.9fr) minmax(85px, 1.4fr) minmax(35px, 0.65fr)
+    30px 20px;
+  gap: 3px;
+}
+.ls-blueprint .ls-route select {
+  font-size: 10px;
+  padding: 2px;
+  min-width: 0;
+}
+.ls-blueprint .ls-route button {
+  min-height: 20px;
+  padding: 0;
+}
+.ls-blueprint .ls-route small {
+  font-size: 9px;
+}
+.ls-steps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+.ls-steps > div {
+  display: grid;
+  gap: 2px;
+}
+.ls-root .ls-steps input {
+  min-width: 0;
+  width: 100%;
+  padding: 2px;
+  font-size: 10px;
+}
+.ls-root .ls-steps button {
+  min-height: 20px;
+}
+.ls-fx-group {
+  display: grid;
+  gap: 4px;
+  border-bottom: 1px solid var(--ls-border);
+  padding: 4px 0 7px;
+}
+.ls-fx-group strong {
+  font-size: 10px;
+  color: var(--ls-muted);
+}
+@media (max-width: 1050px) {
+  .ls-root .ls-blueprint {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-areas: "voices voices filter1 amp" "voices voices filter2 env" "utilities utilities seq effects";
+  }
+  .ls-blueprint .ls-mixer {
+    width: 88%;
+  }
+  .ls-blueprint .ls-dial {
+    width: 36px;
+  }
+  .ls-blueprint .ls-dial svg {
+    width: 29px;
+    height: 29px;
+  }
+}
+@media (max-width: 850px) {
+  .ls-root .ls-blueprint {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas: "voices voices" "filter1 amp" "filter2 env" "utilities utilities" "seq effects";
+    grid-template-rows: auto;
+  }
+  .ls-blueprint .ls-voice {
+    min-height: 330px;
+  }
+  .ls-blueprint .ls-mixer {
+    width: 65%;
+  }
+}
+@media (max-width: 480px) {
+  .ls-root .ls-blueprint {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "voices" "filter1" "filter2" "amp" "env" "utilities" "seq" "effects";
+  }
+  .ls-blueprint .ls-mixer {
+    width: 95%;
+  }
+  .ls-blueprint .ls-route {
+    grid-template-columns: 20px 1fr 1fr 24px;
+  }
+  .ls-blueprint .ls-route input {
+    grid-column: 2/3;
+  }
+  .ls-blueprint .ls-route small {
+    grid-column: 3/4;
+  }
+  .ls-blueprint .ls-route button:last-child {
+    grid-column: 4;
+    grid-row: 1;
+  }
+}
+.ls-root .ls-blueprint .ls-mixer {
+  background: var(--tl-ink, #151b35);
+  opacity: 1;
+  position: relative;
+  z-index: 10;
+  box-shadow: none;
+  isolation: isolate;
+}
+
+/* BEGIN SENTIA ALGORITHMS LAYOUT */
+.ls-root .ls-blueprint {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, 0.86fr) repeat(
+      2,
+      minmax(0, 1fr)
+    );
+  grid-template-areas: "voices voices algorithms filter1 amp" "voices voices algorithms filter2 env" "utilities utilities utilities seq effects";
+  grid-template-rows: auto auto minmax(210px, auto);
+}
+.ls-blueprint .ls-algorithms {
+  grid-area: algorithms;
+  min-width: 0;
+}
+.ls-blueprint .ls-algorithm-flow {
+  display: grid;
+  gap: 3px;
+  padding: 6px 2px;
+  border: 1px solid var(--ls-border);
+  border-radius: 5px;
+  background: var(--sentia-recess, var(--ls-panel));
+  text-align: center;
+}
+.ls-algorithm-flow > div {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+}
+.ls-algorithm-flow > div > span {
+  color: var(--ls-accent);
+  font-size: 13px;
+  line-height: 1;
+}
+.ls-algorithm-flow small {
+  border: 1px solid var(--ls-border);
+  border-radius: 4px;
+  padding: 4px 6px;
+  max-width: 100%;
+  color: var(--ls-text);
+}
+.ls-blueprint .ls-algorithm-amounts {
+  gap: 8px;
+  justify-content: space-evenly;
+  padding: 6px 0;
+}
+.ls-blueprint .ls-algorithm-amounts .ls-dial {
+  width: 64px;
+  max-width: 48%;
+}
+.ls-blueprint .ls-algorithm-amounts .ls-dial span {
+  white-space: normal;
+}
+.ls-algorithm-description {
+  display: block;
+  text-align: center;
+  padding: 3px 4px;
+}
+@media (max-width: 1100px) {
+  .ls-root .ls-blueprint {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-areas: "voices voices algorithms algorithms" "filter1 filter2 amp env" "utilities utilities seq effects";
+    grid-template-rows: auto auto auto;
+  }
+}
+@media (max-width: 850px) {
+  .ls-root .ls-blueprint {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas: "voices voices" "algorithms algorithms" "filter1 amp" "filter2 env" "utilities utilities" "seq effects";
+    grid-template-rows: auto;
+  }
+}
+@media (max-width: 480px) {
+  .ls-root .ls-blueprint {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "voices" "algorithms" "filter1" "filter2" "amp" "env" "utilities" "seq" "effects";
+  }
+}
+/* END SENTIA ALGORITHMS LAYOUT */
