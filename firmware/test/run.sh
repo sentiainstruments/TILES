@@ -27,7 +27,7 @@ cc -std=c11 -Wall -Wextra -Wpedantic -Isrc/services test/test_mpe_alloc.c src/se
 /tmp/sentia_tiles_test_mpe_alloc
 
 # Drum sequencer core: layout, Drum Rack notes, steps, repeats, chance, quantized start.
-cc -std=c11 -Wall -Wextra -Wpedantic -Isrc/services test/test_drum_pattern.c src/services/drum_pattern.c -o /tmp/sentia_tiles_test_drum_pattern
+cc -std=c11 -Wall -Wextra -Wpedantic -Isrc/services test/test_drum_pattern.c src/services/drum_pattern.c src/services/menu_order.c -o /tmp/sentia_tiles_test_drum_pattern
 /tmp/sentia_tiles_test_drum_pattern
 
 # Harmony mode's chord colours, key fitting and glide voicing.
@@ -42,20 +42,78 @@ cc -std=c11 -Wall -Wextra -Wpedantic -Isrc/services test/test_bounce_core.c src/
 cc -std=c11 -Wall -Wextra -Wpedantic -Isrc/services test/test_physics_core.c src/services/physics_core.c -lm -o /tmp/sentia_tiles_test_physics_core
 /tmp/sentia_tiles_test_physics_core
 
+# The Deck's tapes: steps, pages, launches on the bar, recording, undo.
+cc -std=c11 -Wall -Wextra -Wpedantic -Isrc/services test/test_deck_core.c src/services/deck_core.c -o /tmp/sentia_tiles_test_deck_core
+/tmp/sentia_tiles_test_deck_core
+
+# TILES's own sound (USB audio): tracks, voices, the guard and the cross-core ring.
+SYNTH_SRC="src/audio/audio_engine.c src/audio/master.c src/audio/factory_presets.c src/audio/fm_patches.c src/audio/fm_voice.c src/audio/fx.c src/audio/fx_memory.c src/audio/grain_patches.c src/audio/grain_voice.c src/audio/bowed_patches.c src/audio/bowed_voice.c src/audio/presets.c src/audio/sampler.c src/audio/drum_synth.c src/audio/synth_voice.c src/audio/wavetable.c src/audio/wavetable_banks.c src/storage/kv_store.c"
+# shellcheck disable=SC2086
+cc -std=c11 -Wall -Wextra -Wpedantic -Isrc/audio -Isrc/services -Isrc/storage test/test_audio_engine.c $SYNTH_SRC -lm -o /tmp/sentia_tiles_test_audio_engine
+/tmp/sentia_tiles_test_audio_engine
+# The wavetable engine's DSP: band-limiting, filters, envelopes, every factory sound.
+# shellcheck disable=SC2086
+cc -std=c11 -O2 -Wall -Wextra -Wpedantic -D_DEFAULT_SOURCE -Isrc/audio -Isrc/services -Isrc/storage test/test_synth.c $SYNTH_SRC -lm -o /tmp/sentia_tiles_test_synth
+# The drum machine: eight models sound, stay under full scale, ring out, follow velocity.
+cc -std=c11 -Wall -Wextra -Wpedantic -Isrc/profiles test/test_mode_overrides.c src/profiles/mode_overrides.c -o /tmp/sentia_tiles_test_mode_overrides
+/tmp/sentia_tiles_test_mode_overrides
+cc -std=c11 -O2 -Wall -Wextra -Wpedantic -Isrc/services test/test_response_curve.c src/services/response_curve.c -lm -o /tmp/sentia_tiles_test_response_curve
+/tmp/sentia_tiles_test_response_curve
+cc -std=c11 -O2 -Wall -Wextra -Wpedantic -D_DEFAULT_SOURCE -Isrc/audio -Isrc/services -Isrc/storage test/test_drum_synth.c src/audio/drum_synth.c -lm -o /tmp/sentia_tiles_test_drum_synth
+/tmp/sentia_tiles_test_drum_synth
+# The effects: plate, delay, ensemble, overdrive, bit-crush, pump, lending their memory.
+cc -std=c11 -O2 -Wall -Wextra -Wpedantic -D_DEFAULT_SOURCE -Isrc/audio test/test_fx.c src/audio/fx.c src/audio/fx_memory.c -lm -o /tmp/sentia_tiles_test_fx
+/tmp/sentia_tiles_test_fx
+/tmp/sentia_tiles_test_synth
+# The granular engine: pitch, the cloud, pressure, the tape and its loading.
+# shellcheck disable=SC2086
+cc -std=c11 -O2 -Wall -Wextra -Wpedantic -D_DEFAULT_SOURCE -Isrc/audio -Isrc/services -Isrc/storage test/test_grain.c $SYNTH_SRC -lm -o /tmp/sentia_tiles_test_grain
+/tmp/sentia_tiles_test_grain
+cc -std=c11 -O2 -Wall -Wextra -Wpedantic -D_DEFAULT_SOURCE -DTILES_BOWED_PROBE -Isrc/audio -Isrc/services -Isrc/storage test/test_bowed.c $SYNTH_SRC -lm -o /tmp/sentia_tiles_test_bowed
+/tmp/sentia_tiles_test_bowed
+# The presets: the record, the store over a flash that loses power, factory fallback.
+# shellcheck disable=SC2086
+cc -std=c11 -O2 -Wall -Wextra -Wpedantic -D_DEFAULT_SOURCE -Isrc/audio -Isrc/services -Isrc/storage test/test_presets.c $SYNTH_SRC -lm -o /tmp/sentia_tiles_test_presets
+/tmp/sentia_tiles_test_presets
+# The master: clean below the threshold, the ceiling never passed, bass-deaf detector, 1 ms late.
+cc -std=c11 -O2 -Wall -Wextra -Wpedantic -D_DEFAULT_SOURCE -Isrc/audio test/test_master.c src/audio/master.c -lm -o /tmp/sentia_tiles_test_master
+/tmp/sentia_tiles_test_master
+# Every factory sound's expression: louder and brighter pressed, a tone change slid, bent.
+# shellcheck disable=SC2086
+cc -std=c11 -O2 -Wall -Wextra -Wpedantic -D_DEFAULT_SOURCE -Isrc/audio -Isrc/services -Isrc/storage test/test_mpe.c $SYNTH_SRC -lm -o /tmp/sentia_tiles_test_mpe
+/tmp/sentia_tiles_test_mpe
+# The FM engine: DX7 voice data, pitch, modulation, feedback, envelopes, velocity.
+cc -std=c11 -O2 -Wall -Wextra -Wpedantic -D_DEFAULT_SOURCE -Isrc/audio test/test_fm.c src/audio/fm_voice.c -lm -o /tmp/sentia_tiles_test_fm
+/tmp/sentia_tiles_test_fm
+# The DX7 bank store: a bank streamed in over a fake flash, a reload, the bad loads.
+cc -std=c11 -O2 -Wall -Wextra -Wpedantic -D_DEFAULT_SOURCE -Isrc/audio -Isrc/storage test/test_fm_bank.c src/audio/fm_bank.c src/audio/fm_voice.c src/audio/fm_patches.c src/storage/kv_store.c -lm -o /tmp/sentia_tiles_test_fm_bank
+/tmp/sentia_tiles_test_fm_bank
+
+# The drum sampler: slot header, loading over a flash that loses power,
+# voices streaming back what was loaded.
+cc -std=c11 -Wall -Wextra -Wpedantic -Isrc/audio -Isrc/storage -Isrc/services test/test_sampler.c src/audio/sampler.c src/audio/sample_store.c src/audio/slot_store.c src/audio/sample_slot.c src/storage/kv_store.c -lm -o /tmp/sentia_tiles_test_sampler
+/tmp/sentia_tiles_test_sampler
+cc -std=c11 -O2 -Wall -Wextra -Wpedantic -D_DEFAULT_SOURCE -Isrc/audio -Isrc/storage test/test_wt_store.c src/audio/wt_store.c src/audio/slot_store.c src/audio/sample_slot.c src/audio/wavetable.c src/audio/wavetable_banks.c src/storage/kv_store.c -lm -o /tmp/sentia_tiles_test_wt_store
+/tmp/sentia_tiles_test_wt_store
+
+# The DSP stress test's kernels: each makes finite, non-silent sound.
+cc -std=gnu11 -O2 -Wall -Wextra -Wpedantic -Isrc/audio test/test_dsp_bench.c src/audio/dsp_bench.c -lm -o /tmp/sentia_tiles_test_dsp_bench
+/tmp/sentia_tiles_test_dsp_bench
+
 # Strike settle: when a struck pad's note can go before the follow-through ends.
-cc -std=c11 -Wall -Wextra -Wpedantic -Isrc/services test/test_strike_settle.c src/services/strike_settle.c src/services/tune.c src/services/bend_core.c -lm -o /tmp/sentia_tiles_test_strike_settle
+cc -std=c11 -Wall -Wextra -Wpedantic -Isrc/services test/test_strike_settle.c src/services/strike_settle.c src/services/tune.c src/services/bend_core.c src/services/response_curve.c -lm -o /tmp/sentia_tiles_test_strike_settle
 /tmp/sentia_tiles_test_strike_settle
 
 # The live tuning table (TUNE): defaults, ranges, conflicts, reset.
-cc -std=c11 -Wall -Wextra -Wpedantic -Isrc/services test/test_tune.c src/services/tune.c src/services/bend_core.c -lm -o /tmp/sentia_tiles_test_tune
+cc -std=c11 -Wall -Wextra -Wpedantic -Isrc/services test/test_tune.c src/services/tune.c src/services/bend_core.c src/services/response_curve.c -lm -o /tmp/sentia_tiles_test_tune
 /tmp/sentia_tiles_test_tune
 
 # Pitch bend from tilt: settling, straight presses, tilt direction, range, deadzone.
-cc -std=c11 -Wall -Wextra -Wpedantic -ffp-contract=off -Isrc/services test/test_bend_core.c src/services/bend_core.c -lm -o /tmp/sentia_tiles_test_bend_core
+cc -std=c11 -Wall -Wextra -Wpedantic -ffp-contract=off -Isrc/services test/test_bend_core.c src/services/bend_core.c src/services/response_curve.c -lm -o /tmp/sentia_tiles_test_bend_core
 /tmp/sentia_tiles_test_bend_core
 
 # The capture replay tool (test/captures/README.md), and every capture saved there.
-cc -std=c11 -Wall -Wextra -Wpedantic -ffp-contract=off -Isrc/services test/bend_replay.c src/services/bend_core.c src/services/tune.c -lm -o /tmp/sentia_tiles_bend_replay
+cc -std=c11 -Wall -Wextra -Wpedantic -ffp-contract=off -Isrc/services test/bend_replay.c src/services/bend_core.c src/services/response_curve.c src/services/tune.c -lm -o /tmp/sentia_tiles_bend_replay
 for capture in test/captures/*.csv; do
     if [ -e "$capture" ]; then /tmp/sentia_tiles_bend_replay "$capture" > /dev/null; fi
 done
@@ -85,15 +143,19 @@ cc -std=c11 -Wall -Wextra -Wpedantic -Isrc/storage test/test_log_store.c src/sto
 /tmp/sentia_tiles_test_log_store
 
 # Mode, scale, key and octave across a power cycle (on the log above, into the real note map).
-cc -std=c11 -Wall -Wextra -Wpedantic -Itest/stubs -Isrc/storage -Isrc/services -Isrc/board test/test_play_state.c src/services/play_state.c src/services/note_map.c src/board/pad_config.c src/storage/log_store.c src/storage/kv_store.c -o /tmp/sentia_tiles_test_play_state
+cc -std=c11 -Wall -Wextra -Wpedantic -Itest/stubs -Isrc/storage -Isrc/services -Isrc/board -Isrc/audio -Isrc/profiles test/test_play_state.c src/services/play_state.c src/services/drum_kit.c src/profiles/mode_overrides.c src/services/note_map.c src/board/pad_config.c src/storage/log_store.c src/storage/kv_store.c -lm -o /tmp/sentia_tiles_test_play_state
 /tmp/sentia_tiles_test_play_state
 
 cc -std=c11 -Wall -Wextra -Wpedantic -Isrc/profiles -Isrc/storage test/test_settings.c src/profiles/settings.c src/profiles/settings_persist.c src/storage/kv_store.c -lm -o /tmp/sentia_tiles_test_settings
 /tmp/sentia_tiles_test_settings
 
 # Content store (custom scales) on its own simulated flash region, into the real note map.
-cc -std=c11 -Wall -Wextra -Wpedantic -Itest/stubs -Isrc/storage -Isrc/services -Isrc/board -Isrc/profiles test/test_content.c src/profiles/content.c src/storage/kv_store.c src/services/note_map.c src/board/pad_config.c -o /tmp/sentia_tiles_test_content
+cc -std=c11 -Wall -Wextra -Wpedantic -Itest/stubs -Isrc/storage -Isrc/services -Isrc/board -Isrc/profiles test/test_content.c src/profiles/content.c src/storage/kv_store.c src/storage/flash_staging.c src/services/note_map.c src/services/menu_order.c src/board/pad_config.c -o /tmp/sentia_tiles_test_content
 /tmp/sentia_tiles_test_content
+
+# The menus' order (where each mode and sound sits) and its record in the content store.
+cc -std=c11 -Wall -Wextra -Wpedantic -Itest/stubs -Isrc/storage -Isrc/services -Isrc/board -Isrc/profiles test/test_menu_order.c src/profiles/content.c src/storage/kv_store.c src/storage/flash_staging.c src/services/note_map.c src/services/menu_order.c src/services/drum_pattern.c src/board/pad_config.c -o /tmp/sentia_tiles_test_menu_order
+/tmp/sentia_tiles_test_menu_order
 
 cc -std=c11 -Wall -Wextra -Wpedantic -Isrc/midi test/test_identity.c -o /tmp/sentia_tiles_test_identity
 /tmp/sentia_tiles_test_identity

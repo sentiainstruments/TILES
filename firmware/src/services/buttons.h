@@ -1,7 +1,9 @@
 #pragma once
 
 /* Function keys (debounced 10 ms) and their LEDs, lit while held unless
- * standby or an override takes them. Owns both PCA9685s: haptics.c gets
+ * standby or an override takes them: GPIO on Rev A0, the TCA9555 on the
+ * First Edition (which also brings the wheel's click and the jack sense;
+ * its sixth key is the encoder's push, unlit). Owns both PCA9685s: haptics.c gets
  * them via tiles_buttons_pca9685_for_addr() (re-initializing would glitch
  * running motors). */
 
@@ -22,6 +24,20 @@ void tiles_buttons_scan(void);
 /* Debounced state for button 1-6 (SW1-SW6: "-", "+", triangle, diamond,
  * square, circle). False if out of range. */
 bool tiles_button_is_pressed(uint8_t button_id);
+
+/* Button 1-6's light as drawn, 0 (dark) to 1, the LED intensity included
+ * (the power ceiling not): for the app's mirror. */
+float tiles_button_led_level(uint8_t button_id);
+
+/* Button 1-6 as it is right now, no debounce (the boot animation's
+ * triangle; the First Edition reads its expander for it). */
+bool tiles_button_raw_pressed(uint8_t button_id);
+
+/* The First Edition's phones jack sense, debounced (its polarity is still
+ * to be verified with a plug); false on Rev A0. The keys' expander reads
+ * that failed since boot (0 on Rev A0). */
+bool tiles_buttons_jack_sense(void);
+uint32_t tiles_buttons_keys_read_fails(void);
 
 /* ---- Standby animation hooks ----------------------------------------------
  * true: scan stops writing LEDs (keys still read) for
@@ -58,3 +74,17 @@ void tiles_buttons_set_led_intensity(float intensity_0_to_1);
  * haptics). Re-runs their setup and repaints the key LEDs; called before
  * tiles_haptics_resync_hardware(). */
 void tiles_buttons_resync_pca9685(void);
+
+/* Every pass: every 250 ms reads both chips' MODE1. One found asleep lost
+ * power on its own (a rail dip; the RP2350 didn't reset) and has all its
+ * motors and key LEDs stopped: both are set up again and true is
+ * returned, so the caller rewrites the motors
+ * (tiles_haptics_resync_hardware()). */
+bool tiles_buttons_check_pca9685(uint32_t now_ms);
+
+typedef struct {
+    uint32_t resets;     /* chips found asleep and set up again */
+    uint32_t read_fails; /* checks that got no answer */
+    uint8_t mode1[2];    /* last read, chip 0x40 then 0x41 */
+} tiles_buttons_pca_health_t;
+tiles_buttons_pca_health_t tiles_buttons_pca_health(void);

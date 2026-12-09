@@ -1,0 +1,382 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TILES controls</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@600;700&family=Sora:wght@300;400&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink: #171d3a;
+    --ink-light: #e6e9f6;
+    --ink-2: #9ca3c6;
+    --line: rgba(201, 207, 238, .16);
+    --peri: #94abf9;
+    --magenta: #ff00ff;
+    --panel: #1d2448;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--ink); color: var(--ink-light);
+    font: 300 14px/1.5 Sora, system-ui, sans-serif; min-width: 1040px;
+  }
+  header { padding: 28px 40px 8px; display: flex; align-items: baseline; gap: 18px; }
+  h1 { font: 700 26px "Exo 2", sans-serif; margin: 0; letter-spacing: .02em; }
+  .status { color: var(--ink-2); }
+  .status.bad { color: #ffb3c7; }
+  main { display: grid; grid-template-columns: 180px 220px 220px 320px; gap: 28px; padding: 24px 40px 40px; }
+  h2 { font: 600 13px "Exo 2", sans-serif; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-2); margin: 0 0 14px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 20px; }
+  .hint { color: var(--ink-2); font-size: 12px; text-align: center; margin-top: 14px; }
+
+  /* The scroll wheel: ridges that roll as it turns. */
+  .wheel {
+    width: 100px; height: 280px; margin: 0 auto; border-radius: 50px / 36px; cursor: ns-resize;
+    background: linear-gradient(90deg, #0f1430, #2a3366 50%, #0f1430);
+    border: 1px solid var(--line); position: relative; overflow: hidden; user-select: none;
+  }
+  .wheel .ridges {
+    position: absolute; inset: -40px 0; background:
+      repeating-linear-gradient(180deg, transparent 0 14px, rgba(230, 233, 246, .22) 14px 16px);
+  }
+
+  .knob {
+    width: 150px; height: 150px; margin: 0 auto; border-radius: 50%; cursor: ns-resize; user-select: none;
+    background: radial-gradient(circle at 40% 35%, #3a4580, #141a3a 70%);
+    border: 1px solid var(--line); position: relative;
+  }
+  .knob.down { outline: 2px solid var(--magenta); outline-offset: 4px; }
+  .knob .mark {
+    position: absolute; left: 50%; top: 10px; width: 4px; height: 26px; margin-left: -2px;
+    background: var(--peri); border-radius: 2px; transform-origin: 2px 65px;
+  }
+
+  .button {
+    display: block; width: 110px; height: 110px; margin: 10px auto 0; border-radius: 50%;
+    border: 1px solid var(--line); background: radial-gradient(circle at 40% 35%, #34407a, #161c3e 70%);
+    color: var(--ink-light); font: 600 15px "Exo 2", sans-serif; cursor: pointer; user-select: none;
+  }
+  .button.down { outline: 2px solid var(--magenta); outline-offset: 4px; color: var(--magenta); }
+  .volume { width: 100%; accent-color: var(--peri); margin-top: 40px; }
+  .light-row { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 16px; color: var(--ink-2); font-size: 12px; }
+  .shiftlight { width: 18px; height: 18px; border-radius: 50%; background: #000; border: 1px solid var(--line); }
+
+  dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0; }
+  dt { color: var(--ink-2); }
+  dd { margin: 0; font-family: "Exo 2", sans-serif; font-weight: 600; }
+  .lamp { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #2a3366; margin-right: 6px; vertical-align: 1px; }
+  .lamp.on { background: var(--peri); }
+  .tracks { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-top: 16px; }
+  .track { text-align: center; border: 1px solid var(--line); border-radius: 8px; padding: 8px 0; }
+  .track b { display: block; font: 700 18px "Exo 2", sans-serif; }
+  .track span { color: var(--ink-2); font-size: 11px; display: block; }
+  .track i { font-style: normal; color: var(--peri); font-size: 11px; }
+  .keys { margin-top: 24px; color: var(--ink-2); font-size: 12px; line-height: 2; }
+  kbd { font: 600 11px "Exo 2", sans-serif; border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; color: var(--ink-light); }
+  .listen { margin-top: 28px; }
+  .pill {
+    width: 100%; padding: 10px 0; border-radius: 999px; border: 1px solid var(--line); cursor: pointer;
+    background: #2a3366; color: var(--ink-light); font: 600 14px "Exo 2", sans-serif; letter-spacing: .04em;
+  }
+  .pill.on { background: var(--magenta); border-color: var(--magenta); color: #fff; }
+  select { width: 100%; margin-top: 12px; background: var(--ink); color: var(--ink-light); border: 1px solid var(--line);
+    border-radius: 8px; padding: 6px; font: 300 12px Sora, sans-serif; }
+  .meter { height: 8px; border-radius: 4px; background: #0f1430; margin-top: 10px; overflow: hidden; }
+  .meter b { display: block; height: 100%; width: 0; background: var(--peri); transition: width 60ms linear; }
+</style>
+</head>
+<body>
+<header>
+  <h1>TILES controls</h1>
+  <span id="status" class="status">Connecting...</span>
+</header>
+<main>
+  <section>
+    <h2>Scroll wheel</h2>
+    <div class="card">
+      <div id="wheel" class="wheel" data-control="WHEEL"><div class="ridges" id="ridges"></div></div>
+      <div class="hint">Scroll or drag: turn it. Click: its click (Change and Select)</div>
+    </div>
+  </section>
+  <section>
+    <h2>Encoder</h2>
+    <div class="card">
+      <div class="knob" data-control="ENC" id="enc"><div class="mark"></div></div>
+      <div class="light-row"><span class="shiftlight" id="shiftlight"></span><span id="shiftlight-t">Shift light: off</span></div>
+      <div class="hint">Scroll or drag: turn it. Hold Shift: its push held (shift). Double click: the metronome</div>
+    </div>
+    <div class="keys">
+      <kbd>&uarr;</kbd> <kbd>&darr;</kbd> wheel &nbsp; <kbd>Enter</kbd> its click<br>
+      <kbd>[</kbd> <kbd>]</kbd> encoder &nbsp; <kbd>\</kbd> its push<br>
+      hold <kbd>Shift</kbd>: the push held (shift)
+    </div>
+  </section>
+  <section>
+    <h2>Volume</h2>
+    <div class="card">
+      <input class="volume" id="pot" type="range" min="0" max="1000" value="1000" aria-label="Volume">
+      <div class="hint" id="pot-t">100 %</div>
+      <div class="hint">The volume knob: what you hear (USB on the pre-production units). Record is shift + "+".</div>
+    </div>
+    <h2 class="listen">Listen</h2>
+    <div class="card">
+      <button class="pill" id="listen" type="button">Listen</button>
+      <select id="input" aria-label="Audio input"><option value="">TILES's USB audio</option></select>
+      <div class="meter"><b id="meter-l"></b></div>
+      <div class="meter"><b id="meter-r"></b></div>
+      <div class="hint" id="listen-t">TILES's sound through this computer, in standalone mode. The browser asks to use it as a microphone once.</div>
+    </div>
+  </section>
+  <section>
+    <h2>The Deck</h2>
+    <div class="card">
+      <dl>
+        <dt>Screen</dt><dd id="screen">-</dd>
+        <dt>Wheel</dt><dd id="wheelmode">-</dd>
+        <dt>Track</dt><dd id="track">-</dd>
+        <dt>Rows</dt><dd id="rows">-</dd>
+        <dt>Page</dt><dd id="page">-</dd>
+        <dt>Tempo</dt><dd id="bpm">-</dd>
+        <dt>Shift</dt><dd><span class="lamp" id="shift"></span><span id="shift-t">off</span></dd>
+        <dt>Metronome</dt><dd><span class="lamp" id="metro"></span><span id="metro-t">off</span></dd>
+        <dt>Take</dt><dd id="rec">-</dd>
+        <dt>Saves</dt><dd id="saves">-</dd>
+      </dl>
+      <div class="tracks" id="tracks"></div>
+    </div>
+  </section>
+</main>
+<script>
+const SCREENS = ["home", "steps", "drum pads", "mix", "clock"];
+const NAV = {play: "Play", home: "Home", mix: "Mix", sound: "Sound", effects: "Effects", clock: "Clock"};
+let nav = null; // INFO's screen, wheel, track and audio, every second
+let ctx = null, stream = null, meters = null; // Listen's
+const TAKES = ["none", "count-in", "waiting for the bar", "recording"];
+const TRACKS = ["1", "2", "3", "4", "drums"];
+// The shift light's colours at full (shift_light.c); between beats it dims.
+const LIGHTS = {ffffff: "shift", ff7300: "count-in", ff0000: "recording", "00ff00": "playing", ff00ff: "asleep"};
+const pending = {};  // detents not sent yet, per control
+let roll = 0, angle = 0;
+
+function post(control, action, amount) {
+  return fetch("/api/input", {method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({control, action, amount})}).then(r => r.json()).catch(() => null);
+}
+
+function turn(control, detents) {
+  pending[control] = (pending[control] || 0) + detents;
+  if (control === "WHEEL") {
+    roll += detents * 8;
+    document.getElementById("ridges").style.transform = `translateY(${-(((roll % 32) + 32) % 32)}px)`;
+  } else {
+    angle += detents * 12;
+    document.querySelector(".knob .mark").style.transform = `rotate(${angle}deg)`;
+  }
+}
+
+// Fast scrolling: the detents go out every 60 ms, summed.
+setInterval(() => {
+  for (const [control, n] of Object.entries(pending)) {
+    if (n !== 0) {
+      pending[control] = 0;
+      post(control, "TURN", n);
+    }
+  }
+}, 60);
+
+for (const el of document.querySelectorAll("[data-control]")) {
+  const control = el.dataset.control;
+  // Down rolls the wheel toward you (+1) and turns the knob anticlockwise (-1).
+  const down = control === "WHEEL" ? 1 : -1;
+  let dragY = null, scrollRest = 0;
+  el.addEventListener("wheel", e => {
+    e.preventDefault();
+    scrollRest += e.deltaY;
+    while (Math.abs(scrollRest) >= 40) {
+      turn(control, scrollRest > 0 ? down : -down);
+      scrollRest -= Math.sign(scrollRest) * 40;
+    }
+  }, {passive: false});
+  let moved = 0;
+  el.addEventListener("mousedown", e => { dragY = e.clientY; moved = 0; });
+  window.addEventListener("mousemove", e => {
+    if (dragY === null) return;
+    const dy = e.clientY - dragY;
+    if (Math.abs(dy) >= 14) {
+      moved += 1;
+      turn(control, dy > 0 ? down : -down);
+      dragY = e.clientY;
+    }
+  });
+  window.addEventListener("mouseup", () => {
+    if (dragY !== null && moved === 0) post(control, "CLICK"); // a click, not a drag: the push or the wheel's click
+    dragY = null;
+  });
+}
+
+const pot = document.getElementById("pot");
+pot.addEventListener("input", () => {
+  document.getElementById("pot-t").textContent = Math.round(pot.value / 10) + " %";
+  post("POT", "SET", +pot.value);
+});
+
+const KEYS = {ArrowUp: ["WHEEL", -1], ArrowDown: ["WHEEL", 1], "[": ["ENC", -1], "]": ["ENC", 1]};
+const enc = document.getElementById("enc");
+let shiftHeld = false;
+window.addEventListener("keydown", e => {
+  if (KEYS[e.key]) { e.preventDefault(); turn(...KEYS[e.key]); }
+  else if (e.key === "Enter" && !e.repeat) { e.preventDefault(); post("WHEEL", "CLICK"); }
+  else if (e.key === "\\" && !e.repeat) post("ENC", "CLICK");
+  else if (e.key === "Shift" && !shiftHeld) { shiftHeld = true; enc.classList.add("down"); post("ENC", "DOWN"); }
+});
+window.addEventListener("keyup", e => {
+  if (e.key === "Shift" && shiftHeld) { shiftHeld = false; enc.classList.remove("down"); post("ENC", "UP"); }
+});
+window.addEventListener("blur", () => {
+  if (shiftHeld) { shiftHeld = false; enc.classList.remove("down"); post("ENC", "UP"); }
+});
+
+function lamp(id, on) {
+  document.getElementById(id).classList.toggle("on", on);
+  document.getElementById(id + "-t").textContent = on ? "on" : "off";
+}
+
+async function refresh() {
+  let s = null;
+  try { s = await (await fetch("/api/state")).json(); } catch (e) { s = null; }
+  const status = document.getElementById("status");
+  if (!s || !s.connected) {
+    status.textContent = s && s.message ? s.message : "No TILES answering.";
+    status.classList.add("bad");
+  } else {
+    status.textContent = "TILES connected";
+    status.classList.remove("bad");
+    const d = s.deck;
+    let screen = SCREENS[+d.screen] || d.screen;
+    if (nav && NAV[nav.nav]) {
+      screen = nav.nav === "home" && d.screen === "1" ? "Home: a tape's steps" : NAV[nav.nav];
+      if (nav.preview && nav.preview !== "-") screen += ` (let go: ${NAV[nav.preview] || nav.preview})`;
+    }
+    document.getElementById("screen").textContent = screen;
+    document.getElementById("wheelmode").textContent = nav ? (nav.wheel === "select" ? "Select (blinking)" : "Change") : "-";
+    document.getElementById("track").textContent = nav && nav.track ? TRACKS[+nav.track - 1] || nav.track : "-";
+    document.getElementById("rows").textContent = `${d.rows}-${+d.rows + 3}`;
+    document.getElementById("page").textContent = d.page;
+    document.getElementById("bpm").textContent = d.bpm;
+    document.getElementById("rec").textContent = TAKES[+d.rec] || d.rec;
+    document.getElementById("saves").textContent = `${d.saves}${d.dirty !== "00" ? ", changes to save" : ""}`;
+    lamp("shift", d.shift === "1");
+    const light = d.light || "000000", lit = light !== "000000";
+    document.getElementById("shiftlight").style.background = "#" + light;
+    document.getElementById("shiftlight").style.boxShadow = lit ? `0 0 12px #${light}` : "none";
+    document.getElementById("shiftlight-t").textContent = "Shift light: " + (LIGHTS[light.toLowerCase()] || (lit ? "#" + light : "off"));
+    lamp("metro", d.metronome === "1");
+    const levels = (d.levels || "").split(",");
+    document.getElementById("tracks").innerHTML = d.tracks.map((t, i) => {
+      const row = t.replace(/>.*/, ""), next = t.includes(">next") ? "next" : t.includes(">stop") ? "stopping" : "";
+      return `<div class="track"><b>${row}</b><span>${TRACKS[i]}${next ? " - " + next : ""}</span>` +
+             `<i>${levels[i] !== undefined ? levels[i] + "%" : ""}</i></div>`;
+    }).join("");
+  }
+  setTimeout(refresh, 400);
+}
+refresh();
+
+async function refreshInfo() {
+  try { nav = (await (await fetch("/api/info")).json()).info; } catch (e) { nav = null; }
+  if (ctx) showListening();
+  setTimeout(refreshInfo, 1000);
+}
+refreshInfo();
+
+// Listen: TILES is a USB audio input; the browser plays it out (localhost
+// may open inputs). No processing, so it sounds as TILES sends it.
+const listenBtn = document.getElementById("listen"), inputSel = document.getElementById("input");
+const listenT = document.getElementById("listen-t");
+
+async function fillInputs() {
+  let devices = await navigator.mediaDevices.enumerateDevices();
+  if (!devices.some(d => d.kind === "audioinput" && d.label)) {
+    // Names come only after a first yes: ask once, close it at once.
+    const probe = await navigator.mediaDevices.getUserMedia({audio: true});
+    probe.getTracks().forEach(t => t.stop());
+    devices = await navigator.mediaDevices.enumerateDevices();
+  }
+  const inputs = devices.filter(d => d.kind === "audioinput");
+  const keep = inputSel.value;
+  inputSel.replaceChildren(...inputs.map(d => new Option(d.label || "Audio input", d.deviceId)));
+  const tiles = inputs.find(d => /tiles/i.test(d.label));
+  inputSel.value = keep && inputs.some(d => d.deviceId === keep) ? keep : tiles ? tiles.deviceId : inputs.length ? inputs[0].deviceId : "";
+  return tiles !== undefined;
+}
+
+async function listenStart() {
+  const found = await fillInputs();
+  stream = await navigator.mediaDevices.getUserMedia({audio: {
+    deviceId: inputSel.value ? {exact: inputSel.value} : undefined,
+    echoCancellation: false, noiseSuppression: false, autoGainControl: false,
+    channelCount: {ideal: 2}, sampleRate: {ideal: 48000}, latency: {ideal: 0}}});
+  try { ctx = new AudioContext({latencyHint: "interactive", sampleRate: 48000}); }
+  catch (e) { ctx = new AudioContext({latencyHint: "interactive"}); }
+  const src = ctx.createMediaStreamSource(stream), split = ctx.createChannelSplitter(2);
+  meters = [ctx.createAnalyser(), ctx.createAnalyser()];
+  src.connect(ctx.destination);
+  src.connect(split);
+  meters.forEach((a, i) => { a.fftSize = 512; split.connect(a, i); });
+  listenBtn.classList.add("on");
+  listenBtn.textContent = "Listening";
+  if (!found) listenT.textContent = "No input named TILES: is it plugged in and in standalone mode? Pick it above.";
+  showListening();
+  drawMeters();
+}
+
+function listenStop() {
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  if (ctx) ctx.close();
+  stream = ctx = meters = null;
+  listenBtn.classList.remove("on");
+  listenBtn.textContent = "Listen";
+  document.getElementById("meter-l").style.width = document.getElementById("meter-r").style.width = "0";
+}
+
+function showListening() {
+  const ms = Math.round(((ctx.baseLatency || 0) + (ctx.outputLatency || 0)) * 1000);
+  const ch = stream.getAudioTracks()[0].getSettings().channelCount || 1;
+  let t = `Playing ${ch === 1 ? "mono" : "stereo"}, ${ms ? "~" + ms + " ms behind TILES's output plus the input's buffer" : "the browser's delay"}.`;
+  if (nav && nav["device.mode"] === "controller") t = "TILES is in controller mode: no USB audio. Switch it to standalone.";
+  else if (nav && nav["audio.underruns"] && nav["audio.underruns"] !== "0") t += ` TILES underruns: ${nav["audio.underruns"]}.`;
+  listenT.textContent = t;
+}
+
+function drawMeters() {
+  if (!meters) return;
+  const buf = new Float32Array(512);
+  ["meter-l", "meter-r"].forEach((id, i) => {
+    meters[i].getFloatTimeDomainData(buf);
+    let peak = 0;
+    for (const v of buf) peak = Math.max(peak, Math.abs(v));
+    const db = 20 * Math.log10(peak || 1e-6); // -60 dB empty, 0 dB full
+    document.getElementById(id).style.width = Math.max(0, Math.min(100, (db + 60) / 60 * 100)) + "%";
+  });
+  requestAnimationFrame(drawMeters);
+}
+
+listenBtn.addEventListener("click", async () => {
+  if (ctx) { listenStop(); return; }
+  try { await listenStart(); }
+  catch (e) {
+    listenStop();
+    // Embedded browsers (the Claude app's pane) have no audio inputs: a real one does.
+    const blocked = !navigator.mediaDevices || ["NotAllowedError", "NotSupportedError", "SecurityError"].includes(e.name);
+    listenT.textContent = blocked
+      ? `This browser won't open audio inputs here. Open ${location.origin} in Chrome or Safari and allow the microphone.`
+      : "Couldn't open the input: " + (e.message || e.name) + ".";
+  }
+});
+inputSel.addEventListener("change", async () => { if (ctx) { listenStop(); await listenStart().catch(() => listenStop()); } });
+navigator.mediaDevices.addEventListener("devicechange", () => { if (ctx) fillInputs().catch(() => {}); });
+</script>
+</body>
+</html>

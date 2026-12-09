@@ -86,6 +86,15 @@ draining the port, and removed before committing.
 5. Flash, confirm it boots.
 6. Someone plays it on the real board and reports back. Repeat.
 
+## Keys and gestures: one job each
+
+Owner, 2026-11-24: consistency comes first. A key, control or gesture does
+the same job on every screen and in every mode, and keeps that job once
+it has it. Don't give a key a second meaning on one screen, and don't add,
+move or change a gesture without the owner's OK: propose it, say what it
+would collide with, and wait. The gestures in use are in
+`src/services/README.md` and `../docs/architecture/standalone-recorder.md`.
+
 ## Comments and history
 
 **Code comments describe the code as it is now**, in one or two lines

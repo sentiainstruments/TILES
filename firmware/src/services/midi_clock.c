@@ -299,6 +299,16 @@ bool tiles_midi_clock_tap_tempo_established(void) {
     return s_tap_tempo_established;
 }
 
+bool tiles_midi_clock_set_bpm(float bpm) {
+    if (tiles_midi_clock_external_active(to_ms_since_boot(get_absolute_time())) || bpm < 20.0f || bpm > 300.0f) {
+        return false;
+    }
+    s_tap_interval_ms = 60000.0f / bpm;
+    s_tap_tempo_established = true;
+    s_external_ms_per_beat = s_tap_interval_ms; /* what get_ms_per_beat() says while stopped */
+    return true;
+}
+
 bool tiles_midi_clock_restart(void) {
     uint32_t now_ms = to_ms_since_boot(get_absolute_time());
     if (tiles_midi_clock_external_active(now_ms)) {
@@ -454,4 +464,8 @@ tiles_midi_clock_state_t tiles_midi_clock_get_state(void) {
     };
     s_start_edge = false;
     return state;
+}
+
+uint32_t tiles_midi_clock_song_pulse(void) {
+    return visible_pulse_count() - s_song_origin;
 }

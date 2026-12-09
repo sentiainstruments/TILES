@@ -30,8 +30,13 @@ color (`RRGGBB` or `none`).
   future binary protocol will use; never reuse or renumber one. The text key is
   for humans and scripts. Ids are grouped by hundreds: `0x01xx` pedal, `0x02xx`
   expression, `0x03xx` CV/gate, `0x04xx` LED look, `0x05xx` MIDI, `0x06xx`
-  features, `0x07xx` colours (scheme and per-pad). Retired: `0x0401`-`0x0404`
+  features, `0x07xx` colours (scheme and per-pad), `0x08xx` mode menu,
+  `0x10xx`-`0x12xx` the per-mode overrides. Retired: `0x0401`-`0x0404`
   (the old root/fifth/natural levels, replaced by the colour scheme in 0.2.7).
+- **`TILES_SETTING_HIDDEN`** rows are left out of `SCHEMA`, so the app builds
+  no control for them; GET, SET and LIST still work (scripts, the studio).
+  Used for the harmonics' timing and press depth: the app shows harmonics
+  as on and off only.
 - **`TILES_SETTING_VOLATILE`** rows are settable but never saved or restored --
   used for `cv_gate.enabled`, which must stay an explicit per-session switch
   that boots off. Everything else is saved.
@@ -56,19 +61,56 @@ the schema text, sparse encode/decode incl. bad/unknown/volatile entries,
 debounce, idle-gating, retry, RESET, "new build changed a default", plus
 `test_kv_store.c` for the flash store's power-loss behaviour.
 
+## Per-mode overrides
+
+`mode_overrides.{h,c}`: a mode may take its own **scale** (name, key),
+**lighting** (the five scheme colours, the play effect) or **expression**
+(bend and aftertouch sensitivity, bend mode, the five response curves),
+set from the companion app. Modes: melodic, duet, bass, prism, bounce,
+ripples, sand, orbits, cradle, sequencer, drums, deck.
+
+- Keys: `mode.<mode>.<the global key>` (`mode.melodic.color.root`,
+  `mode.melodic.scale.name`, `mode.melodic.scale.key`, ...), so the app
+  builds the same control, and a switch per group,
+  `mode.<mode>.<scale|lighting|expression>.override`. Ids `0x1000 + 0x40 x
+  mode` + a slot (scale 0x00-0x07, lighting 0x08-0x0F, expression 0x10-).
+- **A mode's value takes over in that mode once it differs from the
+  firmware default**; at the default it follows the global value (RESET
+  on the mode's key brings it back). The switches start on; off, the mode
+  follows the global values and keeps its own for later.
+- **Changes made on TILES are global** (owner, 2026-12-01): the scale
+  picker, the Feel and light menus. In a mode overriding that field they
+  land on the global value and the mode keeps its own (the next pass puts
+  it back in the module).
+- While a mode overrides a field its value is live in the module and the
+  global one waits in `mode_overrides.c`; a global setting edited
+  meanwhile changes the waiting value. `op_mode.c` reports the active mode
+  every pass (`tiles_ov_service()`).
+- Known limits: a mode can't be set to exactly the firmware default while
+  the global value differs (the default reads as "follow the global");
+  after a crash restart in a mode overriding the scale, the note map still
+  holds that mode's scale and it's taken for the global one.
+- The play state saves the global scale and key (`tiles_ov_stashed()`).
+- 288 rows: the table holds up to `TILES_SETTINGS_MAX` (400).
+- INFO `overrides=melodic:scale,lighting` (the groups the mode in use
+  overrides right now) or `none`.
+
 ## The content store
 
-Things the companion app *pushes* rather than tunes (`content.{h,c}`): today
-custom scales for the picker's 9 custom slots, each with the pack, item and
-version it came from. Its own two-sector flash region (`../storage/flash_map.h`),
+Things the companion app *pushes* rather than tunes (`content.{h,c}`): custom
+scales for the picker's 9 custom slots, each with the pack, item and
+version it came from, and the menus' order (where each mode and each sound
+sits, `../services/menu_order.h`; the order TILES ships with is kept as no
+record). Its own two-sector flash region (`../storage/flash_map.h`),
 one blob of typed records, so layouts and other data join later as new record
 types. Unlike settings, a change is written to flash before it's applied or
 acknowledged (the app pushes deliberately; no debounce). Records of an unknown
 type are kept; a blob from a newer format makes the store read-only until
-`CONTENT CLEAR`. Commands: `SCALES`, `SCALE GET/PUT/DELETE`, `CONTENT
+`CONTENT CLEAR`. Commands: `SCALES`, `SCALE GET/PUT/DELETE`, `MENU`, `CONTENT
 LIST/CLEAR` (`shared/protocol/README.md`). Where it's heading (layouts, paid
 packs, unlocking modes): `docs/architecture/content-packs.md`. Tested natively
-in `firmware/test/test_content.c`, against the real note map.
+in `firmware/test/test_content.c`, against the real note map, and
+`test_menu_order.c`.
 
 ## Not built yet
 
