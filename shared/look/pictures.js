@@ -72,6 +72,35 @@ export function pictureFromRecord(lib, rec) {
   return { slot: -1, engine: engine, frames: frames, wave: f(20), wavePressure: f(24), ops: ops, grain: grain, bowed: bowed };
 }
 
+/**
+ * A wavetable's picture, for a selector: its eight frames as a wavetable
+ * sound shows them, a held note sweeping through them as pressure rises.
+ * A factory one (0-10) from the engine; an imported one from its bytes
+ * (WAVETABLE GET, or ../protocol/wavetable.js before it's sent).
+ * @param {object} lib the engine (loadEngine())
+ * @param {number} bank a preset's byte 14
+ * @param {Uint8Array} [bytes] an imported one's 16,384 bytes
+ */
+export function pictureOfWavetable(lib, bank, bytes) {
+  var frames;
+  if (bytes && bytes.length >= 16384) {
+    var dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), peak = 1e-6;
+    frames = [];
+    for (var f = 0; f < 8; f++) {
+      for (var i = 0; i < N; i++) {
+        var v = dv.getInt16(2 * (f * 1024 + Math.floor(i * 1024 / N)), true) / 32768;
+        frames.push(v);
+        peak = Math.max(peak, Math.abs(v));
+      }
+    }
+    frames = frames.map(function (v) { return v / peak; });
+  } else {
+    frames = floats(lib, lib.te_bank_frames(bank), 8 * N);
+  }
+  return { slot: -1, engine: 0, frames: frames, wave: 0, wavePressure: 1, ops: [], grain: [120, 30, 0.2, 0, 0.5, 0, 0, 0],
+           bowed: [0, 8, 0.13, 0.5, 3] };
+}
+
 /** A record from PRESET GET's hex lines, joined (anything not hex ignored). */
 export function recordFromHex(hex) {
   var h = String(hex).replace(/[^0-9a-fA-F]/g, ""), b = new Uint8Array(h.length >> 1);
