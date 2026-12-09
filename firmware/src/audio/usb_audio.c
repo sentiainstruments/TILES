@@ -382,6 +382,17 @@ bool tiles_usb_audio_set_patch(uint8_t track, uint8_t slot) {
     }
 }
 
+TILES_AUDIO_COLD tiles_sound_load_t tiles_usb_audio_set_wavetable(uint8_t track, uint8_t bank) {
+    if (!s_started) {
+        return TILES_SOUND_REFUSED;
+    }
+    tiles_sound_load_t r = tiles_audio_engine_sound_wavetable(track, bank);
+    if (r == TILES_SOUND_READY) {
+        switch_to_loaded(track);
+    }
+    return r;
+}
+
 bool tiles_usb_audio_set_fm_voice(uint8_t track, const uint8_t voice[155], const char *name) {
     if (!s_started || !tiles_audio_engine_fm_load(track, voice, name)) {
         return false;

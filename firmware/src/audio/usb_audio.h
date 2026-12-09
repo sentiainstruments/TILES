@@ -47,6 +47,10 @@ uint8_t tiles_usb_audio_drum_instrument(void);
  * empty slot, while the track's last change is still to be switched to,
  * or when the other tracks' sounds hold every wavetable slot. */
 bool tiles_usb_audio_set_patch(uint8_t track, uint8_t slot);
+/* The track's sound reading wavetable `bank` instead, the same way, in
+ * RAM only (tiles_audio_engine_sound_wavetable()); REFUSED outside
+ * standalone mode too. */
+tiles_sound_load_t tiles_usb_audio_set_wavetable(uint8_t track, uint8_t bank);
 /* A DX7 voice (unpacked) as a track's sound, the same way; false outside
  * standalone mode or while the track's last one is still being switched
  * to. */

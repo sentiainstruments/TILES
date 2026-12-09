@@ -31,4 +31,6 @@ void tiles_wt_store_abort(void);
 uint32_t tiles_wt_store_remaining(void);
 
 bool tiles_wt_store_info(uint8_t slot, tiles_sample_info_t *info);
+/* A filled slot's bytes from `offset` (of TILES_WT_STORE_BYTES), as imported. */
+bool tiles_wt_store_read(uint8_t slot, uint32_t offset, uint8_t *buf, uint32_t len);
 tiles_sample_result_t tiles_wt_store_delete(uint8_t slot);

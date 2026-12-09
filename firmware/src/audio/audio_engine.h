@@ -101,13 +101,23 @@ tiles_audio_master_t tiles_audio_engine_master(void);
  * (unpacked, fm_voice.h) instead. set_patch() does it all at once: on the
  * computer, and before core 1 runs. */
 typedef enum {
-    TILES_SOUND_REFUSED = 0, /* an empty slot, the last one still to be switched to, or no room for its bank */
+    TILES_SOUND_REFUSED = 0, /* an empty slot, or the last one still to be switched to */
     TILES_SOUND_READY,       /* switch to it now */
     TILES_SOUND_BUILDING,    /* its bank is being built: switch when service() says */
     TILES_SOUND_CURRENT,     /* the track plays it already (a waiting one is dropped) */
+    TILES_SOUND_FULL,        /* its bank has no room: the other tracks' sounds hold every slot */
 } tiles_sound_load_t;
 tiles_sound_load_t tiles_audio_engine_sound_load(uint8_t track, uint8_t slot);
 bool tiles_audio_engine_fm_load(uint8_t track, const uint8_t voice[155], const char *name);
+/* The track's sound as it is, but reading wavetable `bank` (a preset's
+ * byte 14: wavetable.h), loaded the same way, for trying wavetables on: in
+ * RAM only, until the track's sound changes. REFUSED for an FM, bowed or
+ * tape sound or a number no wavetable has; CURRENT if it reads it already.
+ * The track's slot reads TILES_AUDIO_PATCH_BANK after it (choosing the
+ * slot again brings the stored sound back). */
+tiles_sound_load_t tiles_audio_engine_sound_wavetable(uint8_t track, uint8_t bank);
+/* The wavetable the track's sound reads (-1: none, an FM, bowed or tape sound). */
+int tiles_audio_engine_track_wavetable(uint8_t track);
 /* Core 0, every pass: builds the banks sounds want, a step at a time for
  * about `budget_us` (at least one step); a bit set for each track whose
  * waiting sound is now ready to switch to. */
@@ -119,7 +129,8 @@ uint32_t tiles_audio_engine_wt_build_ms(void);
 uint32_t tiles_audio_engine_wt_step_us(void);
 void tiles_audio_engine_sound_use(uint8_t track);
 void tiles_audio_engine_set_patch(uint8_t track, uint8_t slot);
-/* tiles_audio_engine_patch() for a track playing a bank voice. */
+/* tiles_audio_engine_patch() for a track playing a sound no slot holds
+ * (a DX7 bank voice, a wavetable tried on). */
 #define TILES_AUDIO_PATCH_BANK 0xFFu
 /* The track's preset slot. */
 uint8_t tiles_audio_engine_patch(uint8_t track);

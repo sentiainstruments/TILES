@@ -163,12 +163,19 @@ companion app's Wavetable choice, or a preset record's byte 14).
 samples each, the common format; `--cycle N` for another length), picks
 8 evenly from first to last (blending between them when there are fewer),
 resamples each to 1024 and normalises; mono, any rate or depth. Stop
-playback first. The conversion is `tools/tiles_wavetable.py`.
+playback first. The conversion is `tools/tiles_wavetable.py`. `wavetable
+banks` lists every wavetable a sound can read (factory 0-10, imported
+16-23), `wavetable get` reads an imported one back, and `synth wavetable`
+tries one on a track's sound now, in RAM only (`ERR full` when the other
+tracks hold every wavetable TILES can keep at once: classic and three).
 
 ```
 ~/.venvs/tiles-tools/bin/python tools/tiles_control.py wavetable put 1 morph.wav
 ~/.venvs/tiles-tools/bin/python tools/tiles_control.py wavetable put 2 single.wav --cycle 600 --name glassy
 ~/.venvs/tiles-tools/bin/python tools/tiles_control.py wavetable list
+~/.venvs/tiles-tools/bin/python tools/tiles_control.py wavetable banks
+~/.venvs/tiles-tools/bin/python tools/tiles_control.py wavetable get 1 morph.bin
+~/.venvs/tiles-tools/bin/python tools/tiles_control.py synth wavetable 2 16
 ~/.venvs/tiles-tools/bin/python tools/tiles_control.py wavetable delete 1
 ```
 
