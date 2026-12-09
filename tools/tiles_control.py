@@ -49,7 +49,9 @@ Usage:
     python3 tools/tiles_control.py menu modes 6 sand     # put sand on pad 6 (what was there takes sand's old pad)
     python3 tools/tiles_control.py menu sounds           # the sound menu: each pad's preset slot, page by page
     python3 tools/tiles_control.py menu sounds 1 44      # slot 44 first on page 1
-    python3 tools/tiles_control.py menu reset modes      # back to how TILES ships (or: menu reset sounds)
+    python3 tools/tiles_control.py menu drums            # the drum pads: each pad's drum (1-8), in reading order
+    python3 tools/tiles_control.py menu drums 1 4        # drum 4 on the first drum pad (swapped with what was there)
+    python3 tools/tiles_control.py menu reset modes      # back to how TILES ships (or: menu reset sounds / drums)
     python3 tools/tiles_control.py capture 7 6 press.csv # record pad 7's raw Hall data for 6 s
     python3 tools/tiles_control.py tune                  # live tuning: every key, value, default, range
     python3 tools/tiles_control.py tune set bend.deadzone 0.03   # until power-off (the studio does this)
@@ -553,7 +555,7 @@ def main():
         multi = sys.argv[2].lower() == "get"
     elif command == "content" and argc == 3 and sys.argv[2].lower() in ("list", "clear"):
         request, multi = f"CONTENT {sys.argv[2].upper()}", sys.argv[2].lower() == "list"
-    elif command == "menu" and argc in (3, 5) and sys.argv[2].lower() in ("modes", "sounds"):
+    elif command == "menu" and argc in (3, 5) and sys.argv[2].lower() in ("modes", "sounds", "drums"):
         # Mode names stay lowercase; only the verb is upper-cased.
         request = f"MENU {sys.argv[2].upper()} " + " ".join(sys.argv[3:])
         multi = argc == 3

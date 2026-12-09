@@ -27,7 +27,7 @@ cc -std=c11 -Wall -Wextra -Wpedantic -Isrc/services test/test_mpe_alloc.c src/se
 /tmp/sentia_tiles_test_mpe_alloc
 
 # Drum sequencer core: layout, Drum Rack notes, steps, repeats, chance, quantized start.
-cc -std=c11 -Wall -Wextra -Wpedantic -Isrc/services test/test_drum_pattern.c src/services/drum_pattern.c -o /tmp/sentia_tiles_test_drum_pattern
+cc -std=c11 -Wall -Wextra -Wpedantic -Isrc/services test/test_drum_pattern.c src/services/drum_pattern.c src/services/menu_order.c -o /tmp/sentia_tiles_test_drum_pattern
 /tmp/sentia_tiles_test_drum_pattern
 
 # Harmony mode's chord colours, key fitting and glide voicing.
@@ -154,7 +154,7 @@ cc -std=c11 -Wall -Wextra -Wpedantic -Itest/stubs -Isrc/storage -Isrc/services -
 /tmp/sentia_tiles_test_content
 
 # The menus' order (where each mode and sound sits) and its record in the content store.
-cc -std=c11 -Wall -Wextra -Wpedantic -Itest/stubs -Isrc/storage -Isrc/services -Isrc/board -Isrc/profiles test/test_menu_order.c src/profiles/content.c src/storage/kv_store.c src/storage/flash_staging.c src/services/note_map.c src/services/menu_order.c src/board/pad_config.c -o /tmp/sentia_tiles_test_menu_order
+cc -std=c11 -Wall -Wextra -Wpedantic -Itest/stubs -Isrc/storage -Isrc/services -Isrc/board -Isrc/profiles test/test_menu_order.c src/profiles/content.c src/storage/kv_store.c src/storage/flash_staging.c src/services/note_map.c src/services/menu_order.c src/services/drum_pattern.c src/board/pad_config.c -o /tmp/sentia_tiles_test_menu_order
 /tmp/sentia_tiles_test_menu_order
 
 cc -std=c11 -Wall -Wextra -Wpedantic -Isrc/midi test/test_identity.c -o /tmp/sentia_tiles_test_identity

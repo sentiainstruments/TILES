@@ -1,8 +1,8 @@
 /*
  * services/menu_order.c and its record in the content store: the menus'
- * default orders, moving a mode or a sound (a swap), melodic staying on the
- * menu, saving and coming back after a reboot, the default kept as no
- * record. Run with test/run.sh.
+ * default orders, moving a mode, a sound or a drum (a swap), melodic
+ * staying on the menu, every drum on a pad, saving and coming back after
+ * a reboot, the default kept as no record. Run with test/run.sh.
  */
 
 #include <assert.h>
@@ -10,6 +10,7 @@
 #include <string.h>
 
 #include "content.h"
+#include "drum_pattern.h"
 #include "menu_order.h"
 #include "note_map.h"
 
@@ -104,7 +105,7 @@ int main(void) {
 
     /* 6. refused orders change nothing; bad menu numbers */
     assert(tiles_content_put_menu(TILES_CONTENT_MENU_MODES, twice) == TILES_CONTENT_BAD_ORDER);
-    assert(tiles_content_put_menu(3, modes) == TILES_CONTENT_BAD_SLOT);
+    assert(tiles_content_put_menu(4, modes) == TILES_CONTENT_BAD_SLOT);
     assert(memcmp(tiles_menu_order_modes(), modes, sizeof(modes)) == 0);
 
     /* 7. back to the default: the record goes; a second time writes nothing */
@@ -116,9 +117,28 @@ int main(void) {
     assert(memcmp(tiles_menu_order_modes(), def, sizeof(def)) == 0);
     assert(memcmp(tiles_menu_order_sounds(), sounds, sizeof(sounds)) == 0);
 
-    /* 8. CONTENT CLEAR puts both menus back */
+    /* 8. drums: every drum on a pad, a swap, the drum pads follow */
+    uint8_t drums[TILES_MENU_ORDER_DRUMS];
+    tiles_menu_order_default_drums(drums);
+    assert(tiles_menu_order_drums_valid(drums));
+    assert(tiles_drum_pad_for_voice(0) == 5 && tiles_drum_pad_for_voice(1) == 6 && tiles_drum_pad_for_voice(7) == 24);
+    assert(tiles_menu_order_place_drum(drums, 0, 3) && drums[0] == 3 && drums[3] == 0);
+    assert(!tiles_menu_order_place_drum(drums, 8, 1) && !tiles_menu_order_place_drum(drums, 1, 8));
+    drums[1] = E;
+    assert(!tiles_menu_order_drums_valid(drums) && !tiles_menu_order_place_drum(drums, 2, 2));
+    drums[1] = 1;
+    assert(tiles_content_put_menu(TILES_CONTENT_MENU_DRUMS, drums) == TILES_CONTENT_OK);
+    assert(tiles_menu_order_drum_at(0) == 3 && tiles_menu_order_drum_pad(0) == 3);
+    uint8_t voice = 0xFF;
+    assert(tiles_drum_voice_for_pad(5, &voice) && voice == 3); /* drum mode's first drum pad */
+    assert(tiles_drum_pad_for_voice(3) == 5 && tiles_drum_pad_for_voice(0) == 12);
+    assert(tiles_drum_voice_for_pad(12, &voice) && voice == 0);
+    reboot();
+    assert(tiles_menu_order_drum_at(0) == 3);
+
+    /* 9. CONTENT CLEAR puts every order back */
     assert(tiles_content_clear() == TILES_CONTENT_OK);
-    assert(tiles_menu_order_sound_position(43) == 43);
+    assert(tiles_menu_order_sound_position(43) == 43 && tiles_menu_order_drum_at(0) == 0);
 
     printf("menu order: all tests pass\n");
     return 0;

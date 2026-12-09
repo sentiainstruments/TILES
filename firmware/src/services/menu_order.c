@@ -21,12 +21,14 @@ static const uint8_t k_default_modes[TILES_MENU_ORDER_PADS] = {
 
 static uint8_t s_modes[TILES_MENU_ORDER_PADS];
 static uint8_t s_sounds[TILES_MENU_ORDER_SOUNDS];
+static uint8_t s_drums[TILES_MENU_ORDER_DRUMS];
 static bool s_ready;
 
 static void ensure_ready(void) {
     if (!s_ready) {
         tiles_menu_order_default_modes(s_modes);
         tiles_menu_order_default_sounds(s_sounds);
+        tiles_menu_order_default_drums(s_drums);
         s_ready = true;
     }
 }
@@ -54,12 +56,23 @@ const uint8_t *tiles_menu_order_sounds(void) {
     return s_sounds;
 }
 
+const uint8_t *tiles_menu_order_drums(void) {
+    ensure_ready();
+    return s_drums;
+}
+
 void tiles_menu_order_default_modes(uint8_t out[TILES_MENU_ORDER_PADS]) {
     memcpy(out, k_default_modes, TILES_MENU_ORDER_PADS);
 }
 
 void tiles_menu_order_default_sounds(uint8_t out[TILES_MENU_ORDER_SOUNDS]) {
     for (uint32_t i = 0; i < TILES_MENU_ORDER_SOUNDS; i++) {
+        out[i] = (uint8_t)i;
+    }
+}
+
+void tiles_menu_order_default_drums(uint8_t out[TILES_MENU_ORDER_DRUMS]) {
+    for (uint32_t i = 0; i < TILES_MENU_ORDER_DRUMS; i++) {
         out[i] = (uint8_t)i;
     }
 }
@@ -96,6 +109,15 @@ bool tiles_menu_order_sounds_valid(const uint8_t order[TILES_MENU_ORDER_SOUNDS])
     return unique(order, TILES_MENU_ORDER_SOUNDS, TILES_MENU_ORDER_SOUNDS);
 }
 
+bool tiles_menu_order_drums_valid(const uint8_t order[TILES_MENU_ORDER_DRUMS]) {
+    for (uint32_t i = 0; i < TILES_MENU_ORDER_DRUMS; i++) {
+        if (order[i] == E) {
+            return false;
+        }
+    }
+    return unique(order, TILES_MENU_ORDER_DRUMS, TILES_MENU_ORDER_DRUMS);
+}
+
 bool tiles_menu_order_set_modes(const uint8_t order[TILES_MENU_ORDER_PADS]) {
     ensure_ready();
     if (!tiles_menu_order_modes_valid(order)) {
@@ -111,6 +133,15 @@ bool tiles_menu_order_set_sounds(const uint8_t order[TILES_MENU_ORDER_SOUNDS]) {
         return false;
     }
     memcpy(s_sounds, order, TILES_MENU_ORDER_SOUNDS);
+    return true;
+}
+
+bool tiles_menu_order_set_drums(const uint8_t order[TILES_MENU_ORDER_DRUMS]) {
+    ensure_ready();
+    if (!tiles_menu_order_drums_valid(order)) {
+        return false;
+    }
+    memcpy(s_drums, order, TILES_MENU_ORDER_DRUMS);
     return true;
 }
 
@@ -148,6 +179,29 @@ bool tiles_menu_order_place_sound(uint8_t order[TILES_MENU_ORDER_SOUNDS], uint8_
     }
     place(order, TILES_MENU_ORDER_SOUNDS, position, slot);
     return true;
+}
+
+bool tiles_menu_order_place_drum(uint8_t order[TILES_MENU_ORDER_DRUMS], uint8_t pad, uint8_t drum) {
+    if (pad >= TILES_MENU_ORDER_DRUMS || drum >= TILES_MENU_ORDER_DRUMS || !tiles_menu_order_drums_valid(order)) {
+        return false;
+    }
+    place(order, TILES_MENU_ORDER_DRUMS, pad, drum);
+    return true;
+}
+
+uint8_t tiles_menu_order_drum_at(uint8_t pad) {
+    ensure_ready();
+    return s_drums[pad % TILES_MENU_ORDER_DRUMS];
+}
+
+uint8_t tiles_menu_order_drum_pad(uint8_t drum) {
+    ensure_ready();
+    for (uint32_t i = 0; i < TILES_MENU_ORDER_DRUMS; i++) {
+        if (s_drums[i] == drum) {
+            return (uint8_t)i;
+        }
+    }
+    return 0u; /* unreachable: every drum is on a pad */
 }
 
 uint8_t tiles_menu_order_sound_position(uint8_t slot) {

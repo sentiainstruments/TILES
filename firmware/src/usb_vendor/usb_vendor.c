@@ -304,7 +304,10 @@ static bool listing_row(char *text, size_t cap) {
             }
         } else {
             if (r.type == TILES_CONTENT_TYPE_MENU) {
-                snprintf(text, cap, "menu %s bytes=%u", r.slot == TILES_CONTENT_MENU_MODES ? "modes" : "sounds",
+                snprintf(text, cap, "menu %s bytes=%u",
+                         r.slot == TILES_CONTENT_MENU_MODES    ? "modes"
+                         : r.slot == TILES_CONTENT_MENU_SOUNDS ? "sounds"
+                                                               : "drums",
                          (unsigned)r.bytes);
             } else {
                 snprintf(text, cap, "type%u %u bytes=%u", (unsigned)r.type, (unsigned)r.slot, (unsigned)r.bytes);
@@ -435,11 +438,37 @@ static long parse_in(const char *text, long first, long last) {
     return *end == '\0' && v >= first && v <= last ? v : 0;
 }
 
+/* MENU DRUMS: the drum pads in reading order, a drum (1-8) each; MENU
+ * DRUMS <pad 1-8> <drum 1-8> swaps it there. */
+static void handle_menu_drums(char *at) {
+    char line[64];
+    if (at == NULL) {
+        int n = snprintf(line, sizeof(line), "drums");
+        for (uint32_t i = 0; i < TILES_MENU_ORDER_DRUMS; i++) {
+            n += snprintf(&line[n], sizeof(line) - (size_t)n, " %u", (unsigned)tiles_menu_order_drums()[i] + 1u);
+        }
+        reply(line);
+        reply_ok();
+        return;
+    }
+    long pad = parse_in(at, 1, (long)TILES_MENU_ORDER_DRUMS);
+    long drum = parse_in(strtok(NULL, " "), 1, (long)TILES_MENU_ORDER_DRUMS);
+    if (pad == 0 || drum == 0) {
+        reply_err(pad == 0 ? "bad-pad" : "bad-drum");
+        return;
+    }
+    uint8_t order[TILES_MENU_ORDER_DRUMS];
+    memcpy(order, tiles_menu_order_drums(), sizeof(order));
+    (void)tiles_menu_order_place_drum(order, (uint8_t)(pad - 1), (uint8_t)(drum - 1));
+    reply_content_result(tiles_content_put_menu(TILES_CONTENT_MENU_DRUMS, order));
+}
+
 /* MENU MODES: the mode menu by pad rows, a mode's name or "-" a pad;
  * MENU SOUNDS: the sound menu by pages, a preset slot (1-96) or "-" a pad.
  * MENU MODES <pad 1-24> <name|->, MENU SOUNDS <position 1-96> <slot|->: put
- * one there (what was there takes its old place); MENU RESET MODES|SOUNDS.
- * Saved before OK (the content store). */
+ * one there (what was there takes its old place); MENU DRUMS likewise for
+ * the drum pads; MENU RESET MODES|SOUNDS|DRUMS. Saved before OK (the
+ * content store). */
 static void handle_menu(void) {
     char *what = strtok(NULL, " ");
     char line[200];
@@ -452,9 +481,16 @@ static void handle_menu(void) {
         } else if (which != NULL && strcmp(which, "SOUNDS") == 0) {
             tiles_menu_order_default_sounds(order);
             reply_content_result(tiles_content_put_menu(TILES_CONTENT_MENU_SOUNDS, order));
+        } else if (which != NULL && strcmp(which, "DRUMS") == 0) {
+            tiles_menu_order_default_drums(order);
+            reply_content_result(tiles_content_put_menu(TILES_CONTENT_MENU_DRUMS, order));
         } else {
             reply_err(which == NULL ? "missing-key" : "unknown-key");
         }
+        return;
+    }
+    if (what != NULL && strcmp(what, "DRUMS") == 0) {
+        handle_menu_drums(strtok(NULL, " "));
         return;
     }
     bool modes = what != NULL && strcmp(what, "MODES") == 0;

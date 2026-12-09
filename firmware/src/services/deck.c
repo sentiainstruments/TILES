@@ -15,6 +15,7 @@
 #include "hall.h"
 #include "haptics.h"
 #include "lighting.h"
+#include "menu_order.h"
 #include "midi_channels.h"
 #include "midi_out.h"
 #include "note_map.h"
@@ -551,6 +552,12 @@ static uint8_t velocity_of(float depth) {
     return (uint8_t)(40.0f + 87.0f * v);
 }
 
+/* The drum on a drum pad (rows 3-4, columns 1-4), by the drum order
+ * (menu_order.h). */
+static uint8_t drum_on(uint8_t r, uint8_t c) {
+    return tiles_menu_order_drum_at((uint8_t)((r - 2u) * 4u + c));
+}
+
 /* In a step edit, the note a pad plays: melodic's layout for a synth
  * track, the drum pads (rows 3-4, columns 1-4) for the drums. */
 static bool edit_note_of(uint8_t pad, uint8_t *note) {
@@ -562,7 +569,7 @@ static bool edit_note_of(uint8_t pad, uint8_t *note) {
     if (r < 2u || c >= 4u) {
         return false;
     }
-    *note = (uint8_t)(TILES_DRUM_FIRST_NOTE + (r - 2u) * 4u + c);
+    *note = (uint8_t)(TILES_DRUM_FIRST_NOTE + drum_on(r, c));
     return true;
 }
 
@@ -695,7 +702,7 @@ static void drums_press(uint8_t r, uint8_t c, uint8_t pad, float depth) {
     if (r < 2u || c >= 4u) {
         return;
     }
-    uint8_t note = (uint8_t)(TILES_DRUM_FIRST_NOTE + (r - 2u) * 4u + c);
+    uint8_t note = (uint8_t)(TILES_DRUM_FIRST_NOTE + drum_on(r, c));
     float v = tiles_expression_apply_curve(TILES_CURVE_VELOCITY, (depth - PRESS_DEPTH) / (900.0f - PRESS_DEPTH));
     uint8_t velocity = (uint8_t)(60.0f + 67.0f * v);
     out_on(TILES_DECK_DRUMS, note, velocity);
@@ -747,7 +754,7 @@ void tiles_deck_mode_handle_input(uint32_t now) {
             uint8_t i = (uint8_t)(pad - 1u);
             bool touched = tiles_touch_is_touched(pad);
             if (touched && !(s_touched & (1u << i)) && s_screen == SCREEN_DRUMS && r >= 2u && c < 4u) {
-                tiles_drum_kit_select((uint8_t)((r - 2u) * 4u + c)); /* a touch selects, before any hit */
+                tiles_drum_kit_select(drum_on(r, c)); /* a touch selects, before any hit */
             }
             s_touched = touched ? s_touched | (1u << i) : s_touched & ~(1u << i);
             float depth = touched ? (float)tiles_hall_get_depth(pad) : 0.0f;
@@ -959,7 +966,7 @@ static void render_drums(float frame[][3]) {
     for (uint8_t r = 2u; r < ROWS; r++) {
         for (uint8_t c = 0; c < 4u; c++) {
             bool down = s_down[board_pad_for_row_col((uint8_t)(r + 1u), (uint8_t)(c + 1u)) - 1u];
-            bool selected = (r - 2u) * 4u + c == tiles_drum_kit_selected();
+            bool selected = drum_on(r, c) == tiles_drum_kit_selected();
             set_px(frame, r, c, selected ? k_selected_rgb : drums_rgb(), down ? 1.0f : selected ? 0.6f : 0.35f);
         }
     }

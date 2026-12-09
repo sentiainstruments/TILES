@@ -6,7 +6,7 @@
  *   u8 type, u8 slot, u16 len, body   (little-endian)
  * Unknown types are kept as-is. Scale body: u16 version, u8 count, count x
  * i8 interval, then name, pack, item (u8 length + bytes). Menu body (the
- * order of the mode menu or the sound menu, services/menu_order.h): u8
+ * order of the mode menu, the sound menu or the drum pads, menu_order.h): u8
  * version, u8 count, count x u8. Every change is saved before it's
  * applied, so "OK" means saved. Tested natively. */
 
@@ -22,6 +22,7 @@
 #define TILES_CONTENT_TYPE_MENU 2u
 #define TILES_CONTENT_MENU_MODES 1u  /* the menu record's slot: the mode menu */
 #define TILES_CONTENT_MENU_SOUNDS 2u /* the sound menu */
+#define TILES_CONTENT_MENU_DRUMS 3u  /* the drum pads */
 
 /* Name, pack and item: 1-16 printable ASCII characters, no spaces (the
  * vendor protocol is space-separated; an app shows '_' as a space if it
@@ -75,8 +76,8 @@ tiles_content_result_t tiles_content_delete_scale(uint8_t slot);
 bool tiles_content_get_scale(uint8_t slot, tiles_content_scale_t *out);
 
 /* Saves then applies a menu's order (TILES_CONTENT_MENU_*): its
- * TILES_MENU_ORDER_PADS or TILES_MENU_ORDER_SOUNDS entries. The default
- * order is kept as no record. */
+ * TILES_MENU_ORDER_PADS, _SOUNDS or _DRUMS entries. The default order is
+ * kept as no record. */
 tiles_content_result_t tiles_content_put_menu(uint8_t menu, const uint8_t *order);
 
 /* Wipes everything, including records of unknown types and a newer-format
