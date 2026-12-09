@@ -1,14 +1,18 @@
 #include "play_state.h"
 
+#include "drum_kit.h"
 #include "log_store.h"
+#include "mode_overrides.h"
 #include "note_map.h"
 
 #include <stddef.h>
 #include <string.h>
 
-/* Record payload, version 1: mode, scale, octave (int8), key. */
-#define PLAY_STATE_VERSION 1u
-#define PLAY_STATE_BYTES 4u
+/* Record payload: mode, scale, octave (int8), key; version 2 adds the
+ * drum kit after them (version 1 records still load). */
+#define PLAY_STATE_VERSION 2u
+#define PLAY_STATE_V1_BYTES 4u
+#define PLAY_STATE_BYTES (PLAY_STATE_V1_BYTES + TILES_DRUM_KIT_BYTES)
 /* First guesses: long enough that stepping through scales or octaves saves
  * once, at the end; a failed write retries a few seconds later. */
 #define PLAY_STATE_QUIET_MS 2000u
@@ -28,9 +32,12 @@ static uint32_t s_saves;
 
 static void snapshot(uint8_t mode, uint8_t *out) {
     out[0] = mode;
-    out[1] = (uint8_t)tiles_note_map_get_scale();
+    /* The global scale and key, not a mode's own (mode_overrides.h). */
+    tiles_setting_value_t v;
+    out[1] = tiles_ov_stashed(TILES_OVF_SCALE_NAME, &v) ? (uint8_t)v.u : (uint8_t)tiles_note_map_get_scale();
     out[2] = (uint8_t)tiles_note_map_get_octave_shift();
-    out[3] = (uint8_t)tiles_note_map_get_key_offset();
+    out[3] = tiles_ov_stashed(TILES_OVF_KEY, &v) ? (uint8_t)v.i : (uint8_t)tiles_note_map_get_key_offset();
+    tiles_drum_kit_save_bytes(&out[PLAY_STATE_V1_BYTES]);
 }
 
 void tiles_play_state_init(const tiles_kv_ops_t *ops, bool crash_recovered) {
@@ -42,11 +49,17 @@ void tiles_play_state_init(const tiles_kv_ops_t *ops, bool crash_recovered) {
     s_saves = 0u;
     memset(s_seen, 0, sizeof(s_seen));
     tiles_log_init(&s_log, ops);
-    uint8_t buf[16];
+    uint8_t buf[64];
+    _Static_assert(sizeof(buf) >= PLAY_STATE_BYTES, "a record fits");
     uint16_t len = 0u, version = 0u;
-    if (!s_storage || !tiles_log_read(&s_log, buf, sizeof(buf), &len, &version) || version != PLAY_STATE_VERSION ||
-        len < PLAY_STATE_BYTES) {
+    if (!s_storage || !tiles_log_read(&s_log, buf, sizeof(buf), &len, &version) ||
+        !((version == 1u && len >= PLAY_STATE_V1_BYTES) || (version == PLAY_STATE_VERSION && len >= PLAY_STATE_BYTES))) {
         return;
+    }
+    if (version == 1u) {
+        tiles_drum_kit_save_bytes(&buf[PLAY_STATE_V1_BYTES]); /* the kit as it is: nothing new to save */
+    } else {
+        tiles_drum_kit_load_bytes(&buf[PLAY_STATE_V1_BYTES]); /* RAM doesn't keep it, even after a crash */
     }
     memcpy(s_saved, buf, PLAY_STATE_BYTES);
     s_have_saved = true;
@@ -69,7 +82,7 @@ bool tiles_play_state_boot_mode(uint8_t *mode) {
     return s_boot_mode_valid;
 }
 
-void tiles_play_state_service(uint32_t now_ms, uint8_t mode, bool clock_running, bool pads_idle) {
+void tiles_play_state_service(uint32_t now_ms, uint8_t mode, bool playing, bool pads_idle) {
     if (!s_storage) {
         return;
     }
@@ -80,9 +93,9 @@ void tiles_play_state_service(uint32_t now_ms, uint8_t mode, bool clock_running,
         s_changed_ms = now_ms;
     }
     if (s_have_saved && memcmp(now_state, s_saved, sizeof(now_state)) == 0) {
-        /* Nothing to save. Idle and stopped: erase the spare sector now, so
-         * saves while playing never need to. */
-        if (!clock_running && pads_idle && s_log.have_newest && !s_log.blank[1u - s_log.newest_slot]) {
+        /* Nothing to save. Stopped, silent and idle: erase the spare sector
+         * now, so saves while playing never need to. */
+        if (!playing && pads_idle && s_log.have_newest && !s_log.blank[1u - s_log.newest_slot]) {
             (void)tiles_log_prepare(&s_log);
         }
         return;
@@ -91,9 +104,9 @@ void tiles_play_state_service(uint32_t now_ms, uint8_t mode, bool clock_running,
         (s_retry_after_ms != 0u && (int32_t)(now_ms - s_retry_after_ms) < 0)) {
         return;
     }
-    tiles_log_result_t r = tiles_log_append(&s_log, now_state, PLAY_STATE_BYTES, PLAY_STATE_VERSION, !clock_running);
+    tiles_log_result_t r = tiles_log_append(&s_log, now_state, PLAY_STATE_BYTES, PLAY_STATE_VERSION, !playing);
     if (r == TILES_LOG_ERR_NEEDS_ERASE) {
-        return; /* saved once the clock stops */
+        return; /* saved once the clock stops and the sound is silent */
     }
     if (r != TILES_LOG_OK) {
         s_retry_after_ms = now_ms + PLAY_STATE_RETRY_MS;

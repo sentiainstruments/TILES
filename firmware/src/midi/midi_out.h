@@ -20,6 +20,11 @@ bool tiles_midi_out_get_parts_separate(void);
 void tiles_midi_out_parts_begin(void);
 void tiles_midi_out_parts_end(void);
 
+/* Sends between drums_begin and drums_end (nestable) are drum hits, on any
+ * channel (Volca mode): TILES's own sound keeps them for its drum track. */
+void tiles_midi_out_drums_begin(void);
+void tiles_midi_out_drums_end(void);
+
 /* Messages between begin and end (nestable) leave USB in one transfer: wrap
  * anything that sounds at once. Nothing goes out until end. */
 void tiles_midi_out_batch_begin(void);
@@ -52,6 +57,12 @@ void tiles_midi_send_note_setup(uint8_t channel);
  * end_held_note() sends a real one (lift speed); else 0. */
 void tiles_midi_note_on(uint8_t channel, uint8_t note, uint8_t velocity);
 void tiles_midi_note_off(uint8_t channel, uint8_t note, uint8_t release_velocity);
+
+/* Told of every note played live (outside parts_begin/end, drums_begin/end,
+ * on the MPE channels 1-9 or the chord channel 12): the Deck's brushes and
+ * takes (services/deck.c). NULL: none. */
+typedef void (*tiles_midi_live_note_hook_t)(bool on, uint8_t channel, uint8_t note, uint8_t velocity);
+void tiles_midi_out_set_live_note_hook(tiles_midi_live_note_hook_t hook);
 
 /* Channel Pressure (0xD0|ch, value): MPE's Z dimension. Not Poly Key
  * Pressure (0xA0), which MPE receivers ignore; under MPE a channel is a

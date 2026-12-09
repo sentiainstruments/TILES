@@ -107,6 +107,9 @@ int main(void) {
     tiles_settings_describe(&TABLE[2], buf, sizeof(buf)); assert(!strcmp(buf, "id=514 key=expression.aftertouch type=uint min=1 max=65535 default=1450"));
     tiles_settings_describe(&TABLE[3], buf, sizeof(buf)); assert(!strcmp(buf, "id=513 key=expression.bend type=float min=0.001 max=1 default=0.065000"));
     tiles_settings_describe(&TABLE[5], buf, sizeof(buf)); assert(!strcmp(buf, "id=770 key=cv.reference_note type=int min=-12 max=127 default=0"));
+    /* a hidden row stays out of SCHEMA (usb_vendor.c skips it) */
+    const tiles_setting_def_t hidden = TILES_SETTING_H(1537, "features.tuning", TILES_SETTING_UINT, {.u = 0}, {.u = 10}, NULL, g_at, s_at);
+    assert(!tiles_settings_in_schema(&hidden) && tiles_settings_in_schema(&TABLE[0]) && tiles_settings_in_schema(&TABLE[8]));
 
     /* reset: one key, then everything */
     assert(tiles_settings_reset("pedal.mode") && m_mode == 0 && m_din == 1);
@@ -200,6 +203,15 @@ int main(void) {
     tiles_settings_set_text("look.natural_pad_percent", "50");
     assert(tiles_settings_persist_save_now() == TILES_KV_OK && g_erases == e + 1);
     boot_registry(); tiles_settings_persist_init(&OPS, idle_fn); assert(m_look_natural == 50);
+
+    /* peek: one saved value straight from flash before anything boots (the
+     * device mode); an id never saved isn't found */
+    uint32_t peeked = 0;
+    assert(tiles_settings_persist_peek(&OPS, 1025, &peeked) && peeked == 50);
+    assert(tiles_settings_persist_peek(&OPS, 256, &peeked) && peeked == 1);
+    assert(!tiles_settings_persist_peek(&OPS, 0x0B00, &peeked));
+    assert(!tiles_settings_persist_peek(NULL, 1025, &peeked));
+    boot_registry(); tiles_settings_persist_init(&OPS, idle_fn); assert(m_look_natural == 50); /* peek left it intact */
 
     /* RESET ALL persists an empty snapshot (defaults win after a reboot) */
     tiles_settings_reset(NULL); assert(tiles_settings_persist_save_now() == TILES_KV_OK);

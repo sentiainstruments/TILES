@@ -17,6 +17,7 @@
 #include "light_effects.h"
 #include "pedal.h"
 #include "bend_core.h"
+#include "response_curve.h"
 #include "diagnostics/capture.h"
 #include "strike_settle.h"
 
@@ -70,6 +71,31 @@ static uint16_t s_depth_to_aftertouch_full_scale = 1450u;
 
 /* A fall rate >= 0 means depth wasn't falling: return the floor. Otherwise
  * map the rate's magnitude linearly onto 1-127. */
+static tiles_curve_t s_curves[TILES_CURVE_COUNT] = {
+    {TILES_CURVE_LINEAR_LOW, TILES_CURVE_LINEAR_HIGH}, {TILES_CURVE_LINEAR_LOW, TILES_CURVE_LINEAR_HIGH},
+    {TILES_CURVE_LINEAR_LOW, TILES_CURVE_LINEAR_HIGH}, {TILES_CURVE_LINEAR_LOW, TILES_CURVE_LINEAR_HIGH},
+    {TILES_CURVE_LINEAR_LOW, TILES_CURVE_LINEAR_HIGH},
+};
+
+void tiles_expression_set_curve_point(uint8_t curve, bool high, float value) {
+    if (curve < TILES_CURVE_COUNT) {
+        float v = value < 0.0f ? 0.0f : value > 1.0f ? 1.0f : value;
+        if (high) {
+            s_curves[curve].high = v;
+        } else {
+            s_curves[curve].low = v;
+        }
+    }
+}
+
+float tiles_expression_get_curve_point(uint8_t curve, bool high) {
+    return curve < TILES_CURVE_COUNT ? (high ? s_curves[curve].high : s_curves[curve].low) : 0.0f;
+}
+
+float tiles_expression_apply_curve(uint8_t curve, float x) {
+    return curve < TILES_CURVE_COUNT ? tiles_curve_apply(&s_curves[curve], x) : x;
+}
+
 static uint8_t release_velocity_from_fall_rate(float fall_rate) {
     if (fall_rate >= 0.0f) {
         return RELEASE_VELOCITY_MIN;
@@ -81,6 +107,7 @@ static uint8_t release_velocity_from_fall_rate(float fall_rate) {
     } else if (t > 1.0f) {
         t = 1.0f;
     }
+    t = tiles_curve_apply(&s_curves[TILES_CURVE_RELEASE], t);
     return (uint8_t)((float)RELEASE_VELOCITY_MIN + t * (float)(RELEASE_VELOCITY_MAX - RELEASE_VELOCITY_MIN));
 }
 
@@ -828,6 +855,7 @@ static uint8_t velocity_from_strike(uint32_t strike_time_ms, float peak_depth) {
     float time_score = time_score_from_strike_time(strike_time_ms);
     float depth_score = depth_score_from_peak(peak_depth);
     float combined = STRIKE_DEPTH_WEIGHT * depth_score + (1.0f - STRIKE_DEPTH_WEIGHT) * time_score;
+    combined = tiles_curve_apply(&s_curves[TILES_CURVE_VELOCITY], combined);
 
     int vel = (int)((float)MIN_VELOCITY + (float)(127u - MIN_VELOCITY) * combined);
     if (vel < (int)MIN_VELOCITY) {
@@ -845,6 +873,11 @@ uint8_t tiles_expression_velocity_from_strike(uint32_t strike_time_ms, float pea
 }
 
 static uint8_t aftertouch_from_depth(uint16_t depth) {
+    const tiles_curve_t *c = &s_curves[TILES_CURVE_AFTERTOUCH];
+    if (!tiles_curve_is_linear(c)) {
+        float x = (float)depth / (float)s_depth_to_aftertouch_full_scale;
+        return (uint8_t)(tiles_curve_apply(c, x) * 127.0f + 0.5f);
+    }
     uint32_t scaled = ((uint32_t)depth * 127u) / s_depth_to_aftertouch_full_scale;
     return (uint8_t)(scaled > 127u ? 127u : scaled);
 }
@@ -1244,7 +1277,7 @@ void tiles_expression_scan(void) {
             tiles_hall_sample_t hs = tiles_hall_get_sample(pad);
             const tiles_bend_config_t bend_cfg = {s_pitch_bend_max_cosine_deviation,
                                                   (float)TILES_MIDI_MPE_PITCH_BEND_RANGE_SEMITONES,
-                                                  &tiles_tune()->bend};
+                                                  &tiles_tune()->bend, &s_curves[TILES_CURVE_BEND]};
             uint16_t bend = 0u;
             if (hs.valid) {
                 bool produced =

@@ -1,0 +1,150 @@
+#include "i2s_out.h"
+
+#include <stddef.h>
+
+#include "board_pins.h"
+
+#if TILES_BOARD_FIRST_EDITION
+
+#include "audio_hot.h"
+#include "i2s_out.pio.h"
+
+#include "hardware/clocks.h"
+#include "hardware/dma.h"
+#include "hardware/gpio.h"
+#include "hardware/pio.h"
+#include "pico/time.h"
+
+#define UNMUTE_AFTER_US 20000u /* zeros on steady clocks before the DAC and amp come on */
+#define BCK_HZ (64u * 48000u)
+#define PIO_CYCLES_A_BIT 15u
+#define HALF_WORDS (2u * TILES_I2S_OUT_HALF_FRAMES)
+
+/* In scratch Y, below core 0's 2 KB stack: main RAM has no room left. */
+static int32_t __scratch_y("i2s_out") s_half[2][HALF_WORDS];
+static PIO s_pio;
+static uint s_sm;
+static int s_dma[2] = {-1, -1};
+static int s_playing = -1; /* the channel last seen busy */
+static bool s_due[2];      /* its half played, not filled again yet */
+static uint32_t s_underruns;
+static uint32_t s_started_us;
+static bool s_unmuted;
+static float s_gain; /* the gain the last half ended on */
+
+bool tiles_i2s_out_start(void) {
+    uint offset;
+    if (!pio_claim_free_sm_and_add_program_for_gpio_range(&tiles_i2s_program, &s_pio, &s_sm, &offset,
+                                                          TILES_GPIO_I2S_DIN,
+                                                          TILES_GPIO_I2S_LRCK - TILES_GPIO_I2S_DIN + 1u, true)) {
+        return false;
+    }
+    s_dma[0] = dma_claim_unused_channel(false);
+    s_dma[1] = dma_claim_unused_channel(false);
+    if (s_dma[0] < 0 || s_dma[1] < 0) {
+        return false;
+    }
+    pio_gpio_init(s_pio, TILES_GPIO_I2S_DIN);
+    pio_gpio_init(s_pio, TILES_GPIO_I2S_BCK);
+    pio_gpio_init(s_pio, TILES_GPIO_I2S_LRCK);
+    pio_sm_set_consecutive_pindirs(s_pio, s_sm, TILES_GPIO_I2S_DIN, 1u, true);
+    pio_sm_set_consecutive_pindirs(s_pio, s_sm, TILES_GPIO_I2S_BCK, 2u, true);
+    pio_sm_config c = tiles_i2s_program_get_default_config(offset);
+    sm_config_set_out_pins(&c, TILES_GPIO_I2S_DIN, 1u);
+    sm_config_set_sideset_pins(&c, TILES_GPIO_I2S_BCK);
+    sm_config_set_out_shift(&c, false, true, 32u);
+    sm_config_set_fifo_join(&c, PIO_FIFO_JOIN_TX);
+    /* An integer divider (5 at 230.4 MHz) keeps BCK free of jitter. */
+    sm_config_set_clkdiv(&c, (float)clock_get_hz(clk_sys) / (float)(BCK_HZ * PIO_CYCLES_A_BIT));
+    pio_sm_init(s_pio, s_sm, offset, &c);
+    pio_sm_exec(s_pio, s_sm, pio_encode_set(pio_x, 30u));
+
+    for (uint32_t h = 0; h < 2u; h++) {
+        for (uint32_t i = 0; i < HALF_WORDS; i++) {
+            s_half[h][i] = 0;
+        }
+        dma_channel_config d = dma_channel_get_default_config((uint)s_dma[h]);
+        channel_config_set_transfer_data_size(&d, DMA_SIZE_32);
+        channel_config_set_read_increment(&d, true);
+        channel_config_set_write_increment(&d, false);
+        channel_config_set_dreq(&d, pio_get_dreq(s_pio, s_sm, true));
+        channel_config_set_chain_to(&d, (uint)s_dma[1u - h]);
+        dma_channel_configure((uint)s_dma[h], &d, &s_pio->txf[s_sm], s_half[h], HALF_WORDS, false);
+    }
+    s_playing = -1;
+    s_due[0] = s_due[1] = false;
+    s_started_us = time_us_32();
+    s_unmuted = false;
+    s_gain = 0.0f;
+    dma_channel_start((uint)s_dma[0]);
+    pio_sm_set_enabled(s_pio, s_sm, true);
+    return true;
+}
+
+int32_t *tiles_i2s_out_due(void) {
+    if (s_dma[0] < 0) {
+        return NULL;
+    }
+    int now = dma_channel_is_busy((uint)s_dma[0]) ? 0 : dma_channel_is_busy((uint)s_dma[1]) ? 1 : -1;
+    if (now >= 0 && now != s_playing) {
+        /* A switch: the other half has just played. */
+        int other = 1 - now;
+        if (s_playing >= 0) {
+            if (s_due[other]) {
+                s_underruns++; /* it played again before it was filled */
+            }
+            s_due[other] = true;
+        }
+        s_playing = now;
+    }
+    for (int h = 0; h < 2; h++) {
+        if (s_due[h] && h != s_playing) {
+            return s_half[h];
+        }
+    }
+    return NULL;
+}
+
+uint32_t tiles_i2s_out_underruns(void) {
+    return s_underruns;
+}
+
+void TILES_AUDIO_HOT(tiles_i2s_out_done)(int32_t *half, float gain) {
+    if (s_dma[0] < 0 || half == NULL) {
+        return;
+    }
+    if (!s_unmuted && time_us_32() - s_started_us >= UNMUTE_AFTER_US) {
+        gpio_put(TILES_GPIO_DAC_XSMT, true);
+        s_unmuted = true;
+    }
+    float to = s_unmuted ? gain : 0.0f;
+    float g = s_gain, step = (to - g) * (1.0f / (float)TILES_I2S_OUT_HALF_FRAMES);
+    for (uint32_t i = 0; i < TILES_I2S_OUT_HALF_FRAMES; i++) {
+        g += step;
+        half[2u * i] = (int32_t)((float)half[2u * i] * g);
+        half[2u * i + 1u] = (int32_t)((float)half[2u * i + 1u] * g);
+    }
+    s_gain = to;
+    int h = half == s_half[0] ? 0 : 1;
+    /* Back to the half's start for when the other channel chains to it. */
+    dma_channel_set_read_addr((uint)s_dma[h], s_half[h], false);
+    s_due[h] = false;
+}
+
+#else
+
+bool tiles_i2s_out_start(void) {
+    return false;
+}
+int32_t *tiles_i2s_out_due(void) {
+    return NULL;
+}
+uint32_t tiles_i2s_out_underruns(void) {
+    return 0u;
+}
+void tiles_i2s_out_done(int32_t *half, float gain) {
+    (void)half;
+    (void)gain;
+}
+
+#endif

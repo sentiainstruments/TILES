@@ -1,5 +1,8 @@
 #include "content.h"
 
+#include "flash_staging.h"
+
+#include "menu_order.h"
 #include "note_map.h"
 
 #include <string.h>
@@ -11,10 +14,16 @@ static bool s_storage;
 static bool s_newer_format;
 
 /* What flash holds (and what's applied). Static, not on the stack: one kv
- * payload is ~4 KB. s_work builds the next version of the blob. */
+ * payload is ~4 KB. work() builds the next version of the blob. */
 static uint8_t s_blob[TILES_KV_MAX_PAYLOAD];
 static uint16_t s_len;
-static uint8_t s_work[TILES_KV_MAX_PAYLOAD];
+_Static_assert(TILES_KV_MAX_PAYLOAD <= TILES_FLASH_STAGING_BYTES, "a blob fits the staging buffer");
+
+/* The next blob, built and written within one call: the shared staging
+ * buffer (storage/flash_staging.h). */
+static uint8_t *work(void) {
+    return tiles_flash_staging();
+}
 
 static void put_u16(uint8_t *p, uint16_t v) {
     p[0] = (uint8_t)(v & 0xFFu);
@@ -137,6 +146,38 @@ static void apply_scales(void) {
     }
 }
 
+/* A menu record's order, if it's intact and valid. */
+static bool menu_record(uint8_t menu, uint8_t *out, uint16_t n) {
+    int32_t pos = find_record(TILES_CONTENT_TYPE_MENU, menu);
+    if (pos < 0 || get_u16(&s_blob[pos + 2]) != 2u + n) {
+        return false;
+    }
+    const uint8_t *body = &s_blob[pos + RECORD_HEADER];
+    if (body[0] != 1u || body[1] != (uint8_t)n) {
+        return false;
+    }
+    memcpy(out, &body[2], n);
+    return true;
+}
+
+/* Pushes both menus' orders into menu_order; no record (or a damaged one):
+ * the default. */
+static void apply_menus(void) {
+    uint8_t modes[TILES_MENU_ORDER_PADS], sounds[TILES_MENU_ORDER_SOUNDS], drums[TILES_MENU_ORDER_DRUMS];
+    if (!menu_record(TILES_CONTENT_MENU_MODES, modes, sizeof(modes)) || !tiles_menu_order_modes_valid(modes)) {
+        tiles_menu_order_default_modes(modes);
+    }
+    if (!menu_record(TILES_CONTENT_MENU_SOUNDS, sounds, sizeof(sounds)) || !tiles_menu_order_sounds_valid(sounds)) {
+        tiles_menu_order_default_sounds(sounds);
+    }
+    if (!menu_record(TILES_CONTENT_MENU_DRUMS, drums, sizeof(drums)) || !tiles_menu_order_drums_valid(drums)) {
+        tiles_menu_order_default_drums(drums);
+    }
+    (void)tiles_menu_order_set_modes(modes);
+    (void)tiles_menu_order_set_sounds(sounds);
+    (void)tiles_menu_order_set_drums(drums);
+}
+
 void tiles_content_init(const tiles_kv_ops_t *ops) {
     s_len = 0u;
     s_newer_format = false;
@@ -154,24 +195,26 @@ void tiles_content_init(const tiles_kv_ops_t *ops) {
         }
     }
     apply_scales();
+    apply_menus();
 }
 
-/* Writes s_work[0..len) as the new store, then makes it current. */
+/* Writes work()[0..len) as the new store, then makes it current. */
 static tiles_content_result_t commit(uint16_t len) {
     if (!s_storage) {
         return TILES_CONTENT_NO_STORAGE;
     }
-    if (tiles_kv_write(&s_kv, s_work, len, TILES_CONTENT_BLOB_VERSION) != TILES_KV_OK) {
+    if (tiles_kv_write(&s_kv, work(), len, TILES_CONTENT_BLOB_VERSION) != TILES_KV_OK) {
         return TILES_CONTENT_SAVE_FAILED;
     }
-    memcpy(s_blob, s_work, len);
+    memcpy(s_blob, work(), len);
     s_len = len;
     s_newer_format = false;
     apply_scales();
+    apply_menus();
     return TILES_CONTENT_OK;
 }
 
-/* Copies every intact record except (type, slot) into s_work; its length. */
+/* Copies every intact record except (type, slot) into work(); its length. */
 static uint16_t copy_without(uint8_t type, uint8_t slot) {
     uint16_t out = 0u;
     uint16_t pos = 0u;
@@ -181,7 +224,7 @@ static uint16_t copy_without(uint8_t type, uint8_t slot) {
             break;
         }
         if (!(s_blob[pos] == type && s_blob[pos + 1u] == slot)) {
-            memcpy(&s_work[out], &s_blob[pos], (size_t)(next - pos));
+            memcpy(&work()[out], &s_blob[pos], (size_t)(next - pos));
             out = (uint16_t)(out + (next - pos));
         }
         pos = next;
@@ -207,13 +250,13 @@ tiles_content_result_t tiles_content_put_scale(const tiles_content_scale_t *scal
         return TILES_CONTENT_NO_STORAGE;
     }
     uint16_t len = copy_without(TILES_CONTENT_TYPE_SCALE, scale->slot);
-    if ((uint32_t)len + RECORD_HEADER + SCALE_BODY_MAX > sizeof(s_work)) {
+    if ((uint32_t)len + RECORD_HEADER + SCALE_BODY_MAX > TILES_KV_MAX_PAYLOAD) {
         return TILES_CONTENT_FULL;
     }
-    uint16_t body = encode_scale(scale, &s_work[len + RECORD_HEADER]);
-    s_work[len] = TILES_CONTENT_TYPE_SCALE;
-    s_work[len + 1u] = scale->slot;
-    put_u16(&s_work[len + 2u], body);
+    uint16_t body = encode_scale(scale, &work()[len + RECORD_HEADER]);
+    work()[len] = TILES_CONTENT_TYPE_SCALE;
+    work()[len + 1u] = scale->slot;
+    put_u16(&work()[len + 2u], body);
     return commit((uint16_t)(len + RECORD_HEADER + body));
 }
 
@@ -236,6 +279,54 @@ bool tiles_content_get_scale(uint8_t slot, tiles_content_scale_t *out) {
         return false;
     }
     return decode_scale(slot, &s_blob[pos + RECORD_HEADER], get_u16(&s_blob[pos + 2]), out);
+}
+
+tiles_content_result_t tiles_content_put_menu(uint8_t menu, const uint8_t *order) {
+    uint16_t n = menu == TILES_CONTENT_MENU_MODES    ? TILES_MENU_ORDER_PADS
+                 : menu == TILES_CONTENT_MENU_SOUNDS ? TILES_MENU_ORDER_SOUNDS
+                 : menu == TILES_CONTENT_MENU_DRUMS  ? TILES_MENU_ORDER_DRUMS
+                                                     : 0u;
+    if (n == 0u) {
+        return TILES_CONTENT_BAD_SLOT;
+    }
+    bool valid = order != NULL && (menu == TILES_CONTENT_MENU_MODES    ? tiles_menu_order_modes_valid(order)
+                                   : menu == TILES_CONTENT_MENU_SOUNDS ? tiles_menu_order_sounds_valid(order)
+                                                                       : tiles_menu_order_drums_valid(order));
+    if (!valid) {
+        return TILES_CONTENT_BAD_ORDER;
+    }
+    if (s_newer_format) {
+        return TILES_CONTENT_NEWER_FORMAT;
+    }
+    if (!s_storage) {
+        return TILES_CONTENT_NO_STORAGE;
+    }
+    uint8_t standard[TILES_MENU_ORDER_SOUNDS];
+    if (menu == TILES_CONTENT_MENU_MODES) {
+        tiles_menu_order_default_modes(standard);
+    } else if (menu == TILES_CONTENT_MENU_SOUNDS) {
+        tiles_menu_order_default_sounds(standard);
+    } else {
+        tiles_menu_order_default_drums(standard);
+    }
+    uint16_t len = copy_without(TILES_CONTENT_TYPE_MENU, menu);
+    if (memcmp(order, standard, n) == 0) {
+        if (find_record(TILES_CONTENT_TYPE_MENU, menu) < 0) {
+            return TILES_CONTENT_OK; /* already the default: no flash write */
+        }
+        return commit(len);
+    }
+    if ((uint32_t)len + RECORD_HEADER + 2u + n > TILES_KV_MAX_PAYLOAD) {
+        return TILES_CONTENT_FULL;
+    }
+    uint8_t *w = work();
+    w[len] = TILES_CONTENT_TYPE_MENU;
+    w[len + 1u] = menu;
+    put_u16(&w[len + 2u], (uint16_t)(2u + n));
+    w[len + RECORD_HEADER] = 1u;
+    w[len + RECORD_HEADER + 1u] = (uint8_t)n;
+    memcpy(&w[len + RECORD_HEADER + 2u], order, n);
+    return commit((uint16_t)(len + RECORD_HEADER + 2u + n));
 }
 
 tiles_content_result_t tiles_content_clear(void) {

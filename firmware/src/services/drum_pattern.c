@@ -1,5 +1,7 @@
 #include "drum_pattern.h"
 
+#include "menu_order.h"
+
 #include <string.h>
 
 #define GRID_COLS 6u
@@ -24,9 +26,11 @@ bool tiles_drum_step_for_pad(uint8_t pad, uint8_t *out_step) {
     return true;
 }
 
+/* A drum's pad: its place in the drum order (menu_order.h), two a row on
+ * the right. */
 uint8_t tiles_drum_pad_for_voice(uint8_t voice) {
-    voice = (uint8_t)(voice % TILES_DRUM_VOICES);
-    return (uint8_t)((voice / 2u) * GRID_COLS + STEP_COLS + voice % 2u + 1u);
+    uint8_t at = tiles_menu_order_drum_pad((uint8_t)(voice % TILES_DRUM_VOICES));
+    return (uint8_t)((at / 2u) * GRID_COLS + STEP_COLS + at % 2u + 1u);
 }
 
 bool tiles_drum_voice_for_pad(uint8_t pad, uint8_t *out_voice) {
@@ -37,7 +41,7 @@ bool tiles_drum_voice_for_pad(uint8_t pad, uint8_t *out_voice) {
     if (col < STEP_COLS) {
         return false;
     }
-    *out_voice = (uint8_t)(row * 2u + (col - STEP_COLS));
+    *out_voice = tiles_menu_order_drum_at((uint8_t)(row * 2u + (col - STEP_COLS)));
     return true;
 }
 

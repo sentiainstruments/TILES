@@ -208,6 +208,10 @@ void tiles_octave_control_scan(void) {
         s_prev_minus_pressed = minus_pressed;
         s_prev_plus_pressed = plus_pressed;
         s_combo_was_held = minus_pressed && plus_pressed;
+        /* A press while another module owned the keys doesn't step the
+         * octave when it lifts after they're given back. */
+        s_minus_became_combo |= minus_pressed;
+        s_plus_became_combo |= plus_pressed;
         return;
     }
 
@@ -274,7 +278,12 @@ void tiles_octave_control_scan(void) {
     }
 }
 
+/* The pulses move at ~30 Hz: each step is an I2C write (~0.1 ms), which a
+ * pass-by-pass pulse paid nearly every pass. */
+#define OCTAVE_LED_STEP_MS 33u
+
 void tiles_octave_control_led_levels(uint32_t now_ms, float *minus_level, float *plus_level) {
+    now_ms = now_ms / OCTAVE_LED_STEP_MS * OCTAVE_LED_STEP_MS;
     *minus_level = 0.0f;
     *plus_level = 0.0f;
     if (s_transpose_mode) {

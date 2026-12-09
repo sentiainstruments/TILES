@@ -173,7 +173,7 @@ static void replay_row(const row_t *r, long row_number) {
         double dt = s_last_t ? (double)(r->t - s_last_t) : 0.0;
         for (int m = 0; m < MODES; m++) {
             lane_t *l = &s_lanes[m];
-            l->produced = tiles_bend_step(&l->b, &(tiles_bend_config_t){s_sensitivity, 12.0f, &tiles_tune()->bend},
+            l->produced = tiles_bend_step(&l->b, &(tiles_bend_config_t){s_sensitivity, 12.0f, &tiles_tune()->bend, NULL},
                                           (int16_t)r->x,
                                           (int16_t)r->y, (int16_t)r->z, r->sdepth, (uint32_t)r->t, &l->bend);
             if (!l->produced) {

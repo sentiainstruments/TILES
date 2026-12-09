@@ -56,8 +56,10 @@ bool tiles_lighting_get_custom_pads_enabled(void);
 void tiles_lighting_set_pad_color(uint8_t logical_pad, uint32_t rgb_or_none);
 uint32_t tiles_lighting_get_pad_color(uint8_t logical_pad);
 
-/* Rewrites pads round-robin through the mux sequence, plus pads that just
- * changed. Every main-loop pass. */
+/* Writes pads that just changed, then round-robin the first of the next
+ * few whose pixel changed (each is rewritten at least once a second, so a
+ * glitched pixel heals). At most a pad write or so a pass (~0.3 ms each).
+ * Every main-loop pass. */
 void tiles_lighting_service(void);
 
 /* ---- Standby / takeover hooks ---------------------------------------------
@@ -76,6 +78,10 @@ void tiles_lighting_set_grid_effects(bool on);
  * sets it on every mode change). Modes that draw through standby set their
  * own, the same colour. */
 void tiles_lighting_set_mode_underglow(float r, float g, float b);
+
+/* The First Edition's shift light, the chain's fifth pixel (8-bit, as
+ * shown; written when it changes); nothing on Rev A0. */
+void tiles_lighting_set_shift_light(uint8_t r, uint8_t g, uint8_t b);
 
 /* Sets a pad's color, each channel 0.0-1.0 scaled by the ceiling. No idle
  * floor: {0,0,0} is black. No-op unless standby is active. */
@@ -114,6 +120,22 @@ void tiles_lighting_set_standby_underglow_rgb(uint8_t pixel_index, float r, floa
  * the brightest nearby light over a dim floor, fading over ~120 ms, sent
  * at most every 16 ms. `rgb[0]` = pad 1. Every scan, in standby. */
 void tiles_lighting_set_standby_underglow_from_pads(const float rgb[][3], float base_r, float base_g, float base_b);
+
+/* Show takeover (show_link.c): while active the pads show the show's
+ * colours and the underglow its strobe, over every mode, menu and standby
+ * screen (the crash indicator still shows). Off: everything as it was. */
+void tiles_lighting_set_show_active(bool active);
+void tiles_lighting_set_show_pad_rgb(uint8_t logical_pad, float r, float g, float b);
+void tiles_lighting_set_show_underglow_rgb(float r, float g, float b); /* all four, written now */
+
+/* The screens' preview (op_mode.c, shift + encoder): while active the pads
+ * show its colours over every mode, menu and standby screen, below the
+ * show. Off: the pads come back as they were. */
+void tiles_lighting_set_preview_active(bool active);
+void tiles_lighting_set_preview_pad_rgb(uint8_t logical_pad, float r, float g, float b);
+
+/* Select's cursor: the underglow blinks, whoever draws it. */
+void tiles_lighting_set_underglow_blink(bool on);
 
 /* Bench test (TEST LEDS): everything white at percent of full scale, not
  * the ceiling, for measuring current. 0 ends it. */

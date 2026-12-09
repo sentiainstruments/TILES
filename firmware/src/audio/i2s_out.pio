@@ -1,0 +1,20 @@
+; I2S to the PCM5102A: 32-bit slots, left first, MSB first. Side-set bit 0
+; is BCK, bit 1 LRCK (BCK's GPIO + 1). Each bit is an out with BCK low and
+; an instruction with BCK high; LRCK changes with a word's last bit, one
+; bit before the next word (I2S). 15 PIO cycles a bit: clock divider 5 at
+; 230.4 MHz gives BCK 3.072 MHz (64 a frame at 48 kHz). X starts at 30.
+
+.program tiles_i2s
+.side_set 2
+.wrap_target
+left_bits:
+    out pins, 1        side 0b00 [6]
+    jmp x-- left_bits       side 0b01 [7]
+    out pins, 1        side 0b10 [6]
+    set x, 30          side 0b11 [7]
+right_bits:
+    out pins, 1        side 0b10 [6]
+    jmp x-- right_bits      side 0b11 [7]
+    out pins, 1        side 0b00 [6]
+    set x, 30          side 0b01 [7]
+.wrap
