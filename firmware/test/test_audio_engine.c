@@ -396,6 +396,53 @@ static void test_bank_voice(void) {
     CHECK(!tiles_audio_engine_sound_load(1u, TILES_PRESET_SLOTS), "a slot past the last loaded");
 }
 
+/* Trying wavetables on: track 2's sound reads another one (built, then
+ * switched to) and plays it, keeping its name; its own is current; a
+ * number no wavetable has and an FM sound refuse; choosing the slot again
+ * brings the stored sound back. */
+static void test_try_wavetable(void) {
+    reset();
+    tiles_audio_engine_set_patch(1u, 6u); /* pluck: a wavetable sound */
+    int own = tiles_audio_engine_track_wavetable(1u);
+    CHECK(own >= 0, "pluck reads no wavetable");
+    CHECK(tiles_audio_engine_sound_wavetable(1u, (uint8_t)own) == TILES_SOUND_CURRENT, "its own wavetable isn't current");
+    tiles_sound_load_t r = tiles_audio_engine_sound_wavetable(1u, TILES_WT_BANK_FOLD);
+    CHECK(r == TILES_SOUND_READY || r == TILES_SOUND_BUILDING, "fold refused (%d)", (int)r);
+    for (uint32_t k = 0; r == TILES_SOUND_BUILDING && k < 400u && !(tiles_audio_engine_service(2000u) & 2u); k++) {
+    }
+    tiles_audio_engine_sound_use(1u);
+    CHECK(tiles_audio_engine_track_wavetable(1u) == (int)TILES_WT_BANK_FOLD &&
+              tiles_audio_engine_patch(1u) == TILES_AUDIO_PATCH_BANK && strcmp(tiles_audio_engine_track_name(1u), "pluck") == 0,
+          "track 2 reads %d as '%s' (slot %u)", tiles_audio_engine_track_wavetable(1u), tiles_audio_engine_track_name(1u),
+          (unsigned)tiles_audio_engine_patch(1u));
+    tiles_audio_engine_midi((uint8_t)(0x90u | MELODIC), 57u, 100u);
+    render(SECOND / 4u);
+    double level = rms(SECOND / 4u);
+    CHECK(level > 0.005, "pluck on fold is silent (%.4f RMS)", level);
+    tiles_audio_engine_midi((uint8_t)(0x80u | MELODIC), 57u, 0u);
+    render(SECOND / 2u); /* rung out: a voice still sounding keeps its wavetable in RAM */
+    CHECK(tiles_audio_engine_sound_wavetable(1u, TILES_WT_BANK_COUNT) == TILES_SOUND_REFUSED, "a number no wavetable has");
+    /* RAM holds classic and three more: tracks 1, 3, 4 on three others leave track 2's fourth no room. */
+    static const uint8_t k_track[4] = {1u, 0u, 2u, 3u};
+    static const uint8_t k_bank[4] = {TILES_WT_BANK_CLASSIC, TILES_WT_BANK_GROWL, TILES_WT_BANK_BITS, TILES_WT_BANK_ORGAN};
+    for (uint32_t i = 0; i < 4u; i++) {
+        tiles_sound_load_t q = tiles_audio_engine_sound_wavetable(k_track[i], k_bank[i]);
+        CHECK(q != TILES_SOUND_REFUSED && q != TILES_SOUND_FULL, "track %u refused wavetable %u", k_track[i] + 1u, k_bank[i]);
+        for (uint32_t k = 0; q == TILES_SOUND_BUILDING && k < 400u && !(tiles_audio_engine_service(2000u) & (1u << k_track[i])); k++) {
+        }
+        tiles_audio_engine_sound_use(k_track[i]);
+    }
+    CHECK(tiles_audio_engine_sound_wavetable(1u, TILES_WT_BANK_SWEEP) == TILES_SOUND_FULL,
+          "a fourth wavetable found room (tracks read %d %d %d %d)", tiles_audio_engine_track_wavetable(0u),
+          tiles_audio_engine_track_wavetable(1u), tiles_audio_engine_track_wavetable(2u), tiles_audio_engine_track_wavetable(3u));
+    tiles_audio_engine_set_patch(1u, 20u); /* chime: FM */
+    CHECK(tiles_audio_engine_track_wavetable(1u) == -1 &&
+              tiles_audio_engine_sound_wavetable(1u, TILES_WT_BANK_GLASS) == TILES_SOUND_REFUSED,
+          "an FM sound took a wavetable");
+    tiles_audio_engine_set_patch(1u, 6u);
+    CHECK(tiles_audio_engine_patch(1u) == 6u && tiles_audio_engine_track_wavetable(1u) == own, "the stored pluck isn't back");
+}
+
 /* A wide unison note that doesn't fit starts thinner before anything is
  * taken: three supersaw voices at 400 fill 1,200 of 1,447; the fourth
  * fits with 3 copies (60 %), the fifth doesn't and takes a voice. */
@@ -430,6 +477,7 @@ static void test_thinning(void) {
 
 int main(void) {
     test_bank_voice();
+    test_try_wavetable();
     test_thinning();
     test_silence_and_format();
     test_pitch_and_bend();

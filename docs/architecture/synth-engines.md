@@ -430,6 +430,23 @@ Unit 2, 2026-11-23: a pad held on track 3 while track 1 swapped through
 all six new banks (7 builds): no gap, no click, no underrun. A fifth slot
 (38 KB) would make every combination of four tracks fit.
 
+**Choosing wavetables from the computer** (2026-12-09, for the companion
+app's selector; `shared/protocol/README.md`, "Wavetables"):
+`WAVETABLE BANKS` lists every bank a sound can name, factory and
+imported, with its number and name; `WAVETABLE GET` reads an imported
+one back (to draw it); `SYNTH WAVETABLE <track> <bank>` gives the
+track's sound that bank now, in RAM only (`tiles_audio_engine_sound_wavetable()`:
+the sound copied with the new bank, loaded the way a preset is), until
+the track's sound changes; saving it is a `PRESET PUT` with byte 14.
+When the other tracks hold every slot it answers `ERR full` (the engine's
+`TILES_SOUND_FULL`), apart from `ERR busy` (the last change still
+switching). Unit 4, 2026-12-09, eight imported tables: all 19 banks in
+turn on a held chord, a bank in RAM read within ~0.1 s of the command, a
+new one ~0.27 s (round trips included); forty switches back to back all
+taken; four tracks on four new banks: the fourth `ERR full`; deleting the
+bank a track reads: it plays classic. No underrun, no shed voice, no
+fault; the main loop's longest pass 4.1 ms while building (1.9 without).
+
 ## Granular (built 2026-11-21)
 
 A cloud of short grains a note (`firmware/src/audio/grain_voice.c`,

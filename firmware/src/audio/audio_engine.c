@@ -649,6 +649,40 @@ TILES_AUDIO_COLD static tiles_sound_t *free_sound(uint8_t track) {
     return &s_sound[track][s_sound_next[track]];
 }
 
+TILES_AUDIO_COLD static tiles_sound_load_t place_loaded(uint8_t track, const tiles_sound_t *s);
+
+/* The sound the track plays now, whole. */
+static const tiles_sound_t *sound_now(uint8_t track) {
+    for (uint32_t k = 0; k < 2u; k++) {
+        if (&s_sound[track][k].patch == s_track_sound[track]) {
+            return &s_sound[track][k];
+        }
+    }
+    return NULL;
+}
+
+TILES_AUDIO_COLD tiles_sound_load_t tiles_audio_engine_sound_wavetable(uint8_t track, uint8_t bank) {
+    tiles_sound_t *s = free_sound(track);
+    const tiles_sound_t *now = track < TILES_AUDIO_TRACKS ? sound_now(track) : NULL;
+    if (s == NULL || now == NULL || !tiles_wt_bank_id_valid(bank) || sound_bank(&now->patch) < 0) {
+        return TILES_SOUND_REFUSED;
+    }
+    s_sound_waiting[track] = false;
+    if (now->patch.bank == bank) {
+        return TILES_SOUND_CURRENT;
+    }
+    *s = *now;
+    tiles_sound_fix(s);
+    s->patch.bank = bank;
+    s_sound_slot[track] = TILES_AUDIO_PATCH_BANK; /* no longer the stored slot: choosing it again brings it back */
+    return place_loaded(track, s);
+}
+
+TILES_AUDIO_COLD int tiles_audio_engine_track_wavetable(uint8_t track) {
+    const synth_patch_t *p = track < TILES_AUDIO_TRACKS ? s_track_sound[track] : NULL;
+    return sound_bank(p) < 0 ? -1 : (int)p->bank;
+}
+
 TILES_AUDIO_COLD tiles_sound_load_t tiles_audio_engine_sound_load(uint8_t track, uint8_t slot) {
     tiles_sound_t *s = free_sound(track);
     if (s == NULL) {
@@ -662,6 +696,13 @@ TILES_AUDIO_COLD tiles_sound_load_t tiles_audio_engine_sound_load(uint8_t track,
         return TILES_SOUND_REFUSED;
     }
     s_sound_slot[track] = slot;
+    return place_loaded(track, s);
+}
+
+/* The track's loaded sound on its way in: switch now if its bank is in
+ * RAM, wait while it's built, or refuse when the other tracks hold every
+ * slot. */
+TILES_AUDIO_COLD static tiles_sound_load_t place_loaded(uint8_t track, const tiles_sound_t *s) {
     int32_t b = sound_bank(&s->patch);
     slot_touch(b);
     if (resident(b)) {
@@ -670,7 +711,7 @@ TILES_AUDIO_COLD tiles_sound_load_t tiles_audio_engine_sound_load(uint8_t track,
     }
     uint32_t rest = wanted((int32_t)track) | (1u << b);
     if (others(rest) >= TILES_AUDIO_WT_SLOTS) {
-        return TILES_SOUND_REFUSED; /* the other tracks hold every slot */
+        return TILES_SOUND_FULL;
     }
     if (others(rest | bank_bit(s_track_sound[track])) < TILES_AUDIO_WT_SLOTS) {
         s_sound_waiting[track] = true; /* the old sound plays on until the bank is built */

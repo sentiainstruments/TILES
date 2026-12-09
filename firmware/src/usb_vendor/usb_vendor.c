@@ -58,6 +58,9 @@
 #include <string.h>
 
 #define USB_VENDOR_LINE_MAX 128u
+/* A streamed listing row: SCHEMA's mode.<mode>.scale.name rows, every scale
+ * named, run ~375 characters. */
+#define USB_VENDOR_ROW_MAX 512u
 
 /* Replies are queued here and drained into the 64-byte TinyUSB FIFO as it
  * has room (pump_out()); the next command is read only once the previous
@@ -124,6 +127,7 @@ typedef enum {
     LISTING_HALL,
     LISTING_PATHS,
     LISTING_TUNE,
+    LISTING_WAVETABLE,
 } listing_t;
 static listing_t s_listing;
 static size_t s_listing_next;
@@ -132,6 +136,7 @@ static size_t s_listing_next;
 static uint32_t s_listing_end;
 static bool s_listing_live;
 static bool s_listing_header;
+static uint8_t s_listing_wt; /* WAVETABLE GET's slot, 0-7 */
 
 /* CAPTURE READ <from> sends at most this many rows; the host asks again. */
 #define CAPTURE_READ_MAX_ROWS 300u
@@ -367,23 +372,43 @@ static bool listing_row(char *text, size_t cap) {
     }
     case LISTING_TUNE:
         return tiles_tune_describe((uint16_t)s_listing_next++, text, cap);
+    case LISTING_WAVETABLE: {
+        /* bytes=<n>, then hex lines of 48 bytes, as PRESET GET. */
+        if (s_listing_header) {
+            s_listing_header = false;
+            snprintf(text, cap, "bytes=%u", (unsigned)TILES_WT_STORE_BYTES);
+            return true;
+        }
+        uint8_t raw[48];
+        uint32_t at = (uint32_t)s_listing_next, n = TILES_WT_STORE_BYTES - at < sizeof(raw) ? TILES_WT_STORE_BYTES - at : sizeof(raw);
+        if (at >= TILES_WT_STORE_BYTES || cap < 2u * sizeof(raw) + 1u || !tiles_wt_store_read(s_listing_wt, at, raw, n)) {
+            return false;
+        }
+        for (uint32_t i = 0; i < n; i++) {
+            snprintf(&text[2u * i], 3, "%02x", raw[i]);
+        }
+        s_listing_next += n;
+        return true;
+    }
     case LISTING_NONE:
     default:
         return false;
     }
 }
 
-/* Adds listing rows while there's room for another full line, then "OK"
- * when the listing runs out. */
+/* Adds listing rows while there's room for another full row, then "OK"
+ * when the listing runs out. Rows are written straight into s_out: no row
+ * buffer that long in RAM. */
 static void fill_listing(void) {
-    char text[USB_VENDOR_LINE_MAX];
-    while (s_listing != LISTING_NONE && sizeof(s_out) - s_out_len > USB_VENDOR_LINE_MAX + sizeof(s_tag) + 4u) {
-        if (listing_row(text, sizeof(text))) {
-            reply(text);
-        } else {
-            reply_ok();
+    while (s_listing != LISTING_NONE && sizeof(s_out) - s_out_len > USB_VENDOR_ROW_MAX + sizeof(s_tag) + 4u) {
+        out_append(s_tag);
+        char *row = &s_out[s_out_len];
+        if (!listing_row(row, USB_VENDOR_ROW_MAX)) {
+            strcpy(row, "OK");
             s_listing = LISTING_NONE;
         }
+        s_out_len += strlen(row);
+        out_append("\n");
     }
 }
 
@@ -735,12 +760,47 @@ static void handle_sample(void) {
     reply(text);
 }
 
-/* WAVETABLE LIST | PUT <slot> <crc32 hex> <name>, then 16,384 raw bytes
- * (8 frames of 1024 samples, 16-bit LE; replies OK <bytes>, then OK or
- * ERR) | DELETE <slot>. Slot n plays as wavetable bank 15 + n. */
+/* WAVETABLE LIST | BANKS: every wavetable a sound can read, factory and
+ * imported | GET <slot>: an imported one's bytes | PUT <slot> <crc32 hex>
+ * <name>, then 16,384 raw bytes (8 frames of 1024 samples, 16-bit LE;
+ * replies OK <bytes>, then OK or ERR) | DELETE <slot>. Slot n plays as
+ * wavetable bank 15 + n. */
 static void handle_wavetable(void) {
     char *what = strtok(NULL, " ");
     char text[USB_VENDOR_LINE_MAX];
+    if (what != NULL && strcmp(what, "BANKS") == 0) {
+        for (uint32_t bank = 0; bank < TILES_WT_BANK_COUNT; bank++) {
+            snprintf(text, sizeof(text), "%u %s factory", (unsigned)bank, tiles_wt_bank_name(bank));
+            reply(text);
+        }
+        for (uint8_t slot = 0; slot < TILES_WT_STORE_SLOTS; slot++) {
+            tiles_sample_info_t info;
+            unsigned bank = TILES_WT_USER_FIRST + slot;
+            if (tiles_wt_store_info(slot, &info)) {
+                snprintf(text, sizeof(text), "%u %s imported", bank, info.name);
+            } else {
+                snprintf(text, sizeof(text), "%u empty", bank);
+            }
+            reply(text);
+        }
+        reply_ok();
+        return;
+    }
+    if (what != NULL && strcmp(what, "GET") == 0) {
+        char *arg = strtok(NULL, " ");
+        int slot = arg != NULL ? atoi(arg) : 0;
+        tiles_sample_info_t info;
+        if (slot < 1 || slot > (int)TILES_WT_STORE_SLOTS) {
+            reply_err("slot-1-8");
+        } else if (!tiles_wt_store_info((uint8_t)(slot - 1), &info)) {
+            reply_err("empty");
+        } else {
+            s_listing_wt = (uint8_t)(slot - 1);
+            s_listing_header = true;
+            start_listing(LISTING_WAVETABLE);
+        }
+        return;
+    }
     if (what != NULL && strcmp(what, "LIST") == 0) {
         for (uint8_t slot = 0; slot < TILES_WT_STORE_SLOTS; slot++) {
             tiles_sample_info_t info;
@@ -1070,9 +1130,61 @@ static void handle_preset(void) {
     reply(text);
 }
 
+/* SYNTH WAVETABLE: each track's wavetable (`track <t> <bank>`, `-` for an
+ * FM, bowed or tape sound) | WAVETABLE <track 1-4> <bank>: the track's
+ * sound reads that wavetable now, in RAM only, until its sound changes. */
+static void handle_synth_wavetable(void) {
+    char *track_arg = strtok(NULL, " ");
+    char *bank_arg = strtok(NULL, " ");
+    char text[USB_VENDOR_LINE_MAX];
+    if (track_arg == NULL) {
+        for (uint8_t t = 0; t < TILES_AUDIO_TRACKS; t++) {
+            int bank = tiles_audio_engine_track_wavetable(t);
+            if (bank < 0) {
+                snprintf(text, sizeof(text), "track %u -", (unsigned)t + 1u);
+            } else {
+                snprintf(text, sizeof(text), "track %u %d", (unsigned)t + 1u, bank);
+            }
+            reply(text);
+        }
+        reply_ok();
+        return;
+    }
+    int track = atoi(track_arg);
+    if (track < 1 || track > (int)TILES_AUDIO_TRACKS || bank_arg == NULL) {
+        reply_err("track-1-4");
+        return;
+    }
+    int bank = atoi(bank_arg);
+    if (bank_arg[0] < '0' || bank_arg[0] > '9' || !tiles_wt_bank_id_valid((uint32_t)bank)) {
+        reply_err("unknown-wavetable");
+        return;
+    }
+    if (tiles_audio_engine_track_wavetable((uint8_t)(track - 1)) < 0) {
+        reply_err("no-wavetable"); /* an FM, bowed or tape sound */
+        return;
+    }
+    switch (tiles_usb_audio_set_wavetable((uint8_t)(track - 1), (uint8_t)bank)) {
+    case TILES_SOUND_READY:
+    case TILES_SOUND_CURRENT:
+        reply_ok();
+        return;
+    case TILES_SOUND_BUILDING:
+        reply("OK building");
+        return;
+    case TILES_SOUND_FULL:
+        reply_err("full"); /* the other tracks' sounds hold every wavetable slot */
+        return;
+    default:
+        reply_err("busy"); /* the track's last change still switching */
+        return;
+    }
+}
+
 /* SYNTH LIST (the sounds, then each track's) | PATCH <track 1-4>
  * <number|name> | MIDI <status hex> <data1> <data2>: a message to the
- * engine only (not sent out), to play it from the computer | FX (above) |
+ * engine only (not sent out), to play it from the computer | WAVETABLE,
+ * FX (above) |
  * BENCH: each sound's cycles per sample for one voice | BANK, VOICE
  * (above). Standalone mode only. */
 static void handle_synth(void) {
@@ -1124,6 +1236,10 @@ static void handle_synth(void) {
             return;
         }
         tiles_usb_audio_set_patch((uint8_t)(track - 1), (uint8_t)patch) ? reply_ok() : reply_err("busy");
+        return;
+    }
+    if (what != NULL && strcmp(what, "WAVETABLE") == 0) {
+        handle_synth_wavetable();
         return;
     }
     if (what != NULL && strcmp(what, "FX") == 0) {
