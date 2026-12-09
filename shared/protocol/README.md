@@ -60,7 +60,10 @@ MENU MODES <pad> <name|->\n  put a mode on pad 1-24 (what was there takes its ol
 MENU SOUNDS\n             the sound menu: 4 lines `page <p>` of 24 pads, a preset slot 1-96 or `-`, then OK
 MENU SOUNDS <position> <slot|->\n  put slot 1-96 at position 1-96 (page by page, row by row; what was
                           there takes its old place), or `-`: OK (saved), or ERR bad-position / bad-slot
-MENU RESET <MODES|SOUNDS>\n  that menu back to how TILES ships: OK
+MENU DRUMS\n              the drum pads in reading order, a drum 1-8 each, one line `drums ...`, then OK
+MENU DRUMS <pad 1-8> <drum 1-8>\n  put a drum on a drum pad (swapped with what was there): OK (saved),
+                          or ERR bad-pad / bad-drum
+MENU RESET <MODES|SOUNDS|DRUMS>\n  that one back to how TILES ships: OK
 SAMPLE LIST\n             the drum sampler's 8 slots, one line each, then OK (see "Drum samples")
 SAMPLE BEGIN <slot> <channels> <frames> <crc32> <name>\n
                           load a slot: OK <bytes>, then the audio as raw bytes, then OK / ERR
@@ -536,7 +539,7 @@ MIRROR,<mode>,<view>,<octave>,<key>,<scale>,<touched>,<notes>,<quarter>,<roles>
 
 ### Menus
 
-The mode menu and the sound menu hold their modes and sounds in an order
+The mode menu, the sound menu and the drum pads hold their modes, sounds and drums in an order
 the app can change, so nothing is tied to a pad: a mode is its name, a
 sound its preset slot, and the menus' order says where each sits. Pads are
 numbered 1-24 from the top left, row by row; the sound menu's positions
@@ -570,10 +573,25 @@ MENU SOUNDS 1 44
 OK
 ```
 
-A sound keeps its own colour and preview note wherever it sits. Both
-orders are saved in the content store before OK (`menu modes` / `menu
-sounds` in `CONTENT LIST`; the order TILES ships with is kept as no
-record); `CONTENT CLEAR` puts both back.
+A sound keeps its own colour and preview note wherever it sits.
+
+The drum pads work the same way: drum 1-8 is a sampler slot, a drum
+machine model and a Drum Rack note, wherever it sits. Every drum is always
+on a pad (a move is a swap). One order serves both drum pad areas, each
+read in reading order: drum mode's two columns on the right (2 a row) and
+the Deck's drum pads (rows 3-4, columns 1-4, 4 a row).
+
+```
+MENU DRUMS
+drums 1 2 3 4 5 6 7 8
+OK
+MENU DRUMS 1 4
+OK
+```
+
+Every order is saved in the content store before OK (`menu modes`, `menu
+sounds`, `menu drums` in `CONTENT LIST`; the order TILES ships with is kept
+as no record); `CONTENT CLEAR` puts them all back.
 
 ### Wavetables
 
