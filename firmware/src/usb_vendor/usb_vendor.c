@@ -58,6 +58,9 @@
 #include <string.h>
 
 #define USB_VENDOR_LINE_MAX 128u
+/* A streamed listing row: SCHEMA's mode.<mode>.scale.name rows, every scale
+ * named, run ~375 characters. */
+#define USB_VENDOR_ROW_MAX 512u
 
 /* Replies are queued here and drained into the 64-byte TinyUSB FIFO as it
  * has room (pump_out()); the next command is read only once the previous
@@ -393,17 +396,19 @@ static bool listing_row(char *text, size_t cap) {
     }
 }
 
-/* Adds listing rows while there's room for another full line, then "OK"
- * when the listing runs out. */
+/* Adds listing rows while there's room for another full row, then "OK"
+ * when the listing runs out. Rows are written straight into s_out: no row
+ * buffer that long in RAM. */
 static void fill_listing(void) {
-    char text[USB_VENDOR_LINE_MAX];
-    while (s_listing != LISTING_NONE && sizeof(s_out) - s_out_len > USB_VENDOR_LINE_MAX + sizeof(s_tag) + 4u) {
-        if (listing_row(text, sizeof(text))) {
-            reply(text);
-        } else {
-            reply_ok();
+    while (s_listing != LISTING_NONE && sizeof(s_out) - s_out_len > USB_VENDOR_ROW_MAX + sizeof(s_tag) + 4u) {
+        out_append(s_tag);
+        char *row = &s_out[s_out_len];
+        if (!listing_row(row, USB_VENDOR_ROW_MAX)) {
+            strcpy(row, "OK");
             s_listing = LISTING_NONE;
         }
+        s_out_len += strlen(row);
+        out_append("\n");
     }
 }
 
