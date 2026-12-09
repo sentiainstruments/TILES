@@ -1,9 +1,22 @@
 # firmware/
 
-Raspberry Pi Pico 2 (RP2350) firmware for SENTIA TILES Rev A0, in C on
-the Pico SDK with TinyUSB. Hardware truth for this revision lives in
-`../docs/hardware/`; nothing here hard-codes a GPIO, I2C address or
-channel that isn't in that board map.
+Raspberry Pi Pico 2 (RP2350) firmware for SENTIA TILES, in C on the Pico
+SDK with TinyUSB. Hardware truth lives in `../docs/hardware/` (its README
+picks the revision); nothing here hard-codes a GPIO, I2C address or
+channel that isn't in that revision's board map.
+
+## Two builds
+
+One source, a build per board, chosen with `-DTILES_BOARD=`:
+
+| `TILES_BOARD` | Board | Notes |
+|---|---|---|
+| `rev_a0` (the default) | Rev A0, the pre-production units 1-4 | its GPIO map; the encoder, wheel and volume knob from the virtual control page (`../tools/controls/`); circle is the encoder's push and its LED the shift light |
+| `first_edition` | First Edition, PCB1 V2 | its GPIO map (`../docs/hardware/first-edition.md`): keys on the TCA9555, the encoder and wheel by PIO, the volume knob on ADC1, the jack sense, the shift pixel, the stereo DAC; not yet qualified on a board |
+
+`-DTILES_UNIT=N` names the unit as before. INFO says which board a build
+is for (`board=`). The behaviour is the same on both: the design is
+`../docs/architecture/standalone-recorder.md`, "Controls and navigation".
 
 Build and flash: `BUILD.md`. Working on this code (conventions, flashing
 several boards, the feedback loop): `AGENTS.md`. Tests: `test/README.md`.
@@ -15,7 +28,9 @@ several boards, the feedback loop): `AGENTS.md`. Tests: `test/README.md`.
 | `src/board/` | Every pin, bus handle and the 24-pad routing table. Nothing else touches a raw pin or mux channel. | `src/board/README.md` |
 | `src/drivers/` | One small driver per chip (TCA9548A, TMAG5273, MPR121, PCA9685, TCA9554, SK6805, DAC80502) plus the shared bounded I2C layer. | `src/drivers/README.md` |
 | `src/services/` | Everything musical and interactive: sensing, expression/MPE, modes and menus, lighting, haptics, standby, games, CV/gate. | `src/services/README.md` |
-| `src/midi/` | The USB device (MIDI on two ports, CDC console, vendor, reset), MIDI in/out, DIN MIDI, the MPE wire protocol, product identity. | `src/midi/README.md` |
+| `src/midi/` | The USB device (MIDI on three ports, CDC console, vendor, reset, audio input), MIDI in/out, DIN MIDI, the MPE wire protocol, product identity. | `src/midi/README.md` |
+| `src/audio/` | TILES's own sound on core 1 (the wavetable synth and the drum sampler), streamed as a USB audio input. | `src/audio/README.md` |
+| `src/link/` | Linker overrides: core 1's USB path and note handling placed in RAM. | `src/audio/README.md` |
 | `src/usb_vendor/` | The text settings protocol for the companion app and scripts. | `src/usb_vendor/README.md` |
 | `src/profiles/` | The settings table: every user-tunable value, saved to flash. | `src/profiles/README.md` |
 | `src/storage/` | Power-cut-safe two-slot flash store and the flash region map. | `src/storage/README.md` |
@@ -35,6 +50,35 @@ lighting, haptics, DIN MIDI and CV/gate. `main.c` follows it and says
 why each step is where it is. A crash-recovery boot (watchdog) skips the
 print-only steps and the boot animation.
 
+## RAM
+
+512 KB, nearly all static (the cores' stacks sit in the two 4 KB scratch
+banks). Rev A0 build, 2026-11-30, from the link map
+(`build/src/sentia_tiles_firmware.elf.map`):
+
+| What | KB | Why |
+|---|---|---|
+| Wavetables, four banks loaded at once | 166 | a track each; a bank is 8 frames, mip-mapped, 16-bit (42 KB); `audio_engine.c` builds others on demand |
+| Code run from RAM | 97 | the voices, effects, engine and core 1's USB: from flash they stall behind core 0 (`src/link/`, `src/audio/README.md`) |
+| Effects memory | 91 | the plate, the ping-pong delay and the ensemble at 24 kHz (`audio/fx_memory.h`) |
+| Voices, samples, sounds | 61 | synth, FM, grain, bowed and sampler voices, the drum slots' first 1 KB, wavetable building, USB audio rings |
+| Settings, saves, USB, MIDI | 26 | the flash staging buffer, the settings reply, content, TinyUSB |
+| The Deck | 12 | the tapes' 1,536 notes, six bytes each (9 KB), the take's undo |
+| Modes | 15 | physics, the sequencer's state, Bounce, Prism |
+| Pads, lights, haptics | 13 | |
+| C library, heap | 5 | |
+| Free | ~4 | measured 2026-12-09 (the bowed rework and menu orders, then the expression work: strike, lift, pizzicato, the wheel's bow place, ~1.6 KB); 2026-12-08: ~11 after the bowed engine, 2026-12-01: ~17 |
+
+Controller mode never starts the sound, and switching modes restarts
+TILES, so controller mode's sequencer and drum-mode patterns (22 KB) live
+at the front of the effects memory (`tiles_fx_memory_take()`): standalone
+never loads, saves or shows them (it has no sequencer or drum mode), and
+the pad capture borrows what's after them there (~5 s instead of ~6.5 s).
+`arm-none-eabi-size -A` on the `.elf` gives the totals; the map, symbol
+by symbol. Kept as it is on purpose: the FM sine (8 KB) as a quarter wave
+would save 6 KB but add ~5 cycles to every operator-sample (~16 now),
+~7 % of core 1 at full FM polyphony, the engine nearest its limit.
+
 ## Non-negotiables
 
 - GP20 is the shared PCA9685 output enable (active low), not an address
@@ -47,6 +91,9 @@ print-only steps and the boot animation.
 - CV/gate stay off unless GP22 shows external power (and CV/gate is
   explicitly enabled).
 - A failed subsystem disables itself; it never blocks USB or the rest.
+- Every flash erase or program goes through `tiles_flash_write_begin()` /
+  `tiles_flash_write_end()` (`storage/storage_flash.h`): core 1 runs from
+  flash and must be paused first.
 - No unbounded waits: every I2C, PIO and USB wait has a timeout, and no
   code prints periodically from the main loop (a blocked USB-CDC print
   stalls everything).
@@ -61,8 +108,8 @@ Set for now (compile-time switches, see `daw-integration/README.md`):
 
 - Performance transport (`OP_TRANSPORT_SHIFT_STOP 1` in `services/op_mode.c`):
   diamond plays, hold records, circle + diamond stops; while Live plays,
-  diamond alone does nothing. Circle + diamond's other jobs (Ableton stop-all,
-  Song capture) are off meanwhile.
+  diamond alone does nothing. Circle + diamond's other job (Ableton stop-all)
+  is off meanwhile.
 - Ableton mode: a plain press on an empty slot does nothing; circle +
   press records a new clip there.
 
@@ -72,7 +119,6 @@ Set for now (compile-time switches, see `daw-integration/README.md`):
   off), velocity, pressure, per-note pitch bend and vibrato, pedal and
   melodic harmonics, haptics, lighting, standby and deep sleep, games,
   settings saved to flash.
-- **Song mode is beta**: built, not yet played on hardware.
 - **Drum mode** (menu pad 3; bass guitar on pad 7 since 0.2.9): played on
   units 2 and 4 (0.2.8); 0.2.9-0.3.0 add pages, rolls and lag fixes. Colour schemes and custom scales (0.2.7) not
   yet played.

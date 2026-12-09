@@ -6,7 +6,8 @@ WinUSB on Windows via the MS OS 2.0 descriptors, so no driver install is
 needed.
 
 `usb_vendor.c` speaks a plain-text line protocol (`GET`, `SET`, `LIST`,
-`SCHEMA`, `INFO`, `SAVE`, `RESET`, `REBOOT BOOTSEL|APP`), generic over
+`SCHEMA`, `INFO`, `SAVE`, `RESET`, `REBOOT BOOTSEL|APP`, `MIRROR` for the
+app's live view of TILES), generic over
 the settings table (`../profiles/`). A new setting needs no change here,
 and changes are saved to flash automatically. Full spec and key list:
 `../../../shared/protocol/README.md`. Reference client:

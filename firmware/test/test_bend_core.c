@@ -18,7 +18,7 @@
 /* The defaults with Alpha 6.9's additions off (fixed settle, no field-aware
  * deadzone, no release hold): the basics below were written against these. */
 static tiles_bend_tuning_t s_plain;
-static const tiles_bend_config_t CFG = {0.065f, 12.0f, &s_plain};
+static const tiles_bend_config_t CFG = {0.065f, 12.0f, &s_plain, NULL};
 #define RANGE 2047 /* 12 of the receiver's 48 semitones: 8191 / 4 */
 
 /* Runs `ms` of 2 ms samples at a fixed reading; returns the last bend (or
@@ -260,7 +260,7 @@ static void test_wiggle_scale(void) {
 static void test_tuning(void) {
     tiles_bend_tuning_t wide = TILES_BEND_TUNING_DEFAULT;
     wide.deadzone = 0.06f;
-    const tiles_bend_config_t cfg = {0.1f, 12.0f, &wide};
+    const tiles_bend_config_t cfg = {0.1f, 12.0f, &wide, NULL};
     tiles_bend_t b;
     uint16_t out = 0u;
     uint32_t t = 0u;
@@ -274,7 +274,7 @@ static void test_tuning(void) {
 
     tiles_bend_tuning_t still = TILES_BEND_TUNING_DEFAULT;
     still.vibrato_depth = 0.0f;
-    const tiles_bend_config_t quiet = {0.065f, 12.0f, &still};
+    const tiles_bend_config_t quiet = {0.065f, 12.0f, &still, NULL};
     t = 0u;
     tiles_bend_start(&b, TILES_BEND_MODE_PATH, NULL, 0, 0, 4000, 300.0f, TILES_BEND_CENTER, t);
     for (int i = 0; i < 1000; i++, t += 2u) {
@@ -291,7 +291,7 @@ static void test_tuning(void) {
  * a held bend. 15. a weak field needs a bigger lean (the deadzone widens by
  * noise_xy / |B|). 16. coming up near rest holds the bend. */
 static void test_onset_release(void) {
-    const tiles_bend_config_t cfg = {0.065f, 12.0f, NULL}; /* the full defaults */
+    const tiles_bend_config_t cfg = {0.065f, 12.0f, NULL, NULL}; /* the full defaults */
     tiles_bend_t b;
     uint16_t out = 0u;
 
@@ -304,7 +304,7 @@ static void test_onset_release(void) {
     }
     assert(b.settled && out == TILES_BEND_CENTER);
     tiles_bend_t fixed;
-    tiles_bend_config_t at120 = {0.065f, 12.0f, &s_plain};
+    tiles_bend_config_t at120 = {0.065f, 12.0f, &s_plain, NULL};
     t = 0u;
     tiles_bend_start(&fixed, TILES_BEND_MODE_PATH, NULL, 160, 0, 1000, 600.0f, TILES_BEND_CENTER, t);
     for (; t < 1200u; t += 2u) {
@@ -317,7 +317,7 @@ static void test_onset_release(void) {
     tiles_bend_tuning_t noisy = TILES_BEND_TUNING_DEFAULT;
     noisy.noise_xy = 20.0f;
     noisy.release_depth = 0.0f;
-    const tiles_bend_config_t ncfg = {0.065f, 12.0f, &noisy};
+    const tiles_bend_config_t ncfg = {0.065f, 12.0f, &noisy, NULL};
     for (int strong = 0; strong <= 1; strong++) {
         int16_t z = strong ? 3000 : 600;
         t = 0u;
@@ -352,12 +352,42 @@ static void test_onset_release(void) {
     assert(at_hold != TILES_BEND_CENTER);
 }
 
+/* 17. the response curve: a gentle curve bends less at a half tilt and
+ * the same at full tilt; NULL and the straight line bend alike. */
+static uint16_t tilt_with(const tiles_bend_config_t *cfg, int16_t x) {
+    tiles_bend_t b;
+    uint16_t out, bend = TILES_BEND_CENTER;
+    uint32_t t = 0u;
+    tiles_bend_start(&b, TILES_BEND_MODE_COSINE, NULL, 0, 0, 1000, 0.0f, TILES_BEND_CENTER, t);
+    for (; t < 1500u; t += 2u) {
+        if (tiles_bend_step(&b, cfg, t < 300u ? 0 : x, 0, 1000, 0.0f, t, &out)) {
+            bend = out;
+        }
+    }
+    return bend;
+}
+
+static void test_curve(void) {
+    const tiles_curve_t gentle = {0.16f, 0.47f}, straight = {TILES_CURVE_LINEAR_LOW, TILES_CURVE_LINEAR_HIGH};
+    tiles_bend_config_t lin = CFG, cur = CFG, line = CFG;
+    cur.curve = &gentle;
+    line.curve = &straight;
+    int part_lin = abs((int)tilt_with(&lin, 45) - (int)TILES_BEND_CENTER);
+    int part_cur = abs((int)tilt_with(&cur, 45) - (int)TILES_BEND_CENTER);
+    assert(part_lin > RANGE / 5 && part_lin < RANGE);
+    assert(part_cur > 0 && part_cur < part_lin * 3 / 4);
+    assert(tilt_with(&line, 45) == tilt_with(&lin, 45));
+    assert(tilt_with(&cur, 200) == tilt_with(&lin, 200));
+    assert(abs(abs((int)tilt_with(&cur, -45) - (int)TILES_BEND_CENTER) - part_cur) <= 1); /* the same both ways */
+}
+
 int main(void) {
     s_plain = TILES_BEND_TUNING_DEFAULT;
     s_plain.settle_max_ms = s_plain.settle_ms;
     s_plain.noise_xy = 0.0f;
     s_plain.release_depth = 0.0f;
     test_onset_release();
+    test_curve();
     test_tuning();
     for (int mode = 0; mode < TILES_BEND_MODE_COUNT; mode++) {
         s_mode = (tiles_bend_mode_t)mode;

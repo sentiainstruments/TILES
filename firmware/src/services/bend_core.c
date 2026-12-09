@@ -175,7 +175,11 @@ static uint16_t bend_14bit_from_cosine_delta(tiles_bend_t *b, const tiles_bend_c
         /* Sensitivity at or below the deadzone: keep a small range. */
         usable_range = 0.01f;
     }
-    float normalized = sign * (magnitude / usable_range);
+    float normalized = magnitude / usable_range;
+    if (cfg->curve != NULL && !tiles_curve_is_linear(cfg->curve)) {
+        normalized = tiles_curve_apply(cfg->curve, normalized); /* the app's curve, before the ramp */
+    }
+    normalized *= sign;
 
     uint32_t hold_ms = b->run_active ? (now_ms - b->run_start_ms) : 0u;
     normalized *= confidence_multiplier(hold_ms, t->arm_ms);

@@ -1,8 +1,12 @@
 #include "buttons.h"
 
 #include "board_pins.h"
+#include "controls.h"
 #include "pca9685.h"
 #include "power.h"
+#if TILES_BOARD_FIRST_EDITION
+#include "tca9555.h"
+#endif
 
 #include "hardware/gpio.h"
 #include "pico/time.h"
@@ -13,13 +17,31 @@
 #define DEBOUNCE_MS 10u /* handoff scheduler_defaults: button_debounce_ms */
 
 typedef struct {
-    uint gpio;
-    uint8_t pca9685_addr;
+    uint8_t input;         /* Rev A0: its GPIO; First Edition: its TCA9555 port-0 bit */
+    uint8_t pca9685_addr;  /* 0: no LED */
     uint8_t pca9685_channel;
 } button_route_t;
 
-/* Left to right: "-", "+", triangle, diamond, square, circle (handoff
- * buttons table). */
+/* Left to right: "-", "+", triangle, diamond, square, circle. */
+#if TILES_BOARD_FIRST_EDITION
+/* first-edition.md, "Physical controls": the sixth is the encoder's push,
+ * its light the shift pixel (shift_light.c). */
+static const button_route_t s_button_routes[NUM_BUTTONS] = {
+    {TILES_KEYS_BIT_MINUS, TILES_I2C1_ADDR_HAPTIC_PCA9685_1, 1u},
+    {TILES_KEYS_BIT_PLUS, TILES_I2C1_ADDR_HAPTIC_PCA9685_1, 0u},
+    {TILES_KEYS_BIT_TRIANGLE, TILES_I2C1_ADDR_HAPTIC_PCA9685_2, 2u},
+    {TILES_KEYS_BIT_DIAMOND, TILES_I2C1_ADDR_HAPTIC_PCA9685_2, 3u},
+    {TILES_KEYS_BIT_SENTIA, TILES_I2C1_ADDR_HAPTIC_PCA9685_2, 4u},
+    {TILES_KEYS_BIT_SHIFT, 0u, 0u},
+};
+static tiles_tca9555_t s_keys;
+static uint8_t s_keys_pins = 0xFFu; /* port 0 as last read: all up */
+static uint32_t s_keys_read_fails;
+static bool s_wheel_raw, s_wheel_down, s_jack_raw, s_jack;
+static uint32_t s_wheel_change_ms, s_jack_change_ms;
+#define JACK_DEBOUNCE_MS 50u
+#else
+/* The handoff's buttons table. */
 static const button_route_t s_button_routes[NUM_BUTTONS] = {
     {TILES_GPIO_SW1_LEFT_CAPSULE, TILES_I2C1_ADDR_HAPTIC_PCA9685_1, 0u},
     {TILES_GPIO_SW2_RIGHT_CAPSULE, TILES_I2C1_ADDR_HAPTIC_PCA9685_1, 1u},
@@ -28,6 +50,16 @@ static const button_route_t s_button_routes[NUM_BUTTONS] = {
     {TILES_GPIO_SW5_SQUARE, TILES_I2C1_ADDR_HAPTIC_PCA9685_2, 4u},
     {TILES_GPIO_SW6_CIRCLE, TILES_I2C1_ADDR_HAPTIC_PCA9685_2, 5u},
 };
+#endif
+
+/* A key, raw (active low): its GPIO, or its bit of the port last read. */
+static bool raw_down(uint8_t index) {
+#if TILES_BOARD_FIRST_EDITION
+    return (s_keys_pins & (1u << s_button_routes[index].input)) == 0u;
+#else
+    return !gpio_get(s_button_routes[index].input);
+#endif
+}
 
 static tiles_pca9685_t s_pca1; /* TILES_I2C1_ADDR_HAPTIC_PCA9685_1 */
 static tiles_pca9685_t s_pca2; /* TILES_I2C1_ADDR_HAPTIC_PCA9685_2 */
@@ -72,7 +104,7 @@ static void forget_led_codes(void) {
 }
 
 static void write_led_full(uint8_t index, bool lit) {
-    tiles_pca9685_t *pca = tiles_buttons_pca9685_for_addr(s_button_routes[index].pca9685_addr);
+    tiles_pca9685_t *pca = tiles_buttons_pca9685_for_addr(s_button_routes[index].pca9685_addr); /* NULL: no LED */
     int16_t code = lit ? LED_CODE_LIT : LED_CODE_DARK;
     if (pca == NULL || s_led_code[index] == code) {
         return;
@@ -189,9 +221,46 @@ void tiles_buttons_resync_pca9685(void) {
     refresh_all_button_leds();
 }
 
+#define PCA_CHECK_INTERVAL_MS 250u
+static uint32_t s_pca_next_check_ms;
+static tiles_buttons_pca_health_t s_pca_health;
+
+bool tiles_buttons_check_pca9685(uint32_t now_ms) {
+    if ((int32_t)(now_ms - s_pca_next_check_ms) < 0) {
+        return false;
+    }
+    s_pca_next_check_ms = now_ms + PCA_CHECK_INTERVAL_MS;
+    tiles_pca9685_t *chips[2] = {&s_pca1, &s_pca2};
+    bool asleep = false;
+    for (uint8_t i = 0; i < 2u; i++) {
+        uint8_t mode1;
+        if (!tiles_pca9685_read_mode1(chips[i], &mode1)) {
+            s_pca_health.read_fails++;
+            continue;
+        }
+        s_pca_health.mode1[i] = mode1;
+        asleep = asleep || (mode1 & TILES_PCA9685_MODE1_SLEEP) != 0u;
+    }
+    if (!asleep) {
+        return false;
+    }
+    s_pca_health.resets++;
+    tiles_buttons_resync_pca9685();
+    return true;
+}
+
+tiles_buttons_pca_health_t tiles_buttons_pca_health(void) {
+    return s_pca_health;
+}
+
 bool tiles_buttons_init(void) {
     bool ok = tiles_pca9685_init(&s_pca1, i2c1, TILES_I2C1_ADDR_HAPTIC_PCA9685_1);
     ok = tiles_pca9685_init(&s_pca2, i2c1, TILES_I2C1_ADDR_HAPTIC_PCA9685_2) && ok;
+#if TILES_BOARD_FIRST_EDITION
+    ok = tiles_tca9555_init(&s_keys, i2c1, TILES_I2C1_ADDR_KEYS_TCA9555) && ok;
+    s_keys_pins = 0xFFu;
+    (void)tiles_tca9555_read_port0(&s_keys, &s_keys_pins);
+#endif
     forget_led_codes();
 
     /* Init set every channel "full off", which lights these active-low LEDs:
@@ -210,9 +279,33 @@ bool tiles_buttons_init(void) {
 
 void tiles_buttons_scan(void) {
     uint32_t now_ms = to_ms_since_boot(get_absolute_time());
+#if TILES_BOARD_FIRST_EDITION
+    /* One read a pass (~70 us at 400 kHz); a failed one keeps the last. */
+    uint8_t pins;
+    if (tiles_tca9555_read_port0(&s_keys, &pins)) {
+        s_keys_pins = pins;
+    } else {
+        s_keys_read_fails++;
+    }
+    bool wheel = (s_keys_pins & (1u << TILES_KEYS_BIT_WHEEL)) == 0u;
+    if (wheel != s_wheel_raw) {
+        s_wheel_raw = wheel;
+        s_wheel_change_ms = now_ms;
+    } else if (wheel != s_wheel_down && now_ms - s_wheel_change_ms >= DEBOUNCE_MS) {
+        s_wheel_down = wheel;
+        tiles_controls_press(TILES_CONTROL_WHEEL, wheel);
+    }
+    bool jack = (s_keys_pins & (1u << TILES_KEYS_BIT_JACK)) != 0u;
+    if (jack != s_jack_raw) {
+        s_jack_raw = jack;
+        s_jack_change_ms = now_ms;
+    } else if (jack != s_jack && now_ms - s_jack_change_ms >= JACK_DEBOUNCE_MS) {
+        s_jack = jack;
+    }
+#endif
 
     for (uint8_t i = 0; i < NUM_BUTTONS; i++) {
-        bool raw_pressed = !gpio_get(s_button_routes[i].gpio); /* active low */
+        bool raw_pressed = raw_down(i); /* active low */
 
         if (raw_pressed != s_raw_pressed[i]) {
             s_raw_pressed[i] = raw_pressed;
@@ -226,6 +319,42 @@ void tiles_buttons_scan(void) {
             }
         }
     }
+}
+
+bool tiles_button_raw_pressed(uint8_t button_id) {
+    if (button_id < 1u || button_id > NUM_BUTTONS) {
+        return false;
+    }
+#if TILES_BOARD_FIRST_EDITION
+    uint8_t pins;
+    if (tiles_tca9555_read_port0(&s_keys, &pins)) {
+        s_keys_pins = pins;
+    }
+#endif
+    return raw_down((uint8_t)(button_id - 1u));
+}
+
+bool tiles_buttons_jack_sense(void) {
+#if TILES_BOARD_FIRST_EDITION
+    return s_jack;
+#else
+    return false;
+#endif
+}
+
+uint32_t tiles_buttons_keys_read_fails(void) {
+#if TILES_BOARD_FIRST_EDITION
+    return s_keys_read_fails;
+#else
+    return 0u;
+#endif
+}
+
+float tiles_button_led_level(uint8_t button_id) {
+    if (button_id < 1u || button_id > NUM_BUTTONS) {
+        return 0.0f;
+    }
+    return s_led_requested[button_id - 1u] * s_led_intensity;
 }
 
 bool tiles_button_is_pressed(uint8_t button_id) {

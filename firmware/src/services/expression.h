@@ -48,6 +48,22 @@ float tiles_expression_get_pitch_bend_sensitivity(void);
 void tiles_expression_set_aftertouch_sensitivity(uint16_t depth_full_scale);
 uint16_t tiles_expression_get_aftertouch_sensitivity(void);
 
+/* The response curves, two points each (response_curve.h; the app draws
+ * them): strike velocity, pressure, pitch bend, release velocity (the
+ * lift) and the vertical tilt (not built yet: kept for it). */
+enum {
+    TILES_CURVE_VELOCITY = 0,
+    TILES_CURVE_AFTERTOUCH,
+    TILES_CURVE_BEND,
+    TILES_CURVE_RELEASE,
+    TILES_CURVE_TILT,
+    TILES_CURVE_COUNT
+};
+void tiles_expression_set_curve_point(uint8_t curve, bool high, float value);
+float tiles_expression_get_curve_point(uint8_t curve, bool high);
+/* x (0-1) through a curve, for strikes measured elsewhere (the Deck's pads). */
+float tiles_expression_apply_curve(uint8_t curve, float x);
+
 /* How bend keeps depth out (tiles_bend_mode_t, bend_core.h): setting
  * expression.pitch_bend_mode, default PATH. New notes use the new mode. */
 void tiles_expression_set_pitch_bend_mode(uint8_t mode);
