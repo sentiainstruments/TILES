@@ -549,7 +549,8 @@ stick-slip friction of the physics papers).
   slides with less friction, so it sticks and slips as a real bow does:
   in tune with no tuning (within 5 cents from 65 Hz to 2 kHz, measured;
   the test holds 20). The push goes back into every mode by its shape, a
-  sample late.
+  sample late. Modes retune every cent of pitch (vibrato, bend, wander);
+  the bow's shapes only when its place or the number of modes changes.
 - **One slip a period** (2026-12-09, the most important fix): counting
   slips on the host showed the violin as first built slipping *twice* a
   period at every weight below full (a thin, airy tone an octave up),
@@ -572,9 +573,14 @@ stick-slip friction of the physics papers).
   than 40 ms, then settling over 50 ms. Swept on the host for the start
   that most often lands on one slip a period. Time to a steady tone,
   velocity 0.2 / 0.5 / 0.8 / 1.0 (Guettler's listeners accept 50 ms of a
-  creaky start, 90 of a scratchy one): violin G4 42 / 33 / 25 / 17 ms,
-  cello C3 53 / 45 / 39 / 71, bass C2 62 / 80 / 130 / 49, the drone slow
-  on purpose.
+  creaky start, 90 of a scratchy one): violin G4 37 / 31 / 25 / 16 ms,
+  cello C3 53 / 44 / 39 / 79, bass C2 62 / 91 / 125 / 53, the drone slow
+  on purpose. Over a grid of 108 (four strings, three notes each, three
+  velocities, three pressures) 5 don't hold one slip a period: the lowest
+  notes and the violin's top under full pressure rasp or squeal now and
+  then, as real strings do there; which ones flips with tiny changes (the
+  motion has more than one stable state). A player's hand that eases or
+  adds weight when the slips go wrong would be the fix.
 - **Expression:** pressure is the bow, faster (`speed_pressure`: louder),
   heavier (`force_pressure`, inside the window) and nearer the bridge
   (`position_pressure`, about -0.14 x place: brighter and a little louder,
@@ -646,9 +652,17 @@ stick-slip friction of the physics papers).
   menus' orders (2026-12-09). The six sounds' settings stay in flash (a
   track plays its RAM copy). Built with `-ffp-contract=off` like the
   others.
-- **Cost:** not measured yet. The engine's first guess is 60 + 13 cycles
-  a mode (346 for a string, 138 for a bar or glass), learned live like
-  the others; `synth bench` on a board is next.
+- **Cost, unit 4** (`synth bench`, 2026-12-09, 230.4 MHz): a string 735
+  cycles a voice-sample (22 modes; the heaviest sound, wonk 650), a bar or
+  glass 318 (6 modes); the body ~100 more a track while it plays
+  (estimated). The machine code: ~22 instructions a mode a sample (4
+  loads, 2 stores, 12 float operations), so ~550 is the modes alone. At
+  the voices' 2,880 cycles, about three bowed strings at once with little
+  else; a fourth sheds. A string's modes stop past 7 kHz once it has 8 (18
+  dB under the bridge's roll-off; the pulse stands in), so a violin above
+  ~E4 costs less. The engine's guess is 160 + 26 a mode (the bench's
+  fit), learned live. Tried and dropped: each mode's four numbers
+  together in memory (763: slower).
 
 Next: measure it on a board (`synth bench`), listen, tune the six sounds.
 Fit them to recordings (a held note of each instrument): the body's peaks

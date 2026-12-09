@@ -8,8 +8,9 @@
 
 #define RATE ((float)TILES_AUDIO_RATE_HZ)
 #define TOP_HZ (0.4f * RATE) /* modes stop below this */
+#define STRING_TOP_HZ 7000.0f /* a string's past its 8th: 18 dB under the bridge's roll-off above, where the pulse stands in */
 #define SILENT 1e-5f         /* the smoothed output a lifted bow's string ends at */
-#define RETUNE_SEMIS 0.005f  /* a pitch move that sets the modes again (half a cent: vibrato retunes every few blocks) */
+#define RETUNE_SEMIS 0.01f   /* a pitch move that sets the modes again (a cent: vibrato retunes every few blocks) */
 #define OUT_NORM 0.2f        /* the bridge to full scale: a string at full pressure peaks near 0.5 (by render) */
 #define PULSE_NORM 0.5f
 #define PULSE_HARMONIC 8.0f /* the pulse from this harmonic up (by the expression rule on the host) */
@@ -85,7 +86,7 @@ static void TILES_AUDIO_HOT(retune)(tiles_bowed_voice_t *v, const tiles_bowed_pa
     uint32_t modes = 0, most = b->modes >= 1u && b->modes <= TILES_BOWED_MODES ? b->modes : TILES_BOWED_MODES;
     for (uint32_t k = 0; k < most; k++) {
         float ratio = ratio_of(b, k);
-        if (ratio * f0 > TOP_HZ) {
+        if (ratio * f0 > TOP_HZ || (b->material == TILES_BOWED_STRING && k >= 8u && ratio * f0 > STRING_TOP_HZ)) {
             break;
         }
         float t = er * c1 - ei * s1;
@@ -249,8 +250,9 @@ static SMALL void control(tiles_bowed_voice_t *v, const tiles_bowed_params_t *b,
     }
     v->age += dt;
     if (__builtin_fabsf(semis - v->semis) > RETUNE_SEMIS) {
+        uint8_t had = v->modes;
         retune(v, b, semis);
-        moved = true;
+        moved |= v->modes != had; /* the bow's shapes don't move with the pitch, only with how many modes */
     }
     if (moved) {
         place_bow(v, b);
@@ -396,7 +398,7 @@ void TILES_AUDIO_HOT(tiles_bowed_voice_render)(tiles_bowed_voice_t *v, const syn
 
 float tiles_bowed_cost(const tiles_bowed_params_t *b) {
     uint32_t modes = b->modes >= 1u && b->modes <= TILES_BOWED_MODES ? b->modes : TILES_BOWED_MODES;
-    return 60.0f + 13.0f * (float)modes; /* first guess, learned live */
+    return 160.0f + 26.0f * (float)modes; /* unit 4's synth bench: 735 for 22 modes, 318 for 6; learned live */
 }
 
 /* A violin's body over its lowest resonance (A0, the air): its CBR, the

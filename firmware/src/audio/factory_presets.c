@@ -400,7 +400,7 @@ const synth_patch_t g_factory_presets[TILES_PRESET_FACTORY_SLOTS] = {
     },
     [28] = { /* a double bass, bowed: heavy and slow (bowed_voice.h) */
         .name = "bass", .engine = SYNTH_ENGINE_BOWED, .bowed = &g_bowed_params[TILES_BOWED_BASS],
-        .cutoff_hz = 700.0f, .pressure_oct = 2.0f, .slide_oct = 1.8f, /* the string's edge, opened by the bow; the bridge caps the top */
+        .cutoff_hz = 700.0f, .pressure_oct = 2.6f, .slide_oct = 1.8f, /* the string's edge, opened by the bow; the bridge caps the top */
         .vibrato_cents = 10.0f, .lfo = {SYNTH_LFO_SINE, false, 4.8f, false, 450.0f}, /* a player's vibrato, after a moment */
         .voice_mode = SYNTH_POLY,
         .level = 1.37f, .velocity_level = 0.3f,
@@ -859,9 +859,9 @@ const synth_patch_t g_factory_presets[TILES_PRESET_FACTORY_SLOTS] = {
     },
     [64] = { /* a drone string, rung long (bowed_voice.h) */
         .name = "drone", .engine = SYNTH_ENGINE_BOWED, .bowed = &g_bowed_params[TILES_BOWED_DRONE],
-        .cutoff_hz = 1000.0f, .pressure_oct = 2.0f, .slide_oct = 1.8f, /* the string's edge, opened by the bow; the bridge caps the top */
+        .cutoff_hz = 1000.0f, .pressure_oct = 2.2f, .slide_oct = 1.8f, /* the string's edge, opened by the bow; the bridge caps the top */
         .voice_mode = SYNTH_POLY,
-        .level = 1.42f, .velocity_level = 0.3f,
+        .level = 1.80f, .velocity_level = 0.3f,
         .fx = {.reverb = 0.45f, .delay = 0.15f},
     },
     [65] = { /* seven saws opening slowly: the build before a drop */

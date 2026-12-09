@@ -38,7 +38,7 @@ const tiles_bowed_params_t g_bowed_params[TILES_BOWED_SOUNDS] = {
     /* A drone string: a very long ring, bowed slow. */
     [TILES_BOWED_DRONE] = {.material = TILES_BOWED_STRING, .modes = 22, .stiffness = 0.0003f, .position = 0.18f,
                            .position_slide = -0.02f, .position_pressure = -0.025f, .decay_s = 9.0f, .brightness = 0.5f,
-                           .force = 0.38f, .force_pressure = 0.35f, .force_slide = 0.2f, .speed = 0.5f, .speed_pressure = 0.3f, .noise = 0.25f,
+                           .force = 0.38f, .force_pressure = 0.35f, .force_slide = 0.2f, .speed = 0.5f, .speed_pressure = 0.12f, .noise = 0.25f,
                            .body_hz = 180.0f, .body_res = 0.5f, .body_mix = 0.9f, .pulse = 0.4f, .pulse_pressure = 16.0f, .pulse_slide = 12.0f,
                            .attack_ms = 300.0f, .release_ms = 600.0f},
 };
