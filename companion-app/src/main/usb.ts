@@ -179,6 +179,22 @@ async function readLine(): Promise<string> {
   return line
 }
 
+// Commands with streamed responses terminated by OK, per shared/protocol/README.md.
+// MIRROR, GET and binary-upload handshakes do not use this response format.
+function expectsMultilineResponse(command: string): boolean {
+  const tokens = command.trim().toUpperCase().split(/\s+/)
+  const key = tokens.join(' ')
+  const exact = new Set([
+    'LIST', 'SCHEMA', 'INFO', 'SCALES', 'CONTENT LIST',
+    'MENU MODES', 'MENU SOUNDS', 'MENU DRUMS', 'SAMPLE LIST',
+    'WAVETABLE LIST', 'SYNTH LIST', 'PRESET LIST', 'SYNTH BANK',
+    'SYNTH BENCH', 'SYNTH FX', 'CAPTURE STATUS', 'CAPTURE READ',
+    'HALL', 'BEND PATHS', 'TUNE',
+  ])
+  return exact.has(key) ||
+    (tokens.length === 3 && ['SCALE GET', 'PRESET GET', 'CAPTURE READ'].includes(tokens.slice(0, 2).join(' ')))
+}
+
 /**
  * Public command function.
  *
@@ -192,7 +208,7 @@ export function sendTilesCommand(
   multiLine = false,
 ): Promise<string[]> {
   const result = commandQueue.then(() =>
-    sendTilesCommandNow(command, multiLine),
+    sendTilesCommandNow(command, multiLine || expectsMultilineResponse(command)),
   )
 
   // A failed command must not permanently block the queue.

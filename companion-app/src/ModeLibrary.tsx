@@ -1,3 +1,4 @@
+import { useModeOrder, changeModeOrder } from "./hardwareModeOrder";
 import { useEffect, useRef, useState } from 'react'
 import type { DragEvent } from 'react'
 import { openModeEditor } from './modeNavigation'
@@ -26,20 +27,24 @@ export function ModeLibrary({ settings, values, busy, onUpdate }: Props) {
   const [pending, setPending] = useState<string | null>(null)
   const [error, setError] = useState('')
   const lock = useRef(false)
-  const modes = settings.filter(s => s.type === 'bool' && s.key.startsWith('modes.') && s.key !== 'modes.melodic')
+  const order = useModeOrder()
+  const installed = (key: string) => order ? order.includes(key.slice(6)) : values[key] === '1'
+  const availableMode = (key: string) => order ? !installed(key) : values[key] === '0'
+  const modes = settings.filter(s => s.type === 'bool' && s.key.startsWith('modes.') && s.key !== 'modes.melodic' && (!order || s.key !== 'modes.song'))
+  if (order && !modes.some(s => s.key === 'modes.deck')) modes.push({key:'modes.deck',type:'bool'})
   // const installed = modes.filter(s => values[s.key] === '1').length
   const filtered = modes.filter(s => modeName(s.key).toLowerCase().includes(search.trim().toLowerCase()))
   const disabled = busy || pending !== null
 
   async function change(key: string, add: boolean) {
     if (disabled || lock.current || !modes.some(s => s.key === key)) return
-    const current = values[key]
+    const current = order ? (installed(key) ? '1' : '0') : values[key]
     const next = add ? '1' : '0'
     if ((current !== '0' && current !== '1') || current === next) return
     lock.current = true
     setPending(key)
     setError('')
-    try { await onUpdate(key, next) }
+    try { if (order) await changeModeOrder(key.slice(6), add); else await onUpdate(key, next) }
     catch (reason) { setError(String(reason)) }
     finally { lock.current = false; setPending(null) }
   }
@@ -53,7 +58,7 @@ export function ModeLibrary({ settings, values, busy, onUpdate }: Props) {
   })
   function showMenu() { window.dispatchEvent(new Event(MODE_MENU_EVENT)) }
   function dragStart(event: DragEvent, key: string) {
-    if (disabled || values[key] !== '0') { event.preventDefault(); return }
+    if (disabled || !availableMode(key)) { event.preventDefault(); return }
     event.dataTransfer.setData(MODE_DRAG_TYPE, key)
     event.dataTransfer.effectAllowed = 'copy'
     setDragging(key)
@@ -85,8 +90,8 @@ export function ModeLibrary({ settings, values, busy, onUpdate }: Props) {
         <span className="snt-library-fixed-label">Fixed</span></div>}
       {filtered.map(setting => {
         const name = modeName(setting.key)
-        const onDevice = values[setting.key] === '1'
-        const available = values[setting.key] === '0'
+        const onDevice = installed(setting.key)
+        const available = availableMode(setting.key)
         return <div key={setting.key} className={`snt-library-tile${dragging === setting.key ? ' is-dragging' : ''}${onDevice ? ' is-installed' : ''}`}
           draggable={!disabled && available} onDragStart={event => dragStart(event, setting.key)} onDragEnd={clearDrag}>
           

@@ -15,6 +15,7 @@ const MODES = [
   "sand",
   "ripples",
   "orbits",
+  "deck",
 ] as const;
 const VIEWS = ["play", "modes", "scales", "patterns", "other"] as const;
 export type MirrorMode = (typeof MODES)[number];
@@ -103,7 +104,7 @@ export function parseInfoNavigation(rows: string[]): InfoNavigation | null {
       ? rawDeviceMode
       : null;
   const view =
-    menu === "1"
+    menu === "1" || screen === "home"
       ? "modes"
       : screen === "sound"
         ? "sounds"
@@ -129,6 +130,7 @@ type MirrorState = {
   activePads: ReadonlySet<number>;
   pressedPads: ReadonlySet<number>;
   activeButtons: ReadonlySet<number> | null;
+  keyLights: readonly number[] | null;
   snapshot: MirrorSnapshot | null;
   navigation: InfoNavigation | null;
   navigationDiagnostic: string;
@@ -140,6 +142,7 @@ const empty = (status: MirrorStatus, error = ""): MirrorState => ({
   activePads: new Set(),
   pressedPads: new Set(),
   activeButtons: null,
+  keyLights: null,
   snapshot: null,
   navigation: null,
   navigationDiagnostic: "",
@@ -189,6 +192,8 @@ export function parseHall(rows: string[]): Set<number> {
 export function parseMirror(line: string): {
   activePads: Set<number>;
   snapshot: MirrorSnapshot;
+  heldKeys: Set<number> | null;
+  keyLights: number[] | null;
 } {
   const [
     tag,
@@ -214,7 +219,11 @@ export function parseMirror(line: string): {
     !/^[0-9a-f]{48}$/i.test(notes ?? "") ||
     !/^[0-9a-f]{6}$/i.test(cents ?? "") ||
     !/^[rftna]{24}$/.test(roles ?? "") ||
-    extra.length
+    (extra.length !== 0 &&
+      (extra.length !== 2 ||
+        !/^[0-9a-f]{2}$/i.test(extra[0]) ||
+        parseInt(extra[0], 16) > 0x7f ||
+        !/^[0-9a-f]{12}$/i.test(extra[1])))
   ) {
     throw new Error(`Invalid MIRROR response: ${line}`);
   }
@@ -242,6 +251,20 @@ export function parseMirror(line: string): {
   });
   return {
     activePads,
+    heldKeys:
+      extra.length === 2
+        ? new Set(
+            Array.from({ length: 6 }, (_, i) => i + 1).filter(
+              (id) => (parseInt(extra[0], 16) & (1 << (id - 1))) !== 0,
+            ),
+          )
+        : null,
+    keyLights:
+      extra.length === 2
+        ? Array.from({ length: 6 }, (_, i) =>
+            parseInt(extra[1].slice(i * 2, i * 2 + 2), 16),
+          )
+        : null,
     snapshot: {
       mode: mode as MirrorMode,
       view: view as MirrorView,
@@ -286,6 +309,7 @@ export function useDeviceMirror(enabled: boolean): MirrorState {
     let timer: number | undefined;
     let protocol: "hall" | "mirror" | null = null;
     let buttonSupport: boolean | null = null;
+    let extendedSupport: boolean | null = null;
     let navigation: InfoNavigation | null = null;
     let navigationDiagnostic = "";
     let nextNavigationPoll = 0;
@@ -363,6 +387,7 @@ export function useDeviceMirror(enabled: boolean): MirrorState {
       publish({
         ...frame,
         activeButtons,
+        keyLights: null,
         navigation,
         navigationDiagnostic,
         status: "hall",
@@ -375,9 +400,11 @@ export function useDeviceMirror(enabled: boolean): MirrorState {
       const data = parseMirror(line);
       await readNavigation();
       if (cancelled) return;
-      const activeButtons = await readButtons();
+      const activeButtons = data.heldKeys ?? (await readButtons());
       publish({
-        ...data,
+        activePads: data.activePads,
+        snapshot: data.snapshot,
+        keyLights: data.keyLights,
         activeButtons,
         navigation,
         navigationDiagnostic,
@@ -394,6 +421,24 @@ export function useDeviceMirror(enabled: boolean): MirrorState {
           navigationDiagnostic,
       });
     };
+    const readMirror = async (): Promise<string> => {
+      if (extendedSupport !== false) {
+        const [line] = await window.tiles.usb.command("MIRROR KEYS", false);
+        if (cancelled) return "";
+        try {
+          const parsed = parseMirror(line ?? "");
+          if (parsed.heldKeys !== null) {
+            extendedSupport = true;
+            return line;
+          }
+        } catch {
+          // Older firmware may reject the extended command.
+        }
+        extendedSupport = false;
+      }
+      const [line] = await window.tiles.usb.command("MIRROR", false);
+      return line ?? "";
+    };
     async function poll() {
       if (cancelled) return;
       try {
@@ -408,7 +453,7 @@ export function useDeviceMirror(enabled: boolean): MirrorState {
           if (!info.some((line) => line.startsWith("firmware=")))
             throw new Error("No valid TILES INFO response");
           acceptInfo(info);
-          const [line] = await window.tiles.usb.command("MIRROR");
+          const line = await readMirror();
           if (cancelled) return;
           try {
             await publishMirror(line ?? "");
@@ -424,7 +469,7 @@ export function useDeviceMirror(enabled: boolean): MirrorState {
           await hall();
           schedule(100);
         } else {
-          const [line] = await window.tiles.usb.command("MIRROR");
+          const line = await readMirror();
           try {
             await publishMirror(line ?? "");
             schedule(50);
@@ -437,6 +482,7 @@ export function useDeviceMirror(enabled: boolean): MirrorState {
       } catch (error) {
         protocol = null;
         buttonSupport = null;
+        extendedSupport = null;
         navigation = null;
         navigationDiagnostic = "";
         nextNavigationPoll = 0;

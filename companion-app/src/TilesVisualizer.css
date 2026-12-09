@@ -236,3 +236,9 @@
 #root .tiles-device .tiles-function-button:disabled { cursor: default; }
 
 #root .tiles-device .tiles-function-button:hover, #root .tiles-device .tiles-function-button.is-selected { background: transparent; border-color: transparent; }
+
+/* Alpha 7 extended mirror */
+#root .tiles-device .tiles-function-button[data-hardware-light="true"]:not([data-hardware-pressed="true"]) path {
+  fill: color-mix(in srgb, var(--tl-ink-l) var(--hardware-key-light-percent), var(--tl-ink-2d));
+  filter: drop-shadow(0 0 calc(5px * var(--hardware-key-light)) var(--tl-peri));
+}

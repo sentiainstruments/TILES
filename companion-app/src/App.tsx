@@ -35,7 +35,7 @@ function App() {
   const [soundSelection, setSoundSelection] = useState<SoundSelection | null>(null)
   function editSound(selection: SoundSelection) {
     if(hasUnsavedDraft() && !window.confirm('Replace the unsaved Synth Workspace draft?'))return
-    if(!selection.isNew)selectSlot(selection.track,selection.slot)
+    if(!selection.isNew && !selection.hardware)selectSlot(selection.track,selection.slot)
     setSoundSelection(selection)
     setPage('synth')
   }
