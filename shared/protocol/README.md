@@ -72,9 +72,15 @@ SAMPLE PLAY <slot> [velocity]\n  hit a slot in TILES's own sound: OK
 MIRROR\n                  the mode, open screen, octave, key, scale and pads, one line (see "MIRROR")
 MIRROR KEYS\n             the same, and the held keys and their lights
 WAVETABLE LIST\n          the 8 imported wavetables (`<n> <name>` or `<n> empty`), then OK (see "Wavetables")
+WAVETABLE BANKS\n         every wavetable a sound can read (`<bank> <name> factory|imported`, `<bank> empty`), then OK
+WAVETABLE GET <slot>\n    an imported one: `bytes=16384`, then hex lines (48 bytes each), then OK; ERR empty / slot-1-8
 WAVETABLE PUT <slot> <crc32 hex> <name>\n
                           import one: OK 16384, then 16,384 raw bytes, then OK / ERR
 WAVETABLE DELETE <slot>\n empty a slot: OK (also when already empty)
+SYNTH WAVETABLE\n          each track's wavetable (`track <t> <bank>`, `-` for an FM, bowed or tape sound), then OK
+SYNTH WAVETABLE <track> <bank>\n  the track's sound reads that wavetable now, in RAM only: OK, OK building
+                          (~0.3 s), or ERR unknown-wavetable / no-wavetable / full (the other tracks
+                          hold every wavetable slot) / busy (its last change still switching)
 SYNTH LIST\n              the preset slots holding a sound (`<slot 1-96> <name>`), then each track's
                           (`track <t> <name>`), then OK
 SYNTH PATCH <track> <slot|name>\n  give track 1-4 a preset slot's sound: OK, or ERR unknown-patch
@@ -626,7 +632,41 @@ WAVETABLE DELETE 2                      -> OK
   (it rebuilds, ~0.2 s). The sender converts: `tools/tiles_control.py
   wavetable put` takes a WAV of single cycles (2048 samples each, or
   `--cycle N`), picks 8 evenly and resamples them to 1024
-  (`tools/tiles_wavetable.py`).
+  (`tools/tiles_wavetable.py`); in JavaScript, `wavetable.js` here does
+  the same from the samples (and the CRC, and reads `GET`'s lines back).
+
+**A selector** (the companion app's wavetable choice):
+
+```
+WAVETABLE BANKS
+0 classic factory
+1 glass factory
+...
+10 hard factory
+16 morph imported
+17 empty
+...
+OK
+SYNTH WAVETABLE 2 16        -> OK building   (track 2 hears it ~0.3 s later)
+SYNTH WAVETABLE             -> track 1 0, track 2 16, track 3 2, track 4 1, OK
+WAVETABLE GET 1             -> bytes=16384, 342 hex lines, OK
+```
+
+- The number is a preset's byte 14: trying one on (`SYNTH WAVETABLE`)
+  changes only what the track plays, until its sound changes; keep it by
+  writing the preset with that byte (`PRESET PUT`), then choose the slot
+  again. Choosing the slot again without writing brings the stored sound
+  back.
+- TILES keeps four wavetables in RAM: classic always, and three more for
+  the four tracks between them. A fourth different one while the other
+  tracks hold the three answers `ERR full`: move one of them to a
+  wavetable already in use, or to classic. One in RAM plays at once, a
+  new one in ~0.3 s; the track plays its old one meanwhile (or is
+  silent, when its own old wavetable is the only room).
+- Pictures: a factory wavetable's frames come from the engine itself
+  (`shared/look/`: `pictureOfWavetable()`), an imported one's from `GET`.
+- An empty number (17 above) plays classic; `WAVETABLE BANKS` is the list
+  to show, `WAVETABLE LIST` only the imported eight.
 
 ### Presets
 

@@ -85,6 +85,14 @@ bool tiles_wt_store_info(uint8_t slot, tiles_sample_info_t *info) {
     return tiles_slot_store_info(&s_store, slot, info);
 }
 
+bool tiles_wt_store_read(uint8_t slot, uint32_t offset, uint8_t *buf, uint32_t len) {
+    if (slot >= TILES_WT_STORE_SLOTS || !s_have[slot] || s_store.ops == NULL || offset > TILES_WT_STORE_BYTES ||
+        len > TILES_WT_STORE_BYTES - offset) {
+        return false;
+    }
+    return s_store.ops->read(tiles_slot_store_data_offset(&s_store, slot) + offset, buf, len);
+}
+
 tiles_sample_result_t tiles_wt_store_delete(uint8_t slot) {
     return tiles_slot_store_delete(&s_store, slot);
 }

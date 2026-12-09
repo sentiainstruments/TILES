@@ -189,7 +189,7 @@ static void test_swapping(void) {
     tiles_audio_engine_set_patch(0u, GROWL);
     tiles_audio_engine_set_patch(1u, FOLD);
     CHECK(slots_hold("growl") && slots_hold("fold") && slots_hold("glass"), "growl, fold and glass in RAM");
-    CHECK(tiles_audio_engine_sound_load(2u, BITS) == TILES_SOUND_REFUSED, "a fourth bank with every slot held");
+    CHECK(tiles_audio_engine_sound_load(2u, BITS) == TILES_SOUND_FULL, "a fourth bank with every slot held");
 
     tiles_audio_engine_set_patch(3u, 0u); /* acid: glass is free */
     CHECK(tiles_audio_engine_sound_load(2u, BITS) == TILES_SOUND_BUILDING, "bits doesn't wait for its bank");

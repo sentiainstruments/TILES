@@ -59,6 +59,8 @@ export function factorySounds(lib: TilesEngine): { slot: number; name: string; e
 export function pictureFromEngine(lib: TilesEngine, slot: number): Picture;
 /** Any sound from its 508-byte preset record (PRESET GET). */
 export function pictureFromRecord(lib: TilesEngine, record: Uint8Array): Picture;
+/** A wavetable's picture: a factory one (0-10) from the engine, an imported one from its 16,384 bytes. */
+export function pictureOfWavetable(lib: TilesEngine, bank: number, bytes?: Uint8Array): Picture;
 export function recordFromHex(hex: string): Uint8Array;
 /** Notes played in the engine on this thread, for the front line in a demo. */
 export function engineScope(lib: TilesEngine): {
@@ -125,3 +127,48 @@ export function createKnob(host: HTMLElement, options: {
   format?: (value: number) => string;
   onInput?: (value: number) => void;
 }): Knob;
+
+/** The synth's pictures (lfo.js, envelope.js, filter.js, curve.js): each draws while started. */
+interface Picturing { start(): void; stop(): void; }
+export const LFO_SHAPES: readonly ["sine", "triangle", "saw", "square", "random"];
+export interface Lfo extends Picturing {
+  set(changes: Partial<LfoOptions>): void;
+  /** A note starts: the cycle from its top, the delay from now. */
+  retrigger(): void;
+  /** Its value now, -1..1. */
+  value(): number;
+}
+export interface LfoOptions {
+  shape: number | string; rate: number; synced: boolean; bpm: number; delay: number; depth: number; reducedMotion: boolean;
+}
+export function createLfo(canvas: HTMLCanvasElement, options?: Partial<LfoOptions>): Lfo;
+
+export interface EnvelopeOptions { attack: number; hold: number; decay: number; sustain: number; release: number; reducedMotion: boolean; }
+export interface Envelope extends Picturing { set(changes: Partial<EnvelopeOptions>): void; noteOn(): void; noteOff(): void; }
+export function createEnvelope(canvas: HTMLCanvasElement, options?: Partial<EnvelopeOptions>): Envelope;
+
+export const FILTER_TYPES: readonly ["low-pass", "band-pass", "high-pass", "ladder"];
+export interface FilterOptions { type: number | string; cutoff: number; resonance: number; reducedMotion: boolean; }
+export interface Filter extends Picturing {
+  set(changes: Partial<FilterOptions>): void;
+  /** Moves the cutoff by this many octaves now (pressure, a strike, an LFO). */
+  moveBy(octaves: number): void;
+  cutoff(): number;
+}
+export function createFilter(canvas: HTMLCanvasElement, options?: Partial<FilterOptions>): Filter;
+/** TILES's filters' gain in dB at f Hz (type: FILTER_TYPES' index). */
+export function filterGainDb(type: number, cutoff: number, resonance: number, f: number): number;
+
+export interface Curve extends Picturing {
+  set(changes: { low?: number; high?: number }): void;
+  /** A strike at input x (0-1). */
+  strike(x: number): void;
+  /** A held input at x (0-1), called as it moves. */
+  follow(x: number): void;
+  get(): { low: number; high: number };
+}
+export function createCurve(canvas: HTMLCanvasElement, options?: {
+  low?: number; high?: number; onInput?: (low: number, high: number) => void; reducedMotion?: boolean;
+}): Curve;
+/** TILES's response curve: output 0-1 for input x 0-1. */
+export function curveAt(low: number, high: number, x: number): number;

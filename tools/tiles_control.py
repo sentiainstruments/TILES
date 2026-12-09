@@ -64,6 +64,8 @@ Usage:
     python3 tools/tiles_control.py sample play 1 100     # hear slot 1 at velocity 100 (TILES's own sound)
     python3 tools/tiles_control.py sample delete 1
     python3 tools/tiles_control.py wavetable list        # the 8 imported wavetables (banks 16-23)
+    python3 tools/tiles_control.py wavetable banks       # every wavetable a sound can read, factory and imported
+    python3 tools/tiles_control.py wavetable get 1 out.bin # an imported one's 16,384 bytes (no file: a summary)
     python3 tools/tiles_control.py wavetable put 1 morph.wav # cycles of 2048 (--cycle N), 8 picked; --name NAME
     python3 tools/tiles_control.py wavetable delete 1
     python3 tools/tiles_control.py preset list           # the preset slots holding a sound (factory or stored)
@@ -72,6 +74,7 @@ Usage:
     python3 tools/tiles_control.py preset clear 31       # slot 31 back to its factory sound, or empty
     python3 tools/tiles_control.py synth list            # the synth sounds and each track's (standalone mode)
     python3 tools/tiles_control.py synth patch 2 haze    # track 2 plays "haze"
+    python3 tools/tiles_control.py synth wavetable 2 17  # track 2's sound reads wavetable 17 now (RAM only; no args: each track's)
     python3 tools/tiles_control.py synth bench           # cycles per sample of one voice of each sound
     python3 tools/tiles_control.py synth bank put rom1a.syx # load a DX7 32-voice bank (standalone mode)
     python3 tools/tiles_control.py synth bank             # the bank's voices
@@ -418,8 +421,13 @@ def synth(session, args):
         print(session.command(f"SYNTH FX {args[1].upper()} {args[2].lower()} {args[3]}")[0])
     elif len(args) in (3, 4) and args[0].lower() == "midi":
         print(session.command("SYNTH MIDI " + " ".join(args[1:]))[0])
+    elif len(args) == 1 and args[0].lower() == "wavetable":
+        for line in session.command("SYNTH WAVETABLE", multi_line=True):
+            print(line)
+    elif len(args) == 3 and args[0].lower() == "wavetable":
+        print(session.command(f"SYNTH WAVETABLE {args[1]} {args[2]}")[0])
     else:
-        sys.exit("synth: list | bench | fx [<1-4|bus> <name> <value>] | patch <track> <name> | play <track> <notes,...> [velocity] [seconds] [pressure] | midi <status hex> <d1> [d2]")
+        sys.exit("synth: list | bench | fx [<1-4|bus> <name> <value>] | patch <track> <name> | wavetable [<track> <bank>] | play <track> <notes,...> [velocity] [seconds] [pressure] | midi <status hex> <d1> [d2]")
 
 
 def sample(session, args):
@@ -481,6 +489,20 @@ def wavetable(session, args):
         print(f"slot {args[1]} (bank {15 + int(args[1])}): {name} ({'; '.join(notes)})")
     elif verb == "delete" and len(args) == 2:
         print(" ".join(session.command(f"WAVETABLE DELETE {args[1]}")))
+    elif verb == "banks" and len(args) == 1:
+        for line in session.command("WAVETABLE BANKS", multi_line=True):
+            print(line)
+    elif verb == "get" and len(args) in (2, 3):
+        lines = session.command(f"WAVETABLE GET {args[1]}", multi_line=True)
+        if not lines or not lines[0].startswith("bytes="):
+            sys.exit(f"wavetable get: {' '.join(lines)}")
+        data = bytes.fromhex("".join(lines[1:]))
+        if len(data) != int(lines[0][6:]):
+            sys.exit(f"wavetable get: {len(data)} bytes, expected {lines[0][6:]}")
+        if len(args) == 3:
+            with open(args[2], "wb") as f:
+                f.write(data)
+        print(f"slot {args[1]}: {len(data)} bytes, crc32 {tiles_sample.crc32(data):08x}")
     else:
         print(__doc__)
         sys.exit(1)
