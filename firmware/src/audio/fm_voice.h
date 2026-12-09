@@ -10,6 +10,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "synth_dsp.h" /* SYNTH_LIFT_NONE */
+
 /* A DX7 voice, unpacked: 21 bytes for each operator, operator 6 first
  * (rates 1-4, levels 1-4, break point, left/right depth, left/right
  * curve, rate scaling, amp mod sensitivity, velocity sensitivity, output
