@@ -400,7 +400,7 @@ const synth_patch_t g_factory_presets[TILES_PRESET_FACTORY_SLOTS] = {
     },
     [28] = { /* a double bass, bowed: heavy and slow (bowed_voice.h) */
         .name = "bass", .engine = SYNTH_ENGINE_BOWED, .bowed = &g_bowed_params[TILES_BOWED_BASS],
-        .cutoff_hz = 700.0f, .pressure_oct = 2.6f, .slide_oct = 1.8f, /* the string's edge, opened by the bow; the bridge caps the top */
+        .cutoff_hz = 700.0f, .pressure_oct = 2.6f, .slide_oct = 2.4f, /* the string's edge, opened by the bow; the bridge caps the top */
         .vibrato_cents = 10.0f, .lfo = {SYNTH_LFO_SINE, false, 4.8f, false, 450.0f}, /* a player's vibrato, after a moment */
         .voice_mode = SYNTH_POLY,
         .level = 1.37f, .velocity_level = 0.3f,
@@ -502,7 +502,7 @@ const synth_patch_t g_factory_presets[TILES_PRESET_FACTORY_SLOTS] = {
     },
     [37] = { /* a cello, bowed: pressure is the bow, slide its rasp (bowed_voice.h) */
         .name = "cello", .engine = SYNTH_ENGINE_BOWED, .bowed = &g_bowed_params[TILES_BOWED_CELLO],
-        .cutoff_hz = 1100.0f, .pressure_oct = 2.0f, .slide_oct = 1.8f, /* the string's edge, opened by the bow; the bridge caps the top */
+        .cutoff_hz = 1100.0f, .pressure_oct = 2.0f, .slide_oct = 2.4f, /* the string's edge, opened by the bow; the bridge caps the top */
         .vibrato_cents = 14.0f, .lfo = {SYNTH_LFO_SINE, false, 5.2f, false, 350.0f}, /* a player's vibrato, after a moment */
         .voice_mode = SYNTH_POLY,
         .level = 1.51f, .velocity_level = 0.3f,
@@ -740,7 +740,7 @@ const synth_patch_t g_factory_presets[TILES_PRESET_FACTORY_SLOTS] = {
     },
     [55] = { /* a violin, bowed (bowed_voice.h) */
         .name = "violin", .engine = SYNTH_ENGINE_BOWED, .bowed = &g_bowed_params[TILES_BOWED_VIOLIN],
-        .cutoff_hz = 1400.0f, .pressure_oct = 2.0f, .slide_oct = 1.8f, /* the string's edge, opened by the bow; the bridge caps the top */
+        .cutoff_hz = 1400.0f, .pressure_oct = 2.5f, .slide_oct = 1.8f, /* the string's edge, opened by the bow; the bridge caps the top */
         .vibrato_cents = 18.0f, .lfo = {SYNTH_LFO_SINE, false, 5.8f, false, 300.0f}, /* a player's vibrato, after a moment */
         .voice_mode = SYNTH_POLY,
         .level = 0.57f, .velocity_level = 0.3f,
