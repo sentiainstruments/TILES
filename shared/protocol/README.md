@@ -53,7 +53,14 @@ SCALE PUT <slot> <name> <intervals> [pack=<id>] [item=<id>] [version=<n>]\n
                           save a custom scale into slot 1-9 (saved before OK)
 SCALE DELETE <slot>\n     empty a slot: OK (also when already empty)
 CONTENT LIST\n            every record in the content store, one line each, then OK
-CONTENT CLEAR\n           wipe the content store (every custom scale): OK
+CONTENT CLEAR\n           wipe the content store (every custom scale, the menus' order): OK
+MENU MODES\n              the mode menu: 4 lines `row <r>` of 6 pads, a mode's name or `-`, then OK (see "Menus")
+MENU MODES <pad> <name|->\n  put a mode on pad 1-24 (what was there takes its old pad), or `-` to empty
+                          the pad: OK (saved), or ERR bad-pad / unknown-mode / melodic-stays
+MENU SOUNDS\n             the sound menu: 4 lines `page <p>` of 24 pads, a preset slot 1-96 or `-`, then OK
+MENU SOUNDS <position> <slot|->\n  put slot 1-96 at position 1-96 (page by page, row by row; what was
+                          there takes its old place), or `-`: OK (saved), or ERR bad-position / bad-slot
+MENU RESET <MODES|SOUNDS>\n  that menu back to how TILES ships: OK
 SAMPLE LIST\n             the drum sampler's 8 slots, one line each, then OK (see "Drum samples")
 SAMPLE BEGIN <slot> <channels> <frames> <crc32> <name>\n
                           load a slot: OK <bytes>, then the audio as raw bytes, then OK / ERR
@@ -527,6 +534,47 @@ MIRROR,<mode>,<view>,<octave>,<key>,<scale>,<touched>,<notes>,<quarter>,<roles>
 - `lights`: 12 hex digits, the same six keys' lights, `00` (dark) to `ff`
   (as bright as they go), the Feel menu's LED intensity included.
 
+### Menus
+
+The mode menu and the sound menu hold their modes and sounds in an order
+the app can change, so nothing is tied to a pad: a mode is its name, a
+sound its preset slot, and the menus' order says where each sits. Pads are
+numbered 1-24 from the top left, row by row; the sound menu's positions
+1-96 are its four pages of 24 the same way.
+
+```
+MENU MODES
+row 1 melodic sequencer prism ableton bounce ripples
+row 2 duet drums - volca cradle orbits
+row 3 bass - - - sand -
+row 4 - - - - - -
+OK
+MENU MODES 6 sand
+OK
+```
+
+That's the order TILES ships with. The names are the `modes.<name>`
+settings' (`melodic` has none: it is always on the menu, the way back).
+Moving a mode onto a pad swaps it with whatever was there; `-` takes a mode
+off the menu. A mode on the menu still needs its `modes.<name>` setting on
+to show, and only in the device mode that has it (`sequencer`, `drums`,
+`ableton` and `volca` are controller mode's). The sound menu works the
+same way with slot numbers:
+
+```
+MENU SOUNDS
+page 1 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24
+page 2 25 26 ...
+OK
+MENU SOUNDS 1 44
+OK
+```
+
+A sound keeps its own colour and preview note wherever it sits. Both
+orders are saved in the content store before OK (`menu modes` / `menu
+sounds` in `CONTENT LIST`; the order TILES ships with is kept as no
+record); `CONTENT CLEAR` puts both back.
+
 ### Wavetables
 
 Eight slots for wavetables of your own (`firmware/src/audio/wt_store.h`):
@@ -627,14 +675,15 @@ rest stay as written.
 
 Custom scales live in the **content store**: its own two-sector flash region
 next to the settings, power-cut safe the same way, ~4 KB (all nine scales at
-their largest take ~0.6 KB). It is built to hold more kinds of content
-later (layouts, and data for modes and games) without a format change, which
-is why `CONTENT LIST` names each record's type:
+their largest take ~0.6 KB), and the menus' order (see "Menus"). It is built
+to hold more kinds of content later (data for modes and games) without a
+format change, which is why `CONTENT LIST` names each record's type:
 
 ```
 CONTENT LIST
 scale 1 bytes=34 version=1 pack=japan item=hirajoshi
 scale 4 bytes=20 version=0
+menu sounds bytes=98
 OK
 ```
 
@@ -643,7 +692,7 @@ kept and listed as `type<N> <slot> bytes=<n>`, never applied. If the whole
 store was written by a newer firmware's format, it's read-only
 (`newer-format` on every change, `content.storage=newer-format` in INFO)
 until `CONTENT CLEAR`, so a downgrade can't silently destroy it.
-`CONTENT CLEAR` erases every custom scale; settings are separate and
+`CONTENT CLEAR` erases every custom scale and the menus' order; settings are separate and
 untouched (`RESET ALL` is theirs).
 
 ### INFO
