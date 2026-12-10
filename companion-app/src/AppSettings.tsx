@@ -1,18 +1,27 @@
+import { useState } from 'react';
 import { useLayoutEffect } from "react";
 
 export type AppTheme = "dark" | "light";
 const THEME_KEY = "sentia.app.theme";
 
 export function useAppTheme() {
-  useLayoutEffect(() => {
-    document.documentElement.dataset.theme = "dark";
+  // sentia-working-theme-state-v1
+  const [theme, setTheme] = useState<AppTheme>(() => {
     try {
-      localStorage.setItem(THEME_KEY, "dark");
+      return localStorage.getItem(THEME_KEY) === "light" ? "light" : "dark";
     } catch {
-      /* storage optional */
+      return "dark";
     }
-  }, []);
-  return { theme: "dark" as AppTheme, setTheme: (_theme: AppTheme) => {} };
+  });
+  useLayoutEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try {
+      localStorage.setItem(THEME_KEY, theme);
+    } catch {
+      // Theme remains usable for this session if storage is unavailable.
+    }
+  }, [theme]);
+  return { theme, setTheme };
 }
 
 export function AppSettings(_props: {

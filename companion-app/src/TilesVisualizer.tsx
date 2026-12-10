@@ -1,3 +1,5 @@
+import { Preview as HardwareInspectorPreview } from "./synth/preview";
+import { parseRecord as parseHardwareInspectorRecord } from "./synth/preset";
 import { useHardwareSounds, SOUND_DRAG_TYPE } from "./hardwareSoundMenu";
 import { parseRecord, name as presetRecordName } from "./synth/preset";
 import { useModeOrder, changeModeOrder } from "./hardwareModeOrder";
@@ -207,7 +209,15 @@ const MODES: Mode[] = [
     setting: "modes.orbits",
     description: "Planets orbit around a musical center.",
   },
-  { id: "deck", name: "Deck", row: 4, col: 1, color: "#d9d9d9", setting: "modes.deck", description: "Tape and step workspace." },
+  {
+    id: "deck",
+    name: "Deck",
+    row: 4,
+    col: 1,
+    color: "#d9d9d9",
+    setting: "modes.deck",
+    description: "Tape and step workspace.",
+  },
 ];
 
 const BUTTONS = [
@@ -468,30 +478,45 @@ export function TilesVisualizer({
   const [drumPadMessage, setDrumPadMessage] = useState("");
 
   const mirror = useDeviceMirror(connected);
-  const menuOrder = useModeOrder(connected && mirror.status !== "simulator" && mirror.status !== "off");
+  const menuOrder = useModeOrder(
+    connected && mirror.status !== "simulator" && mirror.status !== "off",
+  );
   const [menuError, setMenuError] = useState("");
   const [menuBusy, setMenuBusy] = useState(false);
   const menuLock = useRef(false);
   function modeAt(pad: number) {
-    if (menuOrder) return MODES.find(m => m.id === menuOrder[pad - 1]);
+    if (menuOrder) return MODES.find((m) => m.id === menuOrder[pad - 1]);
     const mode = padInModeMenu(pad);
     return mode?.id === "deck" ? undefined : mode;
   }
   async function moveMode(key: string, pad: number) {
     if (menuLock.current) return;
-    menuLock.current = true; setMenuBusy(true); setMenuError("");
-    try { await changeModeOrder(key.slice(6), true, pad); }
-    catch (error) { setMenuError(String(error)); }
-    finally { menuLock.current = false; setMenuBusy(false); }
+    menuLock.current = true;
+    setMenuBusy(true);
+    setMenuError("");
+    try {
+      await changeModeOrder(key.slice(6), true, pad);
+    } catch (error) {
+      setMenuError(String(error));
+    } finally {
+      menuLock.current = false;
+      setMenuBusy(false);
+    }
   }
   const hardware = connected ? mirror.snapshot : null;
   const navigation = connected ? mirror.navigation : null;
   // Fail closed during a hardware connection; never silently show simulator presets.
-  const physicalSounds = connected && mirror.status !== "simulator" && mirror.status !== "off";
+  const physicalSounds =
+    connected && mirror.status !== "simulator" && mirror.status !== "off";
   const [hardwareBrowser, setHardwareBrowser] = useState(false);
-  const [hardwarePresetSlot, setHardwarePresetSlot] = useState<number | null>(null);
+  const [hardwarePresetSlot, setHardwarePresetSlot] = useState<number | null>(
+    null,
+  );
   useEffect(() => {
-    if (!physicalSounds) { setHardwareBrowser(false); setHardwarePresetSlot(null); }
+    if (!physicalSounds) {
+      setHardwareBrowser(false);
+      setHardwarePresetSlot(null);
+    }
   }, [physicalSounds]);
   const mirrorStatus =
     mirror.status === "hall"
@@ -636,6 +661,10 @@ export function TilesVisualizer({
   }
 
   const [colors, setColors] = useState(DEFAULT_COLORS);
+  // sentia-mode-color-sync: schema defaults mean inheritance, not a literal color.
+  const [modeColorDefaults, setModeColorDefaults] = useState<
+    Record<string, string>
+  >({});
   const [padColors, setPadColors] =
     useState<Record<string, string>>(DEFAULT_PAD_COLORS);
   const [customPads, setCustomPads] = useState(false);
@@ -653,7 +682,7 @@ export function TilesVisualizer({
   const [previewMode] = useState<PreviewMode>("press");
   const [previewPressed] = useState(false);
   const [previewActiveMode, setActiveMode] = useState<ModeId>("melodic");
-  const hardwareMode = navigation?.mode ?? hardware?.mode;
+  const hardwareMode = hardware?.mode ?? navigation?.mode ?? undefined;
   const activeMode: ModeId = hardwareMode ?? previewActiveMode;
   const [editorMode, setEditorMode] = useState<ModeId>("melodic");
   const [newModeSlot, setNewModeSlot] = useState<number | null>(null);
@@ -689,19 +718,31 @@ export function TilesVisualizer({
   /* mode-library-v2 */
   const [libraryModeView, setLibraryModeView] = useState(false);
   const [libraryDragKey, setLibraryDragKey] = useState<string | null>(null);
-  // INFO has the actual mode-menu flag on Alpha.7. Prefer it over an old
-  // MIRROR play/modes snapshot; preserve specialized views if MIRROR exposes them.
-  const reportedView =
-    navigation &&
-    (navigation.view !== "play" ||
-      !hardware ||
-      hardware.view === "play" ||
-      hardware.view === "modes")
-      ? navigation.view
-      : (hardware?.view ?? navigation?.view);
-  const view = libraryModeView ? "modes" : physicalSounds && hardwareBrowser ? "sounds" : (reportedView ?? previewView);
+  // sentia-mode-accuracy-v2: MIRROR is the fast, authoritative view for
+  // layouts and their menus. INFO distinguishes the screens MIRROR calls other.
+  const reportedView = hardware
+    ? hardware.view !== "other"
+      ? hardware.view
+      : navigation?.view === "sounds" || navigation?.view === "effects"
+        ? navigation.view
+        : "other"
+    : navigation?.view;
+  const view =
+    reportedView === "modes"
+      ? "modes"
+      : libraryModeView
+        ? "modes"
+        : physicalSounds && hardwareBrowser
+          ? "sounds"
+          : (reportedView ?? previewView);
+  useEffect(() => {
+    if (reportedView === "modes") setHardwareBrowser(false);
+  }, [reportedView]);
   const deviceSounds = useHardwareSounds(physicalSounds && view === "sounds");
-  const hardwarePreset = hardwarePresetSlot === null ? undefined : deviceSounds.data?.presets.get(hardwarePresetSlot);
+  const hardwarePreset =
+    hardwarePresetSlot === null
+      ? undefined
+      : deviceSounds.data?.presets.get(hardwarePresetSlot);
   const [openingHardwareSound, setOpeningHardwareSound] = useState(false);
   const [hardwareEditError, setHardwareEditError] = useState("");
   const hardwareReadEpoch = useRef(0);
@@ -709,46 +750,108 @@ export function TilesVisualizer({
     hardwareReadEpoch.current++;
     setOpeningHardwareSound(false);
     setHardwareEditError("");
-    return () => { hardwareReadEpoch.current++; };
+    return () => {
+      hardwareReadEpoch.current++;
+    };
   }, [physicalSounds, hardwarePresetSlot, view]);
   useEffect(() => {
-    const refresh = () => { void deviceSounds.refresh(); };
+    const refresh = () => {
+      void deviceSounds.refresh();
+    };
     window.addEventListener("tiles:hardware-preset-saved", refresh);
-    return () => window.removeEventListener("tiles:hardware-preset-saved", refresh);
+    return () =>
+      window.removeEventListener("tiles:hardware-preset-saved", refresh);
   }, [deviceSounds.refresh]);
   async function editHardwareSound() {
-    if (!physicalSounds || !hardwarePreset || !onEditSound || openingHardwareSound || deviceSounds.busy) return;
+    if (
+      !physicalSounds ||
+      !hardwarePreset ||
+      !onEditSound ||
+      openingHardwareSound ||
+      deviceSounds.busy
+    )
+      return;
     const target = hardwarePreset;
     const epoch = ++hardwareReadEpoch.current;
-    setOpeningHardwareSound(true); setHardwareEditError("");
+    setOpeningHardwareSound(true);
+    setHardwareEditError("");
     try {
       const info = await window.tiles.usb.command("INFO", true);
-      const unit = info.find(line => line.startsWith("unit="));
-      const board = info.find(line => line.startsWith("board="));
-      const firmware = info.find(line => line.startsWith("firmware="));
-      if (!unit || !board || !firmware || info.includes("simulator=1")) throw Error("Could not identify physical TILES");
+      const unit = info.find((line) => line.startsWith("unit="));
+      const board = info.find((line) => line.startsWith("board="));
+      const firmware = info.find((line) => line.startsWith("firmware="));
+      if (!unit || !board || !firmware || info.includes("simulator=1"))
+        throw Error("Could not identify physical TILES");
       if (epoch !== hardwareReadEpoch.current) return;
-      const record = parseRecord(await window.tiles.usb.command(`PRESET GET ${target.slot}`, true));
+      const record = parseRecord(
+        await window.tiles.usb.command(`PRESET GET ${target.slot}`, true),
+      );
       if (epoch !== hardwareReadEpoch.current) return;
-      if (presetRecordName(record) !== target.name) throw Error("Preset changed on TILES; refresh and try again");
+      if (presetRecordName(record) !== target.name)
+        throw Error("Preset changed on TILES; refresh and try again");
       stopAudition();
-      onEditSound({ slot: target.slot, track: navigation && navigation.track >= 1 && navigation.track <= 4 ? navigation.track : soundTrack,
-        record, label: target.name, hardware: { unit, board, firmware } });
+      onEditSound({
+        slot: target.slot,
+        track:
+          navigation && navigation.track >= 1 && navigation.track <= 4
+            ? navigation.track
+            : soundTrack,
+        record,
+        label: target.name,
+        hardware: { unit, board, firmware },
+      });
     } catch (error) {
-      if (epoch === hardwareReadEpoch.current) setHardwareEditError(String(error));
+      if (epoch === hardwareReadEpoch.current)
+        setHardwareEditError(String(error));
     } finally {
       if (epoch === hardwareReadEpoch.current) setOpeningHardwareSound(false);
     }
   }
   const soundPosition = (pad: number) => soundPage * 24 + pad;
-  const displayedSlot = (pad: number) => physicalSounds ? deviceSounds.data?.order[soundPosition(pad) - 1] ?? null : slotAt(soundPage, pad);
+  const displayedSlot = (pad: number) =>
+    physicalSounds
+      ? (deviceSounds.data?.order[soundPosition(pad) - 1] ?? null)
+      : slotAt(soundPage, pad);
   const displayedName = (pad: number) => {
     const slot = displayedSlot(pad);
-    return slot === null ? "" : physicalSounds ? deviceSounds.data?.presets.get(slot)?.name ?? "" : slotName(slot);
+    return slot === null
+      ? ""
+      : physicalSounds
+        ? (deviceSounds.data?.presets.get(slot)?.name ?? "")
+        : slotName(slot);
   };
   useEffect(() => {
-    if (physicalSounds && view === "sounds") { setSoundPage(0); setHardwarePresetSlot(null); stopAudition(); }
+    if (physicalSounds && view === "sounds") {
+      setSoundPage(0);
+      setHardwarePresetSlot(null);
+      stopAudition();
+    }
   }, [physicalSounds, view]);
+  // sentia-physical-sound-page-buttons-v1
+  // MIRROR KEYS reports held keys, not LED brightness. Only count rising edges.
+  const soundPageKeys = useRef<{ active: boolean; keys: Set<number> }>({
+    active: false,
+    keys: new Set<number>(),
+  });
+  useEffect(() => {
+    const current = mirror.activeButtons;
+    const active =
+      physicalSounds &&
+      view === "sounds" &&
+      (mirror.status === "mirror" || mirror.status === "hall") &&
+      current !== null;
+    const previous = soundPageKeys.current;
+    soundPageKeys.current = { active, keys: new Set(current ?? []) };
+    if (!active || !previous.active || current === null) return;
+    // Circle + either pill is track selection, not page navigation.
+    if (current.has(6) || previous.keys.has(6)) return;
+    const minus = current.has(1) && !previous.keys.has(1);
+    const plus = current.has(2) && !previous.keys.has(2);
+    if (minus === plus) return;
+    setSoundPage((page) => wrap(page + (plus ? 1 : -1), 4));
+    setHardwarePresetSlot(null);
+  }, [physicalSounds, view, mirror.status, mirror.activeButtons]);
+
   // Library editing may temporarily show the mode grid, but a hardware
   // navigation change takes precedence once the user is no longer dragging.
   useEffect(() => {
@@ -837,13 +940,28 @@ export function TilesVisualizer({
     navigation,
   ]);
 
+  const previousHardwareSelection = useRef<{
+    mode: ModeId | undefined;
+    view: typeof reportedView;
+  }>({ mode: undefined, view: undefined });
   useEffect(() => {
-    if (!hardwareMode) return;
+    const previous = previousHardwareSelection.current;
+    previousHardwareSelection.current = {
+      mode: hardwareMode,
+      view: reportedView,
+    };
+    if (!hardwareMode || reportedView === "modes") return;
+    // The firmware commits a layout pick only after the pads are released.
+    // Re-select even if the same layout was chosen after inspecting another one.
+    const changedMode = previous.mode !== hardwareMode;
+    const leftMenu = previous.view === "modes";
+    if (!changedMode && !leftMenu) return;
     setEditorMode(hardwareMode);
     setNewModeSlot(null);
     setActivePad(null);
     setSelectedPads(new Set());
-  }, [hardwareMode]);
+    setShiftArmed(false);
+  }, [hardwareMode, reportedView]);
 
   useEffect(() => {
     // App connects asynchronously; avoid issuing LIST/SCALES before it is ready.
@@ -888,7 +1006,9 @@ export function TilesVisualizer({
         setMpe(lookup.get("expression.mpe_enabled") !== "0");
         setModeSettings(
           Object.fromEntries(
-            [...lookup.entries()].filter(([key]) => key.startsWith("modes.")),
+            [...lookup.entries()].filter(
+              ([key]) => key.startsWith("modes.") || key.startsWith("mode."),
+            ),
           ),
         );
         setLook((prev) =>
@@ -899,6 +1019,23 @@ export function TilesVisualizer({
             ]),
           ),
         );
+        // Read actual defaults instead of assuming that "none" always means inherit.
+        try {
+          const rows = await window.tiles.usb.command("SCHEMA", true);
+          if (cancelled) return;
+          const defaults: Record<string, string> = {};
+          for (const row of rows) {
+            const key = /(?:^|\s)key=(\S+)/.exec(row)?.[1];
+            const value = /(?:^|\s)default=(\S+)/.exec(row)?.[1];
+            if (key?.startsWith("mode.") && value !== undefined)
+              defaults[key] = value;
+          }
+          setModeColorDefaults(defaults);
+        } catch (reason) {
+          if (cancelled) return;
+          console.warn("Could not read mode color defaults", reason);
+          setModeColorDefaults({});
+        }
       } catch (reason) {
         console.warn("Could not read TILES settings", reason);
       }
@@ -944,7 +1081,7 @@ export function TilesVisualizer({
       else if (key === "look.play_effect") setEffect(value);
       else if (key === "color.custom_pads") setCustomPads(value === "1");
       else if (key === "expression.mpe_enabled") setMpe(value === "1");
-      else if (key.startsWith("modes.")) {
+      else if (key.startsWith("modes.") || key.startsWith("mode.")) {
         setModeSettings((prev) => ({ ...prev, [key]: value }));
       } else if (key.startsWith("color.pad.")) {
         setPadColors((prev) => ({ ...prev, [key.slice(10)]: value }));
@@ -966,7 +1103,9 @@ export function TilesVisualizer({
   }, [connected]);
 
   function modeEnabled(mode: Mode): boolean {
-    return menuOrder ? menuOrder.includes(mode.id) : !mode.setting || modeSettings[mode.setting] !== "0";
+    return menuOrder
+      ? menuOrder.includes(mode.id)
+      : !mode.setting || modeSettings[mode.setting] !== "0";
   }
 
   useEffect(() => {
@@ -982,6 +1121,22 @@ export function TilesVisualizer({
     }
   }, [activeMode, modeSettings, hardwareMode]);
 
+  // Use the playing mode, not the mode whose editor is open.
+  const effectiveColors = { ...colors };
+  if (modeSettings[`mode.${activeMode}.lighting.override`] === "1") {
+    for (const role of Object.keys(colors) as ColorRole[]) {
+      const key = `mode.${activeMode}.color.${role}`;
+      const value = modeSettings[key];
+      const defaultValue = modeColorDefaults[key];
+      if (
+        value !== undefined &&
+        defaultValue !== undefined &&
+        value.toLowerCase() !== defaultValue.toLowerCase()
+      ) {
+        effectiveColors[role] = value;
+      }
+    }
+  }
   const mode = MODES.find((m) => m.id === activeMode) ?? MODES[0];
   const editingMode = MODES.find((m) => m.id === editorMode) ?? MODES[0];
   function editSelectedModePreset() {
@@ -995,7 +1150,10 @@ export function TilesVisualizer({
     }
     stopAudition();
     onEditModeProject({
-      slot: menuOrder && menuOrder.includes(editingMode.id) ? menuOrder.indexOf(editingMode.id) + 1 : (editingMode.row - 1) * 6 + editingMode.col,
+      slot:
+        menuOrder && menuOrder.includes(editingMode.id)
+          ? menuOrder.indexOf(editingMode.id) + 1
+          : (editingMode.row - 1) * 6 + editingMode.col,
       modeId: editingMode.id,
       name: editingMode.name,
       kind: "existing",
@@ -1039,7 +1197,11 @@ export function TilesVisualizer({
       setView("play");
       return;
     }
-    changeSoundTrack(soundView ? soundTrack : modeTrack(activeMode === "deck" ? "melodic" : activeMode));
+    changeSoundTrack(
+      soundView
+        ? soundTrack
+        : modeTrack(activeMode === "deck" ? "melodic" : activeMode),
+    );
     setView(next);
   }
 
@@ -1085,9 +1247,16 @@ export function TilesVisualizer({
     // These two virtual controls browse the saved hardware menu. They do not
     // send button presses to the instrument or alter its active sound.
     if (physicalSounds && view === "sounds" && (index === 0 || index === 1)) {
-      if (deviceSounds.busy || !deviceSounds.data || scaleEditorSlot !== null) return;
-      setSoundPage(page => wrap(page + (index === 0 ? -1 : 1), 4));
+      if (deviceSounds.busy || !deviceSounds.data || scaleEditorSlot !== null)
+        return;
+      setSoundPage((page) => wrap(page + (index === 0 ? -1 : 1), 4));
       setHardwarePresetSlot(null);
+      return;
+    }
+    // sentia-virtual-triangle-connected
+    // This is a local menu override, not a physical button press.
+    if (index === 2 && (hardware || navigation) && scaleEditorSlot === null) {
+      setLibraryModeView((current) => !current);
       return;
     }
     if (hardware || navigation || scaleEditorSlot !== null) return;
@@ -1199,7 +1368,38 @@ export function TilesVisualizer({
     }
     if (view === "other") return;
     if (view === "sounds") {
-      if (physicalSounds) { setHardwarePresetSlot(displayedSlot(pad)); return; }
+      if (physicalSounds) {
+        // sentia-hardware-patch-select-v1
+        const slot = displayedSlot(pad);
+        const track = navigation?.track;
+        if (!Number.isInteger(slot) || slot < 1 || slot > 96) return;
+        if (
+          track === undefined ||
+          !Number.isInteger(track) ||
+          track < 1 ||
+          track > 4
+        ) {
+          console.warn("Cannot load sound: active hardware track is unknown");
+          return;
+        }
+        void (async () => {
+          try {
+            const reply = await window.tiles.usb.command(
+              `SYNTH PATCH ${track} ${slot}`,
+            );
+            if (reply.length !== 1 || reply[0] !== "OK") {
+              throw new Error(reply.join(" ") || "No reply");
+            }
+            setHardwarePresetSlot(slot);
+            setHardwareEditError("");
+          } catch (error) {
+            const message = `Could not load preset ${slot} on track ${track}: ${String(error)}`;
+            setHardwareEditError(message);
+            console.warn(message);
+          }
+        })();
+        return;
+      }
       // A mouse click is itself an audio-unlocking gesture.
       selectSoundPad(pad, true);
       return;
@@ -1268,39 +1468,151 @@ export function TilesVisualizer({
     }
   }
 
-  // USB pad IDs choose preset slots; a held pad must not repeatedly audition.
-  // On older firmware use the same pressure threshold as mode selection.
+  // hardware-sound-audition-v1: read the selected device preset, never write it.
+  const hardwareInspectorPlayer = useRef<HardwareInspectorPreview | null>(null);
+  const hardwareInspectorSequence = useRef(0);
+  const hardwareInspectorTimer = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    const root = visualizerRef.current;
+    if (
+      !root ||
+      !connected ||
+      view !== "sounds" ||
+      (mirror.status !== "hall" && mirror.status !== "mirror")
+    )
+      return;
+    function stopInspectorPreview() {
+      hardwareInspectorSequence.current++;
+      window.clearTimeout(hardwareInspectorTimer.current);
+      hardwareInspectorPlayer.current?.panic();
+    }
+    function onInspectorClick(event: MouseEvent) {
+      if (!(event.target instanceof Element)) return;
+      const button = event.target.closest<HTMLButtonElement>(
+        "button[data-physical-sound-inspect-pad]",
+      );
+      if (
+        !button ||
+        button.disabled ||
+        !root?.contains(button) ||
+        !root.getClientRects().length
+      )
+        return;
+      // The firmware previews its own physical picks through USB audio.
+      // Use local synthesis for mouse clicks, or physical picks when monitoring is off.
+      stopInspectorPreview();
+      if (!event.isTrusted && hardwareMonitoringRef.current) return;
+      const slotText = button.querySelector("small")?.textContent?.trim() ?? "";
+      const slotMatch = /^(\d{1,2})(?:\s|$)/.exec(slotText);
+      const slot = Number(slotMatch?.[1]);
+      if (
+        !Number.isInteger(slot) ||
+        slot < 1 ||
+        slot > 96 ||
+        button.dataset.empty === "true" ||
+        /^empty$/i.test(button.querySelector("span")?.textContent?.trim() ?? "")
+      )
+        return;
+      const request = hardwareInspectorSequence.current;
+      const player =
+        hardwareInspectorPlayer.current ??
+        (hardwareInspectorPlayer.current = new HardwareInspectorPreview());
+      // Start AudioContext.resume in the click itself, before waiting on USB.
+      void (async () => {
+        try {
+          await player.enable();
+          if (request !== hardwareInspectorSequence.current) return;
+          const record = parseHardwareInspectorRecord(
+            await window.tiles.usb.command(`PRESET GET ${slot}`, true),
+          );
+          if (request !== hardwareInspectorSequence.current) return;
+          // Firmware assigns the preview pitch by the preset's home row.
+          const note = [36, 60, 57, 72][Math.floor(((slot - 1) % 24) / 6)];
+          player.noteOn(note, record, 100 / 127);
+          hardwareInspectorTimer.current = window.setTimeout(() => {
+            if (request === hardwareInspectorSequence.current)
+              player.noteOff(note);
+          }, 600);
+        } catch (error) {
+          if (request === hardwareInspectorSequence.current)
+            console.warn("Hardware sound local audition failed", error);
+        }
+      })();
+    }
+    function onVisibility() {
+      if (document.hidden) stopInspectorPreview();
+    }
+    const observer = new MutationObserver(() => {
+      if (!root.getClientRects().length) stopInspectorPreview();
+    });
+    for (let el = root.parentElement; el; el = el.parentElement)
+      observer.observe(el, {
+        attributes: true,
+        attributeFilter: ["style", "class", "hidden"],
+      });
+    root.addEventListener("click", onInspectorClick, true);
+    window.addEventListener("blur", stopInspectorPreview);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      root.removeEventListener("click", onInspectorClick, true);
+      window.removeEventListener("blur", stopInspectorPreview);
+      document.removeEventListener("visibilitychange", onVisibility);
+      observer.disconnect();
+      stopInspectorPreview();
+    };
+  }, [connected, view, mirror.status, soundPage, soundTrack]);
+  useEffect(
+    () => () => {
+      hardwareInspectorSequence.current++;
+      window.clearTimeout(hardwareInspectorTimer.current);
+      hardwareInspectorPlayer.current?.close();
+      hardwareInspectorPlayer.current = null;
+    },
+    [],
+  );
+
+  // physical-sound-inspector-v4: follow the real pad's existing click action.
+  // The hardware library has its own selection state, separate from the simulator.
   useEffect(() => {
     const latch = soundPadLatch.current;
+    const root = visualizerRef.current;
     const available =
-      !physicalSounds && connected && (mirror.status === "hall" || mirror.status === "mirror");
-    const visible = Boolean(visualizerRef.current?.getClientRects().length);
+      connected && (mirror.status === "hall" || mirror.status === "mirror");
+    const visible = Boolean(root?.getClientRects().length);
     const context =
       available && visible && view === "sounds"
         ? `${soundTrack}:${soundPage}:${mirror.status}`
         : "";
+    const active = mirror.activePads;
+
     if (latch.context !== context) {
       latch.context = context;
-      latch.armed = false;
       latch.used.clear();
-    }
-    if (!context) return;
-    if (!latch.armed) {
-      if (mirror.activePads.size === 0) latch.armed = true;
+      // Do not turn a held performance note into a browser selection.
+      for (const pad of active) latch.used.add(pad);
       return;
     }
-    for (const pad of latch.used)
-      if (!mirror.activePads.has(pad)) latch.used.delete(pad);
-    const pressed =
-      mirror.status === "hall" ? mirror.pressedPads : mirror.activePads;
-    for (const pad of [...pressed].sort((a, b) => a - b)) {
-      if (latch.used.has(pad)) continue;
-      latch.used.add(pad);
-      selectSoundPad(pad, audioEnabled);
-      // A preset audition is monophonic; select only one new pad per frame.
-      for (const other of pressed) latch.used.add(other);
-      break;
-    }
+    if (!context || !root) return;
+
+    const newlyActive = [...active]
+      .filter(
+        (pad) =>
+          Number.isInteger(pad) &&
+          pad >= 1 &&
+          pad <= 24 &&
+          !latch.used.has(pad),
+      )
+      .sort((a, b) => a - b);
+    latch.used.clear();
+    for (const pad of active) latch.used.add(pad);
+    if (!newlyActive.length) return;
+
+    // The same button action as a mouse click, scoped to the sound grid.
+    // No new preset writes, audio commands, or navigation commands are added.
+    const button = root.querySelector<HTMLButtonElement>(
+      `button[data-physical-sound-inspect-pad="${newlyActive[0]}"]`,
+    );
+    if (button && !button.disabled) button.click();
   });
 
   // Use actual incoming MIDI pitches, not the simulated pad note mapping.
@@ -1412,14 +1724,6 @@ export function TilesVisualizer({
         <section className="tiles-visualizer" ref={visualizerRef}>
           <div className="tiles-preview-workspace">
             <div className="tiles-device-and-notes">
-              {physicalSounds && <div className="tiles-sound-toolbar" style={{ marginBottom: 8 }}>
-                <div className="tiles-sound-nav">
-                  <button type="button" onClick={() => {
-                    if (hardwareBrowser) setHardwareBrowser(false);
-                    else { setLibraryModeView(false); setHardwareBrowser(true); }
-                  }}>{hardwareBrowser ? "Return to live view" : "Hardware sounds"}</button>
-                </div>
-              </div>}
               <div
                 className={`tiles-device ${soundView ? "tiles-sound-device" : ""}`}
                 style={
@@ -1451,8 +1755,12 @@ export function TilesVisualizer({
                     aria-label="TILES function buttons"
                   >
                     {BUTTONS.map((button, index) => {
-                      const soundPageButton = physicalSounds && view === "sounds" && (index === 0 || index === 1);
-                      const soundPageTitle = index === 0 ? "Previous sound page" : "Next sound page";
+                      const soundPageButton =
+                        physicalSounds &&
+                        view === "sounds" &&
+                        (index === 0 || index === 1);
+                      const soundPageTitle =
+                        index === 0 ? "Previous sound page" : "Next sound page";
                       const physicalPressed =
                         mirror.activeButtons?.has(index + 1) ?? false;
                       const selected =
@@ -1464,32 +1772,51 @@ export function TilesVisualizer({
                           key={button.symbol}
                           type="button"
                           data-button={button.name.toLowerCase()}
-                          style={mirror.keyLights === null ? undefined : ({
-                            "--hardware-key-light": mirror.keyLights[index] / 255,
-                            "--hardware-key-light-percent": `${mirror.keyLights[index] / 255 * 100}%`,
-                          } as CSSProperties)}
-                          data-hardware-light={mirror.keyLights !== null ? "true" : undefined}
+                          style={
+                            mirror.keyLights === null
+                              ? undefined
+                              : ({
+                                  "--hardware-key-light":
+                                    mirror.keyLights[index] / 255,
+                                  "--hardware-key-light-percent": `${(mirror.keyLights[index] / 255) * 100}%`,
+                                } as CSSProperties)
+                          }
+                          data-hardware-light={
+                            mirror.keyLights !== null ? "true" : undefined
+                          }
                           data-hardware-pressed={
                             physicalPressed ? "true" : undefined
                           }
                           className={`tiles-function-button ${selected ? "is-selected" : ""}`}
-                          disabled={soundPageButton ? deviceSounds.busy || !deviceSounds.data || scaleEditorSlot !== null : hardware !== null || navigation !== null}
+                          disabled={
+                            index === 2 &&
+                            (hardware || navigation) &&
+                            scaleEditorSlot === null
+                              ? false
+                              : soundPageButton
+                                ? deviceSounds.busy ||
+                                  !deviceSounds.data ||
+                                  scaleEditorSlot !== null
+                                : hardware !== null || navigation !== null
+                          }
                           onClick={() => handleButton(index)}
                           title={
-                            soundPageButton ? soundPageTitle :
-                            index === 3 &&
-                            standalonePreview &&
-                            activeMode !== "sequencer"
-                              ? "Sound Menu / circle + diamond: effects"
-                              : button.hint
+                            soundPageButton
+                              ? soundPageTitle
+                              : index === 3 &&
+                                  standalonePreview &&
+                                  activeMode !== "sequencer"
+                                ? "Sound Menu / circle + diamond: effects"
+                                : button.hint
                           }
                           aria-label={
-                            soundPageButton ? soundPageTitle :
-                            index === 3 &&
-                            standalonePreview &&
-                            activeMode !== "sequencer"
-                              ? "Diamond: Sound Menu"
-                              : `${button.name}: ${button.hint}`
+                            soundPageButton
+                              ? soundPageTitle
+                              : index === 3 &&
+                                  standalonePreview &&
+                                  activeMode !== "sequencer"
+                                ? "Diamond: Sound Menu"
+                                : `${button.name}: ${button.hint}`
                           }
                           aria-pressed={physicalPressed || selected}
                         >
@@ -1552,40 +1879,90 @@ export function TilesVisualizer({
                 <div
                   className={`tiles-pad-grid${libraryDragKey ? " snt-mode-drop-active" : ""}`}
                   onDragOverCapture={(event) => {
-                    if (physicalSounds && view === "sounds" && event.dataTransfer.types.includes(SOUND_DRAG_TYPE)) {
-                      if (!deviceSounds.busy && deviceSounds.data) { event.preventDefault(); event.stopPropagation(); event.dataTransfer.dropEffect = "move"; }
+                    if (
+                      physicalSounds &&
+                      view === "sounds" &&
+                      event.dataTransfer.types.includes(SOUND_DRAG_TYPE)
+                    ) {
+                      if (!deviceSounds.busy && deviceSounds.data) {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        event.dataTransfer.dropEffect = "move";
+                      }
                       return;
                     }
                     if (
-                      !event.dataTransfer.types.includes(ModeDrag.MODE_DRAG_TYPE) &&
-                      !(menuOrder && event.dataTransfer.types.includes(ModeDrag.MODE_BOARD_DRAG_TYPE))
+                      !event.dataTransfer.types.includes(
+                        ModeDrag.MODE_DRAG_TYPE,
+                      ) &&
+                      !(
+                        menuOrder &&
+                        event.dataTransfer.types.includes(
+                          ModeDrag.MODE_BOARD_DRAG_TYPE,
+                        )
+                      )
                     )
                       return;
                     event.preventDefault();
                     event.stopPropagation();
-                    event.dataTransfer.dropEffect = event.dataTransfer.types.includes(ModeDrag.MODE_BOARD_DRAG_TYPE) ? "move" : "copy";
+                    event.dataTransfer.dropEffect =
+                      event.dataTransfer.types.includes(
+                        ModeDrag.MODE_BOARD_DRAG_TYPE,
+                      )
+                        ? "move"
+                        : "copy";
                   }}
                   onDropCapture={(event) => {
-                    if (physicalSounds && view === "sounds" && event.dataTransfer.types.includes(SOUND_DRAG_TYPE)) {
-                      event.preventDefault(); event.stopPropagation();
-                      const source = /^(\d+):(\d+)$/.exec(event.dataTransfer.getData(SOUND_DRAG_TYPE));
-                      const target = (event.target as HTMLElement).closest<HTMLElement>("[data-mode-pad]");
+                    if (
+                      physicalSounds &&
+                      view === "sounds" &&
+                      event.dataTransfer.types.includes(SOUND_DRAG_TYPE)
+                    ) {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      const source = /^(\d+):(\d+)$/.exec(
+                        event.dataTransfer.getData(SOUND_DRAG_TYPE),
+                      );
+                      const target = (
+                        event.target as HTMLElement
+                      ).closest<HTMLElement>("[data-mode-pad]");
                       const pad = Number(target?.dataset.modePad);
-                      if (source && Number.isInteger(pad) && pad >= 1 && pad <= 24)
-                        void deviceSounds.move(Number(source[1]), Number(source[2]), soundPosition(pad));
+                      if (
+                        source &&
+                        Number.isInteger(pad) &&
+                        pad >= 1 &&
+                        pad <= 24
+                      )
+                        void deviceSounds.move(
+                          Number(source[1]),
+                          Number(source[2]),
+                          soundPosition(pad),
+                        );
                       return;
                     }
                     if (
-                      !event.dataTransfer.types.includes(ModeDrag.MODE_DRAG_TYPE) &&
-                      !(menuOrder && event.dataTransfer.types.includes(ModeDrag.MODE_BOARD_DRAG_TYPE))
+                      !event.dataTransfer.types.includes(
+                        ModeDrag.MODE_DRAG_TYPE,
+                      ) &&
+                      !(
+                        menuOrder &&
+                        event.dataTransfer.types.includes(
+                          ModeDrag.MODE_BOARD_DRAG_TYPE,
+                        )
+                      )
                     )
                       return;
                     event.preventDefault();
                     event.stopPropagation();
-                    const key = event.dataTransfer.getData(ModeDrag.MODE_DRAG_TYPE) || event.dataTransfer.getData(ModeDrag.MODE_BOARD_DRAG_TYPE);
+                    const key =
+                      event.dataTransfer.getData(ModeDrag.MODE_DRAG_TYPE) ||
+                      event.dataTransfer.getData(ModeDrag.MODE_BOARD_DRAG_TYPE);
                     if (menuOrder) {
-                      const target = (event.target as HTMLElement).closest<HTMLElement>("[data-mode-pad]");
-                      if (target && !menuBusy) void moveMode(key, Number(target.dataset.modePad));
+                      const target = (
+                        event.target as HTMLElement
+                      ).closest<HTMLElement>("[data-mode-pad]");
+                      if (target && !menuBusy)
+                        void moveMode(key, Number(target.dataset.modePad));
                       setLibraryDragKey(null);
                       return;
                     }
@@ -1624,14 +2001,14 @@ export function TilesVisualizer({
                     // Alpha.7 removed Song; standalone hides controller-only modes.
                     // Preserve all library targets when explicitly editing the library.
                     const physicalMenu =
-                      !libraryModeView && navigation?.view === "modes";
+                      !libraryModeView && reportedView === "modes";
                     const controllerOnly =
                       candidateMode &&
                       ["sequencer", "drums", "volca", "ableton"].includes(
                         candidateMode.id,
                       );
                     const menuMode =
-                      !menuOrder && physicalMenu &&
+                      physicalMenu &&
                       (candidateMode?.id === "song" ||
                         (navigation?.deviceMode === "standalone" &&
                           controllerOnly))
@@ -1647,17 +2024,30 @@ export function TilesVisualizer({
                     } else if (view === "sounds") {
                       const slot = displayedSlot(pad);
                       const name = displayedName(pad);
-                      label = physicalSounds && !deviceSounds.data ? "" : name || "Empty";
-                      selected = slot !== null && slot === (physicalSounds ? hardwarePresetSlot : editingSoundSlot);
+                      label =
+                        physicalSounds && !deviceSounds.data
+                          ? ""
+                          : name || "Empty";
+                      selected =
+                        slot !== null &&
+                        slot ===
+                          (physicalSounds
+                            ? hardwarePresetSlot
+                            : editingSoundSlot);
                       // A preset's preview color follows its identity, not its menu position.
-                      baseColor = name && slot !== null
-                        ? pageColors[slotPage(slot)][Math.floor(((slot - 1) % 24) / 6)]
-                        : "#242735";
+                      baseColor =
+                        name && slot !== null
+                          ? pageColors[slotPage(slot)][
+                              Math.floor(((slot - 1) % 24) / 6)
+                            ]
+                          : "#242735";
                     } else if (view === "effects") {
                       const col = index % 6;
                       const threshold = effectValue(pad);
                       const amount = physicalSounds ? -1 : soundFx[col];
-                      label = physicalSounds ? "" : `${fxNames[col]} ${Math.round(threshold * 100)}%`;
+                      label = physicalSounds
+                        ? ""
+                        : `${fxNames[col]} ${Math.round(threshold * 100)}%`;
                       selected =
                         threshold === 0
                           ? amount === 0
@@ -1698,7 +2088,7 @@ export function TilesVisualizer({
                         : modern
                           ? customPads && override && override !== "none"
                             ? `#${override}`
-                            : modernColor(role, colors)
+                            : modernColor(role, effectiveColors)
                           : legacyColor(role, look);
                       baseColor =
                         isActive && previewPressed
@@ -1744,18 +2134,31 @@ export function TilesVisualizer({
                             : undefined
                         }
                         draggable={
-                          physicalSounds && view === "sounds" ? !deviceSounds.busy && Boolean(displayedName(pad)) :
-                          view === "modes" &&
-                          Boolean(
-                            menuMode?.setting &&
-                            (menuOrder ? !menuBusy : modeSettings[menuMode.setting] === "1"),
-                          )
+                          physicalSounds && view === "sounds"
+                            ? !deviceSounds.busy && Boolean(displayedName(pad))
+                            : view === "modes" &&
+                              Boolean(
+                                menuMode?.setting &&
+                                (menuOrder
+                                  ? !menuBusy
+                                  : modeSettings[menuMode.setting] === "1"),
+                              )
                         }
                         onDragStart={(event) => {
                           if (physicalSounds && view === "sounds") {
                             const slot = displayedSlot(pad);
-                            if (slot === null || !displayedName(pad) || deviceSounds.busy) { event.preventDefault(); return; }
-                            event.dataTransfer.setData(SOUND_DRAG_TYPE, `${slot}:${soundPosition(pad)}`);
+                            if (
+                              slot === null ||
+                              !displayedName(pad) ||
+                              deviceSounds.busy
+                            ) {
+                              event.preventDefault();
+                              return;
+                            }
+                            event.dataTransfer.setData(
+                              SOUND_DRAG_TYPE,
+                              `${slot}:${soundPosition(pad)}`,
+                            );
                             event.dataTransfer.effectAllowed = "move";
                             return;
                           }
@@ -1779,11 +2182,14 @@ export function TilesVisualizer({
                         }
                         style={{ "--pad-color": color } as CSSProperties}
                         disabled={
-                          physicalSounds && view === "effects" ? true :
-                          view === "scales"
-                            ? !scaleLibrary[pad - 1]?.intervals.length &&
-                              !scaleUploadsSupported
-                            : view === "modes" && !enabled && !onEditModeProject
+                          physicalSounds && view === "effects"
+                            ? true
+                            : view === "scales"
+                              ? !scaleLibrary[pad - 1]?.intervals.length &&
+                                !scaleUploadsSupported
+                              : view === "modes" &&
+                                !enabled &&
+                                !onEditModeProject
                         }
                         data-empty={
                           view === "sounds" && !displayedName(pad)
@@ -1830,6 +2236,9 @@ export function TilesVisualizer({
                                     : "New mode preset"
                                   : `Preview pad ${pad} in ${mode.name}`
                         }
+                        data-physical-sound-inspect-pad={
+                          view === "sounds" ? pad : undefined
+                        }
                         aria-pressed={
                           selected || isHardwareActive || isMidiActive
                         }
@@ -1854,7 +2263,8 @@ export function TilesVisualizer({
                           </span>
                         )}
                         {view === "sounds" &&
-                          !physicalSounds && !displayedName(pad) && (
+                          !physicalSounds &&
+                          !displayedName(pad) && (
                             <span
                               className="tiles-add-preset"
                               aria-hidden="true"
@@ -1865,7 +2275,15 @@ export function TilesVisualizer({
                         {view === "sounds" && (
                           <small>
                             {displayedSlot(pad) ?? ""}
-                            {physicalSounds ? (deviceSounds.data?.presets.get(displayedSlot(pad) ?? 0)?.source === "stored" ? " · EDIT" : "") : isSaved(slotAt(soundPage, pad)) ? " · EDIT" : ""}
+                            {physicalSounds
+                              ? deviceSounds.data?.presets.get(
+                                  displayedSlot(pad) ?? 0,
+                                )?.source === "stored"
+                                ? " · EDIT"
+                                : ""
+                              : isSaved(slotAt(soundPage, pad))
+                                ? " · EDIT"
+                                : ""}
                           </small>
                         )}
                       </button>
@@ -1878,7 +2296,11 @@ export function TilesVisualizer({
         </section>
       </div>
 
-      {menuError && <p role="alert" className="snt-error">{menuError}</p>}
+      {menuError && (
+        <p role="alert" className="snt-error">
+          {menuError}
+        </p>
+      )}
       <div className="snt-mode-editor-anchor" ref={editorAnchor}>
         {view === "scales" ? (
           <aside
@@ -1898,23 +2320,63 @@ export function TilesVisualizer({
             )}
           </aside>
         ) : soundView && physicalSounds ? (
-          <aside className="snt-panel snt-sound-editor" aria-label="Hardware sound library">
+          <aside
+            className="snt-panel snt-sound-editor"
+            aria-label="Hardware sound library"
+          >
             <div className="melodic-editor-heading">
-              <h3>{view === "effects" ? "Hardware effects" : hardwarePreset?.name || "Hardware sound library"}</h3>
-              {view === "sounds" && <div className="snt-mode-preview-action">
-                <button type="button" disabled={!hardwarePreset || !onEditSound || deviceSounds.busy || openingHardwareSound} onClick={() => void editHardwareSound()} title="Edit the actual TILES preset" aria-label="Edit hardware preset"><WorkspaceIcon kind="edit" /></button>
-                <button type="button" disabled={deviceSounds.busy || openingHardwareSound} onClick={() => void deviceSounds.refresh()} title="Read presets and order from TILES" aria-label="Refresh hardware sounds"><WorkspaceIcon kind="refresh" /></button>
-              </div>}
+              <h3>
+                {view === "effects"
+                  ? "Hardware effects"
+                  : hardwarePreset?.name || "Hardware sound library"}
+              </h3>
+              {view === "sounds" && (
+                <div className="snt-mode-preview-action">
+                  <button
+                    type="button"
+                    disabled={
+                      !hardwarePreset ||
+                      !onEditSound ||
+                      deviceSounds.busy ||
+                      openingHardwareSound
+                    }
+                    onClick={() => void editHardwareSound()}
+                    title="Edit the actual TILES preset"
+                    aria-label="Edit hardware preset"
+                  >
+                    <WorkspaceIcon kind="edit" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={deviceSounds.busy || openingHardwareSound}
+                    onClick={() => void deviceSounds.refresh()}
+                    title="Read presets and order from TILES"
+                    aria-label="Refresh hardware sounds"
+                  >
+                    <WorkspaceIcon kind="refresh" />
+                  </button>
+                </div>
+              )}
             </div>
-            {view === "sounds" ? <>
-
-              <p className="snt-muted">{deviceSounds.busy ? "Communicating with TILES…" : deviceSounds.data ? `${deviceSounds.data.presets.size} presets · Page ${soundPage + 1}/4 · Drag between pads to save menu order on TILES.` : "Hardware sound menu unavailable."}</p>
-              {hardwarePreset && <p className="snt-muted">Preset {hardwarePreset.slot} · {hardwarePreset.source}</p>}
-              {openingHardwareSound && <p role="status" className="snt-muted">Reading preset from TILES…</p>}
-              {hardwareEditError && <p role="alert" className="snt-error">{hardwareEditError}</p>}
-              {deviceSounds.error && <p role="alert" className="snt-error">{deviceSounds.error}</p>}
-              <p className="snt-muted">Use the minus and plus buttons above to browse sound pages. Physical page and track selection are not yet mirrored. Clicking a pad inspects it, without changing or auditioning the sound.</p>
-            </> : <p className="snt-muted">Hardware effects editing is not yet connected. Simulator effects are disabled while TILES is connected.</p>}
+            {view === "sounds" && (
+              <>
+                {openingHardwareSound && (
+                  <p role="status" className="snt-muted">
+                    Reading preset from TILES…
+                  </p>
+                )}
+                {hardwareEditError && (
+                  <p role="alert" className="snt-error">
+                    {hardwareEditError}
+                  </p>
+                )}
+                {deviceSounds.error && (
+                  <p role="alert" className="snt-error">
+                    {deviceSounds.error}
+                  </p>
+                )}
+              </>
+            )}
           </aside>
         ) : soundView ? (
           <aside className="snt-panel snt-sound-editor">

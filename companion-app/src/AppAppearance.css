@@ -15,3 +15,74 @@
 .snt-scales-switch-section .snt-settings-disclosure-body > .snt-muted { margin: 0; }
 
 @media (prefers-reduced-motion: reduce) { .snt-section-switch .snt-toggle-track, .snt-section-switch .snt-toggle-track span { transition: none; } }
+
+:root:root[data-theme='light'] {
+
+  color-scheme: light;
+  --sentia-ink: #e9edf5;
+  --sentia-panel: #f7f9fd;
+  --sentia-surface: #e7edf6;
+  --sentia-recess: #e1e8f3;
+  --sentia-line: #bcc9dc;
+  --sentia-ice: #24354e;
+  --sentia-muted: #52637e;
+  --sentia-blue: #365fba;
+  --sentia-pink: #bc169f;
+  --sentia-control: #d52db9;
+  --sentia-backdrop: radial-gradient(ellipse at 10% 0%, #d8e4f8, transparent 55%), radial-gradient(ellipse at 100% 8%, #f0dfef, transparent 45%), #e9edf5;
+  --sentia-card: linear-gradient(145deg, #fdfdff, #edf2f9);
+  --sentia-input: #f8faff;
+  --accent-bg: #d52db914;
+  --accent-border: #b938a4;
+  --social-bg: #e3eaf5;
+  --shadow: 0 12px 32px #43557324;
+}
+
+/* Light-mode bridges for the newer TILES brand tokens and portaled tools. */
+:root:root[data-theme='light'] {
+  --tl-ink: var(--sentia-ink);
+  --tl-line-2: var(--sentia-line);
+  --tl-peri: var(--sentia-blue);
+  --tl-pink: var(--sentia-control);
+  color-scheme: light;
+  color: var(--sentia-ice);
+  background: var(--sentia-ink);
+}
+:root:root[data-theme='light'] body { background: var(--sentia-backdrop); color: var(--sentia-ice); }
+:root:root[data-theme='light'] #root > main > nav,
+:root:root[data-theme='light'] #root:has(.device-settings-page) > main > nav {
+  background: linear-gradient(110deg, var(--sentia-panel), var(--sentia-surface));
+  color: var(--sentia-ice);
+}
+:root:root[data-theme='light'] #root .device-settings-page { background: var(--sentia-backdrop); color: var(--sentia-ice); }
+:root:root[data-theme='light'] #root :is(.snt-panel,.melodic-editor,.snt-scales-details,.sw-panel,.pw-editor,.pw-review) {
+  background: var(--sentia-card); border-color: var(--sentia-line); color: var(--sentia-ice);
+  box-shadow: 0 6px 22px #43557314;
+}
+:root:root[data-theme='light'] #root > main > nav > button {
+  background: var(--sentia-panel); border-color: var(--sentia-line); color: var(--sentia-ice);
+}
+:root:root[data-theme='light'] #root > main > nav > button:is([aria-current='page'],[aria-expanded='true']) {
+  background: #f7e4f4; border-color: var(--sentia-control); color: #9b187f;
+}
+:root:root[data-theme='light'] #root :is(.snt-schema-settings,.snt-global-settings,.snt-settings-disclosure) { color: var(--sentia-ice); }
+:root:root[data-theme='light'] #root .snt-preview-panel > .snt-tiles-ambient { opacity: .09; }
+:root:root[data-theme='light'] #root :is(.snt-library-zone,.snt-pad-color-details,.snt-drum-slot,.snt-curve) {
+  background: var(--sentia-recess); border-color: var(--sentia-line); color: var(--sentia-ice);
+}
+:root:root[data-theme='light'] #root :is(.snt-library-tile,.snt-library-action,.snt-info-content),
+:root:root[data-theme='light'] body :is(.snt-app-menu-popup,.snt-floating-panel) {
+  background: var(--sentia-panel); border-color: var(--sentia-line); color: var(--sentia-ice);
+}
+:root:root[data-theme='light'] body :is(.snt-hw-monitor button,.snt-hw-monitor select,.snt-firmware-dialog button) {
+  background: var(--sentia-input); border-color: var(--sentia-line); color: var(--sentia-ice);
+}
+:root:root[data-theme='light'] body .snt-firmware-card { background: var(--sentia-recess); border-color: var(--sentia-line); }
+:root:root[data-theme='light'] body :is(.snt-hw-monitor-heading span,.snt-hw-monitor small,.snt-firmware-dialog small,.snt-firmware-info,.snt-firmware-steps li) { color: var(--sentia-muted); }
+:root:root[data-theme='light'] body :is(.snt-firmware-info strong,.snt-firmware-steps li[data-active=true]) { color: var(--sentia-ice); }
+:root:root[data-theme='light'] body :is(.snt-firmware-warning,.snt-hw-monitor .snt-hw-error) { color: #a32f46; }
+:root:root[data-theme='light'] body .snt-firmware-success { color: #17694c; }
+:root:root[data-theme='light'] body .snt-toggle:not(.active) .snt-toggle-track { background: #99a8bc; }
+:root:root[data-theme='light'] body .snt-toggle.active .snt-toggle-track { background: var(--sentia-control); }
+
+/* sentia-shared-settings-panels-v1 */

@@ -59,7 +59,7 @@ const NAV_MODES: readonly (MirrorMode | null)[] = [
   "sand",
   "orbits",
   "cradle",
-  null,
+  "deck",
 ];
 export type InfoNavigation = {
   mode: MirrorMode | null;
@@ -104,7 +104,8 @@ export function parseInfoNavigation(rows: string[]): InfoNavigation | null {
       ? rawDeviceMode
       : null;
   const view =
-    menu === "1" || screen === "home"
+    // sentia-mode-accuracy-v2: Deck Home is a tape/scene grid, not the layout menu.
+    menu === "1"
       ? "modes"
       : screen === "sound"
         ? "sounds"

@@ -1,3 +1,5 @@
+// sentia-shared-settings-panels-v1
+import { FloatingPanel } from './controls/FloatingPanel'
 import { useEffect, useRef, useState } from "react";
 import type { FirmwareFile, FirmwareStatus } from "./firmwareProtocol";
 import "./FirmwareUpdate.css";
@@ -29,7 +31,6 @@ export function FirmwareUpdate({
   onBegin,
   onFinished,
 }: Props) {
-  const dialog = useRef<HTMLDialogElement>(null);
   const lock = useRef(false);
   const rebootStarted = useRef(false);
   const [file, setFile] = useState<FirmwareFile | null>(null);
@@ -41,16 +42,11 @@ export function FirmwareUpdate({
   const [warning, setWarning] = useState("");
   const [ack, setAck] = useState(false);
   useEffect(() => {
-    const el = dialog.current;
-    el?.showModal();
     const unsubscribe = window.tiles.firmware.onStatus((next) => {
       if (next.phase !== "checking") rebootStarted.current = true;
       setStatus(next);
     });
-    return () => {
-      unsubscribe();
-      el?.close();
-    };
+    return () => { unsubscribe() };
   }, []);
 
   async function choose() {
@@ -106,29 +102,10 @@ export function FirmwareUpdate({
   }
 
   return (
-    <dialog
-      ref={dialog}
-      className="snt-firmware-dialog"
-      aria-labelledby="snt-firmware-title"
-      onCancel={(e) => {
-        e.preventDefault();
-        if (!lock.current && !choosing) onClose();
-      }}
-    >
-      <header className="snt-firmware-header">
-        <div>
-          <h2 id="snt-firmware-title">Firmware Update</h2>
-        </div>
-        <button
-          type="button"
-          title="Close firmware update"
-          aria-label="Close firmware update"
-          disabled={busy || choosing}
-          onClick={onClose}
-        >
-          ×
-        </button>
-      </header>
+    <FloatingPanel title="Firmware Update" wide blocking closeDisabled={busy || choosing}
+      onClose={() => { if (!lock.current && !choosing) onClose() }}>
+      <div className="snt-firmware-dialog snt-shared-firmware-content">
+        <p>Install a local TILES firmware image over USB.</p>
       <section className="snt-firmware-card">
         <h3>Connected instrument</h3>
         <p>
@@ -226,6 +203,7 @@ export function FirmwareUpdate({
           </p>
         )}
       </section>
-    </dialog>
-  );
+          </div>
+    </FloatingPanel>
+  )
 }

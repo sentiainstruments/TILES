@@ -1,0 +1,87 @@
+/* Shared synth header: selector left, active editor actions right. */
+#root .snt-synth-toolbar-row {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 8px 16px; flex-wrap: wrap; width: 100%; box-sizing: border-box;
+  padding: 8px 12px; border-bottom: 1px solid var(--sentia-line, var(--tl-line, #394c69));
+  min-width: 0; overflow: visible;
+}
+#root .snt-synth-toolbar-tabs { flex: 0 0 auto; min-width: 0; }
+#root .snt-synth-toolbar-tabs > :is(div, nav, header, section) {
+  display: flex; align-items: center; gap: 5px; margin: 0; padding: 0;
+  border: 0; min-width: 0;
+}
+#root .snt-synth-toolbar-host {
+  display: flex; flex: 1 1 300px; align-items: center; justify-content: flex-end;
+  gap: 5px; min-width: 0; overflow: visible;
+}
+#root .snt-synth-toolbar-actions { display: flex; justify-content: flex-end; min-width: 0; max-width: 100%;
+  color: var(--sentia-ice, var(--tl-ink-l, #e6e9f6)); font: 12px/1.4 var(--tl-body, system-ui, sans-serif); }
+#root .snt-synth-toolbar-actions[hidden] { display: none !important; }
+#root .snt-synth-toolbar-actions > :is(div, header, section, nav) {
+  display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap;
+  gap: 5px; margin: 0; padding: 0; border: 0; background: transparent;
+  width: auto; min-width: 0; max-width: 100%; overflow: visible;
+}
+#root .snt-synth-toolbar-anchor { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+/* The actions no longer sit inside their original workspace CSS ancestor.
+   Restore the same compact control treatment without styling library rows. */
+#root .snt-synth-toolbar-actions > * > :is(button, select, input:not([type='file'])),
+#root .snt-synth-toolbar-actions > * > :is(div, label) > :is(button, select, input:not([type='file'])) {
+  font: inherit; color: inherit; box-sizing: border-box; min-width: 0;
+  border: 1px solid var(--sentia-line, var(--tl-line-2, #42465b));
+  background: var(--sentia-input, var(--tl-ink, #171d3a)); border-radius: 5px;
+  padding: 4px 8px; min-height: 25px;
+}
+#root .snt-synth-toolbar-actions button:not(:disabled) { cursor: pointer; }
+#root .snt-synth-toolbar-actions button:disabled { opacity: .45; cursor: not-allowed; }
+#root .snt-synth-toolbar-actions input[hidden] { display: none !important; }
+#root .snt-synth-toolbar-actions button:hover:not(:disabled) { border-color: var(--sentia-control, var(--tl-pink, #ff00ff)); }
+#root .snt-synth-toolbar-actions :focus-visible { outline: 2px solid var(--sentia-blue, var(--tl-peri, #94abf9)); outline-offset: 2px; }
+@media (max-width: 700px) {
+  #root .snt-synth-toolbar-host { flex-basis: 100%; }
+}
+
+
+/* sentia-sound-library-popup-fix: preserve editor scope without its page layout */
+#root .snt-synth-toolbar-row { flex-wrap: nowrap; align-items: center; position: relative; z-index: 20; }
+#root .snt-synth-toolbar-host { position: relative; overflow: visible; }
+#root .snt-synth-toolbar-actions.sw-root {
+  display: flex; flex: 0 1 auto; align-items: center; justify-content: flex-end;
+  padding: 0; margin: 0; min-height: 0; height: auto; width: auto;
+  background: transparent; border: 0; box-shadow: none; overflow: visible;
+  text-align: left;
+}
+#root .snt-synth-toolbar-actions[hidden] { display: none !important; }
+#root .snt-synth-toolbar-actions > :is(div,header,section,nav) { overflow: visible; }
+#root .snt-synth-toolbar-actions .snt-synth-sound-library-popup {
+  position: absolute !important; inset: auto 0 auto auto !important; top: calc(100% + 8px) !important;
+  z-index: 50; width: min(420px, calc(100vw - 36px)) !important;
+  min-width: 0 !important; max-width: calc(100vw - 36px) !important;
+  max-height: min(64vh, 560px); overflow: auto !important; overscroll-behavior: contain;
+  box-sizing: border-box; display: grid; align-content: start; gap: 8px;
+  padding: 12px; margin: 0; border: 1px solid var(--sentia-line, var(--tl-line-2));
+  border-radius: 8px; background: var(--sentia-panel, var(--tl-ink, #171d3a));
+  color: var(--sentia-ice, var(--tl-ink-l)); text-align: left;
+  box-shadow: 0 12px 32px #0005; font: inherit;
+}
+#root .snt-synth-toolbar-actions .snt-synth-sound-library-popup[hidden] { display: none !important; }
+#root .snt-synth-sound-library-popup :is(input:not([type='file']), select) {
+  max-width: 100%; min-width: 0; color: inherit; font: inherit;
+  background: var(--sentia-input, var(--tl-ink)); border: 1px solid var(--sentia-line, var(--tl-line-2));
+  border-radius: 5px; padding: 5px 8px; box-sizing: border-box;
+}
+#root .snt-synth-sound-library-popup button { font: inherit; color: inherit; cursor: pointer; }
+#root .snt-synth-sound-library-popup button:disabled { cursor: not-allowed; }
+/* Fallback for the existing preset list if a selector depended on the old toolbar ancestor. */
+#root .snt-synth-sound-library-popup :is(div,section,ul):has(> button:nth-of-type(4)) {
+  display: grid; grid-template-columns: minmax(0,1fr); gap: 3px; min-width: 0;
+}
+#root .snt-synth-sound-library-popup :is(div,section,ul):has(> button:nth-of-type(4)) > button {
+  display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0;
+  text-align: left; padding: 7px 8px; border: 1px solid var(--sentia-line, var(--tl-line));
+  border-radius: 4px; background: var(--sentia-recess, var(--tl-ink));
+}
+#root .snt-synth-sound-library-popup :is(div,section,ul):has(> button:nth-of-type(4)) > button:hover:not(:disabled) {
+  border-color: var(--sentia-control, var(--tl-pink));
+}
+@media (max-width: 700px) { #root .snt-synth-toolbar-row { flex-wrap: wrap; } }

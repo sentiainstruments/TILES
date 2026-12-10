@@ -1,9 +1,6 @@
-import { useEffect, useId, useRef, useState } from "react";
-import type {
-  PointerEvent as ReactPointerEvent,
-  KeyboardEvent as ReactKeyboardEvent,
-} from "react";
-import { createPortal } from "react-dom";
+// sentia-shared-settings-panels-v1
+import { useEffect, useRef, useState } from "react";
+import { FloatingPanel } from './controls/FloatingPanel'
 import "./HardwareAudioMonitor.css";
 
 type Session = {
@@ -59,8 +56,6 @@ export function HardwareAudioMonitor({
   buttonStatus,
 }: Props) {
   // Keep the audio session mounted even when the floating controls are hidden.
-  const panelId = useId();
-
   const [synthAudioStatus, setSynthAudioStatus] = useState("");
   useEffect(() => {
     const receive = (event: Event) => {
@@ -72,6 +67,12 @@ export function HardwareAudioMonitor({
       window.removeEventListener("tiles:synth-audio-status", receive);
   }, []);
   const [panelOpen, setPanelOpen] = useState(false);
+  // sentia-app-settings-menu-v1: open the existing panel without toggling its audio session.
+  useEffect(() => {
+    const openFromSettings = () => setPanelOpen(true)
+    window.addEventListener('tiles:open-audio-monitor', openFromSettings)
+    return () => window.removeEventListener('tiles:open-audio-monitor', openFromSettings)
+  }, [])
   const [reportedMode, setReportedMode] = useState<string | null>(null);
   useEffect(() => {
     setReportedMode(null);
@@ -92,94 +93,9 @@ export function HardwareAudioMonitor({
       cancelled = true;
     };
   }, [panelOpen, connected]);
-  const [position, setPosition] = useState<{ x: number; y: number } | null>(
-    null,
-  );
-  const panelRef = useRef<HTMLElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const closeRef = useRef<HTMLButtonElement>(null);
-  const drag = useRef<{ id: number; dx: number; dy: number } | null>(null);
-
-  function clampPosition(x: number, y: number) {
-    const rect = panelRef.current?.getBoundingClientRect();
-    const w = rect?.width ?? 390,
-      h = rect?.height ?? 280;
-    return {
-      x: Math.max(8, Math.min(x, window.innerWidth - w - 8)),
-      y: Math.max(8, Math.min(y, window.innerHeight - h - 8)),
-    };
-  }
   function closePanel() {
-    drag.current = null;
-    setPanelOpen(false);
-    triggerRef.current?.focus({ preventScroll: true });
-  }
-  useEffect(() => {
-    if (!panelOpen) return;
-    const panel = panelRef.current;
-    if (!panel) return;
-    const fit = () => {
-      const rect = panel.getBoundingClientRect();
-      const next = clampPosition(rect.left, rect.top);
-      setPosition((old) =>
-        old?.x === next.x && old?.y === next.y ? old : next,
-      );
-    };
-    fit();
-    closeRef.current?.focus({ preventScroll: true });
-    window.addEventListener("resize", fit);
-    const observer = new ResizeObserver(fit);
-    observer.observe(panel);
-    return () => {
-      observer.disconnect();
-      window.removeEventListener("resize", fit);
-      drag.current = null;
-    };
-  }, [panelOpen]);
-
-  function beginDrag(event: ReactPointerEvent<HTMLDivElement>) {
-    if (event.button !== 0 || drag.current) return;
-    const rect = panelRef.current?.getBoundingClientRect();
-    if (!rect) return;
-    drag.current = {
-      id: event.pointerId,
-      dx: event.clientX - rect.left,
-      dy: event.clientY - rect.top,
-    };
-    event.currentTarget.setPointerCapture(event.pointerId);
-    event.preventDefault();
-  }
-  function moveDrag(event: ReactPointerEvent<HTMLDivElement>) {
-    const currentDrag = drag.current;
-    if (!currentDrag || currentDrag.id !== event.pointerId) return;
-    setPosition(
-      clampPosition(
-        event.clientX - currentDrag.dx,
-        event.clientY - currentDrag.dy,
-      ),
-    );
-  }
-  function endDrag(event: ReactPointerEvent<HTMLDivElement>) {
-    if (drag.current?.id !== event.pointerId) return;
-    drag.current = null;
-    if (event.currentTarget.hasPointerCapture(event.pointerId))
-      event.currentTarget.releasePointerCapture(event.pointerId);
-  }
-  function moveByKey(event: ReactKeyboardEvent<HTMLDivElement>) {
-    const delta = {
-      ArrowLeft: [-1, 0],
-      ArrowRight: [1, 0],
-      ArrowUp: [0, -1],
-      ArrowDown: [0, 1],
-    }[event.key as "ArrowLeft" | "ArrowRight" | "ArrowUp" | "ArrowDown"];
-    if (!delta) return;
-    const rect = panelRef.current?.getBoundingClientRect();
-    if (!rect) return;
-    event.preventDefault();
-    const step = event.shiftKey ? 30 : 10;
-    setPosition(
-      clampPosition(rect.left + delta[0] * step, rect.top + delta[1] * step),
-    );
+    setPanelOpen(false)
+    document.getElementById('snt-app-settings-trigger')?.focus({ preventScroll: true })
   }
 
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
@@ -386,97 +302,12 @@ export function HardwareAudioMonitor({
 
   return (
     <>
-      <button
-        ref={triggerRef}
-        type="button"
-        className="snt-hw-floating-trigger"
-        aria-haspopup="dialog"
-        aria-expanded={panelOpen}
-        aria-controls={panelOpen ? panelId : undefined}
-        title={
-          state === "on" ? "Hardware audio is monitoring" : "Audio & monitoring"
-        }
-        aria-label="Audio & monitoring"
-        onClick={() => (panelOpen ? closePanel() : setPanelOpen(true))}
-      >
-        <svg
-          viewBox="0 0 24 24"
-          width="24"
-          height="24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.7"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M3 14v-2a9 9 0 0 1 18 0v2M3 14h3a2 2 0 0 1 2 2v3H6a3 3 0 0 1-3-3v-2Zm18 0h-3a2 2 0 0 0-2 2v3h2a3 3 0 0 0 3-3v-2Z" />
-        </svg>
-        <span
-          className={`snt-hw-live-dot ${state === "on" || previewEnabled ? "is-live" : state === "starting" ? "is-starting" : ""}`}
-          aria-hidden="true"
-        />
-      </button>
-      {panelOpen &&
-        createPortal(
-          <section
-            ref={panelRef}
-            id={panelId}
-            className="snt-hw-monitor snt-hw-floating-panel"
-            role="dialog"
-            aria-modal="false"
-            aria-labelledby={`${panelId}-title`}
-            style={
-              position
-                ? { left: position.x, top: position.y }
-                : { right: 16, top: 90 }
-            }
-            onKeyDown={(event) => {
-              if (event.key === "Escape") {
-                event.stopPropagation();
-                closePanel();
-              }
-            }}
-          >
-            <div className="snt-hw-floating-titlebar">
-              <div
-                className="snt-hw-drag-handle"
-                tabIndex={0}
-                role="button"
-                aria-label="Move hardware audio panel with arrow keys"
-                title="Drag to move; arrow keys also move the panel"
-                onPointerDown={beginDrag}
-                onPointerMove={moveDrag}
-                onPointerUp={endDrag}
-                onPointerCancel={endDrag}
-                onLostPointerCapture={endDrag}
-                onKeyDown={moveByKey}
-              >
-                <span aria-hidden="true" className="snt-hw-grip">
-                  ⠿
-                </span>
-                <strong id={`${panelId}-title`}>Audio &amp; monitoring</strong>
-              </div>
-              <button
-                ref={closeRef}
-                className="snt-hw-close"
-                type="button"
-                onClick={closePanel}
-                title="Hide panel (keep monitoring active)"
-                aria-label="Hide hardware audio panel"
-              >
-                ×
-              </button>
-            </div>
+      {panelOpen && (
+        <FloatingPanel title="Audio &amp; monitoring" onClose={closePanel}>
+          <div className="snt-hw-monitor snt-shared-monitor-content">
             <div className="snt-hw-section-label">
               Hardware / standalone audio
             </div>
-            <small>
-              Device mode:{" "}
-              {connected
-                ? (reportedMode ?? "Not reported by firmware")
-                : "Disconnected"}
-            </small>
             <div className="snt-hw-monitor-heading">
               <span role="status">
                 {state === "on"
@@ -516,7 +347,7 @@ export function HardwareAudioMonitor({
                 {discovering ? "Finding…" : "Find audio input"}
               </button>
             </div>
-            {detail && <small>{detail} · Default system output</small>}
+
             {state === "on" && (
               <>
                 <div
@@ -547,61 +378,9 @@ export function HardwareAudioMonitor({
                 </label>
               </>
             )}
-            {error && (
-              <small className="snt-hw-error" role="alert">
-                {error}
-              </small>
-            )}
 
-            <div className="snt-hw-section-label">Local MIDI preview</div>
-            <div className="snt-hw-monitor-heading">
-              <span>
-                {previewStarting
-                  ? "Starting…"
-                  : previewEnabled
-                    ? "Local preview enabled"
-                    : "Off"}
-              </span>
-              <button
-                type="button"
-                disabled={state !== "off" || previewStarting}
-                onClick={onTogglePreview}
-              >
-                {previewEnabled ? "Stop preview" : "Enable preview"}
-              </button>
-            </div>
-            {previewEnabled && (
-              <label className="snt-hw-monitor-input">
-                MIDI input
-                <select
-                  value={midiPortId}
-                  onChange={(e) => onMidiPortChange(e.currentTarget.value)}
-                >
-                  <option value="">Select TILES MIDI input</option>
-                  {midiPorts.map((port) => (
-                    <option key={port.id} value={port.id}>
-                      {port.name ?? port.id}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-            {(previewError || midiError) && (
-              <small role="alert" className="snt-hw-error">
-                {previewError || midiError}
-              </small>
-            )}
-            {synthAudioStatus && (
-              <small role="status">{synthAudioStatus}</small>
-            )}
-            {previewEnabled && (
-              <button type="button" onClick={onPanicPreview}>
-                All notes off
-              </button>
-            )}
-            <div className="snt-hw-section-label">Simulator</div>
+            {/* <div className="snt-hw-section-label">Simulator</div>
             <label className="snt-hw-monitor-heading">
-              <span>Standalone control layout</span>
               <input
                 type="checkbox"
                 checked={standalonePreview}
@@ -609,14 +388,10 @@ export function HardwareAudioMonitor({
                   onStandalonePreviewChange(e.currentTarget.checked)
                 }
               />
-            </label>
-
-            <small>
-              {mirrorStatus} · {buttonStatus}
-            </small>
-          </section>,
-          document.body,
-        )}
+            </label> */}
+          </div>
+        </FloatingPanel>
+      )}
     </>
-  );
+  )
 }

@@ -14,3 +14,29 @@
 .snt-info-content { position: absolute; right: 0; top: calc(100% + 5px); z-index: 25; box-sizing: border-box; width: min(260px, 68vw); padding: 10px 12px; background: var(--tl-ink); color: var(--tl-ink-l); border: 1px solid var(--tl-line-2); border-radius: 7px; box-shadow: 0 6px 18px color-mix(in srgb, var(--tl-ink) 33.3%, transparent); font: 12px/1.5 system-ui, sans-serif; text-align: left; white-space: normal; }
 .snt-shared-setting-note { margin: 6px 0 10px; color: var(--tl-ink-2d); font-size: 11px; line-height: 1.5; }
 @media (prefers-reduced-motion: reduce) { .snt-settings-disclosure-toggle svg { transition: none; } }
+
+/* sentia-global-modes-popup-v1: floating menu; no expansion of the settings layout. */
+.snt-modes-popup-section .snt-modes-popup-trigger {
+  display: inline-flex; align-items: center; justify-content: flex-start;
+  gap: 7px; padding: 3px 8px; margin: 0; border: 1px solid transparent;
+  border-radius: var(--sentia-radius, 6px); color: inherit; background: transparent;
+  font: inherit; cursor: pointer; text-align: left;
+}
+.snt-modes-popup-section .snt-modes-popup-trigger:hover,
+.snt-modes-popup-section .snt-modes-popup-trigger[aria-expanded="true"] {
+  border-color: var(--sentia-line, currentColor);
+  background: var(--sentia-surface, transparent);
+}
+.snt-modes-popup-trigger:focus-visible { outline: 2px solid var(--sentia-control, currentColor); outline-offset: 2px; }
+.snt-modes-popup {
+  position: fixed; inset: auto; margin: 0; box-sizing: border-box;
+  z-index: 1000; padding: 5px; overflow: auto;
+  background: var(--sentia-panel, var(--bg, #171c35)); color: var(--sentia-ice, var(--text-h, #dce7fa));
+  border: 1px solid var(--sentia-line, var(--border, #414963));
+  border-radius: var(--sentia-radius, 6px); box-shadow: 0 8px 24px #0005;
+}
+.snt-modes-popup::backdrop { background: transparent; pointer-events: none; }
+.snt-modes-popup[hidden] { display: none !important; }
+.snt-modes-popup .snt-mode-library.snt-library-zone { border: 0; padding: 0; background: transparent; }
+.snt-modes-popup .snt-library-scroll { max-height: min(330px, 55vh); }
+.snt-modes-popup .snt-mode-library.is-drop-target { outline: 1px solid var(--sentia-control, currentColor); outline-offset: -1px; }

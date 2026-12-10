@@ -303,13 +303,68 @@ export function SchemaSettings({
           </div>
         </SettingsSection>
       );
+    // sentia-mode-accuracy-v2: not all schema-advertised colors are used by every renderer.
+    const lightingCapability: Record<
+      string,
+      { fields: string[]; note?: string }
+    > = {
+      melodic: {
+        fields: [
+          "color.root",
+          "color.third",
+          "color.fifth",
+          "color.note",
+          "color.accidental",
+          "look.play_effect",
+        ],
+      },
+      duet: {
+        fields: [
+          "color.root",
+          "color.third",
+          "color.fifth",
+          "color.note",
+          "color.accidental",
+          "look.play_effect",
+        ],
+      },
+      bass: {
+        fields: ["look.play_effect"],
+      },
+      prism: {
+        fields: ["color.root", "color.fifth", "color.note"],
+      },
+      sequencer: {
+        fields: ["look.play_effect"],
+      },
+      drums: {
+        fields: ["look.play_effect"],
+      },
+      bounce: {
+        fields: [],
+      },
+      ripples: {
+        fields: [],
+      },
+      sand: {
+        fields: [],
+      },
+      orbits: {
+        fields: [],
+      },
+      cradle: {
+        fields: [],
+      },
+      deck: {
+        fields: [],
+      },
+    };
+    const modeLighting = lightingCapability[contextMode];
     const overrideGroups = [
       {
         id: "scale",
         name: "Scale and key",
         match: (key: string) => key.startsWith("scale."),
-        description:
-          "Use a mode-specific scale and key instead of the global musical mapping.",
       },
       {
         id: "lighting",
@@ -318,15 +373,11 @@ export function SchemaSettings({
           key.startsWith("color.") ||
           key.startsWith("look.") ||
           key.startsWith("lighting."),
-        description:
-          "Override scale-role colors and play effects. Modes with a dedicated grid may draw their own colors.",
       },
       {
         id: "expression",
         name: "Expression and response curves",
         match: (key: string) => key.startsWith("expression."),
-        description:
-          "Override sensitivity, bend mode and response curve points. Tilt is reserved for future vertical tilt support.",
       },
     ];
     const remaining = contextual.filter(
@@ -411,27 +462,64 @@ export function SchemaSettings({
         )}
         {!loading && schema.length > 0 && (
           <>
-            {enabled?.type === "bool" &&
-              !(contextMode === "song" && modern) &&
-              section(
-                "Mode availability",
-                "Controls whether this mode appears in the instrument menu.",
-                [enabled],
-              )}
             {hasOverrides &&
               overrideGroups.map((group) => {
+                // sentia-hide-unsupported-lighting
+                // Keep the full group classification so hidden keys cannot leak into Additional mode parameters.
+                if (
+                  group.id === "lighting" &&
+                  modeLighting?.fields.length === 0
+                )
+                  return null;
+
                 const toggle = byKey.get(`${prefix}${group.id}.override`);
                 const fields = contextual.filter(
                   (setting) =>
                     setting.key !== toggle?.key &&
-                    group.match(setting.key.slice(prefix.length)),
+                    group.match(setting.key.slice(prefix.length)) &&
+                    (group.id !== "lighting" ||
+                      !modeLighting ||
+                      modeLighting.fields.includes(
+                        setting.key.slice(prefix.length),
+                      )),
                 );
+                if (
+                  group.id === "lighting" &&
+                  modeLighting &&
+                  fields.length === 0
+                ) {
+                  return (
+                    <SettingsSection
+                      className="snt-schema-group snt-mode-parameter-group"
+                      key={group.id}
+                      title={group.name}
+                      description={group.description}
+                      collapsible
+                    >
+                      <p className="snt-mode-parameter-note">
+                        {group.description}
+                      </p>
+                    </SettingsSection>
+                  );
+                }
                 if (!toggle && !fields.length) return null;
                 const inherited = !!toggle && values[toggle.key] !== "1";
                 return (
                   <SettingsSection
                     className="snt-schema-group snt-mode-parameter-group"
-                    key={group.id}
+                    key={`${contextMode}:${group.id}`}
+                    overrideControl={
+                      toggle
+                        ? {
+                            checked: values[toggle.key] === "1",
+                            disabled: locked,
+                            unavailable: values[toggle.key] === undefined,
+                            onChange: (next) => {
+                              void update(toggle, next ? "1" : "0");
+                            },
+                          }
+                        : undefined
+                    }
                     title={group.name}
                     description={group.description}
                     collapsible
@@ -439,23 +527,8 @@ export function SchemaSettings({
                     <p className="snt-mode-parameter-note">
                       {group.description}
                     </p>
-                    {toggle && (
-                      <div className="snt-mode-override-toggle">
-                        {renderControl(
-                          toggle,
-                          false,
-                          "Override global settings",
-                        )}
-                        <span className="snt-mode-parameter-note">
-                          {values[toggle.key] === undefined
-                            ? "Value unavailable"
-                            : inherited
-                              ? "Inherits global settings"
-                              : "Uses mode-specific settings"}
-                        </span>
-                      </div>
-                    )}
-                    {inherited && (
+
+                    {!inherited && (
                       <div className="snt-schema-grid">
                         {fields.map((setting) => renderControl(setting))}
                       </div>
@@ -560,7 +633,8 @@ export function SchemaSettings({
               title={title(group)}
               description={settingGroupHelp(group)}
               headingLevel={3}
-            >
+            
+          modesPopup={group === "modes" /* sentia-global-modes-popup-v1 */}>
               {group === "modes" ? (
                 <ModeLibrary
                   settings={settings}

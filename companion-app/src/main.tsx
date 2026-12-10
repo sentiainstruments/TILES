@@ -13,7 +13,6 @@ import './SentiaTheme.css'
 
 import './AmbientNavigation.css'
 
-import './AppAppearance.css'
 
 // Sentia shared look, loaded after the legacy skin so workspace overrides win.
 import '@fontsource/exo-2/300.css'
@@ -28,3 +27,5 @@ import './SentiaConsole.css'
 
 // PR #32: one console backdrop for every workspace.
 document.getElementById('root')?.classList.add('tl-page', 'sentia-console')
+
+import './AppAppearance.css' // sentia-shared-settings-panels-v1

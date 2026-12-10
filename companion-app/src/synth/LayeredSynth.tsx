@@ -1,3 +1,5 @@
+import { SentiaLfoView, normalizeSentiaLfoShape } from './SentiaLfoView'
+import { SynthToolbarActions } from './SynthToolbarLayout'
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import processorSource from "./layeredProcessor.js?raw";
@@ -1138,11 +1140,8 @@ export function LayeredSynth({
   return (
     <div className="ls-root">
       <div className="ls-top">
-        <div>
-          <h2>Layered Synth</h2>
-          <small>EXPERIMENTAL · LOCAL AUDIO ONLY</small>
-        </div>
-        <div className="ls-actions">
+        <div></div>
+        <SynthToolbarActions><div className="ls-actions">
           <input
             aria-label="Preset name"
             value={patch.name}
@@ -1158,7 +1157,7 @@ export function LayeredSynth({
               }
             }}
           >
-            New
+            New Preset
           </button>
           <button onClick={save}>Save Sound</button>
           <button onClick={() => importFile.current?.click()}>Open</button>
@@ -1180,7 +1179,7 @@ export function LayeredSynth({
               e.target.value = "";
             }}
           />
-        </div>
+        </div></SynthToolbarActions>
       </div>
       <div className="ls-rack ls-blueprint">
         <div className="ls-voice-pair">
@@ -1440,7 +1439,9 @@ export function LayeredSynth({
                   on={l.enabled}
                   toggle={() => update({ enabled: !l.enabled })}
                 >
-                  <select
+                  <><SentiaLfoView shape={normalizeSentiaLfoShape(l.wave)} rate={Number(clamp(
+                        Math.log(l.rate / 0.03) / Math.log(20 / 0.03),
+                      ))} /><select
                     aria-label={`LFO ${i + 1} waveform`}
                     value={l.wave}
                     onChange={(e) => update({ wave: e.target.value })}
@@ -1448,7 +1449,7 @@ export function LayeredSynth({
                     {waves.map((w) => (
                       <option key={w}>{w}</option>
                     ))}
-                  </select>
+                  </select></>
                   <div className="ls-dials">
                     <Dial
                       label="Rate Hz"

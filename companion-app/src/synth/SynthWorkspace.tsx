@@ -1,3 +1,4 @@
+import { SynthToolbarRow, SynthToolbarActions } from './SynthToolbarLayout'
 import {
   useState as useLayeredState,
   useEffect as useLayeredEffect,
@@ -166,7 +167,9 @@ function DevicePresetWorkspace({
   );
   const [advanced, setAdvanced] = useState(false);
   const [editingLocal, setEditingLocal] = useState(true);
-  const [hardwareTarget, setHardwareTarget] = useState<SoundSelection | null>(null);
+  const [hardwareTarget, setHardwareTarget] = useState<SoundSelection | null>(
+    null,
+  );
   const [hardwareNotice, setHardwareNotice] = useState("");
   const hardwareWriteLock = useRef(false);
   const [localNew, setLocalNew] = useState(true);
@@ -339,7 +342,11 @@ function DevicePresetWorkspace({
     setLocalSlot(soundSelection.slot);
     setTrack(soundSelection.track);
     setHardwareTarget(soundSelection.hardware ? soundSelection : null);
-    setHardwareNotice(soundSelection.hardware ? `Loaded TILES slot ${soundSelection.slot}. Changes are staged until Save to TILES.` : "");
+    setHardwareNotice(
+      soundSelection.hardware
+        ? `Loaded TILES slot ${soundSelection.slot}. Changes are staged until Save to TILES.`
+        : "",
+    );
     setEditingLocal(!soundSelection.hardware);
     setLocalNew(Boolean(soundSelection.isNew));
     markDraftDirty(false);
@@ -347,8 +354,9 @@ function DevicePresetWorkspace({
       soundSelection.isNew ? "New sound · not saved" : "Loaded local sound",
     );
     setStatus(
-      soundSelection.hardware ? `Physical slot ${soundSelection.slot}: ${soundSelection.label}. No data written.` :
-      `Simulator track ${soundSelection.track}, slot ${soundSelection.slot}: ${soundSelection.label}. No device data was read or written.`,
+      soundSelection.hardware
+        ? `Physical slot ${soundSelection.slot}: ${soundSelection.label}. No data written.`
+        : `Simulator track ${soundSelection.track}, slot ${soundSelection.slot}: ${soundSelection.label}. No device data was read or written.`,
     );
   }, [soundSelection]);
   useEffect(() => {
@@ -720,45 +728,104 @@ function DevicePresetWorkspace({
   async function saveHardwareSound() {
     const target = hardwareTarget;
     const put = window.tiles.usb.putPreset;
-    if (!target?.hardware || !connected || simulated || !active || busy || hardwareWriteLock.current || !put) return;
-    if (engine === 3) { setHardwareNotice("Bowed hardware writes are not verified; no data written."); return; }
+    if (
+      !target?.hardware ||
+      !connected ||
+      simulated ||
+      !active ||
+      busy ||
+      hardwareWriteLock.current ||
+      !put
+    )
+      return;
+    if (engine === 3) {
+      setHardwareNotice(
+        "Bowed hardware writes are not verified; no data written.",
+      );
+      return;
+    }
     let record: Uint8Array;
-    try { record = validate(pRef.current.slice()); }
-    catch (error) { setHardwareNotice(String(error)); return; }
+    try {
+      record = validate(pRef.current.slice());
+    } catch (error) {
+      setHardwareNotice(String(error));
+      return;
+    }
     const previous = baseline.current.slice();
-    const equal = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((v, i) => v === b[i]);
-    if (equal(record, previous)) { setHardwareNotice("No unsaved changes."); return; }
-    if (!window.confirm(`Update physical TILES preset ${target.slot} (${name(previous)})? Stop playing and stop the clock first. This replaces the stored record in this slot.`)) return;
+    const equal = (a: Uint8Array, b: Uint8Array) =>
+      a.length === b.length && a.every((v, i) => v === b[i]);
+    if (equal(record, previous)) {
+      setHardwareNotice("No unsaved changes.");
+      return;
+    }
+    if (
+      !window.confirm(
+        `Update physical TILES preset ${target.slot} (${name(previous)})? Stop playing and stop the clock first. This replaces the stored record in this slot.`,
+      )
+    )
+      return;
     const epoch = connectionEpoch.current;
-    hardwareWriteLock.current = true; setBusy(true);
+    hardwareWriteLock.current = true;
+    setBusy(true);
     setHardwareNotice("Checking hardware preset before writing…");
     let writeAttempted = false;
     try {
       const info = await window.tiles.usb.command("INFO", true);
-      if (!info.includes(target.hardware.unit) || !info.includes(target.hardware.board) || !info.includes(target.hardware.firmware) || info.includes("simulator=1"))
-        throw Error("Device identity or firmware changed; reopen the sound from TILES");
-      if (connectionEpoch.current !== epoch) throw Error("Connection or workspace changed");
-      const currentRecord = parseRecord(await window.tiles.usb.command(`PRESET GET ${target.slot}`, true));
-      if (!equal(currentRecord, previous)) throw Error("Preset changed on TILES since opening; reopen it before saving");
-      if (connectionEpoch.current !== epoch) throw Error("Connection or workspace changed");
+      if (
+        !info.includes(target.hardware.unit) ||
+        !info.includes(target.hardware.board) ||
+        !info.includes(target.hardware.firmware) ||
+        info.includes("simulator=1")
+      )
+        throw Error(
+          "Device identity or firmware changed; reopen the sound from TILES",
+        );
+      if (connectionEpoch.current !== epoch)
+        throw Error("Connection or workspace changed");
+      const currentRecord = parseRecord(
+        await window.tiles.usb.command(`PRESET GET ${target.slot}`, true),
+      );
+      if (!equal(currentRecord, previous))
+        throw Error(
+          "Preset changed on TILES since opening; reopen it before saving",
+        );
+      if (connectionEpoch.current !== epoch)
+        throw Error("Connection or workspace changed");
       // Keep the original record as a downloadable backup before the first write.
       download(currentRecord);
       writeAttempted = true;
       await put(target.slot, Array.from(record));
-      if (connectionEpoch.current !== epoch) throw Error("Connection or workspace changed during write");
-      const readback = parseRecord(await window.tiles.usb.command(`PRESET GET ${target.slot}`, true));
-      if (!equal(readback, record)) throw Error("Readback differs; inspect the hardware slot before retrying");
-      if (connectionEpoch.current !== epoch) throw Error("Connection or workspace changed during verification");
+      if (connectionEpoch.current !== epoch)
+        throw Error("Connection or workspace changed during write");
+      const readback = parseRecord(
+        await window.tiles.usb.command(`PRESET GET ${target.slot}`, true),
+      );
+      if (!equal(readback, record))
+        throw Error(
+          "Readback differs; inspect the hardware slot before retrying",
+        );
+      if (connectionEpoch.current !== epoch)
+        throw Error("Connection or workspace changed during verification");
       baseline.current = readback.slice();
       markDraftDirty(!equal(pRef.current, readback));
-      setHardwareNotice(`Saved and verified on TILES slot ${target.slot}. Reselect the sound on the instrument to hear it.`);
+      setHardwareNotice(
+        `Saved and verified on TILES slot ${target.slot}. Reselect the sound on the instrument to hear it.`,
+      );
       window.dispatchEvent(new Event("tiles:hardware-preset-saved"));
     } catch (error) {
-      setHardwareNotice(`${String(error)}. ${writeAttempted ? "Write may have occurred; inspect the slot before retrying." : "No write attempted."}`);
-    } finally { hardwareWriteLock.current = false; setBusy(false); }
+      setHardwareNotice(
+        `${String(error)}. ${writeAttempted ? "Write may have occurred; inspect the slot before retrying." : "No write attempted."}`,
+      );
+    } finally {
+      hardwareWriteLock.current = false;
+      setBusy(false);
+    }
   }
   function saveFromToolbar() {
-    if (hardwareTarget) { void saveHardwareSound(); return; }
+    if (hardwareTarget) {
+      void saveHardwareSound();
+      return;
+    }
     if (localNew) {
       saveNewSound();
       return;
@@ -966,7 +1033,7 @@ function DevicePresetWorkspace({
             </button>
           ))}
         </div>
-        <div className="sw-sound-actions">
+        <SynthToolbarActions><div className="sw-sound-actions">
           {onReturnToDevice && soundSelection && (
             <button type="button" disabled={busy} onClick={onReturnToDevice}>
               Back to device
@@ -986,8 +1053,18 @@ function DevicePresetWorkspace({
             type="button"
             className="sw-save-sound"
             disabled={
-              hardwareTarget ? busy || !connected || simulated || engine === 3 || !window.tiles.usb.putPreset || !name(p).trim() :
-              busy || !localSlot || !name(p).trim() || (!localNew && !editingLocal) || (localNew && !!slotRecord(localSlot))
+              hardwareTarget
+                ? busy ||
+                  !connected ||
+                  simulated ||
+                  engine === 3 ||
+                  !window.tiles.usb.putPreset ||
+                  !name(p).trim()
+                : busy ||
+                  !localSlot ||
+                  !name(p).trim() ||
+                  (!localNew && !editingLocal) ||
+                  (localNew && !!slotRecord(localSlot))
             }
             onClick={saveFromToolbar}
           >
@@ -997,7 +1074,9 @@ function DevicePresetWorkspace({
             type="button"
             className="sw-device-action"
             title={deviceActionHint}
-            disabled={!!hardwareTarget || (selectedDevice ? !canRemove : !canAdd)}
+            disabled={
+              !!hardwareTarget || (selectedDevice ? !canRemove : !canAdd)
+            }
             onClick={toggleSelectedDevice}
           >
             {selectedDevice ? "Remove from device" : "Add to device"}
@@ -1028,7 +1107,7 @@ function DevicePresetWorkspace({
             </button>
             {libraryOpen && (
               <section
-                className="sw-library-popover"
+                className="sw-library-popover snt-synth-sound-library-popup"
                 id="sw-sound-library"
                 aria-label="Sound library"
               >
@@ -1141,12 +1220,20 @@ function DevicePresetWorkspace({
               </section>
             )}
           </div>
-        </div>
+        </div></SynthToolbarActions>
       </div>
-      {hardwareTarget && <p className="sw-library-meta" role="status">
-        Hardware preset {hardwareTarget.slot} · {hardwareNotice}
-        {!connected || simulated ? " · Connect the original physical TILES to save." : !window.tiles.usb.putPreset ? " · Binary preset IPC missing; saving is disabled." : engine === 3 ? " · Bowed hardware writing is not enabled." : ""}
-      </p>}
+      {hardwareTarget && (
+        <p className="sw-library-meta" role="status">
+          Hardware preset {hardwareTarget.slot} · {hardwareNotice}
+          {!connected || simulated
+            ? " · Connect the original physical TILES to save."
+            : !window.tiles.usb.putPreset
+              ? " · Binary preset IPC missing; saving is disabled."
+              : engine === 3
+                ? " · Bowed hardware writing is not enabled."
+                : ""}
+        </p>
+      )}
       <div data-sw-module-layout="true" className="sw-layout">
         <div data-sw-module-flow="true" className="sw-main">
           <div className="sw-module-engine">
@@ -1467,23 +1554,22 @@ export function SynthWorkspace(props: Props) {
   }, [props.soundSelection]);
   return (
     <>
-      <div className="ls-switch" aria-label="Synth editor">
+      <SynthToolbarRow><div className="ls-switch" aria-label="Synth editor">
         <button
           type="button"
           aria-pressed={!layered}
           onClick={() => setLayered(false)}
         >
-          Device Preset
+          Default Synth
         </button>
         <button
           type="button"
           aria-pressed={layered}
           onClick={() => setLayered(true)}
         >
-          Layered Synth
+          Sam's Synth
         </button>
-        {layered && <small>Experimental · local only</small>}
-      </div>
+      </div></SynthToolbarRow>
       <div style={{ display: layered ? "none" : "block" }}>
         <DevicePresetWorkspace {...props} active={props.active && !layered} />
       </div>

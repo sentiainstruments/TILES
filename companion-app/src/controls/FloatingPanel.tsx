@@ -1,3 +1,4 @@
+// sentia-shared-settings-panels-v1
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { PointerEvent, ReactNode } from 'react'
 import { createPortal } from 'react-dom'
@@ -14,14 +15,25 @@ function clampPosition(position: Position, width: number, height: number): Posit
 }
 
 /** Non-modal, in-window floating tool panel. Its children share the existing React tree. */
-export function FloatingPanel({ title, children, onClose }: {
+export function FloatingPanel({ title, children, onClose, closeDisabled = false, wide = false, blocking = false }: {
   title: string
   children: ReactNode
   onClose: () => void
+
+  closeDisabled?: boolean
+  wide?: boolean
+  blocking?: boolean
 }) {
   const titleId = useId()
   const panel = useRef<HTMLDivElement>(null)
   const closeButton = useRef<HTMLButtonElement>(null)
+  const modalRef = useRef<HTMLDialogElement>(null)
+  useLayoutEffect(() => {
+    if (!blocking) return
+    const dialog = modalRef.current
+    if (dialog && !dialog.open) dialog.showModal()
+    return () => { if (dialog?.open) dialog.close() }
+  }, [blocking])
   const drag = useRef<{ id: number; dx: number; dy: number } | null>(null)
   const [position, setPosition] = useState<Position>({ x: MARGIN, y: MARGIN })
 
@@ -85,21 +97,29 @@ export function FloatingPanel({ title, children, onClose }: {
     }
   }
 
-  return createPortal(
-    <div ref={panel} className="snt-floating-panel" role="dialog" aria-modal={false}
+  const content = (
+    <div ref={panel} className={`snt-floating-panel${wide ? " snt-floating-panel-wide" : ""}`}  role="dialog" aria-modal={false}
       aria-labelledby={titleId} style={{ left: position.x, top: position.y }}
       onKeyDown={event => {
-        if (event.key === 'Escape' && !event.defaultPrevented) {
+        if (event.key === "Escape" && !event.defaultPrevented) {
           event.stopPropagation()
-          onClose()
+          event.preventDefault()
+          if (!closeDisabled) onClose()
         }
       }}>
       <div className="snt-floating-titlebar" onPointerDown={startDrag} onPointerMove={moveDrag}
         onPointerUp={endDrag} onPointerCancel={endDrag} onLostPointerCapture={endDrag}>
         <span id={titleId}>{title}</span>
         <button type="button" ref={closeButton} className="snt-floating-close" aria-label={`Close ${title}`}
-          onClick={onClose}>×</button>
+          disabled={closeDisabled} onClick={() => { if (!closeDisabled) onClose() }}>×</button>
       </div>
       <div className="snt-floating-content">{children}</div>
-    </div>, document.body)
+    </div>
+  )
+  return createPortal(blocking ? (
+    <dialog ref={modalRef} className="snt-floating-blocking-dialog" aria-label={title}
+      onCancel={event => { event.preventDefault(); if (!closeDisabled) onClose() }}>
+      {content}
+    </dialog>
+  ) : content, document.body)
 }

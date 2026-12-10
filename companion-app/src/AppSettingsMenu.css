@@ -1,0 +1,29 @@
+/* sentia-app-settings-menu-v1 */
+#root > main > nav > .snt-app-menu-trigger {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+}
+#root > main > nav > .snt-app-menu-trigger[aria-expanded="true"] {
+  border-color: var(--sentia-control, var(--accent)); color: var(--sentia-control, var(--accent));
+}
+.snt-app-menu-caret { flex: none; }
+.snt-app-menu-popup {
+  position: fixed; z-index: 2000; box-sizing: border-box; padding: 5px; overflow: auto;
+  border: 1px solid var(--sentia-line, var(--border)); border-radius: var(--sentia-radius, 6px);
+  background: var(--sentia-panel, var(--bg)); color: var(--sentia-ice, var(--text-h));
+  box-shadow: var(--shadow, 0 8px 24px #0005); text-align: left;
+}
+.snt-app-menu-popup > button {
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px;
+  border: 0; border-radius: 4px; background: transparent; color: inherit;
+  font: inherit; font-size: 13px; text-align: left; cursor: pointer;
+}
+.snt-app-menu-popup > button:hover, .snt-app-menu-popup > button:focus-visible {
+  background: var(--sentia-surface, var(--accent-bg)); outline: 1px solid var(--sentia-line, var(--border)); outline-offset: -1px;
+}
+.snt-app-menu-popup > button svg { width: 19px; height: 19px; flex: 0 0 19px; }
+.snt-appearance-floating { min-width: min(250px, 65vw); }
+.snt-appearance-floating-row { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 8px 0; font-size: 13px; color: var(--sentia-ice, var(--text-h)); }
+.snt-appearance-floating-row .snt-toggle { flex: none; min-width: 65px; }
+.snt-appearance-floating-row .snt-toggle-track { flex: none; }
+/* The old toolbar trigger stays mounted to retain the audio portal and its session. */
+#root .snt-nav-audio.snt-audio-menu-host { display: none !important; }

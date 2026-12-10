@@ -247,3 +247,60 @@
   .sw-root [data-sw-module-layout] .sw-module-engine :is([data-sw-engine-bank],.sw-engine-bank) {position:static !important;max-width:100%;align-self:flex-start;order:-2;}
   .sw-root [data-sw-module-layout] .sw-module-engine .sw-sound-display {position:relative !important;inset:auto !important;width:100% !important;height:150px !important;order:-1;}
 }
+
+/* sentia-compact-synth-knobs: begin */
+/* Keep the SVG ring and canvas light in the same coordinate system.
+   The shared knob renderer expects a 130% canvas centered on the dial. */
+#root .sw-root .tl-knob {
+  --companion-dial-size: 24px;
+  gap: 3px;
+  padding: 3px 0;
+  min-width: 0;
+}
+#root .sw-root .tl-knob .dial {
+  position: relative;
+  width: var(--companion-dial-size) !important;
+  height: var(--companion-dial-size) !important;
+  min-width: 0;
+  min-height: 0;
+  max-width: none;
+  max-height: none;
+  aspect-ratio: 1;
+  margin: 0 0 2px;
+  overflow: visible;
+}
+#root .sw-root .tl-knob .dial > svg {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+  min-width: 0;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  overflow: visible;
+}
+#root .sw-root .tl-knob .dial > canvas.lit {
+  position: absolute;
+  inset: -15% auto auto -15% !important;
+  width: 130% !important;
+  height: 130% !important;
+  max-width: none;
+  max-height: none;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  box-sizing: border-box;
+  pointer-events: none;
+}
+/* Retain the existing readout visibility and keyboard/pointer handling. */
+#root .sw-root .tl-knob .dial em {
+  font-size: 8px;
+}
+#root .sw-root .tl-knob > b {
+  font-size: 9px;
+  letter-spacing: .04em;
+  line-height: 1.2;
+}
+/* sentia-compact-synth-knobs: end */

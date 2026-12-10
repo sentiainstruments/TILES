@@ -1,3 +1,4 @@
+import { SentiaLfoView } from './SentiaLfoView'
 import { useId } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import "./Modulation.css";
@@ -160,7 +161,13 @@ export function LfoControls({ p, setP }: Props) {
     return (
       <div className="sw-lfo-card" key={i}>
         <div className="sw-lfo-heading">{name}</div>
-        <Wave shape={bowed ? "Sine" : (shapes[p[shape]] ?? "Sine")} />
+        <SentiaLfoView
+          shape={p[shape]}
+          rate={new DataView(p.buffer, p.byteOffset, p.byteLength).getFloat32(shape === 425 ? 436 : 120, true)}
+          synced={Boolean(p[shape === 425 ? 426 : 18] & 2)}
+          delay={shape === 425 ? 0 : new DataView(p.buffer, p.byteOffset, p.byteLength).getFloat32(124, true)}
+          label={`${name} waveform preview`}
+        />
         {!bowed && (
           <label className="sw-lfo-select">
             Shape
