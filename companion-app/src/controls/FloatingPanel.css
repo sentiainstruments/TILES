@@ -8,12 +8,12 @@
   flex-direction: column;
   box-sizing: border-box;
   overflow: hidden;
-  color: #e7e5f0;
+  color: var(--tl-ink-l);
   color-scheme: dark;
-  background: #21232e;
-  border: 1px solid #57596d;
+  background: var(--tl-ink);
+  border: 1px solid var(--tl-line-2);
   border-radius: 12px;
-  box-shadow: 0 18px 60px #0009, 0 0 0 1px #0003;
+  box-shadow: 0 18px 60px color-mix(in srgb, var(--tl-ink) 60.0%, transparent), 0 0 0 1px color-mix(in srgb, var(--tl-ink) 20.0%, transparent);
   text-align: left;
 }
 .snt-floating-titlebar {
@@ -22,8 +22,8 @@
   justify-content: space-between;
   gap: 12px;
   padding: 10px 14px;
-  background: #2b2d3b;
-  border-bottom: 1px solid #414457;
+  background: var(--tl-ink);
+  border-bottom: 1px solid var(--tl-line);
   font-size: 13px;
   font-weight: 600;
   flex: 0 0 auto;
@@ -41,13 +41,49 @@
   padding: 0;
   display: grid;
   place-items: center;
-  color: #e4deef;
-  background: #353747;
-  border: 1px solid #54566b;
+  color: var(--tl-ink-l);
+  background: var(--tl-ink);
+  border: 1px solid var(--tl-line-2);
   border-radius: 6px;
   font-size: 19px;
   line-height: 1;
   cursor: pointer;
 }
-.snt-floating-titlebar .snt-floating-close:hover { background: #574266; }
+.snt-floating-titlebar .snt-floating-close:hover { background: var(--tl-ink); }
 .snt-floating-content { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+
+/* sentia-shared-settings-panels-v1: one window shell for all settings tools. */
+body .snt-floating-blocking-dialog {
+  position: fixed; inset: 0; box-sizing: border-box; margin: 0; padding: 0;
+  width: 100%; height: 100%; max-width: none; max-height: none;
+  background: transparent; border: 0; overflow: hidden;
+}
+body .snt-floating-blocking-dialog::backdrop { background: #08101cbb; }
+body .snt-floating-panel {
+  background: var(--sentia-panel, var(--bg)); color: var(--sentia-ice, var(--text-h));
+  border-color: var(--sentia-line, var(--border)); border-radius: var(--sentia-radius, 8px);
+  box-shadow: var(--shadow, 0 12px 32px #0005); color-scheme: inherit;
+}
+body .snt-floating-panel.snt-floating-panel-wide { width: min(570px, calc(100vw - 24px)); }
+body .snt-floating-panel .snt-floating-titlebar {
+  background: var(--sentia-panel, var(--bg)); color: inherit;
+  border-color: var(--sentia-line, var(--border));
+}
+body .snt-floating-panel .snt-floating-close {
+  background: var(--sentia-input, var(--bg)); color: inherit; border-color: var(--sentia-line, var(--border));
+}
+body .snt-floating-panel .snt-floating-close:disabled { opacity: .4; cursor: not-allowed; }
+body .snt-floating-content > :is(.snt-appearance-floating,.snt-shared-monitor-content,.snt-shared-firmware-content) {
+  box-sizing: border-box; width: 100%; min-width: 0; max-width: none; max-height: none;
+  margin: 0; padding: 12px 14px; border: 0; border-radius: 0; box-shadow: none;
+  background: transparent; color: inherit; color-scheme: inherit; overflow: visible;
+}
+body .snt-appearance-floating-row { padding: 4px 0; }
+body .snt-appearance-floating-row .snt-toggle { pointer-events: auto; cursor: pointer; }
+body .snt-floating-panel .snt-appearance-floating-row .snt-toggle-track { flex: none; }
+body .snt-floating-panel .snt-appearance-floating-row .snt-toggle:not(.active) .snt-toggle-track { background: var(--sentia-muted, #9099ad); }
+body .snt-floating-panel .snt-appearance-floating-row .snt-toggle.active .snt-toggle-track { background: var(--sentia-control, #e000ea); }
+body .snt-shared-monitor-content .snt-hw-monitor-heading { justify-content: space-between; }
+body .snt-shared-monitor-content .snt-hw-monitor-input select { min-width: 0; max-width: 100%; }
+body .snt-shared-monitor-content .snt-hw-volume input { min-width: 60px; }
+body .snt-shared-monitor-content .snt-hw-section-label { border-color: var(--sentia-line, var(--border)); }

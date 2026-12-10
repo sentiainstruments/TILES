@@ -108,6 +108,36 @@ async function readLine() {
 	receiveBuffer = receiveBuffer.slice(index + 1);
 	return line;
 }
+function expectsMultilineResponse(command) {
+	const tokens = command.trim().toUpperCase().split(/\s+/);
+	const key = tokens.join(" ");
+	return (/* @__PURE__ */ new Set([
+		"LIST",
+		"SCHEMA",
+		"INFO",
+		"SCALES",
+		"CONTENT LIST",
+		"MENU MODES",
+		"MENU SOUNDS",
+		"MENU DRUMS",
+		"SAMPLE LIST",
+		"WAVETABLE LIST",
+		"SYNTH LIST",
+		"PRESET LIST",
+		"SYNTH BANK",
+		"SYNTH BENCH",
+		"SYNTH FX",
+		"CAPTURE STATUS",
+		"CAPTURE READ",
+		"HALL",
+		"BEND PATHS",
+		"TUNE"
+	])).has(key) || tokens.length === 3 && [
+		"SCALE GET",
+		"PRESET GET",
+		"CAPTURE READ"
+	].includes(tokens.slice(0, 2).join(" "));
+}
 /**
 * Public command function.
 *
@@ -117,7 +147,7 @@ async function readLine() {
 * Each command waits for the previous command to finish.
 */
 function sendTilesCommand(command, multiLine = false) {
-	const result = commandQueue.then(() => sendTilesCommandNow(command, multiLine));
+	const result = commandQueue.then(() => sendTilesCommandNow(command, multiLine || expectsMultilineResponse(command)));
 	commandQueue = result.then(() => void 0, () => void 0);
 	return result;
 }

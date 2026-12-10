@@ -18,12 +18,12 @@
   border: 1px solid color-mix(
     in srgb,
     var(--workspace-led) 54%,
-    #394c69
+    var(--tl-line)
   );
 
-  background: var(--sentia-recess, #101a2d);
-  color: var(--sentia-ice, #dce9fc);
-  box-shadow: inset 0 0 8px #0008;
+  background: var(--sentia-recess, var(--tl-ink));
+  color: var(--sentia-ice, var(--tl-ink-l));
+  box-shadow: inset 0 0 8px color-mix(in srgb, var(--tl-ink) 53.3%, transparent);
   cursor: pointer;
 
   transition:
@@ -79,7 +79,7 @@
   background: color-mix(
     in srgb,
     var(--workspace-led) 13%,
-    var(--sentia-recess, #101a2d)
+    var(--sentia-recess, var(--tl-ink))
   );
 
   color: var(--workspace-led);
@@ -101,7 +101,7 @@
 /* Keyboard focus */
 #root > main > nav > button:has(> .snt-workspace-icon):focus-visible,
 #root .snt-mode-preview-action > button:has(> .snt-workspace-icon):focus-visible {
-  outline: 2px solid var(--sentia-ice, #fff);
+  outline: 2px solid var(--sentia-ice, var(--tl-ink-l));
   outline-offset: 3px;
 }
 

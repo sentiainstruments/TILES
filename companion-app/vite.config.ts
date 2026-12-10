@@ -4,6 +4,7 @@ import electron from 'vite-plugin-electron/simple'
 import { notBundle } from 'vite-plugin-electron/plugin'
 
 export default defineConfig({
+  server: { fs: { allow: ['..'] } },
   plugins: [
     react(),
 

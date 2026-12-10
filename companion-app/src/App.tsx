@@ -8,7 +8,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { ProjectWorkspace } from './project/ProjectWorkspace'
 import { DeviceSettingsPage } from './DeviceSettingsPage'
 import { FirmwareUpdate } from './firmwareUpdate'
-import { AppSettings, useAppTheme } from './AppSettings'
+import { useAppTheme } from './AppSettings'
+import { AppSettingsMenu } from './AppSettingsMenu' // sentia-app-settings-menu-v1
 import './App.css'
 
 const TILES_IDS = [
@@ -21,7 +22,7 @@ function App() {
   const [connected, setConnected] = useState(false)
   const [error, setError] = useState('')
   const [simFirmware, setSimFirmware] = useState<string | null>(null)
-  const [page, setPage] = useState<'workspace' | 'device' | 'synth' | 'settings'>('workspace')
+  const [page, setPage] = useState<'workspace' | 'device' | 'synth' >('workspace')
   const connecting = useRef(false)
   const updating = useRef(false)
   const [firmwareOpen, setFirmwareOpen] = useState(false)
@@ -35,7 +36,7 @@ function App() {
   const [soundSelection, setSoundSelection] = useState<SoundSelection | null>(null)
   function editSound(selection: SoundSelection) {
     if(hasUnsavedDraft() && !window.confirm('Replace the unsaved Synth Workspace draft?'))return
-    if(!selection.isNew)selectSlot(selection.track,selection.slot)
+    if(!selection.isNew && !selection.hardware)selectSlot(selection.track,selection.slot)
     setSoundSelection(selection)
     setPage('synth')
   }
@@ -175,14 +176,9 @@ function App() {
       </div>}
       {error && <p role="alert" className="snt-error" style={{ margin: 16 }}>{error}</p>}
     </span>
-      <button type="button" title="Firmware Update" aria-label="Firmware Update" onClick={() => setFirmwareOpen(true)}>
-        <WorkspaceIcon kind="firmware" />
-      </button>
-      <div className="snt-nav-audio" ref={setAudioControlsHost} />
-      <button type="button" aria-current={page === 'settings' ? 'page' : undefined}
-        title="App Settings" aria-label="App Settings" onClick={() => setPage('settings')}>
-        <WorkspaceIcon kind="settings" />
-      </button>
+      
+      <div className="snt-nav-audio snt-audio-menu-host" hidden ref={setAudioControlsHost} />
+      <AppSettingsMenu theme={theme} onThemeChange={setTheme} onFirmwareOpen={() => setFirmwareOpen(true)} />
     </nav>
     {/* Keep the workspace mounted while switching tabs so edits remain staged. */}
     <div style={{ display: page === 'workspace' ? 'block' : 'none' }}>
@@ -200,7 +196,7 @@ function App() {
     <div style={{ display: page === 'synth' ? 'block' : 'none' }}>
       <SynthWorkspace deviceMidiPreview={deviceMidiPreview} deviceMidiPortId={deviceMidiPortId} connected={connected} simulated={simFirmware !== null} active={page === 'synth'} soundSelection={soundSelection} onReturnToDevice={()=>setPage('device')} />
     </div>
-    {page === 'settings' && <AppSettings theme={theme} onThemeChange={setTheme} />}
+    
     {firmwareOpen && <FirmwareUpdate connected={connected} simulated={simFirmware !== null}
       firmware={firmwareVersion} unit={firmwareUnit} onClose={() => setFirmwareOpen(false)}
       onBegin={() => { updating.current = true }} onFinished={firmwareFinished} />}

@@ -28,3 +28,11 @@ Thumbs.db
 .vscode/
 .idea/
 *.swp
+
+# Local companion app patch backups
+*.bak
+*.bak-*
+*backup-*/
+__pycache__/
+*.pyc
+.DS_Store

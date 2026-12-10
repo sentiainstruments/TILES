@@ -1,0 +1,10 @@
+ .sw-expression-map { min-width:0; }
+.sw-expression-map header { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.sw-expression-map h3 { margin:0; }
+.sw-expression-scroll { overflow-x:auto; }
+.sw-expression-map table { width:100%; border-collapse:collapse; font-size:11px; }
+.sw-expression-map th,.sw-expression-map td { padding:5px 6px; text-align:left; border-bottom:1px solid currentColor; border-bottom-color:color-mix(in srgb,currentColor 15%,transparent); }
+.sw-expression-map td:nth-child(3) { min-width:100px; }
+.sw-expression-map input[type=range] { width:100%; accent-color:currentColor; }
+.sw-expression-map td span { display:block; font-variant-numeric:tabular-nums; }
+.sw-expression-map td button { padding:2px 6px; }

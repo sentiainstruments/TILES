@@ -188,7 +188,7 @@
   gap: 8px;
   font-size: 12px;
   white-space: nowrap;
-  color: #b5b7c8;
+  color: var(--tl-ink-2d);
   margin-right: 16px;
 }
 
@@ -200,10 +200,10 @@
 }
 
 .nav-status-dot.connected {
-  background: #62d7ac;
-  box-shadow: 0 0 8px rgba(98, 215, 172, 0.6);
+  background: color-mix(in srgb, var(--tl-peri) 20.0%, transparent);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--tl-peri) 60.0%, transparent);
 }
 
 .nav-status-dot.disconnected {
-  background: #858595;
+  background: var(--tl-ink-2d);
 }

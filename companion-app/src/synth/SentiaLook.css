@@ -1,0 +1,164 @@
+/* PR #32 shared look, scoped to the Synth Workspace. Other pages keep their theme. */
+#root .sw-root.tl-page {
+  --sw-border: var(--tl-line); --sw-muted: var(--tl-ink-2d); --sw-accent: var(--tl-peri);
+  --sentia-ink: var(--tl-ink); --sentia-panel: var(--tl-ink); --sentia-surface: var(--tl-ink);
+  --sentia-recess: var(--tl-ink); --sentia-input: var(--tl-ink); --sentia-line: var(--tl-line);
+  --sentia-ice: var(--tl-ink-l); --sentia-muted: var(--tl-ink-2d); --sentia-blue: var(--tl-peri);
+  --sentia-control: var(--tl-pink); --sentia-pink: var(--tl-pink);
+  --sentia-card: transparent; --sentia-backdrop: var(--tl-ink);
+  background: var(--tl-ink); color: var(--tl-ink-l); color-scheme: dark;
+  font: 300 var(--tl-t-small)/1.5 var(--tl-body);
+}
+:root[data-theme='light'] #root .sw-root.tl-page { color-scheme: dark; }
+#root .sw-root.tl-page .sw-panel { background: transparent; border: 1px solid var(--tl-line); border-radius: 6px; box-shadow: none; color: var(--tl-ink-l); }
+#root .sw-root.tl-page .sw-top h1 {font: 600 var(--tl-t-title)/1.2 var(--tl-display);letter-spacing: -.025em;}
+#root .sw-root.tl-page .sw-top small, #root .sw-root.tl-page .sw-panel header small, #root .sw-root.tl-page .sw-top h1 span {color: var(--tl-ink-2d);font-weight:500;}
+#root .sw-root.tl-page .sw-panel h3 {font: 600 var(--tl-t-small)/1.4 var(--tl-display);}
+#root .sw-root.tl-page :is(.sw-inline label,.sw-select,.sw-muted) {color:var(--tl-ink-2d);}
+#root .sw-root.tl-page button:not(.white):not(.black):not(.held),
+#root .sw-root.tl-page select,
+#root .sw-root.tl-page input:not([type='range']):not([type='color']):not([type='checkbox']):not([type='radio']):not([type='file']) {background:transparent;border-color:var(--tl-line-2);color:var(--tl-ink-l);box-shadow:none;}
+#root .sw-root.tl-page button:not(.white):not(.black):not(.held):hover:not(:disabled) {border-color:var(--tl-peri);}
+#root .sw-root.tl-page .sw-tabs.tl-opts {gap:0;border-color:var(--tl-line);}
+#root .sw-root.tl-page .sw-tabs.tl-opts button:not(.white):not(.black):not(.held) {font:300 1.05rem var(--tl-display);background:none;border:0;border-radius:0;color:rgba(230,233,246,.4);padding:4px .75em;}
+#root .sw-root.tl-page .sw-tabs.tl-opts button+button:not(.white):not(.black):not(.held) {border-left:1px solid var(--tl-line);}
+#root .sw-root.tl-page .sw-tabs.tl-opts button[aria-pressed='true']:not(.white):not(.black):not(.held) {color:var(--tl-ink-l);}
+#root .sw-root.tl-page .sw-sound-display {height:clamp(250px,30vw,470px);margin:6px 0 12px;min-width:0;background:none;border:0;}
+#root .sw-root.tl-page .sw-sound-display canvas {width:100%;height:100%;display:block;}
+#root .sw-root.tl-page .sw-display-error {position:absolute;inset:auto 0 0;text-align:center;color:var(--tl-ink-2d);font-size:12px;}
+#root .sw-root.tl-page .sw-shared-dial {min-width:0;display:block;}
+#root .sw-root.tl-page .sw-shared-dial .tl-knob {width:100%;}
+#root .sw-root.tl-page .sw-shared-dial .dial {width:min(78px,100%);}
+#root .sw-root.tl-page .sw-shared-dial .dial svg {width:100%;max-width:none;}
+#root .sw-root.tl-page .sw-shared-dial .dial em {font-size:12px;white-space:nowrap;}
+#root .sw-root.tl-page .sw-shared-dial .tl-knob b {font-size:10px;line-height:1.35;text-align:center;letter-spacing:.08em;}
+#root .sw-root.tl-page .sw-operators>div, #root .sw-root.tl-page .sw-status {background:transparent;border-color:var(--tl-line);color:var(--tl-ink-2d);}
+#root .sw-root.tl-page .sw-graph {background:transparent;background-image:none;border-color:var(--tl-line);}
+#root .sw-root.tl-page .sw-env path {stroke:var(--tl-peri);fill:rgba(148,171,249,.12);}
+#root .sw-root.tl-page .sw-keys .held {background:var(--tl-pink);color:var(--tl-ink);}
+#root .sw-root.tl-page :focus-visible {outline:2px solid var(--tl-peri);outline-offset:3px;}
+
+
+/* Sound library toolbar — same row as the four engines. */
+#root .sw-root.tl-page .sw-sound-toolbar {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; flex-wrap: wrap; border-top: 1px solid var(--tl-line);
+  padding: 9px 0 16px;
+}
+#root .sw-root.tl-page .sw-sound-toolbar .sw-tabs.tl-opts {
+  border: 0; padding: 0; flex: 0 0 auto;
+}
+#root .sw-root.tl-page .sw-sound-actions {
+  display: flex; align-items: center; justify-content: flex-end;
+  flex-wrap: wrap; gap: 9px; margin-left: auto; min-width: 0;
+}
+#root .sw-root.tl-page .sw-sound-actions select {
+  width: clamp(170px, 19vw, 290px); max-width: 100%; cursor: pointer;
+  color-scheme: dark;
+}
+#root .sw-root.tl-page .sw-sound-actions select :is(option,optgroup) {
+  background: var(--tl-ink); color: var(--tl-ink-l);
+}
+#root .sw-root.tl-page .sw-sound-actions input { width: 124px; }
+#root .sw-root.tl-page .sw-sound-actions .sw-save-sound {
+  border-color: var(--tl-peri); color: var(--tl-ink-l);
+}
+#root .sw-root.tl-page .sw-sound-actions .sw-save-sound:hover:not(:disabled) {
+  background: rgba(148,171,249,.12);
+}
+#root .sw-root.tl-page .sw-save-notice,
+#root .sw-root.tl-page .sw-device-legend {
+  font: 400 11px/1.4 var(--tl-body); color: var(--tl-ink-2d);
+  max-width: 240px; overflow-wrap: anywhere;
+}
+@media (max-width: 850px) {
+  #root .sw-root.tl-page .sw-sound-actions { width: 100%; }
+}
+
+/* Searchable sound library, scoped to the Synth Workspace. */
+#root .sw-root.tl-page .sw-sound-toolbar { position: relative; z-index: 5; }
+#root .sw-root.tl-page .sw-library-host { position: relative; flex: none; }
+#root .sw-root.tl-page .sw-library-trigger { display: grid; place-items: center; width: 43px; height: 43px; padding: 0; }
+#root .sw-root.tl-page .sw-library-trigger[aria-expanded="true"] { color: var(--tl-peri); border-color: var(--tl-peri); }
+#root .sw-root.tl-page .sw-library-popover { position: absolute; top: calc(100% + 10px); right: 0; z-index: 30; display: grid; gap: 10px; width: min(390px, calc(100vw - 48px)); padding: 14px; background: var(--tl-ink); border: 1px solid var(--tl-line-2); border-radius: 8px; text-align: left; color: var(--tl-ink-l); box-shadow: 0 14px 36px rgba(0,0,0,.35); }
+#root .sw-root.tl-page .sw-library-popover > header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#root .sw-root.tl-page .sw-library-popover > header strong { font: 600 1.1rem var(--tl-display); }
+#root .sw-root.tl-page .sw-library-popover > header button { border: 0; background: transparent; font-size: 19px; padding: 2px 8px; }
+#root .sw-root.tl-page .sw-library-popover input[type="search"] { width: 100%; font-size: 13px; }
+#root .sw-root.tl-page .sw-library-filters { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+#root .sw-root.tl-page .sw-library-filters label { display: flex; align-items: center; gap: 6px; font-size: 11px; flex: 1; min-width: 0; color: var(--tl-ink-2d); }
+#root .sw-root.tl-page .sw-library-filters select { width: auto; min-width: 0; flex: 1; font-size: 12px; }
+#root .sw-root.tl-page .sw-library-filters button { font-size: 11px; }
+#root .sw-root.tl-page .sw-library-meta { font: 400 11px/1.5 var(--tl-body); color: var(--tl-ink-2d); }
+#root .sw-root.tl-page .sw-library-list { display: grid; gap: 2px; overflow-y: auto; max-height: min(56vh, 500px); overscroll-behavior: contain; }
+#root .sw-root.tl-page .sw-library-row { display: grid; grid-template-columns: 24px minmax(0,1fr) 24px; align-items: center; gap: 9px; width: 100%; border: 1px solid transparent; border-bottom-color: var(--tl-line); border-radius: 3px; padding: 9px 8px; text-align: left; background: transparent; color: var(--tl-ink-l); font-size: 13px; }
+#root .sw-root.tl-page .sw-library-row:hover:not(:disabled), #root .sw-root.tl-page .sw-library-row[aria-current="true"] { background: rgba(148,171,249,.08); border-color: var(--tl-line-2); color: var(--tl-peri); }
+#root .sw-root.tl-page .sw-library-index { color: var(--tl-ink-2d); font-variant-numeric: tabular-nums; }
+#root .sw-root.tl-page .sw-library-name { min-width: 0; overflow-wrap: anywhere; }
+#root .sw-root.tl-page .sw-library-name small { display: block; font-size: 10px; margin-top: 3px; color: var(--tl-ink-2d); }
+#root .sw-root.tl-page .sw-library-check { text-align: center; color: var(--tl-peri); font-size: 17px; }
+#root .sw-root.tl-page .sw-library-unverified { color: var(--tl-ink-2d); opacity: .55; }
+#root .sw-root.tl-page .sw-device-action { font-size: 12px; }
+
+/* Compact Synth Workspace — compact editor v1. */
+/* Only the synth editor is affected. Keep shared/look and other pages intact. */
+#root .sw-root.tl-page {
+  padding: 12px 16px;
+  font: 400 12px/1.4 var(--tl-body);
+}
+#root .sw-root.tl-page :is(.sw-layout,.sw-main,.sw-side,.sw-pair) { gap: 8px; }
+#root .sw-root.tl-page .sw-layout { grid-template-columns: minmax(0, 1fr) minmax(240px, 28%); }
+#root .sw-root.tl-page .sw-panel { padding: 9px 11px; border-radius: 5px; }
+#root .sw-root.tl-page .sw-panel > header { margin-bottom: 6px; gap: 6px; }
+#root .sw-root.tl-page .sw-panel h3 { font: 600 13px/1.3 var(--tl-display); }
+#root .sw-root.tl-page .sw-panel header small { font-size: 9px; letter-spacing: .08em; }
+#root .sw-root.tl-page .sw-panel > p { margin: 4px 0; }
+#root .sw-root.tl-page .sw-panel > button { margin: 4px 0; }
+#root .sw-root.tl-page :is(.sw-inline,.sw-actions,.sw-sound-actions) { gap: 5px; }
+#root .sw-root.tl-page :is(.sw-inline label,.sw-select,.sw-muted) { font-size: 10px; }
+#root .sw-root.tl-page .sw-select { margin: 4px 0; gap: 6px; }
+#root .sw-root.tl-page button:not(.white):not(.black):not(.held),
+#root .sw-root.tl-page select,
+#root .sw-root.tl-page input:not([type='range']):not([type='color']):not([type='checkbox']):not([type='radio']):not([type='file']) {
+  font-size: 11px; line-height: 1.3; padding: 4px 7px; min-height: 24px; border-radius: 4px;
+}
+#root .sw-root.tl-page input[type='range'] { margin: 2px 0; }
+#root .sw-root.tl-page .sw-sound-toolbar { padding: 4px 0 8px; gap: 6px; }
+#root .sw-root.tl-page .sw-tabs.tl-opts button:not(.white):not(.black):not(.held) { font-size: 13px; padding: 2px 8px; min-height: 24px; }
+#root .sw-root.tl-page .sw-sound-actions input { width: 104px; }
+#root .sw-root.tl-page .sw-sound-display { height: clamp(125px, 15vw, 235px); margin: 2px 0 5px; }
+#root .sw-root.tl-page .sw-graph { margin: 4px 0; }
+#root .sw-root.tl-page .sw-env { max-height: 60px; }
+/* 78px shared dial -> 26px. Put the numeric readout below the ring so
+   long values/units stay readable at this size. */
+#root .sw-root.tl-page .sw-knobs:has(> .sw-shared-dial) {
+  grid-template-columns: repeat(auto-fit, minmax(66px, 82px));
+  justify-content: start; align-items: start; gap: 5px 7px; margin: 5px 0;
+}
+#root .sw-root.tl-page .sw-inline > .sw-shared-dial { width: 74px; }
+#root .sw-root.tl-page .sw-shared-dial .tl-knob { gap: 2px; padding: 2px 0; }
+#root .sw-root.tl-page .sw-shared-dial .dial { width: 100%; aspect-ratio: auto; margin: 0; display: grid; justify-items: center; gap: 2px; }
+#root .sw-root.tl-page .sw-shared-dial .dial svg { width: 26px; height: 26px; }
+#root .sw-root.tl-page .sw-shared-dial .dial em { position: static; font-size: 10px; line-height: 1.2; white-space: nowrap; }
+#root .sw-root.tl-page .sw-shared-dial .tl-knob b { font-size: 9px; letter-spacing: .03em; line-height: 1.2; overflow-wrap: anywhere; }
+#root .sw-root.tl-page .sw-shared-dial .tl-knob span { font-size: 9px; }
+#root .sw-root.tl-page .sw-operators { gap: 5px; margin: 5px 0; }
+#root .sw-root.tl-page .sw-operators > div { padding: 6px; }
+#root .sw-root.tl-page .sw-operators label { font-size: 10px; margin-top: 3px; }
+#root .sw-root.tl-page .sw-status { padding: 5px; font-size: 10px; }
+#root .sw-root.tl-page .sw-library-trigger { width: 28px; height: 26px; padding: 0; }
+#root .sw-root.tl-page .sw-library-trigger svg { width: 15px; height: 15px; }
+#root .sw-root.tl-page .sw-library-popover { gap: 6px; padding: 8px; width: min(330px, calc(100vw - 32px)); }
+#root .sw-root.tl-page .sw-library-popover > header strong { font-size: 13px; }
+#root .sw-root.tl-page .sw-library-popover > header button { font-size: 15px; padding: 2px 5px; }
+#root .sw-root.tl-page .sw-library-popover input[type='search'] { font-size: 11px; }
+#root .sw-root.tl-page .sw-library-row { gap: 5px; padding: 4px 6px; font-size: 11px; }
+#root .sw-root.tl-page .sw-library-name small { font-size: 9px; margin-top: 1px; }
+#root .sw-root.tl-page .sw-library-check { font-size: 13px; }
+@media (max-width: 900px) {
+  #root .sw-root.tl-page .sw-layout { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 550px) {
+  #root .sw-root.tl-page { padding: 8px; }
+  #root .sw-root.tl-page .sw-pair { grid-template-columns: minmax(0, 1fr); }
+}

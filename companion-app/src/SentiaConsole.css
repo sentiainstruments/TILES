@@ -1,0 +1,604 @@
+/* App-wide PR #32 console look */
+/* shared/look/look.css owns the brand tokens. Legacy aliases are deliberately
+   retained so existing components do not need new props or markup. */
+:root:root {
+  color-scheme: dark;
+  --sentia-ink: var(--tl-ink);
+  --sentia-panel: var(--tl-ink);
+  --sentia-surface: var(--tl-ink);
+  --sentia-recess: var(--tl-ink);
+  --sentia-input: var(--tl-ink);
+  --sentia-line: var(--tl-line);
+  --sentia-ice: var(--tl-ink-l);
+  --sentia-muted: var(--tl-ink-2d);
+  --sentia-blue: var(--tl-peri);
+  --sentia-pink: var(--tl-pink);
+  --sentia-control: var(--tl-pink);
+  --sentia-grain: none;
+  --sentia-backdrop: var(--tl-ink);
+  --sentia-card: transparent;
+  --sentia-radius: 6px;
+  --text: var(--tl-ink-2d);
+  --text-h: var(--tl-ink-l);
+  --bg: var(--tl-ink);
+  --border: var(--tl-line);
+  --code-bg: var(--tl-ink);
+  --accent: var(--tl-peri);
+  --accent-bg: color-mix(in srgb, var(--tl-peri) 10%, transparent);
+  --accent-border: var(--tl-line-2);
+  --social-bg: transparent;
+  --shadow: none;
+  --sans: var(--tl-body);
+  --heading: var(--tl-display);
+  --mono: var(--tl-body);
+  font-family: var(--tl-body);
+  color: var(--tl-ink-l);
+  background: var(--tl-ink);
+}
+html,
+body {
+  min-height: 100%;
+  background: var(--tl-ink);
+  color: var(--tl-ink-l);
+}
+body {
+  background-image: none;
+  font: 400 13px/1.5 var(--tl-body);
+}
+#root.sentia-console {
+  width: 100%;
+  max-width: none;
+  min-height: 100vh;
+  border: 0;
+  font: 400 13px/1.5 var(--tl-body);
+}
+#root.sentia-console > main {
+  color: var(--tl-ink-l);
+  background: transparent;
+}
+/* Only the app root has the overhead light; don't stack it in Synth. */
+#root.sentia-console .sw-root.tl-page {
+  background: transparent;
+}
+#root.sentia-console .sw-root.tl-page::before {
+  display: none;
+}
+#root.sentia-console :is(.device-settings-page, .pw-root, .snt-app-settings) {
+  background: transparent;
+  color: var(--tl-ink-l);
+}
+#root.sentia-console
+  :is(.device-settings-page, .pw-root, .snt-app-settings, .tiles-visualizer),
+body :is(.snt-floating-panel, .snt-hw-monitor, .snt-firmware-dialog) {
+  font-family: var(--tl-body);
+}
+#root.sentia-console > main > nav {
+  background: transparent;
+  color: var(--tl-ink-l);
+  border-bottom: 1px solid var(--tl-line) !important;
+}
+#root.sentia-console > main > nav > button,
+#root.sentia-console > main > nav > button:has(> .snt-workspace-icon),
+#root.sentia-console .snt-nav-audio .snt-hw-floating-trigger,
+#root.sentia-console
+  .snt-mode-preview-action
+  > button:has(> .snt-workspace-icon) {
+  --workspace-led: var(--tl-pink);
+  background: transparent;
+  border: 1px solid var(--tl-line-2);
+  color: var(--tl-ink-l);
+  box-shadow: none;
+}
+#root.sentia-console > main > nav > button:hover,
+#root.sentia-console .snt-nav-audio .snt-hw-floating-trigger:hover,
+#root.sentia-console
+  .snt-mode-preview-action
+  > button:has(> .snt-workspace-icon):hover {
+  border-color: var(--tl-peri);
+  color: var(--tl-peri);
+  box-shadow: none;
+}
+#root.sentia-console
+  > main
+  > nav
+  > button:is(
+    [aria-current="page"],
+    [aria-selected="true"],
+    .active,
+    .selected
+  ),
+#root.sentia-console
+  .snt-nav-audio
+  .snt-hw-floating-trigger[aria-expanded="true"] {
+  background: transparent;
+  border-color: var(--tl-pink);
+  color: var(--tl-pink);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--tl-pink) 20%, transparent);
+}
+#root.sentia-console :is(.nav-status-dot, .snt-connection-dot),
+body .snt-hw-live-dot {
+  background: var(--tl-ink-2d);
+  box-shadow: none;
+}
+#root.sentia-console
+  :is(.nav-status-dot.connected, .snt-connection-dot.connected),
+body .snt-hw-live-dot.is-live {
+  background: var(--tl-pink);
+  box-shadow: 0 0 7px color-mix(in srgb, var(--tl-pink) 45%, transparent);
+}
+body .snt-hw-live-dot.is-starting {
+  background: var(--tl-peri);
+}
+/* Content surfaces use only ink and hairlines. */
+#root.sentia-console
+  :is(
+    .snt-panel,
+    .melodic-editor,
+    .snt-scales-details,
+    .snt-advanced,
+    .pw-editor,
+    .pw-review,
+    .pw-sidebar,
+    .snt-app-settings-panel,
+    .snt-library-zone,
+    .snt-drum-slot,
+    .snt-drum-staging,
+    .snt-curve,
+    .snt-system-message,
+    .snt-device-connection,
+    .tiles-mode-status,
+    .tiles-sound-toolbar,
+    .snt-pad-color-details
+  ) {
+  background: transparent;
+  border-color: var(--tl-line);
+  box-shadow: none;
+  color: var(--tl-ink-l);
+}
+#root.sentia-console
+  :is(
+    .snt-library-tile,
+    .snt-library-action,
+    .snt-scale-editor,
+    .snt-custom-scale-manager,
+    .pw-review-stats span,
+    .tiles-fx-readout span
+  ) {
+  background: transparent;
+  border-color: var(--tl-line);
+  box-shadow: none;
+  color: var(--tl-ink-l);
+}
+#root.sentia-console
+  :is(
+    .pw-preset-item.selected,
+    .pw-categories button.selected,
+    .snt-library-tile[aria-selected="true"]
+  ) {
+  background: var(--accent-bg);
+  color: var(--tl-peri);
+  border-color: var(--tl-line-2);
+}
+/* Do not restyle SVG paths generically: they include the shared dial and
+   data-driven instrument controls. Keep native color pickers intact. */
+#root.sentia-console :is(button, input, select, textarea),
+body
+  :is(.snt-floating-panel, .snt-hw-monitor, .snt-firmware-dialog)
+  :is(button, input, select, textarea) {
+  font-family: var(--tl-body);
+}
+#root.sentia-console :is(h1, h2, h3, h4),
+body
+  :is(.snt-floating-panel, .snt-hw-monitor, .snt-firmware-dialog)
+  :is(h1, h2, h3, h4) {
+  font-family: var(--tl-display);
+  font-weight: 600;
+  color: var(--tl-ink-l);
+}
+#root.sentia-console
+  :is(
+    .snt-eyebrow,
+    .snt-preview-tag,
+    .pw-eyebrow,
+    .snt-panel header small,
+    .sw-panel header small
+  ) {
+  color: var(--tl-ink-2d);
+}
+#root.sentia-console
+  :is(
+    .snt-muted,
+    .snt-schema-count,
+    .snt-connection-note,
+    .snt-device-control-heading label,
+    .snt-schema-meta small,
+    .snt-library-name small,
+    .snt-library-fixed-label,
+    .snt-library-drop-hint,
+    .snt-library-empty,
+    .snt-drum-note,
+    .snt-drum-staging small,
+    .melodic-muted,
+    .snt-curve-axis-x,
+    .snt-curve-axis-y
+  ) {
+  color: var(--tl-ink-2d);
+}
+#root.sentia-console
+  :is(.device-settings-page, .pw-root, .snt-app-settings)
+  button:not(
+    .tiles-pad,
+    .tiles-function-button,
+    .snt-toggle,
+    .snt-info-icon,
+    .snt-reset-label,
+    .snt-scale-keyboard button,
+    .pw-preset-item,
+    .snt-library-tile,
+    .snt-pad-palette-button,
+    .snt-scale-reset-icon,
+    .snt-mode-preview-action button
+  ),
+#root.sentia-console
+  :is(
+    select,
+    input[type="text"],
+    input[type="number"],
+    input[type="search"],
+    textarea
+  ):not(.sw-root *),
+body
+  :is(.snt-floating-panel, .snt-hw-monitor, .snt-firmware-dialog)
+  :is(
+    button,
+    select,
+    input[type="number"],
+    input[type="text"],
+    input[type="search"]
+  ):not(.snt-toggle, .snt-info-icon, .snt-scale-keyboard button) {
+  background: transparent;
+  color: var(--tl-ink-l);
+  border-color: var(--tl-line-2);
+  box-shadow: none;
+}
+#root.sentia-console
+  :is(.device-settings-page, .pw-root, .snt-app-settings)
+  button:not(.tiles-pad, .tiles-function-button):hover:not(:disabled),
+body
+  :is(.snt-floating-panel, .snt-hw-monitor, .snt-firmware-dialog)
+  button:hover:not(:disabled) {
+  border-color: var(--tl-peri);
+}
+#root.sentia-console .pw-main .pw-apply,
+#root.sentia-console .pw-review .pw-apply {
+  background: transparent;
+  border: 1px solid var(--tl-peri);
+  color: var(--tl-peri);
+}
+#root.sentia-console .snt-scale-actions .snt-scale-save {
+  background: transparent;
+  border-color: var(--tl-peri);
+  color: var(--tl-peri);
+}
+#root.sentia-console
+  :is(input[type="range"], input[type="checkbox"], input[type="radio"]),
+body :is(.snt-floating-panel, .snt-hw-monitor, .snt-firmware-dialog) input {
+  accent-color: var(--tl-pink);
+}
+#root.sentia-console .snt-toggle-track,
+body .snt-floating-panel .snt-toggle-track {
+  background: var(--tl-line-2);
+}
+#root.sentia-console .snt-toggle.active .snt-toggle-track,
+body .snt-floating-panel .snt-toggle.active .snt-toggle-track {
+  background: var(--tl-pink);
+}
+#root.sentia-console .snt-toggle-track span,
+body .snt-floating-panel .snt-toggle-track span {
+  background: var(--tl-paper);
+}
+#root.sentia-console
+  :is(
+    .snt-info-icon,
+    .snt-reset-label,
+    .snt-pad-palette-button,
+    .snt-scale-reset-icon
+  ),
+body .snt-floating-panel :is(.snt-info-icon, .snt-reset-label) {
+  color: var(--tl-peri);
+}
+/* Floating controls are portaled to body and must have opaque ink. */
+body
+  :is(
+    .snt-floating-panel,
+    .snt-hw-monitor.snt-hw-floating-panel,
+    .snt-firmware-dialog,
+    .pw-modal,
+    .snt-info-content
+  ) {
+  background: var(--tl-ink);
+  color: var(--tl-ink-l);
+  border: 1px solid var(--tl-line-2);
+  box-shadow: none;
+}
+body
+  :is(.snt-floating-titlebar, .snt-hw-floating-titlebar, .snt-firmware-card) {
+  background: transparent;
+  border-color: var(--tl-line);
+  color: var(--tl-ink-l);
+}
+body :is(.snt-hw-section-label, .snt-firmware-info, .snt-firmware-steps li) {
+  border-color: var(--tl-line);
+}
+body
+  :is(
+    .snt-hw-monitor small,
+    .snt-hw-monitor-heading span,
+    .snt-hw-grip,
+    .snt-firmware-info,
+    .snt-firmware-dialog small
+  ) {
+  color: var(--tl-ink-2d);
+}
+body .snt-hw-meter-track {
+  background: var(--tl-line);
+}
+body .snt-hw-meter-track > div {
+  background: var(--tl-peri);
+}
+/* Status remains legible from its text, not arbitrary red/green UI colors. */
+#root.sentia-console
+  :is(
+    .snt-error,
+    .pw-error,
+    .pw-warning,
+    .pw-success,
+    .pw-info,
+    .pw-dirty,
+    .snt-drum-error,
+    .snt-scale-error,
+    .snt-scale-manager-status,
+    .snt-drum-status
+  ),
+body :is(.snt-hw-error, .snt-firmware-warning, .snt-firmware-success) {
+  background: transparent;
+  color: var(--tl-ink-l);
+  border-color: var(--tl-peri);
+}
+#root.sentia-console :focus-visible,
+body
+  :is(.snt-floating-panel, .snt-hw-monitor, .snt-firmware-dialog)
+  :focus-visible {
+  outline: 2px solid var(--tl-peri);
+  outline-offset: 2px;
+}
+/* Hardware-shaped controls: flat footprint, outlined buttons and pads.
+   The actual --pad-color and --sound-track-color are functional data,
+   not application branding. Preserve them and the active LED behavior. */
+#root.sentia-console .tiles-visualizer {
+  --device-background: transparent;
+  --device-border: var(--tl-line-2);
+  --pad-background: var(--tl-ink);
+  --button-background: transparent;
+  --button-border: var(--tl-line-2);
+  --button-text: var(--tl-ink-l);
+  color: var(--tl-ink-l);
+}
+#root.sentia-console .tiles-device,
+#root.sentia-console .tiles-device.tiles-sound-device {
+  background: transparent;
+  border-color: var(--tl-line-2);
+  box-shadow: none;
+}
+#root.sentia-console .tiles-device .tiles-function-button {
+  background: transparent;
+}
+#root.sentia-console .tiles-device .tiles-function-button path {
+  fill: transparent;
+  stroke: var(--tl-line-2);
+  filter: none;
+}
+#root.sentia-console
+  .tiles-device
+  .tiles-function-button:not(:disabled):hover
+  path {
+  stroke: var(--tl-peri);
+}
+#root.sentia-console .tiles-device .tiles-function-button.is-selected path,
+#root.sentia-console
+  .tiles-device
+  .tiles-function-button[data-hardware-pressed="true"]
+  path,
+#root.sentia-console
+  .tiles-device
+  .tiles-function-button:not(:disabled):active
+  path {
+  fill: color-mix(in srgb, var(--tl-pink) 18%, transparent);
+  stroke: var(--tl-pink);
+  filter: drop-shadow(
+    0 0 5px color-mix(in srgb, var(--tl-pink) 50%, transparent)
+  );
+}
+#root.sentia-console .tiles-pad {
+  background: transparent;
+  border-width: 1px;
+  border-color: color-mix(
+    in srgb,
+    var(--pad-color, var(--tl-ink-l)) 66%,
+    var(--tl-line-2)
+  );
+  box-shadow: none;
+}
+#root.sentia-console .tiles-sound-device .tiles-pad:not(.is-active) {
+  box-shadow: none;
+}
+#root.sentia-console .tiles-pad.is-active {
+  background: color-mix(
+    in srgb,
+    var(--pad-color, var(--tl-pink)) 20%,
+    transparent
+  );
+  border-color: var(--pad-color, var(--tl-pink));
+  box-shadow: 0 0 8px
+    color-mix(in srgb, var(--pad-color, var(--tl-pink)) 50%, transparent);
+}
+#root.sentia-console .tiles-pad[data-midi-active="true"] {
+  background: color-mix(
+    in srgb,
+    var(--pad-color, var(--tl-pink)) 24%,
+    transparent
+  );
+  border-color: var(--pad-color, var(--tl-pink));
+  box-shadow: 0 0 8px var(--pad-color, var(--tl-pink));
+}
+#root.sentia-console .tiles-pad.is-disabled-preview {
+  background: transparent;
+  box-shadow: none;
+}
+#root.sentia-console .tiles-pad :is(span, small) {
+  color: var(--tl-ink-l);
+}
+#root.sentia-console .tiles-pad.is-disabled-preview span {
+  color: var(--tl-ink-2d);
+}
+#root.sentia-console .tiles-pad:focus-visible {
+  outline-color: var(--tl-peri);
+}
+#root.sentia-console .tiles-pad[data-empty="true"] {
+  border-color: var(--tl-line-2);
+}
+#root.sentia-console .tiles-add-preset {
+  color: var(--tl-peri);
+  background: var(--tl-ink);
+}
+#root.sentia-console .snt-mini-tiles,
+body .snt-floating-panel .snt-mini-tiles {
+  background: transparent;
+  border-color: var(--tl-line-2);
+  box-shadow: none;
+}
+/* The ambient field still animates beneath the hardware drawing. */
+#root.sentia-console .snt-preview-panel {
+  position: relative;
+  isolation: isolate;
+}
+#root.sentia-console .snt-preview-panel > .snt-tiles-ambient {
+  opacity: 0.26;
+  pointer-events: none;
+}
+#root.sentia-console .snt-preview-panel > .tiles-visualizer {
+  position: relative;
+  z-index: 1;
+}
+#root.sentia-console .snt-curve-chart svg {
+  background: transparent;
+  border-color: var(--tl-line);
+}
+#root.sentia-console .snt-curve-grid line {
+  stroke: var(--tl-line);
+}
+#root.sentia-console .snt-curve-guide {
+  stroke: var(--tl-line-2);
+}
+#root.sentia-console .snt-curve-line {
+  stroke: var(--tl-peri);
+  filter: none;
+}
+#root.sentia-console .snt-curve-handle {
+  fill: var(--tl-paper);
+  stroke: var(--tl-peri);
+}
+#root.sentia-console .snt-curve-handle:active {
+  stroke: var(--tl-pink);
+}
+#root.sentia-console .snt-curve-chart stop {
+  stop-color: var(--tl-peri);
+}
+#root.sentia-console .sw-root.tl-page .sw-library-popover {
+  box-shadow: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  #root.sentia-console .snt-preview-panel > .snt-tiles-ambient {
+    display: none;
+  }
+}
+/* Mode editor header alignment */
+#root .snt-mode-editor-anchor .melodic-editor-heading {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: 8px;
+}
+
+#root .melodic-editor-heading h3 {
+  margin: 0;
+}
+
+#root .melodic-editor-heading .snt-mode-preview-action {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  margin-left: auto;
+  flex-shrink: 0;
+  gap: 8px;
+}
+
+/* Refresh toolbar alignment */
+#root .snt-mode-parameters .snt-mode-parameter-toolbar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+}
+
+#root .snt-mode-parameter-toolbar > button {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+#root .snt-mode-refresh-host {
+  display: contents;
+}
+
+#root .snt-mode-preview-action button {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  flex-shrink: 0;
+  background: transparent;
+  border: 1px solid var(--tl-line-2);
+  border-radius: 6px;
+  color: var(--tl-ink-l);
+}
+
+#root .snt-mode-preview-action button svg {
+  width: 18px;
+  height: 18px;
+}
+
+#root .snt-mode-preview-action button:hover:not(:disabled) {
+  border-color: var(--tl-peri);
+  color: var(--tl-peri);
+}
+/* Solid instrument housing */
+#root.sentia-console .tiles-visualizer {
+  --device-background: var(--tl-ink);
+}
+
+#root.sentia-console .tiles-device,
+#root.sentia-console .tiles-device.tiles-sound-device {
+  background: var(--tl-ink);
+  position: relative;
+  z-index: 1;
+}
+
+/* Keep ambient animations behind the instrument */
+#root.sentia-console .snt-preview-panel > .snt-tiles-ambient {
+  z-index: 0;
+  opacity: 0.2;
+  pointer-events: none;
+}
