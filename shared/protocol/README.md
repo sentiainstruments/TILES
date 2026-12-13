@@ -107,7 +107,7 @@ SYNTH FX <t|BUS> <name> <value>\n  set one: a track 1-4's (reverb delay chorus d
 TEST LEDS <0-100>\n       bench only: every LED white at that % (current measurement)
 TEST MOTORS <n> [duty%]\n bench only: pads 1..n's motors for 8 s
 TEST MOTOR <pad> [duty%]\n bench only: one pad's motor (1-24) for 1 s
-TEST MODE <name>\n        bench only: switch mode (melodic duet sequencer bass ableton drums volca prism bounce ripples sand orbits cradle)
+TEST MODE <name>\n        bench only: switch mode (melodic duet sequencer bass ableton drums volca prism bounce ripples sand orbits cradle show)
 TEST OFF\n                bench only: back to normal
 FLASH CRC\n               the program read back from flash uncached (~0.1 s): crc=<zlib CRC-32 hex>
                           bytes=<n>; equal to the build's .bin's while the flash timing holds
@@ -515,7 +515,8 @@ MIRROR,<mode>,<view>,<octave>,<key>,<scale>,<touched>,<notes>,<quarter>,<roles>
 ```
 
 - `mode`: `melodic`, `duet`, `bass`, `sequencer`, `drums`, `volca`, `song`,
-  `prism`, `ableton`, `bounce`, `cradle`, `sand`, `ripples`, `orbits`, `deck`.
+  `prism`, `ableton`, `bounce`, `cradle`, `sand`, `ripples`, `orbits`, `deck`,
+  `show` (Show desk, firmware services/README.md).
 - `view`: `play`; `modes` (the mode menu, or standalone's layout menu);
   `scales` (the scale picker); `patterns` (the pattern bank); `other` (a
   sound menu, a step edit, a capture, the Deck's screens but its drum pads).
