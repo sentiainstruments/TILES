@@ -201,6 +201,11 @@ static void send3(uint8_t status, uint8_t data1, uint8_t data2) {
     usb_write(cable_for_channel_message(status), "send3", msg, sizeof(msg));
 }
 
+void tiles_midi_send_main_only(uint8_t status, uint8_t data1, uint8_t data2) {
+    uint8_t msg[3] = {status, data1, data2};
+    usb_write(TILES_USB_MIDI_CABLE_MAIN, "main", msg, sizeof(msg));
+}
+
 static tiles_midi_live_note_hook_t s_live_hook;
 
 void tiles_midi_out_set_live_note_hook(tiles_midi_live_note_hook_t hook) {

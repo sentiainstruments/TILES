@@ -78,7 +78,7 @@ the way back. The table is the default.
 | 1 | Melodic (magenta, default; its underglow is the device mode's colour), Duet (pink: chords on columns 1-2, melody on 3-6), Bass guitar (lilac: rows = strings, columns = frets, "-"/"+" shift the frets) |
 | 2 | Controller mode: Sequencer (scarlet), Drums (orange steps, amber drum pads: 16/32 steps on channel 10, Drum Rack order). Standalone: the Deck (white, `deck`) |
 | 3 | Prism (blue: chord machine, `harmony`) |
-| 4 | Ableton (teal: Session View clip grid), Volca (cyan: a drum per channel); controller mode only |
+| 4 | Ableton (teal: Session View clip grid), Volca (cyan: a drum per channel), Show desk (violet: Show Control's desk, below); controller mode only |
 | 5 | Bouncing notes (lime, `bounce`), Newton's cradle (steel), Sand (sand) |
 | 6 | Ripples (water: soft crests with a fading wake; the stone, each ripple's root, ultramarine and breathing with the bar), Orbits (night sky) |
 
@@ -295,6 +295,7 @@ value 7-bit:
 | Mode | `7D 02 01 on anim aR aG aB bR bG bB` | takeover on (1) or off (0); animation (below); the main and second colour |
 | Look | `7D 02 03 glow len bright tail bed gain speed meter cR cG cB` | underglow: 0 white, 1 main, 2 second, 3 off; strobe length (20-400 ms); pad brightness (15-100%); tail, the pads' decays (0.25-4x, 64 = 1x); bed under the hits (0-3x); meter reach (0.5-2x, 64 = 1x); speed of ripple, rain and chase (0.4-2.5x, 64 = 1x); meter in the colours (1) or white/yellow/red (0); the accent colour |
 | Frame | `7D 02 02 kick accent level b1 b2 b3 b4 b5 b6` | sent ~30 times a second and at once on a kick: kick strength (0 none), snare/hat accent (0 none), loudness, six bands low to high (one per pad column) |
+| Desk | `7D 02 04 on gR gG gB` + 24 × `r g b` | the show desk (below): on (1) or off; the underglow; each pad's colour, row by row from the top. Sent ~15 times a second while it's on |
 
 While it's on and a message came within 2 s, the underglow strobes on
 each kick (white falling toward the main colour, or in a colour) and the
@@ -310,6 +311,22 @@ colour). Without messages for 2 s it lets go and everything is as it
 was. From the app's "on" until its "off" (or 30 min without a message)
 standby and deep sleep wait, the pauses between songs included. Pads still play notes
 underneath. The decays are first guesses.
+
+## Show desk
+
+Show desk is a mode (column 4, row 3, controller mode; owner, 2026-12-10).
+Picked, and while Show Control's desk messages come (within 2 s), TILES'
+pads are its control surface: they talk to the app instead of playing, and
+each shows the colour the app sends. Without the app they breathe a dim
+violet. The keys keep their jobs everywhere (triangle: the mode menu, the
+way out). Show Control only drives unit 4 this way (`TilesDesk.swift`).
+
+Out, on channel 16 and the USB main port only (`tiles_midi_send_main_only`:
+not DIN, the sound engine or the parts port, where channels 10-16 would
+otherwise go): pads 1-24 as notes 0-23 (row by row from the top), the note
+sent once the strike's peak is in (6 ms after crossing the strike depth)
+with its velocity; while held, the pad's pressure as CC (its note number),
+at most every 20 ms and only on a change of 3.
 
 ## Status
 

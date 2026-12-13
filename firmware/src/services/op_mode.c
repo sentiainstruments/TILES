@@ -35,6 +35,7 @@
 #include "seq_pattern.h"
 #include "standby.h"
 #include "sound_menu.h"
+#include "show_link.h"
 #include "deck.h"
 #include "deck_core.h"
 #include "storage_flash.h"
@@ -77,6 +78,7 @@ typedef enum {
     OP_MODE_ORBITS,
     OP_MODE_CRADLE, /* Newton's cradle */
     OP_MODE_DECK,   /* standalone's home: the tape recorder (deck.h) */
+    OP_MODE_SHOW_DESK, /* Show Control's desk (show_link.c) */
 } tiles_op_mode_t;
 
 /* A physics mode's kind (physics.h), or TILES_PHYS_NONE. */
@@ -1225,7 +1227,8 @@ static bool mode_owns_standby_grid(tiles_op_mode_t mode) {
     /* Ableton mode's grid is all launch pads, drum mode's steps and drums;
      * no live-play exception. */
     return mode == OP_MODE_SEQUENCER || mode == OP_MODE_SCENE_LAUNCH || mode == OP_MODE_DRUM || mode == OP_MODE_HARMONY ||
-           mode == OP_MODE_BOUNCE || mode == OP_MODE_DECK || phys_kind_of(mode) != TILES_PHYS_NONE;
+           mode == OP_MODE_BOUNCE || mode == OP_MODE_DECK || mode == OP_MODE_SHOW_DESK ||
+           phys_kind_of(mode) != TILES_PHYS_NONE;
 }
 
 /* ---- Mode menu ------------------------------------------------------------ */
@@ -1299,6 +1302,7 @@ static const menu_slot_t MENU_SLOTS[] = {
      TILES_RIPPLES_COLOR_G, TILES_RIPPLES_COLOR_B},
     {TILES_MENU_ITEM_ORBITS, OP_MODE_ORBITS, false, TILES_MENU_ORBITS, TILES_ORBITS_COLOR_R, TILES_ORBITS_COLOR_G,
      TILES_ORBITS_COLOR_B},
+    {TILES_MENU_ITEM_SHOW, OP_MODE_SHOW_DESK, false, -1, 0.6f, 0.25f, 1.0f}, /* violet */
 };
 #define MENU_SLOT_COUNT (sizeof(MENU_SLOTS) / sizeof(MENU_SLOTS[0]))
 
@@ -1316,6 +1320,7 @@ static bool slot_in_device_mode(const menu_slot_t *slot) {
     case OP_MODE_SEQUENCER:
     case OP_MODE_DRUM:
     case OP_MODE_SCENE_LAUNCH:
+    case OP_MODE_SHOW_DESK:
         return !standalone;
     default:
         return true;
@@ -3962,6 +3967,8 @@ void tiles_op_mode_scan(void) {
     } else if (s_active_mode == OP_MODE_DECK) {
         tiles_deck_mode_handle_input(now_ms);
         tiles_deck_mode_render(now_ms);
+    } else if (s_active_mode == OP_MODE_SHOW_DESK) {
+        /* show_link.c draws it: the app's colours, or a dim breath waiting */
     } else if (s_active_mode == OP_MODE_SCENE_LAUNCH) {
         /* True if it just switched modes (Ableton opened melodic mode for a new
          * recording; see s_scene_pending_melodic): skip this frame's render. */
@@ -3986,7 +3993,15 @@ void tiles_op_mode_scan(void) {
      * chord strip's blue comes from lighting.c too. */
 }
 
+bool tiles_op_mode_show_desk_selected(void) {
+    return s_active_mode == OP_MODE_SHOW_DESK && !s_menu_visible && !s_scale_menu_visible &&
+           !tiles_sound_menu_is_open();
+}
+
 bool tiles_op_mode_owns_pad_grid(void) {
+    if (tiles_show_link_desk_active()) {
+        return true; /* the show desk has every pad (show_link.c) */
+    }
     /* Menus and whole-grid modes own every pad. */
     return s_menu_visible || s_scale_menu_visible || tiles_sound_menu_is_open() ||
            mode_owns_standby_grid(s_active_mode);
@@ -3996,6 +4011,9 @@ bool tiles_op_mode_owns_pad_grid(void) {
  * case every pad defers to the blanket answer (menu touches mustn't play,
  * which they did before this check). */
 bool tiles_op_mode_owns_pad(uint8_t logical_pad) {
+    if (tiles_show_link_desk_active()) {
+        return true;
+    }
     if (s_active_mode == OP_MODE_CHORD && !s_menu_visible && !s_scale_menu_visible && !tiles_sound_menu_is_open()) {
         return tiles_note_map_is_chord_region_pad(logical_pad);
     }
@@ -4005,6 +4023,9 @@ bool tiles_op_mode_owns_pad(uint8_t logical_pad) {
 /* Wider than owns_pad_grid(): also bass guitar (its notes play, "-"/"+"
  * are frets). Narrower for Ripples, Sand and the cradle ("-"/"+" octave). */
 bool tiles_op_mode_owns_octave_buttons(void) {
+    if (tiles_show_link_desk_active()) {
+        return true;
+    }
     if (tiles_device_mode_is_standalone() && tiles_deck_mode_owns_keys()) {
         return true; /* circle + "-"/"+": the Deck's undo and record */
     }
@@ -4038,6 +4059,8 @@ static const char *mirror_mode(void) {
         return "song";
     case OP_MODE_SCENE_LAUNCH:
         return "ableton";
+    case OP_MODE_SHOW_DESK:
+        return "show";
     case OP_MODE_DRUM:
         return s_volca_mode ? "volca" : "drums";
     case OP_MODE_HARMONY:
@@ -4164,7 +4187,7 @@ bool tiles_op_mode_test_set_mode(const char *name) {
                  {"drums", OP_MODE_DRUM},      {"volca", OP_MODE_DRUM},    {"harmony", OP_MODE_HARMONY},
                  {"duet", OP_MODE_CHORD},      {"prism", OP_MODE_HARMONY}, {"bounce", OP_MODE_BOUNCE},
                  {"ripples", OP_MODE_RIPPLES}, {"sand", OP_MODE_SAND},     {"orbits", OP_MODE_ORBITS},
-                 {"cradle", OP_MODE_CRADLE},   {"deck", OP_MODE_DECK}};
+                 {"cradle", OP_MODE_CRADLE},   {"deck", OP_MODE_DECK},     {"show", OP_MODE_SHOW_DESK}};
     for (size_t i = 0; i < sizeof(MODES) / sizeof(MODES[0]); i++) {
         if (strcmp(name, MODES[i].name) == 0) {
             if (s_menu_visible) {

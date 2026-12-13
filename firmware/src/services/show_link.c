@@ -2,9 +2,13 @@
 
 #include "board_layout.h"
 #include "board_pins.h"
+#include "hall.h"
 #include "lighting.h"
 #include "midi_in.h"
+#include "midi_out.h"
+#include "op_mode.h"
 #include "product_identity.h"
+#include "tune.h"
 
 #include "pico/rand.h"
 #include "pico/time.h"
@@ -17,6 +21,16 @@
 #define SHOW_MSG_MODE 0x01u
 #define SHOW_MSG_FRAME 0x02u
 #define SHOW_MSG_LOOK 0x03u
+#define SHOW_MSG_DESK 0x04u
+#define SHOW_DESK_LEN 79u /* 7D 02 04 on glow.rgb pad1-24.rgb */
+
+/* The desk's side: pads 1-24 as notes 0-23 on channel 16, each held pad's
+ * pressure as CC (its note), on the USB main port only. The keys stay
+ * TILES' own. */
+#define DESK_CHANNEL 15u
+#define DESK_PEAK_MS 6u        /* a strike's peak after crossing: its velocity */
+#define DESK_FULL_DEPTH 1200.0f /* first guess: a firm press reads this deep */
+#define DESK_PRESSURE_MS 20u   /* pressure at most this often a pad */
 #define SHOW_MODE_LEN 11u  /* 7D 02 01 on anim a.rgb b.rgb */
 #define SHOW_FRAME_LEN 12u /* 7D 02 02 kick accent level band1-6 */
 #define SHOW_LOOK_LEN 14u  /* 7D 02 03 glow len bright tail bed gain speed
@@ -104,6 +118,19 @@ typedef struct {
 } show_drop_t;
 static show_drop_t s_drops[SHOW_MAX_DROPS];
 static uint8_t s_drop_count;
+
+/* The desk: the app's colours, and each pad's state (0 up, 1 crossed and
+ * waiting for its peak, 2 down). */
+static bool s_desk_on;
+static bool s_desk_active;
+static uint32_t s_desk_ms;
+static float s_desk_rgb[TILES_NUM_PADS][3];
+static float s_desk_glow[3];
+static uint8_t s_desk_state[TILES_NUM_PADS];
+static uint32_t s_desk_t0[TILES_NUM_PADS];
+static uint16_t s_desk_peak[TILES_NUM_PADS];
+static uint8_t s_desk_sent[TILES_NUM_PADS];
+static uint32_t s_desk_sent_ms[TILES_NUM_PADS];
 
 static float clamp01(float v) {
     return v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v);
@@ -205,6 +232,17 @@ static void on_sysex(tiles_midi_port_t port, const uint8_t *data,
             s_b[ch] = from7(data[8u + ch]);
         }
         s_last_frame_ms = now_ms;
+    } else if (data[2] == SHOW_MSG_DESK && len == SHOW_DESK_LEN) {
+        s_desk_on = data[3] != 0u;
+        s_desk_ms = now_ms;
+        for (uint8_t ch = 0; ch < 3u; ch++) {
+            s_desk_glow[ch] = from7(data[4u + ch]);
+        }
+        for (uint8_t i = 0; i < TILES_NUM_PADS; i++) {
+            for (uint8_t ch = 0; ch < 3u; ch++) {
+                s_desk_rgb[i][ch] = from7(data[7u + i * 3u + ch]);
+            }
+        }
     } else if (data[2] == SHOW_MSG_LOOK && len == SHOW_LOOK_LEN) {
         read_look(&data[3]);
         s_last_frame_ms = now_ms;
@@ -236,8 +274,16 @@ bool tiles_show_link_active(void) {
     return s_active;
 }
 
+bool tiles_show_link_desk_active(void) {
+    return s_desk_active;
+}
+
 bool tiles_show_link_session(void) {
-    return s_on && to_ms_since_boot(get_absolute_time()) - s_last_frame_ms < SHOW_SESSION_MS;
+    uint32_t now_ms = to_ms_since_boot(get_absolute_time());
+    if (s_desk_on && now_ms - s_desk_ms < SHOW_SESSION_MS) {
+        return true;
+    }
+    return s_on && now_ms - s_last_frame_ms < SHOW_SESSION_MS;
 }
 
 static void mix(const float *x, const float *y, float t, float out[3]) {
@@ -401,9 +447,97 @@ static void render(uint32_t now_ms, float dt_ms) {
     push_underglow();
 }
 
+/* A depth as 1-127: key-up to a firm press. */
+static uint8_t desk_level(uint16_t depth) {
+    float up = (float)TILES_HALL_KEY_UP_DEPTH;
+    float k = ((float)depth - up) / (DESK_FULL_DEPTH - up);
+    uint8_t v = (uint8_t)(clamp01(k) * 127.0f + 0.5f);
+    return v < 1u ? 1u : v;
+}
+
+/* Pads to the app: a strike's note once its peak is in (its velocity),
+ * pressure while held, the note off at key-up. */
+static void desk_input(uint32_t now_ms) {
+    float strike = tiles_tune()->strike_depth;
+    for (uint8_t i = 0; i < TILES_NUM_PADS; i++) {
+        uint16_t d = tiles_hall_get_depth((uint8_t)(i + 1u));
+        bool up = d < TILES_HALL_KEY_UP_DEPTH;
+        switch (s_desk_state[i]) {
+        case 0u:
+            if ((float)d >= strike) {
+                s_desk_state[i] = 1u;
+                s_desk_t0[i] = now_ms;
+                s_desk_peak[i] = d;
+            }
+            break;
+        case 1u:
+            if (d > s_desk_peak[i]) {
+                s_desk_peak[i] = d;
+            }
+            if (up || now_ms - s_desk_t0[i] >= DESK_PEAK_MS) {
+                s_desk_sent[i] = desk_level(s_desk_peak[i]);
+                s_desk_sent_ms[i] = now_ms;
+                tiles_midi_send_main_only(0x90u | DESK_CHANNEL, i, s_desk_sent[i]);
+                s_desk_state[i] = 2u;
+            }
+            break;
+        default:
+            if (up) {
+                tiles_midi_send_main_only(0x80u | DESK_CHANNEL, i, 0u);
+                s_desk_state[i] = 0u;
+            } else if (now_ms - s_desk_sent_ms[i] >= DESK_PRESSURE_MS) {
+                uint8_t v = desk_level(d);
+                int diff = (int)v - (int)s_desk_sent[i];
+                if (diff >= 3 || diff <= -3) {
+                    tiles_midi_send_main_only(0xB0u | DESK_CHANNEL, i, v);
+                    s_desk_sent[i] = v;
+                    s_desk_sent_ms[i] = now_ms;
+                }
+            }
+            break;
+        }
+    }
+}
+
+/* The desk taking or giving back the pads. */
+static void desk_change(bool on) {
+    s_desk_active = on;
+    printf("[show] desk %s\n", on ? "on" : "off");
+    for (uint8_t i = 0; i < TILES_NUM_PADS; i++) {
+        if (s_desk_state[i] == 2u) {
+            tiles_midi_send_main_only(0x80u | DESK_CHANNEL, i, 0u);
+        }
+        s_desk_state[i] = 0u;
+    }
+}
+
+static void desk_render(void) {
+    for (uint8_t i = 0; i < TILES_NUM_PADS; i++) {
+        tiles_lighting_set_show_pad_rgb((uint8_t)(i + 1u), s_desk_rgb[i][0],
+                                        s_desk_rgb[i][1], s_desk_rgb[i][2]);
+    }
+    tiles_lighting_set_show_underglow_rgb(s_desk_glow[0], s_desk_glow[1],
+                                          s_desk_glow[2]);
+}
+
+/* Show desk picked but no app: every pad a dim violet breath (3 s). */
+static void desk_wait_render(uint32_t now_ms) {
+    float k = 0.04f + 0.08f * (0.5f + 0.5f * sinf((float)(now_ms % 3000u) / 3000.0f * 6.2832f));
+    for (uint8_t i = 0; i < TILES_NUM_PADS; i++) {
+        tiles_lighting_set_show_pad_rgb((uint8_t)(i + 1u), 0.6f * k, 0.25f * k, k);
+    }
+    tiles_lighting_set_show_underglow_rgb(0.0f, 0.0f, 0.0f);
+}
+
 void tiles_show_link_service(void) {
     uint32_t now_ms = to_ms_since_boot(get_absolute_time());
-    bool active = s_on && now_ms - s_last_frame_ms < SHOW_TIMEOUT_MS;
+    bool picked = tiles_op_mode_show_desk_selected();
+    bool desk = picked && s_desk_on && now_ms - s_desk_ms < SHOW_TIMEOUT_MS;
+    bool waiting = picked && !desk;
+    if (desk != s_desk_active) {
+        desk_change(desk);
+    }
+    bool active = desk || waiting || (s_on && now_ms - s_last_frame_ms < SHOW_TIMEOUT_MS);
     if (active != s_active) {
         s_active = active;
         s_glow = s_kick = s_accent = 0.0f;
@@ -411,9 +545,18 @@ void tiles_show_link_service(void) {
         tiles_lighting_set_show_active(active);
         s_last_step_ms = now_ms;
     }
+    if (desk) {
+        desk_input(now_ms);
+    }
     if (!active || now_ms - s_last_step_ms < SHOW_STEP_MS) {
         return;
     }
-    render(now_ms, (float)(now_ms - s_last_step_ms));
+    if (desk) {
+        desk_render();
+    } else if (waiting) {
+        desk_wait_render(now_ms);
+    } else {
+        render(now_ms, (float)(now_ms - s_last_step_ms));
+    }
     s_last_step_ms = now_ms;
 }

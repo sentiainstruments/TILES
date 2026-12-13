@@ -10885,3 +10885,19 @@ that menu opens with 2 seconds of hold not more."
   (sequencer, drums, Volca, Ableton, the Deck). `deck` is a new mode name
   his parser doesn't know yet.
 
+## 2026-12-10: Show desk
+
+Show Control's layout C on TILES unit 4: a desk message (7D 02 04) in the
+show link sets every pad's colour and the underglow; while it comes, the
+pads and keys send notes on channel 16 instead of playing, each held pad's
+pressure as a CC. A mode on the menu at column 4, row 3 (controller
+mode), as the owner placed it: always on (no modes.* setting), so only the
+menu item list grew ("show", appended so saved orders keep their ids). The
+companion app's mode lists don't know "show" yet. The incoming SysEx limit
+went from 64 to 96 bytes for the desk's 79. The velocity's 6 ms peak window and the 1200 full depth are
+first guesses for the bench.
+
+The first try took the six keys too and sent the desk on channel 16 through
+the usual path, which puts channels 10-16 on the parts port: Show Control
+listens on the main port and heard nothing. The desk now writes to the main
+port only, and the keys stay TILES' own (owner: no key takeover).

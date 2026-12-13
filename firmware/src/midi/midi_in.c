@@ -24,7 +24,7 @@
 
 /* Largest SysEx frame accepted. The biggest message defined today is well
  * under 16 bytes; a sender that never sends 0xF7 can't grow this. */
-#define MIDI_IN_SYSEX_MAX 64u
+#define MIDI_IN_SYSEX_MAX 96u /* the show desk's message is 79 */
 
 #define MIDI_SONG_POSITION 0xF2u
 static tiles_midi_in_song_position_callback_t s_song_position_callback;
