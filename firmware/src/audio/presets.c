@@ -14,13 +14,15 @@
 #define OFF_FLAGS 18u   /* phase reset, LFO synced, LFO retrigger */
 #define OFF_SHAPE 19u
 #define OFF_COMMON 20u  /* 42 floats */
-#define OFF_GRAIN 188u  /* 4 bytes, 17 floats */
+#define OFF_GRAIN 188u  /* 3 bytes, the layer, 17 floats */
+#define OFF_LAYER 191u
 #define OFF_FM 260u     /* the DX7 voice, a pad byte, 2 floats; a bowed sound's block instead (OFF_BOWED) */
 #define OFF_BOWED OFF_FM /* material, modes, 2 pad bytes, 16 floats */
 #define OFF_EXTRA 424u  /* sub shape, LFO 2 shape and flags, a pad byte; 7 floats */
 #define OFF_SHAPING 456u /* 9 floats: envelope to drive, fold, resonance; the high-pass; body; holds */
 #define OFF_PRESSURE 492u /* 3 floats: Macro 1's resonance, drive, fold */
-#define RECORD_END 504u /* zeros after, for later versions */
+#define OFF_JOBS 504u /* 4 signed bytes: pressure to the LFO's rate, the chop, the hold, the space */
+#define RECORD_END 508u
 
 /* A float field: where it sits, and the range a record may give it (out
  * of range: clamped, so a record can't make a sound that harms ears or
@@ -86,6 +88,18 @@ static const field_t k_shaping[] = {
 static const field_t k_pressure[] = {
     P(pressure_res, -1.0f, 1.0f), P(pressure_drive, -8.0f, 8.0f), P(pressure_fold, -1.0f, 1.0f),
 };
+/* Whole bytes: 0 in a record from before them too. */
+typedef struct {
+    uint16_t at;
+    float unit; /* what 1 stands for */
+    float lo;
+} byte_field_t;
+static const byte_field_t k_jobs[4] = {
+    {(uint16_t)offsetof(synth_patch_t, pressure_rate), 1.0f / 16.0f, -8.0f},
+    {(uint16_t)offsetof(synth_patch_t, pressure_gate), 1.0f / 127.0f, 0.0f},
+    {(uint16_t)offsetof(synth_patch_t, pressure_hold), 1.0f / 127.0f, -1.0f},
+    {(uint16_t)offsetof(synth_patch_t, pressure_space), 1.0f / 32.0f, -1.0f},
+};
 #undef P
 #define N_SHAPING (sizeof(k_shaping) / sizeof(k_shaping[0]))
 #define N_PRESSURE (sizeof(k_pressure) / sizeof(k_pressure[0]))
@@ -97,8 +111,8 @@ _Static_assert(OFF_GRAIN + 4u + 4u * N_GRAIN == OFF_FM, "the grain block ends wh
 _Static_assert(OFF_FM + TILES_DX7_VOICE_BYTES + 1u + 8u == OFF_EXTRA, "the FM block's end");
 _Static_assert(OFF_EXTRA + 4u + 4u * N_EXTRA == OFF_SHAPING, "the extras' end");
 _Static_assert(OFF_SHAPING + 4u * N_SHAPING == OFF_PRESSURE, "the shaping block's end");
-_Static_assert(OFF_PRESSURE + 4u * N_PRESSURE == RECORD_END, "the pressure block's end");
-_Static_assert(RECORD_END <= TILES_PRESET_RECORD_BYTES, "a record fits its slot");
+_Static_assert(OFF_PRESSURE + 4u * N_PRESSURE == OFF_JOBS, "the pressure block's end");
+_Static_assert(RECORD_END == TILES_PRESET_RECORD_BYTES, "a record fills its slot");
 
 static void put_f32(uint8_t *p, float v) {
     uint32_t u;
@@ -121,11 +135,31 @@ void tiles_sound_fix(tiles_sound_t *s) {
     s->patch.fm = s->patch.engine == SYNTH_ENGINE_FM ? &s->fm : NULL;
     s->patch.grain = s->patch.engine == SYNTH_ENGINE_GRAIN ? &s->grain : NULL;
     s->patch.bowed = s->patch.engine == SYNTH_ENGINE_BOWED ? &s->bowed : NULL;
+    s->patch.under = s->patch.engine == SYNTH_ENGINE_WAVETABLE && s->patch.under != NULL ? &s->under : NULL;
+}
+
+/* A layer takes part in poly wavetable sounds, and is one itself. */
+static bool takes_layer(const synth_patch_t *p) {
+    return p->layer != 0u && p->engine == SYNTH_ENGINE_WAVETABLE && p->voice_mode == SYNTH_POLY;
+}
+
+static void set_under(tiles_sound_t *s, const synth_patch_t *layer) {
+    if (layer->engine != SYNTH_ENGINE_WAVETABLE) {
+        return;
+    }
+    if (layer != &s->under) {
+        s->under = *layer;
+    }
+    s->under.name = NULL;
+    s->under.layer = 0u;
+    s->under.under = NULL;
+    s->patch.under = &s->under;
 }
 
 void tiles_sound_from_patch(tiles_sound_t *s, const synth_patch_t *p) {
     memset(s, 0, sizeof(*s));
     s->patch = *p;
+    s->patch.under = NULL;
     if (p->fm != NULL) {
         s->fm = *p->fm;
     }
@@ -169,6 +203,7 @@ static void encode_parts(const synth_patch_t *p, const tiles_grain_params_t *gra
     out[OFF_GRAIN + 0u] = grain->source;
     out[OFF_GRAIN + 1u] = grain->slot;
     out[OFF_GRAIN + 2u] = grain->root;
+    out[OFF_LAYER] = p->layer;
     for (uint32_t i = 0; i < N_GRAIN; i++) {
         put_f32(&out[OFF_GRAIN + 4u + 4u * i], *(const float *)((const uint8_t *)grain + k_grain[i].at));
     }
@@ -195,10 +230,15 @@ static void encode_parts(const synth_patch_t *p, const tiles_grain_params_t *gra
     for (uint32_t i = 0; i < N_PRESSURE; i++) {
         put_f32(&out[OFF_PRESSURE + 4u * i], *(const float *)((const uint8_t *)p + k_pressure[i].at));
     }
+    for (uint32_t i = 0; i < 4u; i++) {
+        float v = roundf(*(const float *)((const uint8_t *)p + k_jobs[i].at) / k_jobs[i].unit);
+        out[OFF_JOBS + i] = (uint8_t)(int8_t)(v < -127.0f ? -127.0f : v > 127.0f ? 127.0f : v);
+    }
 }
 
 void tiles_preset_encode(const tiles_sound_t *s, uint8_t out[TILES_PRESET_RECORD_BYTES]) {
-    encode_parts(&s->patch, &s->grain, &s->fm, &s->bowed, s->name, out);
+    bool parts = s->patch.under == NULL; /* else the layer sits in their place */
+    encode_parts(&s->patch, parts ? &s->grain : NULL, parts ? &s->fm : NULL, parts ? &s->bowed : NULL, s->name, out);
 }
 
 /* A float from the record into `dst` (NULL: only checked), clamped. */
@@ -209,6 +249,48 @@ static bool take_f32(const uint8_t *p, const field_t *f, uint8_t *base) {
     }
     if (base != NULL) {
         *(float *)(base + f->at) = v < f->lo ? f->lo : v > f->hi ? f->hi : v;
+    }
+    return true;
+}
+
+/* A record's patch (no grain, FM or bowed block): its bytes checked
+ * before, its floats here. NULL: only checked. */
+static bool take_patch(const uint8_t *in, synth_patch_t *p) {
+    if (p != NULL) {
+        const uint8_t *b = &in[OFF_BYTES];
+        p->engine = in[3];
+        p->bank = b[0];
+        p->unison = b[1]; /* 0 plays as 1 */
+        p->filter = b[2];
+        p->voice_mode = b[3];
+        p->phase_reset = (in[OFF_FLAGS] & 1u) != 0u;
+        p->lfo.synced = (in[OFF_FLAGS] & 2u) != 0u;
+        p->lfo.retrigger = (in[OFF_FLAGS] & 4u) != 0u;
+        p->lfo.shape = in[OFF_SHAPE];
+        p->layer = in[OFF_LAYER];
+        p->sub_shape = in[OFF_EXTRA];
+        p->lfo2.shape = in[OFF_EXTRA + 1u];
+        p->lfo2.synced = (in[OFF_EXTRA + 2u] & 2u) != 0u;
+        p->lfo2.retrigger = (in[OFF_EXTRA + 2u] & 4u) != 0u;
+        for (uint32_t i = 0; i < 4u; i++) {
+            float v = (float)(int8_t)in[OFF_JOBS + i] * k_jobs[i].unit;
+            *(float *)((uint8_t *)p + k_jobs[i].at) = v < k_jobs[i].lo ? k_jobs[i].lo : v;
+        }
+    }
+    static const struct {
+        uint16_t at;
+        uint16_t count;
+        const field_t *fields;
+    } k_groups[] = {{OFF_COMMON, N_COMMON, k_common},
+                    {OFF_EXTRA + 4u, N_EXTRA, k_extra},
+                    {OFF_SHAPING, N_SHAPING, k_shaping},
+                    {OFF_PRESSURE, N_PRESSURE, k_pressure}};
+    for (uint32_t g = 0; g < sizeof(k_groups) / sizeof(k_groups[0]); g++) {
+        for (uint32_t i = 0; i < k_groups[g].count; i++) {
+            if (!take_f32(&in[k_groups[g].at + 4u * i], &k_groups[g].fields[i], (uint8_t *)p)) {
+                return false;
+            }
+        }
     }
     return true;
 }
@@ -229,54 +311,24 @@ bool tiles_preset_decode(const uint8_t in[TILES_PRESET_RECORD_BYTES], tiles_soun
     if (name_len == 0u || !tiles_wt_bank_id_valid(b[0]) || b[1] > SYNTH_UNISON_MAX || b[2] > SYNTH_FILTER_LADDER24 ||
         b[3] > SYNTH_LEGATO || in[OFF_SHAPE] > SYNTH_LFO_RANDOM || in[OFF_GRAIN] > TILES_GRAIN_SRC_TAPE ||
         in[OFF_GRAIN + 1u] > 7u || in[OFF_GRAIN + 2u] > 127u || in[OFF_EXTRA] > SYNTH_SUB_SQUARE ||
-        in[OFF_EXTRA + 1u] > SYNTH_LFO_RANDOM) {
+        in[OFF_EXTRA + 1u] > SYNTH_LFO_RANDOM ||
+        in[OFF_LAYER] >= TILES_PRESET_LAYER_FIRST + TILES_PRESET_FACTORY_LAYERS) {
         return false;
     }
     if (out != NULL) {
         memset(out, 0, sizeof(*out));
-        out->patch.engine = in[3];
         memcpy(out->name, &in[OFF_NAME], name_len);
-        out->patch.bank = b[0];
-        out->patch.unison = b[1]; /* 0 plays as 1 */
-        out->patch.filter = b[2];
-        out->patch.voice_mode = b[3];
-        out->patch.phase_reset = (in[OFF_FLAGS] & 1u) != 0u;
-        out->patch.lfo.synced = (in[OFF_FLAGS] & 2u) != 0u;
-        out->patch.lfo.retrigger = (in[OFF_FLAGS] & 4u) != 0u;
-        out->patch.lfo.shape = in[OFF_SHAPE];
         out->grain.source = in[OFF_GRAIN];
         out->grain.slot = in[OFF_GRAIN + 1u];
         out->grain.root = in[OFF_GRAIN + 2u];
         memcpy(out->fm.dx7, &in[OFF_FM], TILES_DX7_VOICE_BYTES);
-        out->patch.sub_shape = in[OFF_EXTRA];
-        out->patch.lfo2.shape = in[OFF_EXTRA + 1u];
-        out->patch.lfo2.synced = (in[OFF_EXTRA + 2u] & 2u) != 0u;
-        out->patch.lfo2.retrigger = (in[OFF_EXTRA + 2u] & 4u) != 0u;
     }
-    uint8_t *patch = out != NULL ? (uint8_t *)&out->patch : NULL;
+    if (!take_patch(in, out != NULL ? &out->patch : NULL)) {
+        return false;
+    }
     uint8_t *grain = out != NULL ? (uint8_t *)&out->grain : NULL;
-    for (uint32_t i = 0; i < N_COMMON; i++) {
-        if (!take_f32(&in[OFF_COMMON + 4u * i], &k_common[i], patch)) {
-            return false;
-        }
-    }
     for (uint32_t i = 0; i < N_GRAIN; i++) {
         if (!take_f32(&in[OFF_GRAIN + 4u + 4u * i], &k_grain[i], grain)) {
-            return false;
-        }
-    }
-    for (uint32_t i = 0; i < N_EXTRA; i++) {
-        if (!take_f32(&in[OFF_EXTRA + 4u + 4u * i], &k_extra[i], patch)) {
-            return false;
-        }
-    }
-    for (uint32_t i = 0; i < N_SHAPING; i++) {
-        if (!take_f32(&in[OFF_SHAPING + 4u * i], &k_shaping[i], patch)) {
-            return false;
-        }
-    }
-    for (uint32_t i = 0; i < N_PRESSURE; i++) {
-        if (!take_f32(&in[OFF_PRESSURE + 4u * i], &k_pressure[i], patch)) {
             return false;
         }
     }
@@ -349,15 +401,39 @@ bool tiles_preset_stored(uint8_t slot) {
     return slot < TILES_PRESET_SLOTS && stored(slot);
 }
 
+/* The sound's layer, copied in beside it (an empty or other engine's
+ * slot: none). */
+static void load_layer(tiles_sound_t *s) {
+    if (!takes_layer(&s->patch)) {
+        return;
+    }
+    uint8_t id = s->patch.layer;
+    if (id >= TILES_PRESET_LAYER_FIRST) {
+        set_under(s, &g_factory_layers[id - TILES_PRESET_LAYER_FIRST]);
+        return;
+    }
+    uint8_t slot = (uint8_t)(id - 1u);
+    if (stored(slot) && read_record(slot)) {
+        memset(&s->under, 0, sizeof(s->under));
+        if (take_patch(s_record, &s->under)) {
+            set_under(s, &s->under);
+        }
+    } else if (g_factory_presets[slot].name != NULL) {
+        set_under(s, &g_factory_presets[slot]);
+    }
+}
+
 bool tiles_preset_get(uint8_t slot, tiles_sound_t *out) {
     if (slot >= TILES_PRESET_SLOTS) {
         return false;
     }
     if (stored(slot) && read_record(slot) && tiles_preset_decode(s_record, out)) {
+        load_layer(out);
         return true;
     }
     if (slot < TILES_PRESET_FACTORY_SLOTS && g_factory_presets[slot].name != NULL) {
         tiles_sound_from_patch(out, &g_factory_presets[slot]);
+        load_layer(out);
         return true;
     }
     return false;

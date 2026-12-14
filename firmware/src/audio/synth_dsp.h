@@ -360,6 +360,49 @@ static inline float synth_strike_attack(float velocity) {
     return synth_exp2(-SYNTH_STRIKE_ATTACK * (2.0f * velocity - 1.0f));
 }
 
+/* Pressure after the strike. A struck pad's pressure starts well up (a
+ * firm strike's at 60-75 % within 100 ms, test/captures), so a sound
+ * hears what the hand adds from where the strike settled (`rest`). That
+ * place only follows down: easing off and leaning in swells again. */
+#define SYNTH_PRESS_STRIKE_S 0.09f
+#define SYNTH_PRESS_DEAD 0.03f
+#define SYNTH_PRESS_REST_MAX 0.75f /* a full strike held hard still presses */
+#define SYNTH_PRESS_RISE_S 0.012f
+#define SYNTH_PRESS_FALL_S 0.045f  /* slower than a lifting finger: the tail keeps the swell */
+typedef struct {
+    float press; /* 0..1, what the sound hears */
+    float rest, age_s;
+} synth_press_t;
+
+/* A new strike; `press` fades on (a legato step) unless cleared. */
+static inline void synth_press_start(synth_press_t *t) {
+    t->rest = 0.0f;
+    t->age_s = 0.0f;
+}
+
+static inline void synth_press_step(synth_press_t *t, float raw, float dt_s) {
+    float want = 0.0f;
+    if (t->age_s < SYNTH_PRESS_STRIKE_S) {
+        t->age_s += dt_s;
+        t->rest = synth_clamp(raw, 0.0f, SYNTH_PRESS_REST_MAX);
+    } else {
+        t->rest = raw < t->rest ? raw : t->rest;
+        want = synth_clamp((raw - t->rest - SYNTH_PRESS_DEAD) / (1.0f - t->rest - SYNTH_PRESS_DEAD), 0.0f, 1.0f);
+    }
+    float tau = want > t->press ? SYNTH_PRESS_RISE_S : SYNTH_PRESS_FALL_S;
+    t->press += (want - t->press) * (dt_s / (dt_s + tau));
+}
+
+/* Pressure on an LFO's rate, `oct` octaves up: a synced one steps through
+ * the straight and triplet notes, a free one glides. */
+static inline float synth_press_rate(float oct, bool synced) {
+    if (!synced) {
+        return synth_exp2(oct);
+    }
+    float whole = floorf(oct);
+    return synth_exp2(whole) * (oct - whole >= 0.5f ? 1.5f : 1.0f);
+}
+
 /* Vibrato widens with pressure, as a player's does when playing louder. */
 static inline float synth_vibrato_pressure(float pressure) {
     return 1.0f + 0.5f * pressure;

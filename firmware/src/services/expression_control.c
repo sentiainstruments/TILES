@@ -146,10 +146,11 @@ static void apply_row_pitch_bend(uint8_t column) {
 }
 
 /* Row 3: aftertouch full-scale depth (SMALLER is more sensitive). Column 4
- * = 900, the calibrated default; columns 1 (1300) and 6 (600) are
- * unmeasured extensions. */
+ * = 1450, the hardest lean: a firm strike alone reaches 900-1100
+ * (test/captures), so a smaller one leaves nothing to lean into. Columns 1
+ * (1900) and 6 (1000) are unmeasured extensions. */
 static void apply_row_aftertouch(uint8_t column) {
-    float value = piecewise_column_value(column, 1300.0f, 900.0f, 600.0f);
+    float value = piecewise_column_value(column, 1900.0f, 1450.0f, 1000.0f);
     tiles_expression_set_aftertouch_sensitivity((uint16_t)value);
 }
 

@@ -564,6 +564,13 @@ pressure, tilt and the macros (`synth_dsp.h`, "Expression"; held by
   lift) sets the tail: a slow lift x0.5, a medium one as the sound was
   made, a quick one x2; a bowed string's quick lift takes the bow off. A
   note-off with none (sequencers, tapes) is as made.
+- **Pressure after the strike** (2026-12-14, `synth_press_t`): for the
+  first 90 ms a sound hears none; then what the hand adds over where the
+  strike settled, scaled to what is left (at least a quarter of the range).
+  That place only follows down, so easing off and leaning in swells again.
+  It rises in 12 ms and falls in 45, and a note let go keeps what it had,
+  so a tail doesn't drop. A bow takes half of it from the whole pressure:
+  it needs weight from the first touch. The MIDI TILES sends is unchanged.
 - **Vibrato widens with pressure** (x1 untouched to x1.5 at full; at x0.7
   untouched the violin's centroid fell under the expression rule:
   vibrato through its body's sharp low peaks), and **gives way to the
@@ -571,6 +578,26 @@ pressure, tilt and the macros (`synth_dsp.h`, "Expression"; held by
   vibrato fades out, gone at ~2 semitones a second (~10 cents at 5 Hz).
 - **Tilt** bends the pitch; the forward/back slide (CC74) waits until bend
   is solid (`firmware/src/services/README.md`).
+
+## More jobs for pressure, and layers (2026-12-14)
+
+- **Jobs** (`synth_patch_t`; the record's last four bytes): the LFO's rate
+  (a synced one steps 1, 1.5, 2, 3, 4 times), a chop at LFO 2's rate, the
+  held note's level (bring back what died away, or wait for pressure), the
+  track's reverb and delay sends.
+- **A layer:** a second wavetable sound under every note of a poly one
+  (`patch.layer`, the record's byte 191): a preset slot's, or one of
+  TILES's own (`g_factory_layers`). Two voices that start, end and give way
+  together; its RAM is the space a wavetable sound leaves unused in
+  `tiles_sound_t`. It needs its wavetable in one of the four slots: when
+  they run out, layers give theirs up before any sound is refused.
+- **Cost** (unit 4, `synth bench`): silk 301, bubble 214, stutter 363, growl
+  425, a layer ~150-210 more. To fit four tracks at once: a voice quieter
+  than -90 dB makes no samples (a pluck that died away, a layer waiting for
+  pressure); pitch and cutoff are worked out again only past a tenth of a
+  cent; a note that doesn't fit plays with one copy and no layer before it
+  is refused. A four-note chord on silk and on stutter, growl, and bubble
+  over them: 76 % peak, no underrun, every note heard.
 
 ## Bowed (built 2026-12-08)
 

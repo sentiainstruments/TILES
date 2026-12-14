@@ -88,6 +88,20 @@ static void test_round_trip(void) {
     CHECK(tiles_preset_decode(s_rec, &b) && b.patch.pressure_res == 0.0f && b.patch.pressure_drive == 0.0f &&
               b.patch.pressure_fold == 0.0f,
           "an older record's pressure moved something");
+    /* The bytes at 504 and the layer at 191, both 0 before them. */
+    tiles_preset_get(0u, &a);
+    a.patch.pressure_rate = 2.0f;
+    a.patch.pressure_gate = 1.0f;
+    a.patch.pressure_hold = 0.5f;
+    a.patch.pressure_space = -0.5f;
+    a.patch.layer = 20u;
+    tiles_preset_encode(&a, s_rec);
+    CHECK(tiles_preset_decode(s_rec, &b) && b.patch.pressure_rate == 2.0f && b.patch.pressure_gate == 1.0f &&
+              fabsf(b.patch.pressure_hold - 0.5f) < 0.005f && b.patch.pressure_space == -0.5f && b.patch.layer == 20u,
+          "pressure's jobs through a record: %.2f %.2f %.2f %.2f layer %u", (double)b.patch.pressure_rate,
+          (double)b.patch.pressure_gate, (double)b.patch.pressure_hold, (double)b.patch.pressure_space, b.patch.layer);
+    s_rec[191] = 250u;
+    CHECK(!tiles_preset_decode(s_rec, NULL), "a layer that doesn't exist decoded");
     printf("  record: %u factory sounds round-trip, bad records refused, values clamped\n", n);
 }
 
@@ -167,6 +181,52 @@ static void service_until_ready(uint8_t track) {
     }
 }
 
+/* A layer: TILES's own, a factory slot's, a stored slot's, none from an
+ * engine that can't be one or under a mono sound. */
+static void test_layers(void) {
+    static tiles_sound_t s;
+    CHECK(tiles_preset_get(45u, &s) && s.patch.under == &s.under && s.under.bank == TILES_WT_BANK_GLASS,
+          "bubble has no glass under it");
+    tiles_preset_get(6u, &s); /* pluck */
+    s.patch.layer = 19u;      /* glass, slot 19 */
+    tiles_preset_encode(&s, s_rec);
+    CHECK(tiles_preset_put(80u, s_rec, s_staging) == TILES_PRESET_OK, "put a layered sound");
+    CHECK(tiles_preset_get(80u, &s) && s.patch.under == &s.under && s.under.cutoff_hz == 9000.0f &&
+              strcmp(s.name, "pluck") == 0,
+          "slot 19 under slot 81");
+    tiles_preset_encode(&s, s_rec2);
+    CHECK(s_rec2[191] == 19u, "the layer didn't survive the record");
+    s_rec[191] = 81u; /* a stored slot: the one just written */
+    tiles_preset_put(81u, s_rec, s_staging);
+    CHECK(tiles_preset_get(81u, &s) && s.patch.under != NULL && s.under.cutoff_hz == 450.0f && s.under.under == NULL,
+          "a stored slot as a layer");
+    s_rec[191] = 21u; /* chime: FM */
+    tiles_preset_put(82u, s_rec, s_staging);
+    CHECK(tiles_preset_get(82u, &s) && s.patch.under == NULL, "an FM sound became a layer");
+    s_rec[191] = 19u;
+    s_rec[17] = SYNTH_LEGATO;
+    tiles_preset_put(82u, s_rec, s_staging);
+    CHECK(tiles_preset_get(82u, &s) && s.patch.under == NULL, "a mono sound took a layer");
+    /* Two voices a note, gone together. */
+    tiles_audio_engine_init(48u, 230u, NULL);
+    tiles_audio_engine_set_patch(1u, 45u);
+    static int32_t out[2u * 480u];
+    tiles_audio_engine_midi(0x90u | 5u, 72u, 100u);
+    tiles_audio_engine_midi(0x90u | 6u, 76u, 100u);
+    tiles_audio_engine_render(out, 480u);
+    CHECK(tiles_audio_engine_track_voices(1u) == 4u, "two layered notes play %u voices", tiles_audio_engine_track_voices(1u));
+    tiles_audio_engine_midi(0x90u | 5u, 72u, 100u); /* again: no third pair */
+    tiles_audio_engine_render(out, 480u);
+    CHECK(tiles_audio_engine_track_voices(1u) == 4u, "a repeated note plays %u voices", tiles_audio_engine_track_voices(1u));
+    tiles_audio_engine_midi(0x80u | 5u, 72u, 64u);
+    tiles_audio_engine_midi(0x80u | 6u, 76u, 64u);
+    for (uint32_t i = 0; i < 200u; i++) {
+        tiles_audio_engine_render(out, 480u);
+    }
+    CHECK(tiles_audio_engine_active_voices() == 0u, "%u voices left ringing", tiles_audio_engine_active_voices());
+    printf("  layers: TILES's own, factory and stored slots under a note; two voices that come and go together\n");
+}
+
 /* Banks built while the engine runs: a sound waits for its bank, the old
  * one playing on; one with no room is refused; one whose only room is its
  * track's old bank switches at once, and that bank goes only once its
@@ -183,17 +243,18 @@ static void test_swapping(void) {
         CHECK(tiles_preset_put((uint8_t)(70u + i), s_rec, s_staging) == TILES_PRESET_OK, "put %u", i);
     }
     enum { TALK = 70, GROWL, FOLD, BITS, SWEEP, ORGAN };
-    tiles_audio_engine_init(48u, 230u, NULL); /* acid, pluck, haze (classic), glass */
+    tiles_audio_engine_init(48u, 230u, NULL); /* acid, pluck, silk (classic, its layer talk), glass */
     CHECK(slots_hold("classic") && slots_hold("glass"), "the tracks' banks after init");
 
     tiles_audio_engine_set_patch(0u, GROWL);
-    tiles_audio_engine_set_patch(1u, FOLD);
+    CHECK(slots_hold("talk"), "silk's layer has its bank");
+    tiles_audio_engine_set_patch(1u, FOLD); /* silk's layer makes room */
     CHECK(slots_hold("growl") && slots_hold("fold") && slots_hold("glass"), "growl, fold and glass in RAM");
     CHECK(tiles_audio_engine_sound_load(2u, BITS) == TILES_SOUND_FULL, "a fourth bank with every slot held");
 
     tiles_audio_engine_set_patch(3u, 0u); /* acid: glass is free */
     CHECK(tiles_audio_engine_sound_load(2u, BITS) == TILES_SOUND_BUILDING, "bits doesn't wait for its bank");
-    CHECK(strcmp(tiles_audio_engine_track_name(2u), "haze") == 0, "the old sound plays on while it builds");
+    CHECK(strcmp(tiles_audio_engine_track_name(2u), "silk") == 0, "the old sound plays on while it builds");
     service_until_ready(2u);
     CHECK(strcmp(tiles_audio_engine_track_name(2u), "bits") == 0 && slots_hold("bits") && !slots_hold("glass"),
           "track 3 on bits, glass gone");
@@ -232,6 +293,7 @@ static void test_swapping(void) {
 int main(void) {
     test_round_trip();
     test_store();
+    test_layers();
     test_swapping();
     if (s_failures != 0) {
         printf("test_presets: %d failure(s)\n", s_failures);

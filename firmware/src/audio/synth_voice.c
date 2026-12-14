@@ -25,6 +25,14 @@ static const float k_unison_norm[SYNTH_UNISON_MAX + 1u] = {1.0f, 1.0f, 0.78f, 0.
 #define STEPS_PER_S (SYNTH_RATE / (float)SYNTH_CTRL)
 /* A new drift target with this chance a step (one every ~0.7 s). */
 #define DRIFT_STEP_CHANCE ((uint32_t)(DRIFT_CHANCE * (float)SYNTH_CTRL * 4294967296.0f))
+/* Moves too small to hear wait until they add up: a tenth of a cent, and
+ * as little of the cutoff. Working either out again costs as much as a few
+ * unison copies, and a slow drift or LFO moves them every step. */
+#define PITCH_MOVE 0.001f /* semitones */
+#define CUTOFF_MOVE 0.001f /* octaves; and as much resonance */
+/* A held voice this quiet (-90 dB: a pluck that died away, a layer waiting
+ * for pressure) makes no samples until it's heard again. */
+#define SILENT 0.00003f
 /* Never a pitch or cutoff: the first step works them out. */
 #define UNSET (-1000.0f)
 /* A voice's own cutoff and envelope times: +-0.03 octaves (2 %), +-3 %. */
@@ -99,7 +107,7 @@ void synth_voice_start(synth_voice_t *v, const synth_patch_t *patch, const synth
         v->mod_used = patch->env_oct != 0.0f || patch->wave_env != 0.0f || patch->drive_env != 0.0f ||
                       patch->fold_env != 0.0f || patch->res_env != 0.0f;
         v->lfo2_used = patch->lfo2_oct != 0.0f || patch->lfo2_wave != 0.0f || patch->lfo2_cents != 0.0f ||
-                       patch->lfo2_level != 0.0f;
+                       patch->lfo2_level != 0.0f || patch->pressure_gate != 0.0f;
         float rate = patch->lfo.rate > 0.0f ? patch->lfo.rate : 1.0f;
         v->lfo_step = patch->lfo.synced ? 1.0f / (rate * STEPS_PER_S) : rate / STEPS_PER_S;
         v->lfo_delay_steps = (uint32_t)(patch->lfo.delay_ms / STEP_MS);
@@ -159,13 +167,29 @@ void synth_voice_start(synth_voice_t *v, const synth_patch_t *patch, const synth
     }
 }
 
+/* Pressure on a held note's envelope: over 0 it brings back what died
+ * away, under 0 the note waits for it. */
+INLINE float held_level(float amp, float hold, float pressure) {
+    return hold > 0.0f ? amp + (1.0f - amp) * hold * pressure : amp * (1.0f + hold * (1.0f - pressure));
+}
+
+/* The envelope takes over from the level pressure was holding. */
+static void let_go(synth_voice_t *v) {
+    if (v->patch != NULL && v->patch->pressure_hold != 0.0f && v->amp.stage != SYNTH_ENV_IDLE &&
+        v->amp.stage != SYNTH_ENV_RELEASE) {
+        v->amp.value = held_level(v->amp.value, v->patch->pressure_hold, v->pressure_s);
+    }
+}
+
 void synth_voice_release(synth_voice_t *v, float lift) {
+    let_go(v);
     float tail = synth_lift_tail(lift);
     synth_env_release_scaled(&v->amp, tail);
     synth_env_release_scaled(&v->mod, tail);
 }
 
 void synth_voice_kill(synth_voice_t *v) {
+    let_go(v);
     synth_env_kill(&v->amp);
 }
 
@@ -187,11 +211,15 @@ INLINE void control(synth_voice_t *v, const synth_context_t *ctx, const synth_in
     v->pressure_s = pressure;
     v->slide_s = slide;
     float amp = synth_env_step(&v->amp);
+    if (p->pressure_hold != 0.0f && v->amp.stage != SYNTH_ENV_RELEASE) {
+        amp = held_level(amp, p->pressure_hold, pressure);
+    }
     float mod = v->mod_used ? synth_env_step(&v->mod) : 0.0f;
 
     float lfo = 0.0f;
     if (v->lfo_used) {
-        v->lfo_phase += p->lfo.synced ? ctx->beats_per_second * v->lfo_step : v->lfo_step;
+        float step = p->lfo.synced ? ctx->beats_per_second * v->lfo_step : v->lfo_step;
+        v->lfo_phase += p->pressure_rate != 0.0f ? step * synth_press_rate(p->pressure_rate * pressure, p->lfo.synced) : step;
         if (v->lfo_phase >= 1.0f) {
             v->lfo_phase -= floorf(v->lfo_phase);
             v->lfo_held = synth_rand_bipolar(&v->rng);
@@ -235,7 +263,7 @@ INLINE void control(synth_voice_t *v, const synth_context_t *ctx, const synth_in
         v->drift += (v->drift_target - v->drift) * (DRIFT_SMOOTH * (float)SYNTH_CTRL);
         semis += v->drift;
     }
-    if (semis != v->semis) {
+    if (__builtin_fabsf(semis - v->semis) > PITCH_MOVE) {
         v->semis = semis;
         float f = F_NOTE0 * synth_exp2(semis * (1.0f / 12.0f));
         float f_max = 0.0f;
@@ -286,7 +314,7 @@ INLINE void control(synth_voice_t *v, const synth_context_t *ctx, const synth_in
     }
     /* Faded out, the strike stops moving the cutoff (each move costs a set-up). */
     v->strike = __builtin_fabsf(v->strike) > 0.01f ? v->strike * (1.0f - STEP_MS / SYNTH_STRIKE_MS) : 0.0f;
-    if (oct != v->oct || res != v->res) {
+    if (__builtin_fabsf(oct - v->oct) > CUTOFF_MOVE || __builtin_fabsf(res - v->res) > CUTOFF_MOVE) {
         v->oct = oct;
         v->res = res;
         float cutoff = synth_clamp(p->cutoff_hz * synth_exp2(synth_clamp(oct, -12.0f, 12.0f)), 20.0f, 20000.0f);
@@ -298,7 +326,7 @@ INLINE void control(synth_voice_t *v, const synth_context_t *ctx, const synth_in
     }
     if (p->hp_hz > 0.0f) {
         float hp_oct = p->hp_follow * oct;
-        if (hp_oct != v->hp_oct) {
+        if (__builtin_fabsf(hp_oct - v->hp_oct) > CUTOFF_MOVE) {
             v->hp_oct = hp_oct;
             float hz = synth_clamp(p->hp_hz * synth_exp2(synth_clamp(hp_oct, -12.0f, 12.0f)), 20.0f, 20000.0f);
             synth_svf_set(&v->hp, hz, p->hp_resonance);
@@ -310,7 +338,9 @@ INLINE void control(synth_voice_t *v, const synth_context_t *ctx, const synth_in
     /* Level: envelope, velocity, pressure. */
     float target = amp * v->level_base * (1.0f + p->pressure_level * pressure);
     if (v->lfo2_used) {
-        target *= 1.0f - p->lfo2_level * (0.5f - 0.5f * lfo2);
+        float depth = p->pressure_gate != 0.0f ? synth_clamp(p->lfo2_level + p->pressure_gate * pressure, 0.0f, 1.0f)
+                                               : p->lfo2_level;
+        target *= 1.0f - depth * (0.5f - 0.5f * lfo2);
     }
     c->level_from = v->level;
     c->level_step = (target - v->level) * (1.0f / (float)SYNTH_CTRL);
@@ -758,6 +788,13 @@ void TILES_AUDIO_HOT(synth_voice_render)(synth_voice_t *v, const synth_context_t
     for (uint32_t base = 0; base < n; base += SYNTH_CTRL) {
         ctrl_t c;
         control(v, ctx, in, bank, copies, &c);
+        if (c.level_from < SILENT && v->level < SILENT) {
+            for (uint32_t u = 0; u < copies; u++) {
+                v->phase[u] += v->inc[u] * SYNTH_CTRL;
+            }
+            v->sub_phase += v->sub_inc * SYNTH_CTRL;
+            continue;
+        }
         if (copies == 1u) {
             osc(v, &c, gl, gr, 0u, 1u, false, false, false, al, ar, true);
         } else if (v->cubic) {

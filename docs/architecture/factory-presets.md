@@ -202,22 +202,35 @@ The presets above can't all be made today. In order of what they unlock:
 RAM was the limit for 3 and 5: ~55 KB is free with the wavetable
 library's fourth slot (2026-11-23).
 
-## Expression: one rule for every sound (2026-11-24)
+## Expression: a job for every movement (2026-12-14)
 
-Owner: every sound MPE enabled. The same three answers on every sound, so
-a player learns them once:
+Before: one rule for every sound, "pressed, louder and brighter", tuned
+with pressure rising from zero. Owner: the sounds didn't use the hand. On
+recorded hands (`firmware/test/captures`) a firm strike leaves pressure at
+60-75 % of the full range, and with Feel's old default (full at depth 900)
+at all of it: nothing was left to lean into. Now:
 
-- **Pressure** (0 to 0.85) brings it forward: +3 to +6.5 dB, aiming +4,
-  and brighter, x1.3 to x2.2 (the spectral centroid), aiming x1.45.
-- **Slide** (CC74, 0 to 1) changes its tone the same way, its level
-  within 2.5 dB. (The pads don't send slide yet; external MPE
-  controllers do.)
-- **Bend** bends the pitch (the engine, every sound).
+- **Pressure is what the hand adds after the strike**
+  (`synth-engines.md`, "Pressure after the strike"); Feel's default is full
+  at depth 1450, the hardest lean. A strike alone changes nothing: a sound
+  starts as it was made.
+- **Leaning in is heard on every sound that lasts**, as more level, another
+  tone or movement, and **each sound has its own job for it**: bubble sings
+  on, growl's wobble steps up to sixteenths, silk's breath opens, stutter
+  chops. New sounds get a job of their own, not a share of everything.
+- **What died away comes back** under a leaning finger (`pressure_hold`):
+  bells and plucks, 26 of which used to ignore a held hand.
+- **Slide** (CC74, 0 to 1) changes a sound's tone, its level within 3 dB.
+  (The pads don't send slide yet; external MPE controllers do.)
+- **Bend** bends the pitch.
 - **The strike** (2026-12-09): a hard one (127 against 32) starts brighter
   (x1.08 over the first 150 ms) or sooner (half its loudest 20% sooner);
   pure tones, open-filtered sounds and hits whose envelope sets their tone
   are named in `test_mpe.c`, and a bowed string's hard strike plucks
   (`synth-engines.md`, "Expression every engine shares").
+
+`test/test_mpe.c` holds every factory sound to this with the recorded
+gesture: struck to 65 %, held, then leaned on.
 
 Each sound reaches it through its own controls: the filter
 (`pressure_oct`, `slide_oct`), the wave (`wave_pressure`, `wave_slide`)
@@ -227,8 +240,7 @@ loudest moment (on a decaying sound a later window only hears the
 reverb). A sound played without pressure or slide is unchanged. Short
 hits whose tone a held pressure can't reach get the level only: stab,
 smash, arp, roll, slam, cathedral (already fully open), anvil, glitch,
-and for slide also dub, ember, doom, zip. drift, neuro and snarl
-brighten more than x2.2, as designed. DX7 bank voices get the
+and for slide also dub, ember, doom, zip. DX7 bank voices get the
 calibrated FM defaults. `test/test_mpe.c` holds every factory sound to
 the rule.
 
@@ -242,6 +254,15 @@ density and spray; FM its modulators' brightness). All in the sound's
 preset record, so the companion app shows and edits them (PRESET GET,
 PUT). The factory sounds keep their tuned moves; a record from before
 the three new ones reads as pressure moving none of them.
+
+### How new sounds are designed
+
+Not by copying recordings (owner, 2026-12-14: the results weren't worth
+it). What worked: decide the role and the job of each movement first;
+build it from two or three simple parts (a body, a layer that says
+something else, space); play it with a recorded hand inside a short loop
+with drums, next to what it replaces, at the same loudness; the owner picks
+by ear. `dist/touch_prototype/` (not in git) holds the first round's tools.
 
 ## How a preset is made
 

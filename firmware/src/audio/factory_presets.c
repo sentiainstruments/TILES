@@ -43,18 +43,21 @@ const synth_patch_t g_factory_presets[TILES_PRESET_FACTORY_SLOTS] = {
         .level = 0.8f, .velocity_level = 0.5f, .pressure_level = 0.3f,
         .fx = {.reverb = 0.3f, .delay = 0.35f, .chorus = 0.15f},
     },
-    [12] = {
-        .name = "haze",
+    [12] = { /* a soft chord; leaned on, a breathy voice opens over it */
+        .name = "silk",
         .bank = TILES_WT_BANK_CLASSIC,
-        .wave = F(3), .wave_slide = 0.15f,
-        .unison = 3, .detune_cents = 22.0f, .width = 1.0f,
-        .filter = SYNTH_FILTER_LP12, .cutoff_hz = 1800.0f, .resonance = 0.15f, .key_track = 0.3f,
-        .env_oct = 0.5f, .pressure_oct = 1.5f, .slide_oct = 1.0f, .lfo_oct = 0.3f,
-        .amp = {250.0f, 1500.0f, 0.85f, 1200.0f, 0.0f}, .mod = {800.0f, 3000.0f, 0.6f, 1200.0f, 0.0f},
-        .lfo = {SYNTH_LFO_SINE, false, 0.25f, false, 0.0f},
+        .wave = 0.3f, .wave_lfo = 0.05f,
+        .unison = 3, .detune_cents = 12.0f, .width = 1.0f,
+        .filter = SYNTH_FILTER_LP12, .cutoff_hz = 1500.0f, .resonance = 0.12f, .key_track = 0.35f,
+        .env_oct = 0.8f, .velocity_oct = 0.8f, .pressure_oct = 1.9f, .slide_oct = 1.0f,
+        .amp = {90.0f, 1800.0f, 0.8f, 1500.0f, 0.0f}, .mod = {500.0f, 2500.0f, 0.4f, 1200.0f, 0.0f},
+        .lfo = {SYNTH_LFO_SINE, false, 0.17f, false, 0.0f},
+        .drift_cents = 5.0f,
         .voice_mode = SYNTH_POLY,
-        .level = 0.55f, .velocity_level = 0.3f, .pressure_level = 0.637f,
-        .fx = {.reverb = 0.45f, .delay = 0.1f, .chorus = 0.5f, .pump = 0.4f},
+        .level = 0.5f, .velocity_level = 0.35f, .pressure_level = 0.3f,
+        .fx = {.reverb = 0.3f, .delay = 0.08f, .chorus = 0.45f, .pump = 0.4f},
+        .pressure_space = 1.7f,
+        .layer = TILES_PRESET_LAYER_FIRST + 1u,
     },
     [18] = {
         .name = "glass",
@@ -68,6 +71,7 @@ const synth_patch_t g_factory_presets[TILES_PRESET_FACTORY_SLOTS] = {
         .level = 0.8f, .velocity_level = 0.6f, .pressure_level = 0.852f,
         .fx = {.reverb = 0.4f, .delay = 0.2f, .chorus = 0.1f},
         .wave_slide = 0.211f,
+        .pressure_hold = 0.50f,
     },
     [1] = {
         .name = "reese",
@@ -110,6 +114,7 @@ const synth_patch_t g_factory_presets[TILES_PRESET_FACTORY_SLOTS] = {
         .voice_mode = SYNTH_POLY,
         .level = 0.7f, .velocity_level = 0.5f, .pressure_level = 0.695f,
         .fx = {.reverb = 0.35f, .delay = 0.2f, .drive = 0.1f, .pump = 0.3f},
+        .pressure_hold = 0.45f,
     },
     [2] = {
         .name = "wobble",
@@ -353,20 +358,22 @@ const synth_patch_t g_factory_presets[TILES_PRESET_FACTORY_SLOTS] = {
         .fx = {.reverb = 0.05f, .drive = 0.2f, .dark = 0.2f, .pump = 0.2f},
         .slide_oct = 0.914f,
     },
-    [25] = { /* the wave and filter wobbling in eighths */
+    [25] = { /* leaned on, the wobble steps up to sixteenths and bites */
         .name = "growl",
         .bank = TILES_WT_BANK_GROWL,
-        .wave = 0.5f, .wave_lfo = 0.45f, .wave_pressure = 0.3f, .wave_slide = 0.25f,
-        .unison = 2, .detune_cents = 12.0f, .width = 0.25f,
-        .drive = 1.2f, .fold = 0.25f,
-        .filter = SYNTH_FILTER_LADDER24, .cutoff_hz = 600.0f, .resonance = 0.45f, .key_track = 0.2f,
-        .pressure_oct = 1.2f, .slide_oct = 0.8f, .lfo_oct = 1.5f,
-        .amp = {3.0f, 100.0f, 1.0f, 80.0f, 0.0f}, .mod = {1.0f, 100.0f, 1.0f, 80.0f, 0.0f},
-        .lfo = {SYNTH_LFO_SINE, true, 0.5f, true, 0.0f}, /* 1/8 notes */
-        .voice_mode = SYNTH_LEGATO, .glide_ms = 40.0f,
-        .level = 0.45f, .velocity_level = 0.2f, .pressure_level = 0.98f,
-        .sub = 0.55f, .sub_shape = SYNTH_SUB_SINE,
-        .fx = {.reverb = 0.05f, .drive = 0.4f, .dark = 0.2f, .crush = 0.1f, .pump = 0.2f},
+        .wave = 0.48f, .wave_lfo = 0.38f, .wave_pressure = 0.2f, .wave_slide = 0.25f,
+        .unison = 2, .detune_cents = 9.0f,
+        .drive = 1.0f, .fold = 0.18f,
+        .filter = SYNTH_FILTER_LADDER24, .cutoff_hz = 420.0f, .resonance = 0.4f, .key_track = 0.2f,
+        .velocity_oct = 1.8f, .pressure_oct = 1.5f, .slide_oct = 0.8f, .lfo_oct = 1.8f,
+        .amp = {2.0f, 100.0f, 1.0f, 90.0f, 0.0f}, .mod = {1.0f, 100.0f, 1.0f, 80.0f, 0.0f},
+        .lfo = {SYNTH_LFO_SINE, true, 1.0f, true, 0.0f},
+        .voice_mode = SYNTH_LEGATO, .glide_ms = 55.0f,
+        .level = 0.5f, .velocity_level = 0.25f, .pressure_level = 0.35f,
+        .sub = 0.42f, .sub_shape = SYNTH_SUB_SINE,
+        .fx = {.reverb = 0.04f, .drive = 0.35f, .dark = 0.12f, .pump = 0.3f},
+        .pressure_res = 0.12f, .pressure_drive = 1.6f, .pressure_fold = 0.3f,
+        .pressure_rate = 2.0f,
     },
     [26] = { /* a short square bass that boings up into each note */
         .name = "bounce", .bank = TILES_WT_BANK_CLASSIC,
@@ -451,6 +458,7 @@ const synth_patch_t g_factory_presets[TILES_PRESET_FACTORY_SLOTS] = {
         .voice_mode = SYNTH_POLY,
         .level = 2.0f, .velocity_level = 0.4f, .pressure_level = 1.504f,
         .fx = {.reverb = 0.4f, .delay = 0.55f, .chorus = 0.2f, .dark = 0.25f},
+        .pressure_hold = 0.50f,
     },
     [33] = { /* a synced lead: each note sweeps down through the sync frames */
         .name = "sync", .bank = TILES_WT_BANK_VOICE,
@@ -588,19 +596,24 @@ const synth_patch_t g_factory_presets[TILES_PRESET_FACTORY_SLOTS] = {
         .level = 1.5f, .velocity_level = 0.5f, .pressure_level = 0.738f,
         .fx = {.reverb = 0.3f, .delay = 0.45f},
         .wave_slide = 0.435f,
+        .pressure_hold = 0.40f,
     },
-    [45] = { /* a resonant sweep closing fast, a blip up: water */
-        .name = "drops",
-        .bank = TILES_WT_BANK_SWEEP,
-        .wave = 0.1f, .wave_env = 0.8f, .wave_pressure = 0.501f,
+    [45] = { /* a bubble: pitch rises into the note; leaned on, it sings */
+        .name = "bubble",
+        .bank = TILES_WT_BANK_CLASSIC,
+        .wave = 0.10f, .wave_env = 0.28f, .wave_pressure = 0.36f, .wave_slide = 0.3f,
         .unison = 1, .phase_reset = true,
-        .filter = SYNTH_FILTER_LP12, .cutoff_hz = 14000.0f, .resonance = 0.0f,
-        .amp = {1.0f, 900.0f, 0.0f, 600.0f, 0.0f}, .mod = {1.0f, 150.0f, 0.0f, 100.0f, 0.0f},
-        .pitch_env_semis = 7.0f, .pitch_env_ms = 15.0f,
+        .filter = SYNTH_FILTER_LP12, .cutoff_hz = 2300.0f, .resonance = 0.22f, .key_track = 0.6f,
+        .env_oct = 2.0f, .velocity_oct = 1.2f, .pressure_oct = 1.6f, .slide_oct = 1.0f,
+        .amp = {1.0f, 240.0f, 0.0f, 260.0f, 12.0f}, .mod = {1.0f, 90.0f, 0.0f, 90.0f, 0.0f},
+        .lfo = {SYNTH_LFO_SINE, false, 5.2f, false, 250.0f},
+        .vibrato_cents = 7.0f, .drift_cents = 3.0f,
+        .pitch_env_semis = -9.0f, .pitch_env_ms = 18.0f,
         .voice_mode = SYNTH_POLY,
-        .level = 1.2f, .velocity_level = 0.5f, .pressure_level = 0.672f,
-        .fx = {.reverb = 0.5f, .delay = 0.35f},
-        .wave_slide = 0.425f,
+        .level = 1.15f, .velocity_level = 0.55f,
+        .fx = {.reverb = 0.22f, .delay = 0.18f, .chorus = 0.25f},
+        .pressure_hold = 0.6f, .pressure_space = 2.4f,
+        .layer = TILES_PRESET_LAYER_FIRST,
     },
     [46] = { /* a warm folded bell */
         .name = "ember",
@@ -613,6 +626,7 @@ const synth_patch_t g_factory_presets[TILES_PRESET_FACTORY_SLOTS] = {
         .level = 1.1f, .velocity_level = 0.5f, .pressure_level = 0.773f,
         .fx = {.reverb = 0.5f, .delay = 0.2f, .chorus = 0.2f},
         .pressure_oct = 1.67f,
+        .pressure_hold = 0.50f,
     },
     [47] = { /* drawbars with a brighter click at the start */
         .name = "keys",
@@ -757,6 +771,7 @@ const synth_patch_t g_factory_presets[TILES_PRESET_FACTORY_SLOTS] = {
         .level = 1.4f, .velocity_level = 0.4f, .pressure_level = 0.598f,
         .fx = {.reverb = 0.3f, .delay = 0.35f},
         .pressure_oct = 2.25f, .slide_oct = 2.25f,
+        .pressure_hold = 0.45f,
     },
     [57] = { /* a rave siren: the pitch swinging most of an octave */
         .name = "siren",
@@ -826,6 +841,7 @@ const synth_patch_t g_factory_presets[TILES_PRESET_FACTORY_SLOTS] = {
         .noise = 0.4f,
         .fx = {.reverb = 0.7f, .delay = 0.3f},
         .pressure_oct = 0.855f, .slide_oct = 0.727f,
+        .pressure_hold = 0.40f,
     },
     [62] = { /* a boom: a sine diving two octaves, a noise burst, a big plate */
         .name = "impact",
@@ -888,6 +904,7 @@ const synth_patch_t g_factory_presets[TILES_PRESET_FACTORY_SLOTS] = {
         .level = 1.1f, .velocity_level = 0.5f, .pressure_level = 0.609f,
         .fx = {.reverb = 0.45f, .delay = 0.35f, .chorus = 0.2f},
         .pressure_oct = 1.5f, .wave_slide = 0.363f,
+        .pressure_hold = 0.45f,
     },
     [67] = { /* glassy partials, bright at the strike */
         .name = "spark",
@@ -900,6 +917,7 @@ const synth_patch_t g_factory_presets[TILES_PRESET_FACTORY_SLOTS] = {
         .level = 1.3f, .velocity_level = 0.5f, .pressure_level = 0.777f,
         .fx = {.reverb = 0.5f, .delay = 0.3f},
         .wave_pressure = 0.182f, .wave_slide = 0.154f,
+        .pressure_hold = 0.40f,
     },
     [68] = { /* small tines, for the top of the keyboard */
         .name = "musicbox",
@@ -912,6 +930,7 @@ const synth_patch_t g_factory_presets[TILES_PRESET_FACTORY_SLOTS] = {
         .level = 1.1f, .velocity_level = 0.5f, .pressure_level = 0.84f,
         .fx = {.reverb = 0.5f, .delay = 0.15f},
         .wave_pressure = 0.246f, .wave_slide = 0.209f,
+        .pressure_hold = 0.40f,
     },
     [69] = { /* a struck sheet: the ring frames, ringing long */
         .name = "steel",
@@ -924,18 +943,23 @@ const synth_patch_t g_factory_presets[TILES_PRESET_FACTORY_SLOTS] = {
         .level = 1.2f, .velocity_level = 0.5f, .pressure_level = 0.3f,
         .fx = {.reverb = 0.5f, .delay = 0.2f},
         .wave_pressure = 0.599f, .wave_slide = 0.562f,
+        .pressure_hold = 0.45f,
     },
-    [70] = { /* a short saw pluck for arpeggios, into the delay */
-        .name = "arp",
+    [70] = { /* a stab; leaned on, the chord chops in sixteenths */
+        .name = "stutter",
         .bank = TILES_WT_BANK_CLASSIC,
-        .wave = F(3),
-        .unison = 2, .detune_cents = 8.0f, .width = 0.6f,
-        .filter = SYNTH_FILTER_LP12, .cutoff_hz = 800.0f, .resonance = 0.3f, .key_track = 0.5f,
-        .env_oct = 3.5f, .velocity_oct = 1.0f, .pressure_oct = 1.0f,
-        .amp = {1.0f, 250.0f, 0.0f, 150.0f, 0.0f}, .mod = {1.0f, 150.0f, 0.0f, 150.0f, 0.0f},
+        .wave = F(3), .wave_pressure = 0.05f,
+        .unison = 3, .detune_cents = 14.0f, .width = 1.0f,
+        .filter = SYNTH_FILTER_LP12, .cutoff_hz = 1400.0f, .resonance = 0.28f, .key_track = 0.5f,
+        .env_oct = 2.6f, .velocity_oct = 1.2f, .pressure_oct = 2.0f, .slide_oct = 1.0f,
+        .amp = {1.0f, 420.0f, 0.0f, 260.0f, 15.0f}, .mod = {1.0f, 170.0f, 0.0f, 160.0f, 0.0f},
+        .lfo2 = {SYNTH_LFO_SQUARE, true, 0.25f, true, 0.0f},
+        .drift_cents = 4.0f, .hp_hz = 220.0f,
         .voice_mode = SYNTH_POLY,
-        .level = 1.3f, .velocity_level = 0.4f, .pressure_level = 0.648f,
-        .fx = {.reverb = 0.3f, .delay = 0.5f, .pump = 0.3f},
+        .level = 0.75f, .velocity_level = 0.45f, .pressure_level = 0.35f,
+        .fx = {.reverb = 0.2f, .delay = 0.25f, .chorus = 0.2f, .pump = 0.35f},
+        .pressure_gate = 0.92f, .pressure_hold = 0.65f, .pressure_space = 1.5f,
+        .layer = TILES_PRESET_LAYER_FIRST + 2u,
     },
     [71] = { /* a glass's rim, rubbed (bowed_voice.h) */
         .name = "rubbed", .engine = SYNTH_ENGINE_BOWED, .bowed = &g_bowed_params[TILES_BOWED_GLASSES],
@@ -1085,6 +1109,7 @@ const synth_patch_t g_factory_presets[TILES_PRESET_FACTORY_SLOTS] = {
         .level = 1.2f, .velocity_level = 0.4f, .pressure_level = 0.664f,
         .fx = {.reverb = 0.45f, .delay = 0.25f},
         .pressure_oct = 1.5f, .slide_oct = 1.5f,
+        .pressure_hold = 0.40f,
     },
     [82] = { /* a saw chord chopped in sixteenths */
         .name = "gate",
@@ -1112,6 +1137,7 @@ const synth_patch_t g_factory_presets[TILES_PRESET_FACTORY_SLOTS] = {
         .level = 1.2f, .velocity_level = 0.4f, .pressure_level = 0.723f,
         .fx = {.reverb = 0.5f, .delay = 0.6f},
         .wave_pressure = 0.2f, .wave_slide = 0.165f,
+        .pressure_hold = 0.40f,
     },
     [84] = { /* a low drone, the ladder breathing over four bars */
         .name = "dread",
@@ -1217,6 +1243,7 @@ const synth_patch_t g_factory_presets[TILES_PRESET_FACTORY_SLOTS] = {
         .voice_mode = SYNTH_POLY,
         .level = 0.9f, .velocity_level = 0.5f, .pressure_level = 0.688f,
         .fx = {.reverb = 0.55f, .delay = 0.2f},
+        .pressure_hold = 0.35f,
     },
     [92] = { /* random steps and pitches in thirty-seconds */
         .name = "glitch",
@@ -1242,6 +1269,7 @@ const synth_patch_t g_factory_presets[TILES_PRESET_FACTORY_SLOTS] = {
         .level = 0.72f, .velocity_level = 0.4f, .pressure_level = 0.68f,
         .fx = {.reverb = 0.7f, .chorus = 0.2f},
         .wave_pressure = 0.363f, .wave_slide = 0.286f,
+        .pressure_hold = 0.50f,
     },
     [94] = { /* a square falling three octaves in a blink */
         .name = "zip",
@@ -1275,4 +1303,37 @@ const synth_patch_t g_factory_presets[TILES_PRESET_FACTORY_SLOTS] = {
 };
 
 /* acid, pluck, haze, glass */
+/* Heard only under the sounds that name them (patch.layer). */
+const synth_patch_t g_factory_layers[TILES_PRESET_FACTORY_LAYERS] = {
+    { /* the bubble's glass */
+        .bank = TILES_WT_BANK_GLASS,
+        .wave = 0.25f, .wave_env = 0.35f, .wave_pressure = 0.4f,
+        .unison = 2, .detune_cents = 7.0f, .width = 1.0f,
+        .filter = SYNTH_FILTER_LP12, .cutoff_hz = 8500.0f, .resonance = 0.1f, .key_track = 0.4f,
+        .velocity_oct = 1.0f,
+        .amp = {1.0f, 130.0f, 0.0f, 420.0f, 0.0f}, .mod = {1.0f, 70.0f, 0.0f, 70.0f, 0.0f},
+        .drift_cents = 4.0f,
+        .level = 0.95f, .velocity_level = 0.8f, .pressure_hold = 0.28f,
+    },
+    { /* silk's breath: silent until leaned on, its vowel opening */
+        .bank = TILES_WT_BANK_TALK,
+        .wave = 0.25f, .wave_pressure = 0.5f, .wave_lfo = 0.05f,
+        .unison = 1,
+        .filter = SYNTH_FILTER_LP12, .cutoff_hz = 3200.0f, .resonance = 0.1f, .key_track = 0.3f,
+        .pressure_oct = 1.2f, .noise = 0.12f,
+        .amp = {350.0f, 800.0f, 1.0f, 1900.0f, 0.0f}, .mod = {1.0f, 100.0f, 1.0f, 100.0f, 0.0f},
+        .lfo = {SYNTH_LFO_SINE, false, 4.7f, false, 700.0f},
+        .vibrato_cents = 8.0f, .drift_cents = 6.0f,
+        .level = 1.25f, .velocity_level = 0.1f, .pressure_hold = -1.0f,
+    },
+    { /* stutter's bell, on the strike */
+        .bank = TILES_WT_BANK_GLASS,
+        .wave = 0.35f, .wave_env = 0.3f,
+        .unison = 1, .phase_reset = true,
+        .filter = SYNTH_FILTER_LP12, .cutoff_hz = 7000.0f, .resonance = 0.1f,
+        .amp = {1.0f, 210.0f, 0.0f, 300.0f, 0.0f}, .mod = {1.0f, 60.0f, 0.0f, 60.0f, 0.0f},
+        .level = 0.4f, .velocity_level = 0.8f,
+    },
+};
+
 const uint8_t g_factory_track_default[4] = {0u, 6u, 12u, 18u};

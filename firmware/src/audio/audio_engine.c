@@ -46,10 +46,13 @@ typedef struct {
     bool fast;      /* ended by the load guard: a short release */
     bool marked;    /* chosen to give way, while a note-on decides */
     uint8_t lift;   /* its note-off's release velocity (0: none), for a release the pedal held */
+    bool layer;     /* the second sound of a layered note: it comes and goes with its `pair` */
+    uint8_t pair;   /* the note's other voice, while their ages match (pair_of()) */
     float share;    /* its part of its track's cost: less when it started with fewer copies */
     float detune;   /* its own few cents, drawn at each note (VOICE_DETUNE) */
     float velocity; /* 0..1 */
     float poly;     /* poly pressure 0..1 */
+    synth_press_t press; /* pressure after the strike */
     uint32_t age;
     const synth_patch_t *patch; /* the sound it started with (NULL: none yet) */
     union {
@@ -139,6 +142,7 @@ static struct {
     int32_t slot;    /* copied in (-1: none) */
     uint32_t slot_gen;
 } s_tape;
+#define SPACE_SMOOTHING 0.015f /* a block: pressure reaches the sends over ~45 ms */
 static uint8_t s_tape_tracks; /* a bit a track whose sound is a tape sound */
 static uint8_t s_tape_slot;   /* the slot the last one asked for */
 
@@ -164,6 +168,8 @@ static float s_fx_held; /* the effects' cost at its recent most */
  * would meet them waking. */
 #define FX_HELD_FALL (200.0f / (float)TILES_AUDIO_RATE_HZ)
 static float s_cost[TILES_AUDIO_TRACKS];
+static float s_layer_share[TILES_AUDIO_TRACKS]; /* a layer voice's cost against the track's own (0: no layer) */
+static float s_space[TILES_AUDIO_TRACKS];       /* the track's pressure on its sends, smoothed */
 static uint32_t s_over_blocks;
 static float s_load; /* cycles a sample, fading voices left out, smoothed */
 static uint32_t s_shed;
@@ -171,11 +177,19 @@ static uint32_t s_thinned;
 /* A voice's work besides its unison copies, in copies: what thinning a
  * note saves (a first guess; the live timing learns the rest). */
 #define THIN_FIXED 3.0f
+/* A note thinned below this many copies goes without its layer too. */
+#define THIN_LAYER_MIN 3u
 /* Each note's own pitch, +- this many semitones (2 cents): voices that
  * differ a little, as an analog polysynth's do (theirs +-5-10 cents),
  * enough to be rich, not to sound out of tune. */
 #define VOICE_DETUNE 0.02f
 static tiles_audio_master_t s_master;
+
+/* The other voice of a layered note, while it sounds. */
+static voice_t *pair_of(const voice_t *v) {
+    voice_t *p = v->pair < TILES_AUDIO_VOICES ? &s_voice[v->pair] : NULL;
+    return p != NULL && p->state != VOICE_OFF && p->age == v->age && p->layer != v->layer ? p : NULL;
+}
 
 /* A voice of any engine. */
 static inline uint8_t engine_of(const voice_t *v) {
@@ -284,13 +298,23 @@ static int32_t sound_bank(const synth_patch_t *p) {
     return tiles_wt_bank_id_valid(p->bank) ? (int32_t)p->bank : 0;
 }
 
+/* The banks a sound reads, its layer's too. */
 static uint32_t bank_bit(const synth_patch_t *p) {
-    int32_t b = sound_bank(p);
-    return b >= 0 ? 1u << b : 0u;
+    int32_t b = sound_bank(p), under = p != NULL ? sound_bank(p->under) : -1;
+    return (b >= 0 ? 1u << b : 0u) | (under >= 0 ? 1u << under : 0u);
 }
 
 static bool resident(int32_t bank) {
     return bank < 0 || __atomic_load_n(&s_ctx.banks[bank], __ATOMIC_ACQUIRE) != NULL;
+}
+
+static bool all_resident(uint32_t banks) {
+    for (int32_t b = 0; banks != 0u; b++, banks >>= 1) {
+        if ((banks & 1u) != 0u && !resident(b)) {
+            return false;
+        }
+    }
+    return true;
 }
 
 /* Banks the tracks' sounds want (current, waiting to switch, loaded but
@@ -326,9 +350,9 @@ static uint32_t others(uint32_t banks) {
     return (uint32_t)__builtin_popcount(banks & ~(1u << TILES_WT_BANK_CLASSIC));
 }
 
-static void slot_touch(int32_t bank) {
-    for (uint32_t s = 0; bank >= 0 && s < TILES_AUDIO_WT_SLOTS; s++) {
-        if (s_slot_bank[s] == bank) {
+static void slots_touch(uint32_t banks) {
+    for (uint32_t s = 0; s < TILES_AUDIO_WT_SLOTS; s++) {
+        if (s_slot_bank[s] >= 0 && ((banks >> s_slot_bank[s]) & 1u) != 0u) {
             s_slot_used[s] = ++s_use_clock;
         }
     }
@@ -444,7 +468,7 @@ TILES_AUDIO_COLD uint8_t tiles_audio_engine_service(uint32_t budget_us) {
     }
     uint8_t ready = 0;
     for (uint32_t t = 0; t < TILES_AUDIO_TRACKS; t++) {
-        if (s_sound_waiting[t] && resident(sound_bank(&s_sound[t][s_sound_next[t]].patch))) {
+        if (s_sound_waiting[t] && all_resident(bank_bit(&s_sound[t][s_sound_next[t]].patch))) {
             s_sound_waiting[t] = false;
             __atomic_store_n(&s_sound_pending[t], true, __ATOMIC_RELEASE);
             ready |= (uint8_t)(1u << t);
@@ -528,6 +552,16 @@ TILES_AUDIO_COLD static float patch_cost(const synth_patch_t *p) {
     return 45.0f + 38.0f * copies + (stereo ? 10.0f : 0.0f) + filter + shaped * channels + extras + hp;
 }
 
+/* A layer voice's cost against its sound's own. One silent until pressed
+ * counts as a quarter: a hand leans on one track at a time, and the guard
+ * is there if not. */
+TILES_AUDIO_COLD static float layer_share(const synth_patch_t *p) {
+    if (p->under == NULL) {
+        return 0.0f;
+    }
+    return patch_cost(p->under) / patch_cost(p) * (p->under->pressure_hold <= -1.0f ? 0.25f : 1.0f);
+}
+
 TILES_AUDIO_COLD void tiles_audio_engine_init(uint8_t bend_range_semitones, uint32_t clk_mhz, uint32_t (*now_us)(void)) {
     static bool built;
     if (!built) {
@@ -570,6 +604,8 @@ TILES_AUDIO_COLD void tiles_audio_engine_init(uint8_t bend_range_semitones, uint
         s_track_patch[t] = slot;
         s_track_sound[t] = &s_sound[t][0].patch;
         s_cost[t] = patch_cost(s_track_sound[t]);
+        s_layer_share[t] = layer_share(s_track_sound[t]);
+        s_space[t] = 0.0f;
         s_track_fx[t] = s_track_sound[t]->fx;
         tiles_fx_insert_reset(&s_insert[t]);
         s_sound_waiting[t] = false;
@@ -632,6 +668,8 @@ TILES_AUDIO_COLD static void assign_sound(uint8_t track, const synth_patch_t *p,
     s_macro[track] = 0.0f;
     s_mono_count[track] = 0u;
     s_cost[track] = patch_cost(p);
+    s_layer_share[track] = layer_share(p);
+    s_space[track] = 0.0f;
     s_track_fx[track] = p->fx;
     bool tape = p->engine == SYNTH_ENGINE_GRAIN && p->grain != NULL && p->grain->source == TILES_GRAIN_SRC_TAPE;
     s_tape_tracks = (uint8_t)(tape ? s_tape_tracks | (1u << track) : s_tape_tracks & ~(1u << track));
@@ -649,7 +687,7 @@ TILES_AUDIO_COLD static tiles_sound_t *free_sound(uint8_t track) {
     return &s_sound[track][s_sound_next[track]];
 }
 
-TILES_AUDIO_COLD static tiles_sound_load_t place_loaded(uint8_t track, const tiles_sound_t *s);
+TILES_AUDIO_COLD static tiles_sound_load_t place_loaded(uint8_t track, tiles_sound_t *s);
 
 /* The sound the track plays now, whole. */
 static const tiles_sound_t *sound_now(uint8_t track) {
@@ -699,17 +737,29 @@ TILES_AUDIO_COLD tiles_sound_load_t tiles_audio_engine_sound_load(uint8_t track,
     return place_loaded(track, s);
 }
 
-/* The track's loaded sound on its way in: switch now if its bank is in
- * RAM, wait while it's built, or refuse when the other tracks hold every
- * slot. */
-TILES_AUDIO_COLD static tiles_sound_load_t place_loaded(uint8_t track, const tiles_sound_t *s) {
-    int32_t b = sound_bank(&s->patch);
-    slot_touch(b);
-    if (resident(b)) {
+/* The track's loaded sound on its way in: switch now if its banks are in
+ * RAM, wait while they're built, or refuse when the other tracks hold
+ * every slot. Layers make room first, its own and then the other tracks'
+ * (until those load their sound again): no sound is refused for one. */
+TILES_AUDIO_COLD static tiles_sound_load_t place_loaded(uint8_t track, tiles_sound_t *s) {
+    uint32_t banks = bank_bit(&s->patch), held = wanted((int32_t)track);
+    if (s->patch.under != NULL && others(held | banks) >= TILES_AUDIO_WT_SLOTS) {
+        s->patch.under = NULL;
+        banks = bank_bit(&s->patch);
+    }
+    for (uint32_t i = 0; i < 2u * TILES_AUDIO_TRACKS && others(held | banks) >= TILES_AUDIO_WT_SLOTS; i++) {
+        synth_patch_t *other = &s_sound[i / 2u][i % 2u].patch;
+        if (i / 2u != track && other->under != NULL) {
+            __atomic_store_n(&other->under, NULL, __ATOMIC_RELEASE); /* its notes sounding keep theirs */
+            held = wanted((int32_t)track);
+        }
+    }
+    slots_touch(banks);
+    if (all_resident(banks)) {
         __atomic_store_n(&s_sound_pending[track], true, __ATOMIC_RELEASE);
         return TILES_SOUND_READY;
     }
-    uint32_t rest = wanted((int32_t)track) | (1u << b);
+    uint32_t rest = held | banks;
     if (others(rest) >= TILES_AUDIO_WT_SLOTS) {
         return TILES_SOUND_FULL;
     }
@@ -921,7 +971,9 @@ TILES_AUDIO_COLD bool tiles_audio_engine_bench_ready(uint8_t slot) {
         return false;
     }
     s_want_also = (int8_t)sound_bank(&s_bench_sound.patch);
-    build_all_now();
+    if (others(wanted(-1)) < TILES_AUDIO_WT_SLOTS) { /* else it would wait a second for room that can't come */
+        build_all_now();
+    }
     if (!resident(s_want_also)) {
         s_want_also = -1;
         return false; /* the tracks hold every slot */
@@ -1013,6 +1065,9 @@ static voice_t *victim(int32_t track, bool tails_only, bool take_played) {
         if (v->state == VOICE_OFF || v->marked || v->fast || (track >= 0 && v->track != (uint8_t)track)) {
             continue; /* a voice being cut has given way already */
         }
+        if (v->layer && pair_of(v) != NULL) {
+            continue; /* it goes with its note */
+        }
         if (v->state == VOICE_RELEASE) {
             if (tail == NULL || voice_level(v) < voice_level(tail)) {
                 tail = v;
@@ -1077,10 +1132,26 @@ static float thin_share(const synth_patch_t *p, uint32_t copies) {
     return (THIN_FIXED + (float)copies) / (THIN_FIXED + (float)full);
 }
 
+/* Ends a note quickly, its layer with it. */
+static void give_way(voice_t *v) {
+    voice_t *both[2] = {v, pair_of(v)};
+    for (uint32_t i = 0; i < 2u && both[i] != NULL; i++) {
+        both[i]->state = VOICE_RELEASE;
+        both[i]->fast = true;
+        voice_kill(both[i]);
+    }
+}
+
+/* A note's part of its track's cost, its layer's with it. */
+static float note_share(const voice_t *v) {
+    const voice_t *p = pair_of(v);
+    return v->share + (p != NULL && !p->fast ? p->share : 0.0f);
+}
+
 /* Every voice has a cost (its track's, measured live, times its share);
  * the voices together stay inside the budget. A wide unison note that
- * doesn't fit starts thinner first (5, then 3 copies: a chord stays whole,
- * a little less thick); still too big, it takes room in the order above,
+ * doesn't fit starts thinner first (5, 3, then 1 copy and no layer: a
+ * chord stays whole, a little less thick); still too big, it takes room in the order above,
  * as many voices as it needs; if they aren't enough it is skipped and
  * nothing is taken (NULL). `copies` gets the thinner count, or 0. */
 static voice_t *voice_for_note_on(uint8_t channel, uint8_t note, uint8_t track, bool lane, uint8_t *copies) {
@@ -1099,22 +1170,24 @@ static voice_t *voice_for_note_on(uint8_t channel, uint8_t note, uint8_t track, 
         if (v->fast) {
             continue; /* fading out: neither the track's nor the budget's */
         }
-        if (v->channel == channel && v->note == note) {
+        if (v->channel == channel && v->note == note && !v->layer) {
             return v; /* the same note again: retrigger, never two */
         }
         load += s_cost[v->track] * v->share;
-        on_track += v->track == track ? 1u : 0u;
+        on_track += v->track == track && !v->layer ? 1u : 0u; /* a layered note is one */
     }
     bool played = !lane;
     bool track_full = on_track >= TILES_AUDIO_TRACK_VOICES;
-    float need = s_cost[track];
+    float under = s_track_sound[track]->under != NULL ? s_cost[track] * s_layer_share[track] : 0.0f;
+    float need = s_cost[track] + under;
     if (!track_full && free_voice != NULL && load + need <= s_budget) {
         return free_voice;
     }
     const synth_patch_t *p = s_track_sound[track];
-    static const uint8_t k_thinner[2] = {5u, 3u};
-    for (uint32_t i = 0; i < 2u && !track_full && free_voice != NULL; i++) {
-        if (k_thinner[i] < p->unison && load + need * thin_share(p, k_thinner[i]) <= s_budget) {
+    static const uint8_t k_thinner[3] = {5u, 3u, 1u};
+    for (uint32_t i = 0; i < 3u && !track_full && free_voice != NULL; i++) {
+        float layer = k_thinner[i] >= THIN_LAYER_MIN ? under : 0.0f;
+        if (k_thinner[i] < p->unison && load + layer + s_cost[track] * thin_share(p, k_thinner[i]) <= s_budget) {
             *copies = k_thinner[i];
             s_thinned++;
             return free_voice;
@@ -1128,7 +1201,7 @@ static voice_t *voice_for_note_on(uint8_t channel, uint8_t note, uint8_t track, 
             break;
         }
         v->marked = true;
-        load -= s_cost[v->track] * v->share;
+        load -= s_cost[v->track] * note_share(v);
         if (first == NULL) {
             first = v;
         }
@@ -1145,9 +1218,7 @@ static voice_t *voice_for_note_on(uint8_t channel, uint8_t note, uint8_t track, 
         if (v->marked) {
             v->marked = false;
             if (fits) {
-                v->state = VOICE_RELEASE;
-                v->fast = true;
-                voice_kill(v);
+                give_way(v);
             }
         } else if (v->state == VOICE_OFF && slot == NULL) {
             slot = v;
@@ -1163,15 +1234,21 @@ static voice_t *voice_for_note_on(uint8_t channel, uint8_t note, uint8_t track, 
     return slot;
 }
 
+static float raw_pressure(const voice_t *v) {
+    return s_pressure[v->channel] > v->poly ? s_pressure[v->channel] : v->poly;
+}
+
+/* What a sound hears is what the hand adds after the strike. A bow needs
+ * weight from the first touch: half of it is the whole pressure. */
 static synth_input_t voice_input(const voice_t *v) {
-    float pressure = s_pressure[v->channel] > v->poly ? s_pressure[v->channel] : v->poly;
+    float pressure = engine_of(v) == SYNTH_ENGINE_BOWED ? 0.5f * (raw_pressure(v) + v->press.press) : v->press.press;
     synth_input_t in = {(float)v->note + s_bend[v->channel] + v->detune, v->velocity, pressure, s_slide[v->channel],
                         v->track < TILES_AUDIO_TRACKS ? s_macro[v->track] : 0.0f};
     return in;
 }
 
-static void start_voice(voice_t *v, uint8_t channel, uint8_t note, uint8_t velocity, uint8_t track, bool lane,
-                        bool legato, uint8_t copies) {
+static void start_voice(voice_t *v, const synth_patch_t *patch, uint8_t channel, uint8_t note, uint8_t velocity,
+                        uint8_t track, bool lane, bool legato, uint8_t copies) {
     if (!legato) { /* a glide keeps its note's pitch offset */
         uint32_t h = (s_age + 1u) * 2654435761u;
         v->detune = ((float)(h >> 8) * (2.0f / 16777216.0f) - 1.0f) * VOICE_DETUNE;
@@ -1185,14 +1262,19 @@ static void start_voice(voice_t *v, uint8_t channel, uint8_t note, uint8_t veloc
     v->lift = 0u;
     v->velocity = (float)velocity / 127.0f;
     v->poly = 0.0f;
+    v->layer = false;
+    v->pair = TILES_AUDIO_VOICES; /* none */
+    synth_press_start(&v->press);
+    if (!legato) {
+        v->press.press = 0.0f;
+    }
     v->age = ++s_age;
-    synth_input_t in = voice_input(v);
-    const synth_patch_t *patch = s_track_sound[track];
     bool same_sound = v->patch == patch;
     if (v->patch == NULL || v->patch->engine != patch->engine) {
         memset(&v->u, 0, sizeof(v->u)); /* the slot last played another engine */
     }
     v->patch = patch;
+    synth_input_t in = voice_input(v);
     if (patch->engine == SYNTH_ENGINE_FM) {
         tiles_fm_input_t fin = fm_input(&in);
         bool glide = legato || patch->voice_mode == SYNTH_MONO; /* as the wavetable voice */
@@ -1207,6 +1289,25 @@ static void start_voice(voice_t *v, uint8_t channel, uint8_t note, uint8_t veloc
         synth_voice_start(&v->u.sv, patch, &in, s_age * 2654435761u, legato);
     }
     v->share = patch->engine == SYNTH_ENGINE_WAVETABLE ? thin_share(patch, v->u.sv.copies) : 1.0f;
+}
+
+/* The second sound of the note `v` just started, in `old` (the one it had)
+ * or a free slot; none free: the note goes without. */
+static void start_layer(voice_t *v, voice_t *old, const synth_patch_t *under) {
+    voice_t *l = old;
+    for (uint32_t i = 0; i < TILES_AUDIO_VOICES && l == NULL; i++) {
+        l = s_voice[i].state == VOICE_OFF ? &s_voice[i] : NULL;
+    }
+    if (l == NULL) {
+        return;
+    }
+    start_voice(l, under, v->channel, v->note, (uint8_t)(v->velocity * 127.0f + 0.5f), v->track, v->lane, false, 0u);
+    l->layer = true;
+    l->age = v->age;
+    l->detune = v->detune;
+    l->share = s_layer_share[v->track];
+    l->pair = (uint8_t)(v - s_voice);
+    v->pair = (uint8_t)(l - s_voice);
 }
 
 /* A mono track's one voice (sounding, or its tail). */
@@ -1251,14 +1352,19 @@ static void note_on(uint8_t channel, uint8_t note, uint8_t velocity) {
         voice_t *v = mono_voice(track);
         if (v != NULL) {
             bool legato = patch->voice_mode == SYNTH_LEGATO && held_before && v->state != VOICE_RELEASE;
-            start_voice(v, channel, note, velocity, track, lane, legato, 0u);
+            start_voice(v, patch, channel, note, velocity, track, lane, legato, 0u);
             return;
         }
     }
     uint8_t copies;
     voice_t *v = voice_for_note_on(channel, note, track, lane, &copies);
     if (v != NULL) {
-        start_voice(v, channel, note, velocity, track, lane, false, copies);
+        voice_t *old = pair_of(v);
+        start_voice(v, patch, channel, note, velocity, track, lane, false, copies);
+        const synth_patch_t *layer = __atomic_load_n(&patch->under, __ATOMIC_ACQUIRE);
+        if (layer != NULL && (copies == 0u || copies >= THIN_LAYER_MIN)) {
+            start_layer(v, old, layer);
+        }
     }
 }
 
@@ -1271,7 +1377,7 @@ static void note_off(uint8_t channel, uint8_t note, uint8_t lift) {
         if (v != NULL && v->channel == channel && v->note == note && v->state == VOICE_ON && s_mono_count[track] > 0u) {
             /* Back to the newest note still held, gliding. */
             held_note_t h = s_mono_held[track][s_mono_count[track] - 1u];
-            start_voice(v, h.channel, h.note, h.velocity, track, lane, true, 0u);
+            start_voice(v, s_track_sound[track], h.channel, h.note, h.velocity, track, lane, true, 0u);
             return;
         }
     }
@@ -1352,6 +1458,9 @@ void tiles_audio_engine_midi(uint8_t status, uint8_t data1, uint8_t data2) {
 }
 
 static void TILES_AUDIO_HOT(render_voice)(voice_t *v, float *l, float *r, uint32_t n) {
+    if (v->state == VOICE_ON) { /* let go, it keeps the pressure it had */
+        synth_press_step(&v->press, raw_pressure(v), (float)n * (1.0f / (float)TILES_AUDIO_RATE_HZ));
+    }
     synth_input_t in = voice_input(v);
     if (engine_of(v) == SYNTH_ENGINE_GRAIN) {
         tiles_grain_voice_render(&v->u.gr, v->patch, &s_ctx, &in, l, r, n);
@@ -1420,10 +1529,8 @@ static void TILES_AUDIO_HOT(guard)(const float *track_cycles, const float *track
         s_voice[i].marked = false;
     }
     if (v != NULL) {
-        v->state = VOICE_RELEASE;
-        v->fast = true;
-        voice_kill(v);
-        s_load -= s_cost[v->track] * v->share; /* its fade isn't load from here */
+        s_load -= s_cost[v->track] * note_share(v); /* its fade isn't load from here */
+        give_way(v);
         s_shed++;
     }
 }
@@ -1440,14 +1547,19 @@ static void TILES_AUDIO_HOT(render_block)(int32_t *out_lr, uint32_t n) {
         memset(tl, 0, n * sizeof(float));
         memset(tr, 0, n * sizeof(float));
         uint32_t t0 = s_now_us != NULL ? s_now_us() : 0u;
+        float press = -1.0f;
         for (uint32_t vi = 0; vi < TILES_AUDIO_VOICES; vi++) {
             voice_t *v = &s_voice[vi];
             if (v->state != VOICE_OFF && v->track == t) {
                 track_fading[t] += v->fast ? v->share : 0.0f;
                 render_voice(v, tl, tr, n);
+                press = v->state == VOICE_ON && v->press.press > press ? v->press.press : press;
                 track_voices[t]++;
                 track_shares[t] += v->share;
             }
+        }
+        if (press >= 0.0f) { /* all let go: the sends stay where the hand left them */
+            s_space[t] += (press - s_space[t]) * SPACE_SMOOTHING;
         }
         const synth_patch_t *sound = __atomic_load_n(&s_track_sound[t], __ATOMIC_ACQUIRE);
         if (track_voices[t] != 0u && sound != NULL && sound->engine == SYNTH_ENGINE_BOWED) {
@@ -1485,14 +1597,17 @@ static void TILES_AUDIO_HOT(render_block)(int32_t *out_lr, uint32_t n) {
         }
         s_level_now[t] = to;
         const tiles_fx_amounts_t *fx = &s_track_fx[t];
+        float space = 1.0f + s_track_sound[t]->pressure_space * s_space[t];
+        float to_delay = synth_clamp(fx->delay * space, 0.0f, 1.0f);
+        float to_reverb = synth_clamp(fx->reverb * space, 0.0f, 1.0f);
         tiles_fx_insert(&s_insert[t], fx, tl, tr, n);
         for (uint32_t i = 0; i < n; i++) {
             mix_l[i] += tl[i];
             mix_r[i] += tr[i];
             float m = 0.5f * (tl[i] + tr[i]);
             chorus_in[i] += m * fx->chorus;
-            delay_in[i] += m * fx->delay;
-            reverb_in[i] += m * fx->reverb;
+            delay_in[i] += m * to_delay;
+            reverb_in[i] += m * to_reverb;
         }
     }
     tiles_fx_busses(chorus_in, delay_in, reverb_in, mix_l, mix_r, n, s_ctx.beats_per_second);

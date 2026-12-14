@@ -40,7 +40,7 @@ typedef struct {
  * (SYNTH_ENGINE_GRAIN) adds its grain settings and reads `wave` as the
  * grains' place (grain_voice.h); a bowed one (SYNTH_ENGINE_BOWED) plays its
  * bowed settings with the level, velocity, glide and fx from here. */
-typedef struct {
+typedef struct synth_patch {
     const char *name;
     uint8_t engine;
     const tiles_fm_patch_t *fm;
@@ -92,13 +92,24 @@ typedef struct {
      * wave above): added at full pressure to the resonance, the drive
      * and the fold. Granular sounds take the resonance. */
     float pressure_res, pressure_drive, pressure_fold;
+    /* More jobs for pressure: the LFO's rate (octaves; a synced one steps
+     * through the note values), a chop at LFO 2's rate (0..1), the held
+     * note's level (over 0: what died away comes back, 1 in full; under 0:
+     * it waits for pressure, -1 silent without), and the track's reverb
+     * and delay sends (x 1 + this). */
+    float pressure_rate, pressure_gate, pressure_hold, pressure_space;
+    /* A second wavetable sound under every note of a poly one: 0 none,
+     * 1-96 a preset slot's, then TILES's own (presets.h). `under` is its
+     * RAM copy, set when the sound is loaded. */
+    uint8_t layer;
+    const struct synth_patch *under;
 } synth_patch_t;
 
 /* Per-note inputs, updated by the engine from MIDI. */
 typedef struct {
     float note;      /* MIDI note + bend, semitones */
     float velocity;  /* 0..1 */
-    float pressure;  /* 0..1 */
+    float pressure;  /* 0..1: after the strike (synth_press_t) */
     float slide;     /* 0..1 (CC74) */
     float macro;     /* the track's Macro 2, -1..1 (0: as made); a bowed sound's bow place */
 } synth_input_t;
