@@ -5,6 +5,7 @@
 
 #include "audio_engine.h"
 #include "audio_ring.h"
+#include "factory_slots.h"
 #include "fm_voice.h"
 #include "presets.h"
 
@@ -246,7 +247,8 @@ static void test_voices(void) {
           "a full pool didn't give lane 1's note (tracks %u %u %u %u)", tiles_audio_engine_track_voices(0u),
           tiles_audio_engine_track_voices(1u), tiles_audio_engine_track_voices(2u),
           tiles_audio_engine_track_voices(3u));
-    /* With no sequencer notes left, the busiest track gives its oldest. */
+    /* A sequencer track keeps its last note (a chord never silences the
+     * bass); then the busiest track gives its oldest. */
     reset();
     costs(120u);
     for (uint8_t i = 0; i < 6u; i++) {
@@ -259,9 +261,9 @@ static void test_voices(void) {
     tiles_audio_engine_midi(ON(LANE1), 41, 100);
     tiles_audio_engine_midi(ON(MELODIC), 70, 100);
     tiles_audio_engine_midi(ON(MELODIC), 71, 100);
-    CHECK(tiles_audio_engine_track_voices(0u) == 0u, "lane 1 kept %u notes", tiles_audio_engine_track_voices(0u));
+    CHECK(tiles_audio_engine_track_voices(0u) == 1u, "lane 1 kept %u notes, want its last", tiles_audio_engine_track_voices(0u));
     tiles_audio_engine_midi(ON(MELODIC), 72, 100);
-    CHECK(tiles_audio_engine_track_voices(3u) == 5u && tiles_audio_engine_track_voices(2u) == 4u &&
+    CHECK(tiles_audio_engine_track_voices(3u) == 4u && tiles_audio_engine_track_voices(2u) == 4u &&
               tiles_audio_engine_track_voices(1u) == 3u,
           "the busiest track didn't give its oldest");
     tiles_audio_engine_midi(ON(LANE2), 50, 100);
@@ -385,13 +387,14 @@ static void test_bank_voice(void) {
     tiles_audio_engine_sound_use(1u);
     CHECK(strcmp(tiles_audio_engine_track_name(1u), "SECOND") == 0, "the second voice isn't the track's");
     render(SECOND / 10u);
-    tiles_audio_engine_set_patch(1u, 0u);
-    CHECK(tiles_audio_engine_patch(1u) == 0u, "back to a factory sound failed");
-    CHECK(tiles_audio_engine_sound_load(1u, 6u), "pluck refused");
-    CHECK(!tiles_audio_engine_sound_load(1u, 7u), "a second sound taken before the switch");
-    CHECK(tiles_audio_engine_patch(1u) == 0u, "the track switched before sound_use");
+    const uint8_t acid = slot_of("acid"), pluck = slot_of("pluck");
+    tiles_audio_engine_set_patch(1u, acid);
+    CHECK(tiles_audio_engine_patch(1u) == acid, "back to a factory sound failed");
+    CHECK(tiles_audio_engine_sound_load(1u, pluck), "pluck refused");
+    CHECK(!tiles_audio_engine_sound_load(1u, slot_of("rumble")), "a second sound taken before the switch");
+    CHECK(tiles_audio_engine_patch(1u) == acid, "the track switched before sound_use");
     tiles_audio_engine_sound_use(1u);
-    CHECK(tiles_audio_engine_patch(1u) == 6u && strcmp(tiles_audio_engine_track_name(1u), "pluck") == 0,
+    CHECK(tiles_audio_engine_patch(1u) == pluck && strcmp(tiles_audio_engine_track_name(1u), "pluck") == 0,
           "track 2 is '%s'", tiles_audio_engine_track_name(1u));
     CHECK(!tiles_audio_engine_sound_load(1u, TILES_PRESET_SLOTS), "a slot past the last loaded");
 }
@@ -402,7 +405,7 @@ static void test_bank_voice(void) {
  * brings the stored sound back. */
 static void test_try_wavetable(void) {
     reset();
-    tiles_audio_engine_set_patch(1u, 6u); /* pluck: a wavetable sound */
+    tiles_audio_engine_set_patch(1u, slot_of("pluck"));
     int own = tiles_audio_engine_track_wavetable(1u);
     CHECK(own >= 0, "pluck reads no wavetable");
     CHECK(tiles_audio_engine_sound_wavetable(1u, (uint8_t)own) == TILES_SOUND_CURRENT, "its own wavetable isn't current");
@@ -435,44 +438,31 @@ static void test_try_wavetable(void) {
     CHECK(tiles_audio_engine_sound_wavetable(1u, TILES_WT_BANK_SWEEP) == TILES_SOUND_FULL,
           "a fourth wavetable found room (tracks read %d %d %d %d)", tiles_audio_engine_track_wavetable(0u),
           tiles_audio_engine_track_wavetable(1u), tiles_audio_engine_track_wavetable(2u), tiles_audio_engine_track_wavetable(3u));
-    tiles_audio_engine_set_patch(1u, 20u); /* chime: FM */
+    tiles_audio_engine_set_patch(1u, slot_of("punch")); /* FM */
     CHECK(tiles_audio_engine_track_wavetable(1u) == -1 &&
               tiles_audio_engine_sound_wavetable(1u, TILES_WT_BANK_GLASS) == TILES_SOUND_REFUSED,
           "an FM sound took a wavetable");
-    tiles_audio_engine_set_patch(1u, 6u);
-    CHECK(tiles_audio_engine_patch(1u) == 6u && tiles_audio_engine_track_wavetable(1u) == own, "the stored pluck isn't back");
+    tiles_audio_engine_set_patch(1u, slot_of("pluck"));
+    CHECK(tiles_audio_engine_patch(1u) == slot_of("pluck") && tiles_audio_engine_track_wavetable(1u) == own, "the stored pluck isn't back");
 }
 
-/* A wide unison note that doesn't fit starts thinner before anything is
- * taken: three supersaw voices at 400 fill 1,200 of 1,447; the fourth
- * fits with 3 copies (60 %), the fifth doesn't and takes a voice. */
+/* Wide unison notes leave room for the ones to come: of eight five-saw
+ * notes at 400 each (budget 1,447) the first are whole, the next thinner,
+ * and all of a four-note chord and a bass under it sound. */
 static void test_thinning(void) {
     reset();
-    uint8_t slot = 0xFFu;
-    for (uint8_t p = 0; p < TILES_PRESET_SLOTS; p++) {
-        char name[TILES_PRESET_NAME_MAX + 1u];
-        tiles_preset_name(p, name);
-        if (strcmp(name, "super") == 0) {
-            slot = p;
-        }
-    }
-    CHECK(slot != 0xFFu, "no factory sound named super");
-    tiles_audio_engine_set_patch(1u, slot);
+    tiles_audio_engine_set_patch(1u, slot_of("future"));
     costs(400u);
     uint32_t thinned = tiles_audio_engine_thinned_count();
-    for (uint8_t i = 0; i < 4u; i++) {
+    tiles_audio_engine_midi(ON(MELODIC), 48, 100);
+    CHECK(tiles_audio_engine_thinned_count() == thinned, "the first note thinned with the budget free");
+    for (uint8_t i = 1; i < 4u; i++) {
         tiles_audio_engine_midi(ON(MELODIC), (uint8_t)(48u + 4u * i), 100);
     }
     CHECK(tiles_audio_engine_track_voices(1u) == 4u, "4 supersaw notes: %u sound", tiles_audio_engine_track_voices(1u));
-    CHECK(tiles_audio_engine_thinned_count() == thinned + 1u, "%u notes thinned, want 1",
-          tiles_audio_engine_thinned_count() - thinned);
-    render(SECOND / 10u);
-    tiles_audio_engine_midi(ON(MELODIC), 72, 100);
-    render(SECOND / 10u);
-    CHECK(tiles_audio_engine_track_voices(1u) == 4u, "a fifth note: %u sound, want 4 (one taken)",
-          tiles_audio_engine_track_voices(1u));
-    CHECK(tiles_audio_engine_thinned_count() == thinned + 1u, "the fifth thinned too");
-    printf("  thinning: a fourth supersaw note fits with 3 copies, a fifth takes a voice\n");
+    CHECK(tiles_audio_engine_thinned_count() > thinned, "no note of the chord thinned");
+    printf("  thinning: a supersaw chord of 4 sounds whole, %u of it thinner\n",
+           tiles_audio_engine_thinned_count() - thinned);
 }
 
 int main(void) {

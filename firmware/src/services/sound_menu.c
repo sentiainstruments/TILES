@@ -32,9 +32,9 @@
 /* After a page change the top row shows its number this long. */
 #define PAGE_FLASH_MS 500u
 
-/* A preset slot's home is its page and row (presets.h): a role a row, top
- * to bottom (basses, plucks and leads, pads, bells); the preview note suits
- * the role. Each home page its own colour family, a shade a row. A sound
+/* A preset slot's home is its page and row (factory_presets.c): a role a
+ * row, top to bottom (bass, chords, lead, air), a set a column; the preview
+ * note suits the role. Each home page its own colour family, a shade a row. A sound
  * keeps its home's colour and note wherever the menu's order puts it
  * (menu_order.h). First guesses. */
 static const float k_page_rgb[PAGES][ROWS][3] = {
@@ -43,7 +43,7 @@ static const float k_page_rgb[PAGES][ROWS][3] = {
     {{0.15f, 1.0f, 0.0f}, {0.55f, 1.0f, 0.0f}, {0.0f, 1.0f, 0.45f}, {0.8f, 1.0f, 0.55f}},  /* green */
     {{1.0f, 0.0f, 0.0f}, {1.0f, 0.3f, 0.0f}, {1.0f, 0.6f, 0.0f}, {1.0f, 0.85f, 0.45f}},    /* red */
 };
-static const uint8_t k_row_preview[ROWS] = {36u, 60u, 57u, 72u};
+static const uint8_t k_preview[PAGES][ROWS] = {{36u, 60u, 72u, 57u}, {36u, 60u, 72u, 57u}, {36u, 60u, 60u, 57u}, {36u, 60u, 67u, 57u}};
 
 /* An effect a column; its amount as a meter from the bottom row (off) up. */
 static const uint8_t k_fx_param[COLS] = {TILES_FX_TRACK_REVERB, TILES_FX_TRACK_DELAY, TILES_FX_TRACK_CHORUS,
@@ -196,7 +196,7 @@ static void pick_sound(uint32_t row, uint32_t col, uint32_t now_ms) {
         }
         s_patch = (uint8_t)p;
     }
-    s_preview_note = k_row_preview[((uint8_t)p % (ROWS * COLS)) / COLS]; /* its role's note */
+    s_preview_note = k_preview[((uint8_t)p / (ROWS * COLS)) % PAGES][((uint8_t)p % (ROWS * COLS)) / COLS];
     s_preview_wait = true;
     s_preview_until = now_ms + PREVIEW_WAIT_MS;
 }

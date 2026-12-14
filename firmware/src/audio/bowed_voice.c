@@ -11,7 +11,7 @@
 #define STRING_TOP_HZ 7000.0f /* a string's past its 8th: 18 dB under the bridge's roll-off above, where the pulse stands in */
 #define SILENT 1e-5f         /* the smoothed output a lifted bow's string ends at */
 #define RETUNE_SEMIS 0.01f   /* a pitch move that sets the modes again (a cent: vibrato retunes every few blocks) */
-#define OUT_NORM 0.2f        /* the bridge to full scale: a string at full pressure peaks near 0.5 (by render) */
+#define OUT_NORM 0.8f        /* the bridge to the other engines' level: a string at full pressure peaks near 2 (by render) */
 #define PULSE_NORM 0.5f
 #define PULSE_HARMONIC 8.0f /* the pulse from this harmonic up (by the expression rule on the host) */
 #define BOW_SCALE 0.2f       /* the bow's top speed in the modes' units (first guess) */

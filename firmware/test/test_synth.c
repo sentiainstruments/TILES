@@ -330,7 +330,7 @@ static uint8_t patch_named(const char *name) {
 static void test_expression(void) {
     /* Pressure opens the sound. */
     tiles_audio_engine_init(48u, 150u, NULL);
-    tiles_audio_engine_set_patch(1u, patch_named("haze"));
+    tiles_audio_engine_set_patch(1u, patch_named("pluck"));
     tiles_audio_engine_midi(0x91u, 60u, 100u);
     tiles_audio_engine_render(s_out, 48000u);
     tiles_audio_engine_render(s_out, 9600u);

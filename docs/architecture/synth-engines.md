@@ -599,6 +599,17 @@ pressure, tilt and the macros (`synth_dsp.h`, "Expression"; held by
   is refused. A four-note chord on silk and on stutter, growl, and bubble
   over them: 76 % peak, no underrun, every note heard.
 
+## Room for every note (2026-12-14)
+
+Four tracks share the voices' budget. The estimates a sound starts from
+are fitted to SYNTH BENCH on unit 4 (12 cycles off on average; before, a
+third too low, so on the board sets lost up to four notes of nine that
+sounded on the computer). Wide voices stop early (over 3 copies at 70 % of
+the budget, 2-3 at 88 %), later notes play thinner, and a note never takes
+another track's last held sequencer note: a chord doesn't silence the
+bass. All sixteen factory sets on unit 4: 7 to 9 of nine notes (all nine on
+page 1), 64-85 % peak, no underrun.
+
 ## Bowed (built 2026-12-08)
 
 A string, a bar or a glass played by a bow (`firmware/src/audio/bowed_voice.c`,

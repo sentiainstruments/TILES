@@ -537,29 +537,32 @@ TILES_AUDIO_COLD static float patch_cost(const synth_patch_t *p) {
         return p->bowed != NULL ? tiles_bowed_cost(p->bowed) : 100.0f;
     }
     if (p->engine == SYNTH_ENGINE_GRAIN) {
-        /* Unit 2 (synth bench, 2026-11-21): ~80 a voice with its filter,
-         * ~28 a grain. */
-        return p->grain != NULL ? 80.0f + 28.0f * tiles_grain_overlap(p->grain) : 100.0f;
+        /* SYNTH BENCH on unit 4 (2026-12-14): ~100 a voice with its
+         * filter, ~70 a grain. */
+        return p->grain != NULL ? 100.0f + 70.0f * tiles_grain_overlap(p->grain) : 170.0f;
     }
+    /* The wavetable sounds' SYNTH BENCH on unit 4 (2026-12-14), fitted: 12
+     * cycles off on average. */
     float copies = (float)(p->unison < 1u ? 1u : p->unison);
     bool stereo = p->unison > 1u && p->width > 0.0f;
     float channels = stereo ? 2.0f : 1.0f;
-    float filter = p->filter == SYNTH_FILTER_LADDER24 ? (stereo ? 100.0f : 80.0f) : (stereo ? 45.0f : 30.0f);
-    bool folds = p->fold > 0.0f || p->fold_env != 0.0f;
-    float shaped = (folds || p->drive > 0.0f || p->drive_env != 0.0f ? 15.0f : 0.0f) + (folds ? 40.0f : 0.0f);
-    float extras = (p->sub > 0.0f ? 12.0f : 0.0f) + (p->noise > 0.0f ? 6.0f * channels : 0.0f); /* first guesses */
-    float hp = p->hp_hz > 0.0f ? (stereo ? 40.0f : 25.0f) : 0.0f; /* a first guess, learned live */
-    return 45.0f + 38.0f * copies + (stereo ? 10.0f : 0.0f) + filter + shaped * channels + extras + hp;
+    bool folds = p->fold > 0.0f || p->fold_env != 0.0f || p->pressure_fold != 0.0f;
+    bool shaped = folds || p->drive > 0.0f || p->drive_env != 0.0f || p->pressure_drive != 0.0f;
+    bool moving = p->lfo_oct != 0.0f || p->wave_lfo != 0.0f || p->vibrato_cents != 0.0f;
+    float a_channel = (p->filter == SYNTH_FILTER_LADDER24 ? 52.0f : 25.0f) + (shaped ? 35.0f : 0.0f) +
+                      (folds ? 64.0f : 0.0f) + (p->noise > 0.0f ? 15.0f : 0.0f) + (p->hp_hz > 0.0f ? 29.0f : 0.0f);
+    return 98.0f + 54.0f * copies - (stereo ? 20.0f : 0.0f) + a_channel * channels + (p->sub > 0.0f ? 74.0f : 0.0f) +
+           (moving ? 12.0f : 0.0f);
 }
 
 /* A layer voice's cost against its sound's own. One silent until pressed
- * counts as a quarter: a hand leans on one track at a time, and the guard
- * is there if not. */
+ * counts as a quarter (a hand leans on one track at a time), one that
+ * dies away as a half; the guard is there if they all speak at once. */
 TILES_AUDIO_COLD static float layer_share(const synth_patch_t *p) {
     if (p->under == NULL) {
         return 0.0f;
     }
-    return patch_cost(p->under) / patch_cost(p) * (p->under->pressure_hold <= -1.0f ? 0.25f : 1.0f);
+    return patch_cost(p->under) / patch_cost(p) * (p->under->pressure_hold <= -1.0f ? 0.25f : p->under->amp.sustain <= 0.0f ? 0.5f : 1.0f);
 }
 
 TILES_AUDIO_COLD void tiles_audio_engine_init(uint8_t bend_range_semitones, uint32_t clk_mhz, uint32_t (*now_us)(void)) {
@@ -1057,9 +1060,15 @@ uint8_t tiles_audio_engine_track(uint8_t channel, bool *from_lane) {
 
 /* The voice to give up on `track` (-1: any): the quietest releasing tail,
  * else (unless tails_only) the oldest sequencer note, else, for a played
- * note only, the oldest played note. */
+ * note only, the oldest played note. From any track, a track's last held
+ * note stays: a chord never silences the bass. */
 static voice_t *victim(int32_t track, bool tails_only, bool take_played) {
     voice_t *tail = NULL, *lane = NULL, *played = NULL;
+    uint8_t held[TILES_AUDIO_TRACKS] = {0};
+    for (uint32_t i = 0; i < TILES_AUDIO_VOICES; i++) {
+        const voice_t *v = &s_voice[i];
+        held[v->track] += v->state != VOICE_OFF && v->state != VOICE_RELEASE && !v->marked && !v->layer ? 1u : 0u;
+    }
     for (uint32_t i = 0; i < TILES_AUDIO_VOICES; i++) {
         voice_t *v = &s_voice[i];
         if (v->state == VOICE_OFF || v->marked || v->fast || (track >= 0 && v->track != (uint8_t)track)) {
@@ -1072,6 +1081,8 @@ static voice_t *victim(int32_t track, bool tails_only, bool take_played) {
             if (tail == NULL || voice_level(v) < voice_level(tail)) {
                 tail = v;
             }
+        } else if (track < 0 && held[v->track] < 2u && !take_played) {
+            continue;
         } else if (v->lane) {
             if (lane == NULL || v->age < lane->age) {
                 lane = v;
@@ -1148,6 +1159,12 @@ static float note_share(const voice_t *v) {
     return v->share + (p != NULL && !p->fast ? p->share : 0.0f);
 }
 
+/* How much of the budget may be taken with a voice of this many copies in:
+ * wide ones stop early, so the notes to come have room. */
+static float room_for(uint32_t copies) {
+    return copies > 3u ? 0.7f : copies > 1u ? 0.88f : 1.0f;
+}
+
 /* Every voice has a cost (its track's, measured live, times its share);
  * the voices together stay inside the budget. A wide unison note that
  * doesn't fit starts thinner first (5, 3, then 1 copy and no layer: a
@@ -1180,14 +1197,15 @@ static voice_t *voice_for_note_on(uint8_t channel, uint8_t note, uint8_t track, 
     bool track_full = on_track >= TILES_AUDIO_TRACK_VOICES;
     float under = s_track_sound[track]->under != NULL ? s_cost[track] * s_layer_share[track] : 0.0f;
     float need = s_cost[track] + under;
-    if (!track_full && free_voice != NULL && load + need <= s_budget) {
+    const synth_patch_t *p = s_track_sound[track];
+    if (!track_full && free_voice != NULL && load + need <= s_budget * room_for(p->unison)) {
         return free_voice;
     }
-    const synth_patch_t *p = s_track_sound[track];
     static const uint8_t k_thinner[3] = {5u, 3u, 1u};
     for (uint32_t i = 0; i < 3u && !track_full && free_voice != NULL; i++) {
         float layer = k_thinner[i] >= THIN_LAYER_MIN ? under : 0.0f;
-        if (k_thinner[i] < p->unison && load + layer + s_cost[track] * thin_share(p, k_thinner[i]) <= s_budget) {
+        if (k_thinner[i] < p->unison &&
+            load + layer + s_cost[track] * thin_share(p, k_thinner[i]) <= s_budget * room_for(k_thinner[i])) {
             *copies = k_thinner[i];
             s_thinned++;
             return free_voice;

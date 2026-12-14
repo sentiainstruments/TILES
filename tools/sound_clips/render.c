@@ -1,6 +1,6 @@
 /* TILES's factory sounds as audio files, played by the board's own engine
  * (firmware/src/audio) on the computer: a short phrase each, fitted to its
- * row (basses, plucks and leads, pads, bells), with pressure and bend, the
+ * row (bass, chords, lead, air), with pressure and bend, the
  * sound's effects on. Writes <out>/NN-name.wav (48 kHz, 24-bit stereo).
  * README.md has the how and why. */
 
@@ -35,6 +35,11 @@ static const note_t k_bass[] = {
     {2.0, 0.9, 43, 115, 0.7f, 0}, {3.0, 0.4, 41, 90, 0.2f, 0}, {3.5, 0.4, 39, 95, 0.3f, 0},
     {4.0, 1.8, 36, 120, 0.9f, 0}, {6.0, 1.5, 34, 100, 0.6f, 2},
 };
+static const note_t k_chords[] = {
+    {0.0, 0.5, 60, 100, 0.1f, 0},  {0.0, 0.5, 63, 95, 0.1f, 0},  {0.0, 0.5, 67, 95, 0.1f, 0},  {0.0, 0.5, 70, 90, 0.1f, 0},
+    {1.5, 0.5, 60, 85, 0.1f, 0},   {1.5, 0.5, 63, 80, 0.1f, 0},  {1.5, 0.5, 67, 80, 0.1f, 0},  {1.5, 0.5, 70, 80, 0.1f, 0},
+    {3.0, 4.5, 58, 100, 0.9f, 0},  {3.0, 4.5, 62, 95, 0.9f, 0},  {3.0, 4.5, 65, 95, 0.9f, 0},  {3.0, 4.5, 68, 90, 0.9f, 0},
+};
 static const note_t k_lead[] = {
     {0.0, 0.45, 60, 100, 0.2f, 0}, {0.5, 0.45, 63, 95, 0.2f, 0}, {1.0, 0.45, 67, 105, 0.3f, 0},
     {1.5, 0.9, 70, 110, 0.5f, 0},  {2.5, 0.45, 72, 100, 0.3f, 0}, {3.0, 0.45, 70, 90, 0.2f, 0},
@@ -45,10 +50,6 @@ static const note_t k_pad[] = {
     {0.0, 7.5, 58, 80, 0.9f, 0},   {8.0, 5.5, 44, 90, 0.6f, 0},  {8.0, 5.5, 48, 85, 0.6f, 0},
     {8.0, 5.5, 51, 85, 0.6f, 0},   {8.0, 5.5, 55, 80, 0.6f, 0},
 };
-static const note_t k_bell[] = {
-    {0.0, 0.8, 72, 100, 0.2f, 0},  {1.0, 0.8, 75, 95, 0.2f, 0},  {2.0, 0.8, 79, 105, 0.3f, 0},
-    {3.0, 0.8, 82, 100, 0.3f, 0},  {4.0, 3.0, 84, 115, 0.5f, 0}, {4.0, 3.0, 79, 100, 0.5f, 0},
-};
 
 typedef struct {
     const note_t *notes;
@@ -58,9 +59,9 @@ typedef struct {
 
 static const phrase_t k_phrases[4] = {
     {k_bass, sizeof(k_bass) / sizeof(k_bass[0]), "bass"},
+    {k_chords, sizeof(k_chords) / sizeof(k_chords[0]), "chords"},
     {k_lead, sizeof(k_lead) / sizeof(k_lead[0]), "lead"},
-    {k_pad, sizeof(k_pad) / sizeof(k_pad[0]), "pad"},
-    {k_bell, sizeof(k_bell) / sizeof(k_bell[0]), "bell"},
+    {k_pad, sizeof(k_pad) / sizeof(k_pad[0]), "air"},
 };
 
 static FILE *s_wav;

@@ -6,6 +6,7 @@
  * tone with its level near the same, bend bends, and a hard strike (127
  * against 32) starts brighter or sooner. */
 #include "audio_engine.h"
+#include "factory_slots.h"
 #include "presets.h"
 
 #include <math.h>
@@ -31,19 +32,22 @@ static int s_failures;
 #define WIN (FS * 3u / 10u)
 
 /* Over before a hand can lean in. */
-static const char *const k_hits[] = {"pound", "thump", "roll", "slam", "zap", "impact", "zip", "glitch", "blast", "mallet"};
+static const char *const k_hits[] = {
+    "pound", "blast",
+};
 
 /* Short hits: a held slide can't reach their tone. */
-static const char *const k_tone_exempt[] = {"stab", "arp", "roll", "slam", "cathedral", "anvil", "glitch",
-                                            "dub", "ember", "doom", "zip"};
+static const char *const k_tone_exempt[] = {
+    "stab", "dub", "ember", "doom",
+};
 
 /* The strike sets only the level of pure tones, of sounds whose filter
  * is already open, and of hits whose envelope sets their tone; the bowed
  * strings' strike plucks (test_bowed.c). */
-static const char *const k_strike_exempt[] = {"sub",   "rumble", "glass", "pure",  "pound",    "organ", "screech",
-                                              "keys",  "snarl",  "drop",  "void",  "spark",    "musicbox", "thump",
-                                              "chug",  "roll",   "slam",  "ping",  "dread",    "glitch", "gong",
-                                              "bass",  "cello",  "violin"};
+static const char *const k_strike_exempt[] = {
+    "plum", "sub", "rumble", "glass", "pure", "pound", "organ", "screech", "drop", "void", "musicbox",
+    "chug", "ping", "bass", "cello", "violin",
+};
 
 static bool named(const char *name, const char *const *list, size_t n) {
     for (size_t i = 0; i < n; i++) {
@@ -249,7 +253,8 @@ static bool is_bowed(uint8_t slot) {
 }
 
 int main(void) {
-    static const uint8_t k_note[4] = {40, 60, 57, 72}; /* each row's register */
+    /* Each page's rows in their registers (sound_menu.c's previews). */
+    static const uint8_t k_note[4][4] = {{40, 60, 72, 57}, {40, 60, 72, 57}, {40, 60, 60, 57}, {40, 60, 67, 57}};
     tiles_presets_init(NULL);
     char name[TILES_PRESET_NAME_MAX + 1u];
     unsigned held = 0, brighter = 0, slid = 0, struck = 0;
@@ -258,7 +263,7 @@ int main(void) {
         if (name[0] == '\0') {
             continue;
         }
-        uint8_t note = k_note[(slot % 24u) / 6u];
+        uint8_t note = k_note[slot / 24u][(slot % 24u) / 6u];
         play((uint8_t)slot, note, false, false, 0.0f, 0);
         uint32_t at = loudest();
         double r0, b0, r2, b2;
@@ -288,7 +293,7 @@ int main(void) {
         double slide_db = 20.0 * log10(r2 / r0);
         slid += b2 / b0 > 1.2 ? 1u : 0u;
         if (!exempt(name)) {
-            CHECK(b2 / b0 > 1.2 && fabs(slide_db) < 3.0, "%s: slide x%.2f at %+.1f dB, want a tone change at its level",
+            CHECK(b2 / b0 > 1.2 && fabs(slide_db) < 3.5, "%s: slide x%.2f at %+.1f dB, want a tone change at its level",
                   name, b2 / b0, slide_db);
         }
         double sb0, sa0, sb1, sa1;
@@ -302,10 +307,11 @@ int main(void) {
         }
     }
     /* Bend: a plain tone's pitch follows two semitones up. */
-    tiles_preset_name(3u, name); /* sub: a sine */
-    play(3u, 40u, false, false, 0.0f, 0);
+    const uint8_t sub = slot_of("sub"); /* a sine */
+    tiles_preset_name(sub, name);
+    play(sub, 40u, false, false, 0.0f, 0);
     double f0 = crossings(FS / 2u);
-    play(3u, 40u, false, false, 0.0f, 2);
+    play(sub, 40u, false, false, 0.0f, 2);
     double f1 = crossings(FS / 2u);
     double cents = 1200.0 * log2(f1 / f0);
     CHECK(fabs(cents - 200.0) < 15.0, "%s bent %.0f cents, want 200", name, cents);

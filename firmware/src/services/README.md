@@ -250,21 +250,11 @@ transport here.
 - **Sounds:** the 96 preset slots (`../audio/presets.h`), 24 a page, in
   the order the companion app sets (`menu_order`, `MENU SOUNDS`); a sound
   keeps its home page's colour and its role's preview note wherever it
-  sits. By default slot by slot,
-  row by row, a role a row, top to bottom: basses, plucks and leads,
-  pads, bells and keys. Page 1: acid, reese, wobble, sub, solid, rumble /
-  pluck, lead, stab, hoover, tine, super / haze, air, choir, cloud, dust,
-  scatter / glass, pure, chime, shimmer, throb. Page 2: yoi, growl,
-  riddim, pound, deep, punch / future, organ, dub, rave, screech, brass /
-  drift, warm, tunnel, whisper, riser, halo / mallet, metal, bleep, drops,
-  ember, keys. Page 3 (dubstep, bass music): neuro, tear, wub, rip,
-  snarl, drop / laser, horn, chop, siren, zap, smash / doom, fall,
-  impact, void, ghost, swell / glint, spark, musicbox, steel, arp, glow.
-  Page 4 (heavy techno): thump, gravel, burn, grind, roll, brawl / slam,
-  alarm, scream, clang, gate, ping / dread, hiss, ritual, fog, cathedral,
-  tide / tick, anvil, glitch, gong, zip, blast. FM: solid, tine, chime, punch, brass, mallet; granular:
-  cloud, dust, scatter, shimmer, whisper (scatter plays drum slot 8, or
-  the last slot loaded; the delay rests while it is chosen). "-"/"+"
+  sits. By default slot by slot: a page a world (Bubbly, Club, Heavy,
+  Dream), a row a role, top to bottom bass, chords, lead, air, a column a
+  set whose four sounds play together; the last two columns are empty
+  (`../../../docs/architecture/factory-presets.md`, "The pages").
+  "-"/"+"
   step through the pages holding a sound (on Rev A0, until the First
   Edition's wheel), the top row showing the page's number (a pad a page)
   for half a second; each page has its own colours, a shade a row:

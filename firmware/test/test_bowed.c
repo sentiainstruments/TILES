@@ -38,7 +38,7 @@ static synth_patch_t patch_of(uint32_t sound) {
     memset(&p, 0, sizeof(p));
     p.engine = SYNTH_ENGINE_BOWED;
     p.bowed = &g_bowed_params[sound];
-    p.level = 1.0f;
+    p.level = 0.25f; /* a string peaks near 2 at 1 (OUT_NORM) */
     p.velocity_level = 0.5f;
     return p;
 }
