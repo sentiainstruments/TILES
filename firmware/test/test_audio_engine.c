@@ -446,13 +446,13 @@ static void test_try_wavetable(void) {
     CHECK(tiles_audio_engine_patch(1u) == slot_of("pluck") && tiles_audio_engine_track_wavetable(1u) == own, "the stored pluck isn't back");
 }
 
-/* Wide unison notes leave room for the ones to come: of eight five-saw
- * notes at 400 each (budget 1,447) the first are whole, the next thinner,
- * and all of a four-note chord and a bass under it sound. */
+/* Wide unison notes leave room for the ones to come: of a four-note chord
+ * of three-saw notes at 380 each (budget 1,447) the first are whole and the
+ * last starts thinner, so all four sound. */
 static void test_thinning(void) {
     reset();
     tiles_audio_engine_set_patch(1u, slot_of("future"));
-    costs(400u);
+    costs(380u);
     uint32_t thinned = tiles_audio_engine_thinned_count();
     tiles_audio_engine_midi(ON(MELODIC), 48, 100);
     CHECK(tiles_audio_engine_thinned_count() == thinned, "the first note thinned with the budget free");

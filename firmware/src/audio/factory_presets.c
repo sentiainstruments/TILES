@@ -491,7 +491,7 @@ const synth_patch_t g_factory_presets[TILES_PRESET_FACTORY_SLOTS] = {
         .pressure_space = 1.5f,
     },
     /* ---- 3, Heavy: bass music: bass ---- */
-    [AT(2, 0, 0)] = { /* leaned on, the wobble steps up to sixteenths and bites */
+    [AT(2, 0, 0)] = { /* a stepped wobble; leaned on, it speeds up to sixteenths and bites */
         .name = "growl",
         .bank = TILES_WT_BANK_GROWL,
         .wave = 0.48f, .wave_lfo = 0.38f, .wave_pressure = 0.2f, .wave_slide = 0.25f,
@@ -508,24 +508,25 @@ const synth_patch_t g_factory_presets[TILES_PRESET_FACTORY_SLOTS] = {
         .pressure_res = 0.12f, .pressure_drive = 1.6f, .pressure_fold = 0.3f,
         .pressure_rate = 2.0f,
     },
-    [AT(2, 0, 1)] = {
+    [AT(2, 0, 1)] = { /* the classic eighth-note wobble; leaned on, it roars open */
         .name = "wobble",
         .bank = TILES_WT_BANK_VOICE,
         .wave = 0.6f, .wave_lfo = 0.35f,
         .unison = 2, .detune_cents = 8.0f, .width = 0.0f,
         .drive = 1.5f, .fold = 0.3f,
         .filter = SYNTH_FILTER_LADDER24, .cutoff_hz = 420.0f, .resonance = 0.5f, .key_track = 0.2f,
-        .pressure_oct = 1.0f, .slide_oct = 1.0f, .lfo_oct = 3.0f,
+        .pressure_oct = 1.2f, .slide_oct = 1.0f, .lfo_oct = 3.0f,
         .amp = {3.0f, 100.0f, 1.0f, 80.0f, 0.0f}, .mod = {1.0f, 100.0f, 1.0f, 80.0f, 0.0f},
         .lfo = {SYNTH_LFO_SINE, true, 0.5f, true, 0.0f}, /* 1/8 notes */
         .voice_mode = SYNTH_LEGATO, .glide_ms = 30.0f,
-        .level = 0.435f, .velocity_level = 0.2f, .pressure_level = 0.84f,
+        .level = 0.435f, .velocity_level = 0.2f, .pressure_level = 0.3f,
         .fx = {.reverb = 0.05f, .drive = 0.5f, .dark = 0.25f, .crush = 0.15f, .pump = 0.2f},
+        .wave_pressure = 0.3f, .pressure_res = 0.25f, .pressure_fold = 0.35f,
     },
-    [AT(2, 0, 2)] = { /* the neuro bank stepping down in sixteenths, the sub whole */
+    [AT(2, 0, 2)] = { /* the neuro bank stepping down in sixteenths, the sub whole; leaned on, it stutters in thirty-seconds */
         .name = "neuro",
         .bank = TILES_WT_BANK_NEURO,
-        .wave = 0.45f, .wave_lfo = 0.3f, .wave_pressure = 0.4f, .wave_slide = 0.25f,
+        .wave = 0.45f, .wave_lfo = 0.3f, .wave_pressure = 0.2f, .wave_slide = 0.25f,
         .unison = 2, .detune_cents = 8.0f, .width = 0.0f,
         .drive = 1.5f, .fold = 0.3f,
         .filter = SYNTH_FILTER_LADDER24, .cutoff_hz = 900.0f, .resonance = 0.4f, .key_track = 0.2f,
@@ -533,12 +534,13 @@ const synth_patch_t g_factory_presets[TILES_PRESET_FACTORY_SLOTS] = {
         .amp = {2.0f, 100.0f, 1.0f, 60.0f, 0.0f}, .mod = {1.0f, 100.0f, 1.0f, 60.0f, 0.0f},
         .lfo = {SYNTH_LFO_SAW_DOWN, true, 0.25f, true, 0.0f}, /* sixteenths */
         .voice_mode = SYNTH_LEGATO, .glide_ms = 30.0f,
-        .level = 0.41f, .velocity_level = 0.2f, .pressure_level = 1.082f,
+        .level = 0.41f, .velocity_level = 0.2f, .pressure_level = 0.3f,
         .sub = 0.6f, .sub_shape = SYNTH_SUB_SINE,
         .fx = {.drive = 0.4f, .dark = 0.15f, .crush = 0.15f, .pump = 0.2f},
         .slide_oct = 0.381f,
+        .lfo2 = {SYNTH_LFO_SQUARE, true, 0.125f, true, 0.0f}, .pressure_gate = 0.9f,
     },
-    [AT(2, 0, 3)] = {
+    [AT(2, 0, 3)] = { /* two detuned saws phasing; leaned on, it churns faster and opens */
         .name = "reese",
         .bank = TILES_WT_BANK_CLASSIC,
         .wave = F(3), .wave_slide = 0.1f,
@@ -549,37 +551,39 @@ const synth_patch_t g_factory_presets[TILES_PRESET_FACTORY_SLOTS] = {
         .amp = {5.0f, 100.0f, 1.0f, 150.0f, 0.0f}, .mod = {1.0f, 100.0f, 1.0f, 100.0f, 0.0f},
         .lfo = {SYNTH_LFO_SINE, false, 0.3f, false, 0.0f},
         .voice_mode = SYNTH_LEGATO, .glide_ms = 40.0f,
-        .level = 0.848f, .velocity_level = 0.3f, .pressure_level = 0.703f,
+        .level = 0.848f, .velocity_level = 0.3f, .pressure_level = 0.3f,
         .fx = {.reverb = 0.1f, .chorus = 0.3f, .drive = 0.25f, .dark = 0.3f, .pump = 0.25f},
+        .pressure_rate = 2.5f, .pressure_drive = 0.8f,
     },
     /* ---- 3, Heavy: bass music: chords ---- */
-    [AT(2, 1, 0)] = { /* seven saws scooping up into the chord, pumping */
+    [AT(2, 1, 0)] = { /* five saws scooping up into the chord, pumping; leaned on, it wubs in triplets */
         .name = "future",
         .bank = TILES_WT_BANK_CLASSIC,
         .wave = F(3), .wave_slide = 0.15f,
-        .unison = 5, .detune_cents = 25.0f, .width = 1.0f,
+        .unison = 3, .detune_cents = 22.0f, .width = 1.0f,
         .filter = SYNTH_FILTER_LP12, .cutoff_hz = 4000.0f, .resonance = 0.15f, .key_track = 0.3f,
         .env_oct = 1.0f, .pressure_oct = 1.2f, .slide_oct = 1.385f,
         .amp = {5.0f, 600.0f, 0.8f, 300.0f, 0.0f}, .mod = {1.0f, 300.0f, 0.3f, 300.0f, 0.0f},
         .pitch_env_semis = -3.0f, .pitch_env_ms = 60.0f,
         .voice_mode = SYNTH_POLY,
-        .level = 0.523f, .velocity_level = 0.3f, .pressure_level = 0.664f,
+        .level = 0.551f, .velocity_level = 0.3f, .pressure_level = 0.3f,
         .fx = {.reverb = 0.35f, .delay = 0.15f, .chorus = 0.3f, .pump = 0.7f},
+        .lfo2 = {SYNTH_LFO_SINE, true, 0.3333f, true, 0.0f}, .pressure_gate = 0.75f,
     },
-    [AT(2, 1, 1)] = { /* a vocal chop: 'ee' closing to 'oo' on every note */
+    [AT(2, 1, 1)] = { /* a vocal chop: 'ee' closing to 'oo' on every note; leaned on, it sings 'ee' again */
         .name = "chop",
         .bank = TILES_WT_BANK_TALK,
-        .wave = 0.85f, .wave_env = -0.7f, .wave_pressure = 0.2f,
+        .wave = 0.85f, .wave_env = -0.7f, .wave_pressure = 0.6f,
         .unison = 1, .phase_reset = true,
         .filter = SYNTH_FILTER_LP12, .cutoff_hz = 6000.0f, .resonance = 0.0f,
         .amp = {1.0f, 220.0f, 0.0f, 100.0f, 25.0f}, .mod = {1.0f, 180.0f, 0.0f, 100.0f, 0.0f},
         .voice_mode = SYNTH_POLY,
-        .level = 1.246f, .velocity_level = 0.4f, .pressure_level = 0.598f,
+        .level = 1.246f, .velocity_level = 0.4f, .pressure_level = 0.3f,
         .fx = {.reverb = 0.3f, .delay = 0.35f},
-        .pressure_oct = 2.25f, .slide_oct = 2.25f,
-        .pressure_hold = 0.45f,
+        .pressure_oct = 1.2f, .slide_oct = 2.25f,
+        .pressure_hold = 0.6f,
     },
-    [AT(2, 1, 2)] = { /* a short metal stab from the ring frames */
+    [AT(2, 1, 2)] = { /* a short metal stab from the ring frames; leaned on, it rings like a bell */
         .name = "clang",
         .bank = TILES_WT_BANK_HARD,
         .wave = 0.95f, .wave_env = -0.3f,
@@ -587,10 +591,11 @@ const synth_patch_t g_factory_presets[TILES_PRESET_FACTORY_SLOTS] = {
         .filter = SYNTH_FILTER_LP12, .cutoff_hz = 9000.0f, .resonance = 0.0f,
         .amp = {1.0f, 500.0f, 0.0f, 250.0f, 25.0f}, .mod = {1.0f, 300.0f, 0.0f, 200.0f, 0.0f},
         .voice_mode = SYNTH_POLY,
-        .level = 1.166f, .velocity_level = 0.4f, .pressure_level = 0.664f,
+        .level = 1.166f, .velocity_level = 0.4f, .pressure_level = 0.2f,
         .fx = {.reverb = 0.45f, .delay = 0.25f},
         .pressure_oct = 1.5f, .slide_oct = 1.5f,
-        .pressure_hold = 0.40f,
+        .pressure_hold = 0.75f,
+        .pressure_space = 1.2f,
     },
     [AT(2, 1, 3)] = {
         .name = "brass",
@@ -600,7 +605,7 @@ const synth_patch_t g_factory_presets[TILES_PRESET_FACTORY_SLOTS] = {
         .fx = {.reverb = 0.3f, .delay = 0.15f, .chorus = 0.2f, .pump = 0.3f},
     },
     /* ---- 3, Heavy: bass music: lead ---- */
-    [AT(2, 2, 0)] = { /* a gliding growl lead, vibrato after a moment */
+    [AT(2, 2, 0)] = { /* a gliding growl lead, vibrato after a moment; leaned on, it screams */
         .name = "screech",
         .bank = TILES_WT_BANK_GROWL,
         .wave = 0.75f, .wave_pressure = 0.25f, .wave_slide = 0.25f,
@@ -612,10 +617,11 @@ const synth_patch_t g_factory_presets[TILES_PRESET_FACTORY_SLOTS] = {
         .lfo = {SYNTH_LFO_SINE, false, 5.5f, false, 250.0f},
         .vibrato_cents = 18.0f,
         .voice_mode = SYNTH_LEGATO, .glide_ms = 70.0f,
-        .level = 0.303f, .velocity_level = 0.3f, .pressure_level = 1.016f,
+        .level = 0.307f, .velocity_level = 0.3f, .pressure_level = 0.4f,
         .fx = {.reverb = 0.2f, .delay = 0.3f, .drive = 0.3f, .dark = 0.1f},
+        .pressure_drive = 1.2f, .pressure_fold = 0.3f,
     },
-    [AT(2, 2, 1)] = { /* a vowel opening and a scoop up into each note; pressure says "ee" */
+    [AT(2, 2, 1)] = { /* a vowel opening and a scoop up into each note; leaned on, it says "yoi" */
         .name = "yoi",
         .bank = TILES_WT_BANK_TALK,
         .wave = 0.05f, .wave_env = 0.35f, .wave_pressure = 0.6f, .wave_slide = 0.3f,
@@ -631,7 +637,7 @@ const synth_patch_t g_factory_presets[TILES_PRESET_FACTORY_SLOTS] = {
         .fx = {.reverb = 0.05f, .drive = 0.2f, .dark = 0.2f, .pump = 0.2f},
         .slide_oct = 0.914f,
     },
-    [AT(2, 2, 2)] = { /* a rave siren: the pitch swinging most of an octave */
+    [AT(2, 2, 2)] = { /* a rave siren: the pitch swinging most of an octave; leaned on, it speeds up */
         .name = "siren",
         .bank = TILES_WT_BANK_CLASSIC,
         .wave = F(4),
@@ -639,13 +645,14 @@ const synth_patch_t g_factory_presets[TILES_PRESET_FACTORY_SLOTS] = {
         .filter = SYNTH_FILTER_LP12, .cutoff_hz = 5000.0f, .resonance = 0.1f,
         .amp = {5.0f, 100.0f, 1.0f, 300.0f, 0.0f}, .mod = {1.0f, 100.0f, 1.0f, 100.0f, 0.0f},
         .lfo = {SYNTH_LFO_TRIANGLE, false, 1.5f, false, 0.0f},
-        .vibrato_cents = 700.0f,
+        .vibrato_cents = 500.0f,
         .voice_mode = SYNTH_POLY,
-        .level = 0.795f, .velocity_level = 0.3f, .pressure_level = 0.668f,
+        .level = 0.816f, .velocity_level = 0.3f, .pressure_level = 0.3f,
         .fx = {.reverb = 0.4f, .delay = 0.4f},
         .pressure_oct = 1.213f, .slide_oct = 1.031f,
+        .pressure_rate = 2.0f,
     },
-    [AT(2, 2, 3)] = { /* a square zapping down two octaves into each note */
+    [AT(2, 2, 3)] = { /* a square zapping down two octaves into each note; leaned on, it echoes away */
         .name = "laser",
         .bank = TILES_WT_BANK_CLASSIC,
         .wave = F(4),
@@ -655,26 +662,28 @@ const synth_patch_t g_factory_presets[TILES_PRESET_FACTORY_SLOTS] = {
         .amp = {1.0f, 250.0f, 0.6f, 150.0f, 0.0f}, .mod = {1.0f, 100.0f, 1.0f, 100.0f, 0.0f},
         .pitch_env_semis = 24.0f, .pitch_env_ms = 90.0f,
         .voice_mode = SYNTH_POLY,
-        .level = 1.251f, .velocity_level = 0.4f, .pressure_level = 0.672f,
+        .level = 1.251f, .velocity_level = 0.4f, .pressure_level = 0.3f,
         .fx = {.reverb = 0.25f, .delay = 0.45f},
         .slide_oct = 1.061f,
+        .pressure_hold = 0.5f, .pressure_space = 2.0f,
     },
     /* ---- 3, Heavy: bass music: air ---- */
-    [AT(2, 3, 0)] = { /* a dark growl pad, pressure opening the ladder */
+    [AT(2, 3, 0)] = { /* a dark growl pad; leaned on, it opens and sings */
         .name = "doom",
         .bank = TILES_WT_BANK_GROWL,
         .wave = 0.15f, .wave_lfo = 0.1f,
         .unison = 2, .detune_cents = 20.0f, .width = 1.0f,
-        .filter = SYNTH_FILTER_LADDER24, .cutoff_hz = 500.0f, .resonance = 0.3f, .key_track = 0.3f,
+        .filter = SYNTH_FILTER_LP12, .cutoff_hz = 360.0f, .resonance = 0.3f, .key_track = 0.3f,
         .pressure_oct = 2.0f,
         .amp = {900.0f, 2000.0f, 0.9f, 3000.0f, 0.0f}, .mod = {1.0f, 100.0f, 1.0f, 100.0f, 0.0f},
         .lfo = {SYNTH_LFO_SINE, false, 0.07f, false, 0.0f},
         .voice_mode = SYNTH_POLY,
-        .level = 0.637f, .velocity_level = 0.3f, .pressure_level = 0.762f,
+        .level = 0.571f, .velocity_level = 0.3f, .pressure_level = 0.4f,
         .fx = {.reverb = 0.7f, .chorus = 0.2f, .dark = 0.4f},
         .wave_pressure = 0.466f,
+        .pressure_res = 0.2f,
     },
-    [AT(2, 3, 1)] = { /* neuro tones drifting very slowly in the dark */
+    [AT(2, 3, 1)] = { /* neuro tones drifting very slowly in the dark; leaned on, they stir */
         .name = "void",
         .bank = TILES_WT_BANK_NEURO,
         .wave = 0.2f, .wave_lfo = 0.15f,
@@ -684,12 +693,13 @@ const synth_patch_t g_factory_presets[TILES_PRESET_FACTORY_SLOTS] = {
         .amp = {1200.0f, 2000.0f, 0.9f, 3000.0f, 0.0f}, .mod = {1.0f, 100.0f, 1.0f, 100.0f, 0.0f},
         .lfo = {SYNTH_LFO_SINE, false, 0.05f, false, 0.0f},
         .voice_mode = SYNTH_POLY,
-        .level = 0.417f, .velocity_level = 0.3f, .pressure_level = 0.59f,
+        .level = 0.417f, .velocity_level = 0.3f, .pressure_level = 0.3f,
         .noise = 0.05f,
         .fx = {.reverb = 0.7f, .delay = 0.15f, .chorus = 0.4f, .dark = 0.3f},
         .slide_oct = 1.236f,
+        .pressure_rate = 3.0f,
     },
-    [AT(2, 3, 2)] = { /* seven clipped saws and noise into a huge plate */
+    [AT(2, 3, 2)] = { /* clipped saws and noise into a huge plate; leaned on, it holds */
         .name = "blast",
         .bank = TILES_WT_BANK_HARD,
         .wave = 0.5f, .wave_env = 0.3f,
@@ -700,12 +710,13 @@ const synth_patch_t g_factory_presets[TILES_PRESET_FACTORY_SLOTS] = {
         .amp = {1.0f, 600.0f, 0.0f, 800.0f, 0.0f}, .mod = {1.0f, 300.0f, 0.0f, 300.0f, 0.0f},
         .pitch_env_semis = 3.0f, .pitch_env_ms = 40.0f,
         .voice_mode = SYNTH_POLY,
-        .level = 0.409f, .velocity_level = 0.3f, .pressure_level = 0.648f,
+        .level = 0.409f, .velocity_level = 0.3f, .pressure_level = 0.2f,
         .noise = 0.2f,
         .fx = {.reverb = 0.8f, .drive = 0.3f, .crush = 0.1f},
         .pressure_oct = 2.25f, .slide_oct = 2.25f,
+        .pressure_hold = 0.6f, .pressure_space = 1.0f,
     },
-    [AT(2, 3, 3)] = { /* the downlifter: an octave down over four seconds, noise and the sweep closing */
+    [AT(2, 3, 3)] = { /* the downlifter: an octave down over four seconds, noise and the sweep closing; leaned on, it falls into the room */
         .name = "fall",
         .bank = TILES_WT_BANK_SWEEP,
         .wave = 0.9f, .wave_env = -0.85f,
@@ -719,6 +730,7 @@ const synth_patch_t g_factory_presets[TILES_PRESET_FACTORY_SLOTS] = {
         .fx = {.reverb = 0.7f, .delay = 0.3f},
         .pressure_oct = 0.855f, .slide_oct = 0.727f,
         .pressure_hold = 0.40f,
+        .pressure_space = 1.2f,
     },
     /* ---- 4, Dream: breath, strings, glass: bass ---- */
     [AT(3, 0, 0)] = {

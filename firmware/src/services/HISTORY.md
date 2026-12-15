@@ -10936,3 +10936,12 @@ note start now puts every track with none of its notes sounding back on
 its estimate (in flash: the per-block code is in RAM, ~48 bytes left).
 Bubbly set 1 struck together: all notes both ways; leaned all at once, one
 voice shed (13 voices with the layers, ~80 % load).
+
+## 2026-12-14: Heavy, first pass
+
+A lean job for each sound, as Club. Future went from five copies to three
+(no factory sound has more now; test_thinning moved to a three-saw chord)
+and doom from the ladder to the 12 dB filter, lower: set 1 lost a note
+struck together on unit 4, the budget short by ~230 cycles once the
+effects' room was kept. All four sets: nine notes both ways, leaned load
+at most 82 %.
