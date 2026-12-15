@@ -27,6 +27,9 @@ HALL_DELTA = 1500  # raw counts (~3.7 mT at the +-80 mT range): a key pressed or
 PURE_SLOT = 85     # Dream, lead, column 1: a plain sine
 DEFAULT_SLOT = 1
 
+# Chip ID -> unit name (docs/hardware/first-edition-units.md).
+UNITS = {"FA31A5C17CECE8E8": "TILES-FE-01"}
+
 results = []
 
 
@@ -271,7 +274,7 @@ def step_power(s):
 def main():
     check_only = "--check" in sys.argv
     s, serial, info = find_first_edition()
-    print(f"SENTIA TILES {serial}: {info.get('board')} {info.get('firmware', '')}")
+    print(f"{UNITS.get(serial.upper(), 'SENTIA TILES')} {serial}: {info.get('board')} {info.get('firmware', '')}")
     step_basics(info)
     step_chips(s, info)
     if not check_only:
@@ -288,7 +291,8 @@ def main():
         print(f"  FAIL {step}" + (f": {detail}" if detail else ""))
     out_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "dist", "bringup")
     os.makedirs(out_dir, exist_ok=True)
-    path = os.path.join(out_dir, f"{serial or 'board'}-{datetime.datetime.now():%Y%m%d-%H%M}.txt")
+    name = UNITS.get(serial.upper(), serial or "board")
+    path = os.path.join(out_dir, f"{name}-{datetime.datetime.now():%Y%m%d-%H%M}.txt")
     with open(path, "w") as f:
         f.write(f"SENTIA TILES {serial} {info.get('board')} {info.get('firmware', '')}\n")
         for step, mark, detail in results:
