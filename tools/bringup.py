@@ -118,7 +118,7 @@ def step_basics(info):
          f"fault={info.get('fault')} boot.hang={info.get('boot.hang')}")
 
 
-def step_chips(s):
+def step_chips(s, info):
     print("\n== Chips ==")
     p = kv(s, "PROBE")
     for k, v in p.items():
@@ -126,13 +126,17 @@ def step_chips(s):
             note(f"{k[5:]} ({' '.join(v.split()[:2])})", v.endswith("ok"))
     note("24 Hall sensors answer", p.get("hall.sensors") == "24/24",
          f"{p.get('hall.sensors')}" + (f", missing pads {p['hall.missing'].strip(',')}" if p.get("hall.missing") else ""))
-    note("stereo out running", p.get("stereo_out", "").startswith("running"), p.get("stereo_out", ""))
+    if p.get("stereo_out", "").startswith("off") and info.get("device.mode") == "controller":
+        note("stereo out running", None, "off in controller mode: tiles_control.py set device.mode standalone, save, reboot")
+    else:
+        note("stereo out running", p.get("stereo_out", "").startswith("running"), p.get("stereo_out", ""))
     print(f"  power source: {p.get('power.source')}")
 
 
 def step_hall(s):
     print("\n== Hall sensors ==")
-    print("Press each key switch all the way (or hold a magnet over its sensor), one pad at a time.")
+    print("Press each key switch all the way, or with no switches fitted hold a magnet over each sensor,")
+    print("one pad at a time.")
     print("Pads are numbered 1-6 across the top row, then 7-12, 13-18, 19-24. Press Enter to stop.")
     seen, peak = set(), {}
     base = {p: r["z"] for p, r in hall(s).items()}
@@ -269,7 +273,7 @@ def main():
     s, serial, info = find_first_edition()
     print(f"SENTIA TILES {serial}: {info.get('board')} {info.get('firmware', '')}")
     step_basics(info)
-    step_chips(s)
+    step_chips(s, info)
     if not check_only:
         step_hall(s)
         step_keys(s)
