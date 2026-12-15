@@ -1176,7 +1176,8 @@ static float room_for(uint32_t copies) {
 /* Every voice has a cost (its track's, measured live, times its share);
  * the voices together stay inside the budget. A wide unison note that
  * doesn't fit starts thinner first (5, 3, then 1 copy and no layer: a
- * chord stays whole, a little less thick); still too big, it takes room in the order above,
+ * chord stays whole, a little less thick; a one-copy note drops its
+ * layer); still too big, it takes room in the order above,
  * as many voices as it needs; if they aren't enough it is skipped and
  * nothing is taken (NULL). `copies` gets the thinner count, or 0. */
 static voice_t *voice_for_note_on(uint8_t channel, uint8_t note, uint8_t track, bool lane, uint8_t *copies) {
@@ -1212,8 +1213,8 @@ static voice_t *voice_for_note_on(uint8_t channel, uint8_t note, uint8_t track, 
     static const uint8_t k_thinner[3] = {5u, 3u, 1u};
     for (uint32_t i = 0; i < 3u && !track_full && free_voice != NULL; i++) {
         float layer = k_thinner[i] >= THIN_LAYER_MIN ? under : 0.0f;
-        if (k_thinner[i] < p->unison &&
-            load + layer + s_cost[track] * thin_share(p, k_thinner[i]) <= s_budget * room_for(k_thinner[i])) {
+        bool thinner = k_thinner[i] < p->unison || (k_thinner[i] < THIN_LAYER_MIN && under > 0.0f);
+        if (thinner && load + layer + s_cost[track] * thin_share(p, k_thinner[i]) <= s_budget * room_for(k_thinner[i])) {
             *copies = k_thinner[i];
             s_thinned++;
             return free_voice;
