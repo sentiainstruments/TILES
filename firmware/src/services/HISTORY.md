@@ -10945,3 +10945,15 @@ and doom from the ladder to the 12 dB filter, lower: set 1 lost a note
 struck together on unit 4, the budget short by ~230 cycles once the
 effects' room was kept. All four sets: nine notes both ways, leaned load
 at most 82 %.
+
+## 2026-12-14: Dream, first pass
+
+A lean job for each sound. On unit 4 a bowed note costs ~960-1,170
+cycles, four ordinary notes: sets 2-4 (violin, double bass, cello) lost
+one or two notes struck together. Ember and bloom went to one copy, drift
+to two, bloom lost its 140 Hz high-pass and yawn its fold; ember's lean
+no longer moves its filter (four filters recomputed a block doubled its
+load). Every set now starts all nine notes both ways; set 2 (violin and
+whisper's grains, ~480 cycles a grain voice leaned) still sheds one to
+three voices with all four tracks leaned at once. Pure stays as it was:
+the engine tests play it as their plain sound.

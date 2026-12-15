@@ -74,14 +74,26 @@ yoi and brass kept their jobs.
 | 3 | neuro | neuro: stutters | clang: rings like a bell | siren: speeds up | blast: holds |
 | 4 | reese | reese: churns faster, opens | brass: brighter | laser: echoes away | fall: falls into the room |
 
-Page 4 is sorted, balanced and lightened, its sounds otherwise as they
-were: next.
+Page 4, Dream, the same (2026-12-14, waiting on the owner's ear); the
+bowed strings (bow pressure is their job), chime, pure, whisper and frost
+kept theirs.
+
+| Set | Style | Bass | Chords | Lead | Air |
+|---|---|---|---|---|---|
+| 1 | haze | sub: warms | warble: the tape warps | pure: turns to glass | air: shimmers |
+| 2 | strings | drop: holds and growls | ember: glows on | violin: the bow digs in | whisper: the voices come closer |
+| 3 | chamber | bass: the bow digs in | chime: brighter | whistle: more breath | drift: drifts faster |
+| 4 | lullaby | yawn: says "aah" | bloom: blooms | cello: the bow digs in | frost: brightens |
+
+A bowed note costs as much as four others (~960-1,170 cycles on unit 4),
+so its sets' other sounds are light: ember and bloom one copy, drift two.
 
 **What a set must pass** (`test/test_sets.c`): its wavetables, layers' too,
 fit the slots (three besides classic); a bass note, a four-note chord, a
 lead note and a three-note chord held together all sound, bass first or
-air first (pages 1-3 on unit 4 too, struck together and all leaned on:
-no note lost, load at most 83 %); each role sits at
+air first (every set on unit 4 too, struck together; all four tracks
+leaned on at once, load at most 83 %, no voice lost but one on Bubbly's
+first set and one to three on Dream's second); each role sits at
 its loudness (K-weighted: bass -19, chords -20, lead -21, air -21.5 dB,
 within 2); and loaded over any other set as shift + a pad does, every
 track takes its sound.
