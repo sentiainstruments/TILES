@@ -10913,3 +10913,17 @@ to a bank already in RAM, and its own old sound held the only slot left.
 `tiles_audio_engine_service()` now switches such a track at once, silent
 until its bank is built, as `place_loaded()` does when only the old bank
 can make room. The same could happen picking sounds one by one quickly.
+
+## 2026-12-14: Club, checked on unit 4 struck together
+
+Every Club set on unit 4, nine notes struck on the same beat (bass first,
+then air first) and all four tracks leaned on: at first set 3 lost alarm's
+note and set 4 riser's third, at 48-63 % real load. The budget keeps room
+for leaning (it took the load from ~40 % to ~80 %), and stab, gate,
+ritual and riser cost more than their sound needed (distortion they
+barely used, a third copy): trimmed, all nine sound, leaned load under
+80 %. The same check found Bubbly's power-up set refusing bubble, a
+one-copy note with a layer: thinning only dropped layers from wide notes,
+so the whole note went. Now a one-copy note drops its layer instead.
+Bubbly set 1 struck bass first, 50 ms a track, still sounds 8 voices of
+its 9 notes and 4 layers (back to back: all 11); left for the owner.

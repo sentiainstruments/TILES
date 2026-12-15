@@ -53,12 +53,25 @@ organize. 96 sounds became 64, and the grid means something:
 | | lead | pure | violin | whistle | cello |
 | | air | air | whisper | drift | frost |
 
-Page 1 is finished sound by sound. Pages 2-4 are sorted, balanced and
-lightened, their sounds otherwise as they were: next, one page at a time.
+Page 1 is finished sound by sound. Page 2, Club, has its first pass
+(2026-12-14, waiting on the owner's ear): a set a style, each sound one job
+leaned on.
+
+| Set | Style | Bass | Chords | Lead | Air |
+|---|---|---|---|---|---|
+| 1 | acid | acid: squelches | organ: the rotor spins up | bleep: rings on, steps down | tunnel: opens |
+| 2 | dub | rumble: swells back | dub: thrown into the delay | ping: rings, brighter | fog: swirls faster |
+| 3 | warehouse | pound: rings on, grits | stab: rings open | alarm: screams | ritual: the voice opens |
+| 4 | rave | chug: the roll doubles | gate: opens bright and wide | swoop: churns | riser: floods the room |
+
+Pages 3-4 are sorted, balanced and lightened, their sounds otherwise as
+they were: next, one page at a time.
 
 **What a set must pass** (`test/test_sets.c`): its wavetables, layers' too,
 fit the slots (three besides classic); a bass note, a four-note chord, a
-lead note and a three-note chord held together all sound; each role sits at
+lead note and a three-note chord held together all sound, bass first or
+air first (Club's on unit 4 too, struck together and all leaned on: no
+voice lost, load under 80 %); each role sits at
 its loudness (K-weighted: bass -19, chords -20, lead -21, air -21.5 dB,
 within 2); and loaded over any other set as shift + a pad does, every
 track takes its sound.

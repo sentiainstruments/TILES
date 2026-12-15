@@ -149,13 +149,21 @@ int main(void) {
                 CHECK(fabs(db[r] - k_level[r]) < 2.0, "%s: row %u at %.1f dB, want %.1f", set, r + 1u, db[r], k_level[r]);
             }
             uint32_t shed = tiles_audio_engine_shed_count();
-            for (uint32_t r = 0; r < 4u; r++) {
-                press(r, true);
-            }
-            (void)loudest(0.2);
-            for (uint32_t r = 0; r < 4u; r++) {
-                CHECK(tiles_audio_engine_track_voices((uint8_t)r) >= k_count[r], "%s: track %u plays %u of %u notes", set,
-                      r + 1u, tiles_audio_engine_track_voices((uint8_t)r), k_count[r]);
+            /* Bass first, then air first: the last in may not take the first's notes. */
+            static const uint8_t k_order[2][4] = {{0, 1, 2, 3}, {3, 0, 1, 2}};
+            for (uint32_t o = 0; o < 2u; o++) {
+                for (uint32_t k = 0; k < 4u; k++) {
+                    press(k_order[o][k], true);
+                }
+                (void)loudest(0.2);
+                for (uint32_t r = 0; r < 4u; r++) {
+                    CHECK(tiles_audio_engine_track_voices((uint8_t)r) >= k_count[r], "%s: track %u plays %u of %u notes",
+                          set, r + 1u, tiles_audio_engine_track_voices((uint8_t)r), k_count[r]);
+                }
+                for (uint32_t r = 0; r < 4u; r++) {
+                    press(r, false);
+                }
+                (void)loudest(4.0);
             }
             CHECK(tiles_audio_engine_shed_count() == shed, "%s: notes shed", set);
             printf("  page %u set %u: %-36s %6.1f %6.1f %6.1f %6.1f dB, %d wavetables\n", p + 1u, c + 1u, set, db[0],
