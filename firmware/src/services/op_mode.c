@@ -3921,8 +3921,8 @@ void tiles_op_mode_scan(void) {
         return;
     }
 
+    tiles_sound_menu_scan(now_ms); /* a set's sounds go on loading after it closes */
     if (tiles_sound_menu_is_open()) {
-        tiles_sound_menu_scan(now_ms);
         return;
     }
 

@@ -10901,3 +10901,15 @@ The first try took the six keys too and sent the desk on channel 16 through
 the usual path, which puts channels 10-16 on the parts port: Show Control
 listens on the main port and heard nothing. The desk now writes to the main
 port only, and the keys stay TILES' own (owner: no key takeover).
+
+## 2026-12-14: shift + a pad loads a set
+
+The owner asked for one move to load a whole column of the sound menu onto
+the four tracks (shift + any pad in it, a row a track). The first test of
+every set loaded over every other (test_sets.c, the menu's own retry)
+found the engine could wait for ever: a track waiting for its new
+wavetable counted on a slot that another track then claimed by switching
+to a bank already in RAM, and its own old sound held the only slot left.
+`tiles_audio_engine_service()` now switches such a track at once, silent
+until its bank is built, as `place_loaded()` does when only the old bank
+can make room. The same could happen picking sounds one by one quickly.

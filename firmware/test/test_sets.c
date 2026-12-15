@@ -3,7 +3,9 @@
  * song would: a bass note, a four-note chord, a lead note and a three-note
  * chord held at once. Its wavetables (layers' too) fit the slots, every
  * note sounds, none is shed, and no role is buried: each sound alone is
- * within reach of the others' loudness. */
+ * within reach of the others' loudness. Then every set is loaded over every
+ * other as shift + a pad does (sound_menu.c): track by track, a track whose
+ * wavetable has no room yet trying again as the others switch. */
 #include "audio_engine.h"
 #include "midi_channels.h"
 #include "factory_slots.h"
@@ -80,6 +82,38 @@ static double loudest(double seconds) {
     return 10.0 * log10(best / (20.0 * 960.0) + 1e-12);
 }
 
+/* The sound menu's way, with core 1's switch done here: passes until every
+ * track plays the set (-1: some never did). */
+static int load_like_menu(uint32_t p, uint32_t c) {
+    static int32_t out[2u * 48u];
+    bool left[4] = {true, true, true, true};
+    for (int pass = 1; pass <= 50; pass++) {
+        bool any = false;
+        for (uint8_t t = 0; t < 4u; t++) {
+            if (!left[t]) {
+                continue;
+            }
+            tiles_sound_load_t r = tiles_audio_engine_sound_load(t, slot_at(p, t, c));
+            if (r == TILES_SOUND_READY) {
+                tiles_audio_engine_sound_use(t);
+            }
+            left[t] = r == TILES_SOUND_REFUSED || r == TILES_SOUND_FULL;
+        }
+        uint8_t due = tiles_audio_engine_service(2000u);
+        for (uint8_t t = 0; t < 4u; t++) {
+            if ((due >> t) & 1u) {
+                tiles_audio_engine_sound_use(t);
+            }
+            any |= left[t] || tiles_audio_engine_patch(t) != slot_at(p, t, c);
+        }
+        tiles_audio_engine_render(out, 48u);
+        if (!any) {
+            return pass;
+        }
+    }
+    return -1;
+}
+
 int main(void) {
     static tiles_sound_t s;
     tiles_presets_init(NULL);
@@ -128,6 +162,24 @@ int main(void) {
                    db[1], db[2], db[3], __builtin_popcount(banks));
         }
     }
+    int most = 0;
+    for (uint32_t from = 0; from < PAGES * SETS; from++) {
+        tiles_audio_engine_init(48u, 230u, NULL);
+        CHECK(load_like_menu(from / SETS, from % SETS) > 0, "set %u didn't load", from + 1u);
+        for (uint32_t to = 0; to < PAGES * SETS; to++) {
+            if (to == from) {
+                continue;
+            }
+            int n = load_like_menu(to / SETS, to % SETS), back = load_like_menu(from / SETS, from % SETS);
+            CHECK(n > 0, "page %u set %u over page %u set %u: a track never took its sound", to / SETS + 1u,
+                  to % SETS + 1u, from / SETS + 1u, from % SETS + 1u);
+            CHECK(back > 0, "page %u set %u back over page %u set %u: a track never took its sound",
+                  from / SETS + 1u, from % SETS + 1u, to / SETS + 1u, to % SETS + 1u);
+            most = n > most ? n : most;
+            most = back > most ? back : most;
+        }
+    }
+    printf("  any set over any other: at most %d passes\n", most);
     if (s_failures != 0) {
         printf("test_sets: %d failure(s)\n", s_failures);
         return 1;

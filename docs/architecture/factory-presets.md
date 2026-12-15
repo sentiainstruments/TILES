@@ -30,7 +30,8 @@ organize. 96 sounds became 64, and the grid means something:
 - **A row is a role, the same on every page,** top to bottom: bass, chords,
   lead, air.
 - **A column is a set:** its four sounds are made to play together, one a
-  track. The first set is the tracks' sounds at power-up.
+  track. The first set is the tracks' sounds at power-up; shift + a pad in
+  the sound menu loads a whole set, a row a track.
 - **Four sets a page; the last two columns are empty,** the player's own.
 
 | Page | Row | Set 1 | Set 2 | Set 3 | Set 4 |
@@ -59,7 +60,8 @@ lightened, their sounds otherwise as they were: next, one page at a time.
 fit the slots (three besides classic); a bass note, a four-note chord, a
 lead note and a three-note chord held together all sound; each role sits at
 its loudness (K-weighted: bass -19, chords -20, lead -21, air -21.5 dB,
-within 2).
+within 2); and loaded over any other set as shift + a pad does, every
+track takes its sound.
 
 **What was cut** (37, near-duplicates by measurement or a role already
 filled; the last table with them is commit ae13610): lead, super, sync (one

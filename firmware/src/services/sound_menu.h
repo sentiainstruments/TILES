@@ -8,7 +8,8 @@
  * "-"/"+" step through the pages holding any (the top row shows the
  * page's number for a moment), circle + "-"/"+" through the tracks (in
  * the effects menu "-"/"+" alone do); a track's own page comes up with
- * it. While one is open it owns the pads and "-"/"+". */
+ * it; shift + a pad loads its column onto the four tracks, a row a track.
+ * While one is open it owns the pads and "-"/"+". */
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -23,5 +24,6 @@ void tiles_sound_menu_set_track(uint8_t track);
 /* The menu's colour: the sound page's first row, or the effects' first. */
 void tiles_sound_menu_rgb(bool effects, float rgb[3]);
 
-/* Every op_mode scan while open: input, then the pads, keys and underglow. */
+/* Every op_mode scan: a set's sounds still loading; while open, input,
+ * then the pads, keys and underglow. */
 void tiles_sound_menu_scan(uint32_t now_ms);

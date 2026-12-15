@@ -263,7 +263,12 @@ transport here.
   its own sound; an empty one stays dark. The track's sound bright, the
   rest dim; a press past half travel picks and plays a short preview on
   the track (a sound whose wavetable is being built previews once it
-  plays, ~0.2 s). A new sound brings its own effect amounts.
+  plays, ~0.2 s). A new sound brings its own effect amounts. **Shift + a
+  pad** (owner, 2026-12-14) loads its whole column, a set, onto the four
+  tracks, a row a track (bass on track 1 ... air on 4), and previews the
+  four together; an empty pad leaves its track's sound. A set's sounds
+  wait for one another's wavetables (up to 3 s) and go on loading if the
+  menu closes.
 - **Effects:** a column each: reverb, delay, chorus, drive, crush, pump.
   Bottom row off, then a third, two thirds, full at the top, lit as a
   meter; a press sets that level, pressing deeper adds up to a third more.

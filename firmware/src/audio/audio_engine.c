@@ -468,7 +468,15 @@ TILES_AUDIO_COLD uint8_t tiles_audio_engine_service(uint32_t budget_us) {
     }
     uint8_t ready = 0;
     for (uint32_t t = 0; t < TILES_AUDIO_TRACKS; t++) {
-        if (s_sound_waiting[t] && all_resident(bank_bit(&s_sound[t][s_sound_next[t]].patch))) {
+        if (!s_sound_waiting[t]) {
+            continue;
+        }
+        uint32_t banks = bank_bit(&s_sound[t][s_sound_next[t]].patch), rest = wanted((int32_t)t) | banks;
+        /* Another track took the room it waited for: its own old bank is the
+         * only room left, so it switches now, silent until built. */
+        bool stuck = others(rest) < TILES_AUDIO_WT_SLOTS &&
+                     others(rest | bank_bit(s_track_sound[t])) >= TILES_AUDIO_WT_SLOTS;
+        if (all_resident(banks) || stuck) {
             s_sound_waiting[t] = false;
             __atomic_store_n(&s_sound_pending[t], true, __ATOMIC_RELEASE);
             ready |= (uint8_t)(1u << t);

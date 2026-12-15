@@ -3,6 +3,7 @@
 #include "audio_engine.h"
 #include "board_layout.h"
 #include "buttons.h"
+#include "controls.h"
 #include "hall.h"
 #include "haptics.h"
 #include "lighting.h"
@@ -21,6 +22,9 @@
 #define PREVIEW_MS 600u
 /* A sound whose wavetable is being built previews once it plays (~0.3 s). */
 #define PREVIEW_WAIT_MS 2000u
+/* A set's sounds wait for one another's wavetables (one is freed as another
+ * switches): given up after this. */
+#define SET_WAIT_MS 3000u
 #define FX_SEND_MS 20u
 /* A sound that isn't the track's, a level an effect hasn't reached: first
  * guesses. */
@@ -80,16 +84,28 @@ static uint32_t s_fx_sent_ms[COLS];
 static bool s_prev_touched[ROWS * COLS];
 static bool s_picked[ROWS * COLS]; /* this touch has picked already */
 static bool s_minus_was, s_plus_was;
-static uint8_t s_preview_note;
-static bool s_preview_on, s_preview_wait;
+/* Previews, a bit a track: the picked sound's, or a set's four at once. */
+static uint8_t s_preview_note[4], s_preview_slot[4];
+static uint8_t s_preview_on, s_preview_wait;
 static uint32_t s_preview_until;
+static int16_t s_set_slot[4] = {-1, -1, -1, -1}; /* a set's sound still to load on each track */
+static uint32_t s_set_until;
 
 static void preview_off(void) {
-    s_preview_wait = false;
-    if (s_preview_on) {
-        tiles_usb_audio_midi((uint8_t)(0x80u | k_track_channel[s_track]), s_preview_note, 0u);
-        s_preview_on = false;
+    s_preview_wait = 0u;
+    for (uint8_t t = 0; t < 4u; t++) {
+        if ((s_preview_on >> t) & 1u) {
+            tiles_usb_audio_midi((uint8_t)(0x80u | k_track_channel[t]), s_preview_note[t], 0u);
+        }
     }
+    s_preview_on = 0u;
+}
+
+/* Track t previews slot's note once it plays it. */
+static void preview_when_ready(uint8_t t, uint8_t slot) {
+    s_preview_note[t] = k_preview[(slot / (ROWS * COLS)) % PAGES][(slot % (ROWS * COLS)) / COLS];
+    s_preview_slot[t] = slot;
+    s_preview_wait |= (uint8_t)(1u << t);
 }
 
 /* The page's sounds, by the menu's order (menu_order.h). */
@@ -190,15 +206,48 @@ static void pick_sound(uint32_t row, uint32_t col, uint32_t now_ms) {
         return;
     }
     preview_off();
+    s_set_slot[s_track] = -1; /* a set still loading leaves this track be */
     if ((uint8_t)p != s_patch) {
         if (!tiles_usb_audio_set_patch(s_track, (uint8_t)p)) {
             return; /* no room for its wavetable: the track keeps its sound */
         }
         s_patch = (uint8_t)p;
     }
-    s_preview_note = k_preview[((uint8_t)p / (ROWS * COLS)) % PAGES][((uint8_t)p % (ROWS * COLS)) / COLS];
-    s_preview_wait = true;
+    preview_when_ready(s_track, (uint8_t)p);
     s_preview_until = now_ms + PREVIEW_WAIT_MS;
+}
+
+/* Shift + a pad: the column's sounds on the four tracks, a row a track,
+ * previewed together. */
+static void pick_set(uint32_t col, uint32_t now_ms) {
+    preview_off();
+    for (uint32_t row = 0; row < ROWS; row++) {
+        s_set_slot[row] = s_patch_at[row][col];
+    }
+    s_set_until = now_ms + SET_WAIT_MS;
+    s_preview_until = now_ms + SET_WAIT_MS + PREVIEW_WAIT_MS;
+}
+
+/* Each scan, open or not: a track takes its sound once there's room. */
+static void load_set(uint32_t now_ms) {
+    bool late = (int32_t)(now_ms - s_set_until) >= 0;
+    for (uint8_t t = 0; t < 4u; t++) {
+        if (s_set_slot[t] < 0) {
+            continue;
+        }
+        uint8_t slot = (uint8_t)s_set_slot[t];
+        if (tiles_usb_audio_set_patch(t, slot)) {
+            s_set_slot[t] = -1;
+            if (s_open) {
+                preview_when_ready(t, slot);
+                if (t == s_track) {
+                    s_patch = slot;
+                }
+            }
+        } else if (late) {
+            s_set_slot[t] = -1;
+        }
+    }
 }
 
 /* Row 1 (top) is full, row 4 off; pressing deeper adds up to a third more. */
@@ -255,18 +304,36 @@ static void handle_input(uint32_t now_ms) {
                 set_effect(row, col, depth, now_ms);
             } else if (!s_picked[i]) {
                 s_picked[i] = true;
-                pick_sound(row, col, now_ms);
+                if (tiles_controls_shift()) {
+                    tiles_controls_shift_used();
+                    pick_set(col, now_ms);
+                } else {
+                    pick_sound(row, col, now_ms);
+                }
             }
         }
     }
-    if (s_preview_wait) {
-        if (tiles_audio_engine_patch(s_track) == s_patch) {
-            s_preview_wait = false;
-            tiles_usb_audio_midi((uint8_t)(0x90u | k_track_channel[s_track]), s_preview_note, 100u);
-            s_preview_on = true;
+    /* A preview waits for every waiting track's sound, then they sound together. */
+    bool set_loading = false;
+    for (uint8_t t = 0; t < 4u; t++) {
+        set_loading |= s_set_slot[t] >= 0;
+    }
+    if (s_preview_wait && !set_loading) {
+        bool ready = true;
+        for (uint8_t t = 0; t < 4u; t++) {
+            ready = ready && (((s_preview_wait >> t) & 1u) == 0u || tiles_audio_engine_patch(t) == s_preview_slot[t]);
+        }
+        if (ready) {
+            for (uint8_t t = 0; t < 4u; t++) {
+                if ((s_preview_wait >> t) & 1u) {
+                    tiles_usb_audio_midi((uint8_t)(0x90u | k_track_channel[t]), s_preview_note[t], 100u);
+                }
+            }
+            s_preview_on = s_preview_wait;
+            s_preview_wait = 0u;
             s_preview_until = now_ms + PREVIEW_MS;
         } else if ((int32_t)(now_ms - s_preview_until) >= 0) {
-            s_preview_wait = false;
+            s_preview_wait = 0u;
         }
     }
     if (s_preview_on && (int32_t)(now_ms - s_preview_until) >= 0) {
@@ -323,6 +390,7 @@ static void render(void) {
 }
 
 void tiles_sound_menu_scan(uint32_t now_ms) {
+    load_set(now_ms);
     if (!s_open) {
         return;
     }
