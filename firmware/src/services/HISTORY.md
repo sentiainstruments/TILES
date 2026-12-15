@@ -10927,3 +10927,12 @@ one-copy note with a layer: thinning only dropped layers from wide notes,
 so the whole note went. Now a one-copy note drops its layer instead.
 Bubbly set 1 struck bass first, 50 ms a track, still sounds 8 voices of
 its 9 notes and 4 layers (back to back: all 11); left for the owner.
+
+The Bubbly gap wasn't silk's weight (two copies, owner's pick, changed
+nothing): after a hard lean the engine had learned silk's cost at 1,027
+cycles a note (~250 real), from breath layers outliving their notes (a
+layer counts a fifth of a voice), and kept it until silk played again. A
+note start now puts every track with none of its notes sounding back on
+its estimate (in flash: the per-block code is in RAM, ~48 bytes left).
+Bubbly set 1 struck together: all notes both ways; leaned all at once, one
+voice shed (13 voices with the layers, ~80 % load).

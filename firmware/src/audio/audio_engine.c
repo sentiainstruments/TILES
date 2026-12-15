@@ -168,6 +168,8 @@ static float s_fx_held; /* the effects' cost at its recent most */
  * would meet them waking. */
 #define FX_HELD_FALL (200.0f / (float)TILES_AUDIO_RATE_HZ)
 static float s_cost[TILES_AUDIO_TRACKS];
+/* patch_cost(): what a silent track goes back to. */
+static float s_cost_est[TILES_AUDIO_TRACKS];
 static float s_layer_share[TILES_AUDIO_TRACKS]; /* a layer voice's cost against the track's own (0: no layer) */
 static float s_space[TILES_AUDIO_TRACKS];       /* the track's pressure on its sends, smoothed */
 static uint32_t s_over_blocks;
@@ -614,7 +616,7 @@ TILES_AUDIO_COLD void tiles_audio_engine_init(uint8_t bend_range_semitones, uint
         s_sound_pending[t] = false;
         s_track_patch[t] = slot;
         s_track_sound[t] = &s_sound[t][0].patch;
-        s_cost[t] = patch_cost(s_track_sound[t]);
+        s_cost[t] = s_cost_est[t] = patch_cost(s_track_sound[t]);
         s_layer_share[t] = layer_share(s_track_sound[t]);
         s_space[t] = 0.0f;
         s_track_fx[t] = s_track_sound[t]->fx;
@@ -647,7 +649,7 @@ TILES_AUDIO_COLD void tiles_audio_engine_init(uint8_t bend_range_semitones, uint
 
 TILES_AUDIO_COLD void tiles_audio_engine_set_track_cost(uint8_t track, uint32_t cycles) {
     if (track < TILES_AUDIO_TRACKS) {
-        s_cost[track] = (float)cycles;
+        s_cost[track] = s_cost_est[track] = (float)cycles;
     }
 }
 
@@ -678,7 +680,7 @@ TILES_AUDIO_COLD static void assign_sound(uint8_t track, const synth_patch_t *p,
     s_track_sound[track] = p;
     s_macro[track] = 0.0f;
     s_mono_count[track] = 0u;
-    s_cost[track] = patch_cost(p);
+    s_cost[track] = s_cost_est[track] = patch_cost(p);
     s_layer_share[track] = layer_share(p);
     s_space[track] = 0.0f;
     s_track_fx[track] = p->fx;
@@ -1183,8 +1185,19 @@ static float room_for(uint32_t copies) {
 static voice_t *voice_for_note_on(uint8_t channel, uint8_t note, uint8_t track, bool lane, uint8_t *copies) {
     *copies = 0u;
     voice_t *free_voice = NULL;
-    uint32_t on_track = 0;
+    uint32_t on_track = 0, sounding = 0;
     float load = 0.0f;
+    for (uint32_t i = 0; i < TILES_AUDIO_VOICES; i++) {
+        sounding |= s_voice[i].state != VOICE_OFF && !s_voice[i].layer ? 1u << s_voice[i].track : 0u;
+    }
+    /* A track none of whose notes sound starts again from its estimate: the
+     * cost learned while leaned on, or from a layer outliving its note (a
+     * fraction of a voice), is several times a fresh strike's. */
+    for (uint32_t t = 0; t < TILES_AUDIO_TRACKS; t++) {
+        if (((sounding >> t) & 1u) == 0u) {
+            s_cost[t] = s_cost_est[t];
+        }
+    }
     for (uint32_t i = 0; i < TILES_AUDIO_VOICES; i++) {
         voice_t *v = &s_voice[i];
         if (v->state == VOICE_OFF) {
