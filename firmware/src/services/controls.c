@@ -23,6 +23,8 @@
 
 static tiles_quadrature_t s_enc_q, s_wheel_q;
 static float s_knob_smooth;
+static int32_t s_enc_total, s_wheel_total;
+static bool s_enc_ok, s_wheel_ok;
 #endif
 
 /* A second click on the push within this is the metronome (a guess, to
@@ -59,8 +61,8 @@ static void push_edge(bool was_held, bool down) {
 
 void tiles_controls_init(void) {
 #if TILES_BOARD_FIRST_EDITION
-    (void)tiles_quadrature_init(&s_enc_q, TILES_GPIO_SHIFT_A, QUARTERS_A_DETENT, ENC_SIGN);
-    (void)tiles_quadrature_init(&s_wheel_q, TILES_GPIO_SCROLL_A, QUARTERS_A_DETENT, WHEEL_SIGN);
+    s_enc_ok = tiles_quadrature_init(&s_enc_q, TILES_GPIO_SHIFT_A, QUARTERS_A_DETENT, ENC_SIGN);
+    s_wheel_ok = tiles_quadrature_init(&s_wheel_q, TILES_GPIO_SCROLL_A, QUARTERS_A_DETENT, WHEEL_SIGN);
     adc_gpio_init(TILES_GPIO_VOLUME_ADC);
     adc_select_input(TILES_VOLUME_ADC_CHANNEL);
     s_knob_smooth = (float)adc_read() / 4095.0f;
@@ -72,10 +74,12 @@ void tiles_controls_poll(void) {
 #if TILES_BOARD_FIRST_EDITION
     int16_t e = tiles_quadrature_take(&s_enc_q);
     if (e != 0) {
+        s_enc_total += e;
         tiles_controls_turn(TILES_CONTROL_ENC, e);
     }
     int16_t w = tiles_quadrature_take(&s_wheel_q);
     if (w != 0) {
+        s_wheel_total += w;
         tiles_controls_turn(TILES_CONTROL_WHEEL, w);
     }
     adc_select_input(TILES_VOLUME_ADC_CHANNEL);
@@ -166,4 +170,16 @@ bool tiles_controls_take_metronome(void) {
 
 float tiles_controls_volume(void) {
     return s_volume;
+}
+
+void tiles_controls_raw(int32_t *enc, int32_t *wheel, bool *enc_ok, bool *wheel_ok) {
+#if TILES_BOARD_FIRST_EDITION
+    *enc = s_enc_total;
+    *wheel = s_wheel_total;
+    *enc_ok = s_enc_ok;
+    *wheel_ok = s_wheel_ok;
+#else
+    *enc = *wheel = 0;
+    *enc_ok = *wheel_ok = false;
+#endif
 }

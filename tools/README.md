@@ -5,7 +5,8 @@ Host-side helper scripts: `flash.sh` (flash a running board),
 studio), `controls/` (the First Edition's wheel, encoder and volume knob,
 played from a page until that board exists, and TILES's USB audio heard
 there), `sound_clips/` (the factory sounds rendered as audio files by
-TILES's own engine), `current_test.py` (guided current measurement) and
+TILES's own engine), `current_test.py` (guided current measurement),
+`bringup.py` (a First Edition board's first test) and
 `bootloader_watchdog.sh`. Planned: codegen from `shared/board-map/` and
 `shared/protocol/` into the firmware's C headers and the companion app's
 TypeScript types, and manufacturing scripts once they're needed.
@@ -72,6 +73,27 @@ It's `picotool load -f` with the board's USB ID spelled out (`--vid/--pid`).
 Without the ID, picotool only recognizes boards using Raspberry Pi's stock
 product IDs, which is why a plain `picotool load -f` never found board 2. See
 the script's header and `firmware/AGENTS.md`'s "Flash" section.
+
+## bringup.py
+
+A First Edition board's first test, pads not connected
+(`docs/hardware/first-edition.md`, section 9). Build and flash the First
+Edition firmware (`cmake -S firmware -B firmware/build-fe
+-DTILES_BOARD=first_edition -DTILES_UNIT=5`; a blank Pico 2 comes up in
+BOOTSEL and `tools/flash.sh firmware/build-fe/src/sentia_tiles_firmware.uf2`
+loads it), then:
+
+```
+~/.venvs/tiles-tools/bin/python tools/bringup.py           # every step
+~/.venvs/tiles-tools/bin/python tools/bringup.py --check   # chips and sensors only
+```
+
+It asks the firmware which chips answer (`PROBE`: the three Hall muxes, both
+touch chips, the LED select, both haptic drivers, the key expander, the 24
+Hall sensors), then walks through the Hall sensors (press each switch or hold
+a magnet), the keys, the encoder and wheel (count and direction), the volume
+knob's range, the jack sense, the lights, a tone on the stereo out and the
+12 V switch-over. A pass/fail report goes to `dist/bringup/`.
 
 ## tiles_control.py
 

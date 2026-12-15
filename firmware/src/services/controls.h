@@ -48,3 +48,6 @@ bool tiles_controls_take_metronome(void);
 
 /* The volume knob, 0-1 (1 until a knob is read or set). */
 float tiles_controls_volume(void);
+/* Bring-up (PROBE): the encoder's and the wheel's detents since boot and
+ * whether each got its PIO; zeros and false on Rev A0. */
+void tiles_controls_raw(int32_t *enc, int32_t *wheel, bool *enc_ok, bool *wheel_ok);

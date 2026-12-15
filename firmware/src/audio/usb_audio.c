@@ -502,6 +502,14 @@ uint32_t tiles_usb_audio_out_underruns(void) {
     return tiles_i2s_out_underruns();
 }
 
+bool tiles_usb_audio_out_running(void) {
+#if TILES_BOARD_FIRST_EDITION
+    return s_i2s_ok;
+#else
+    return false;
+#endif
+}
+
 tiles_usb_audio_info_t tiles_usb_audio_get_info(void) {
     tiles_usb_audio_info_t info = {
         .streaming = s_streaming,
