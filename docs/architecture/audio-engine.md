@@ -43,10 +43,10 @@ Everything ends in `master.c`: glue compression (2:1, 6 dB soft knee,
 high-pass keeps the kick from pumping the mix), +2 dB of makeup, a
 gentle cubic saturation for colour (~0.3 % on a loud single sound, 1-3 %
 on a full mix's peaks; no anti-aliasing average: that would take 2 dB at
-10 kHz off the whole mix) and a 1 ms look-ahead limiter at -1 dBFS, the
+10 kHz off the whole mix) and a 0.5 ms look-ahead limiter at -1 dBFS, the
 usual true-peak margin: the output never passes it, and a plain clamp
 behind it never engages. It replaced a soft clip that coloured
-everything above -20 dBFS (~1 % at -6). Everything is 1 ms later.
+everything above -20 dBFS (~1 % at -6). Everything is 0.5 ms later.
 
 The levels follow the usual practice for an instrument's output: the
 dynamics stay open and a limiter is a safety net, not the sound

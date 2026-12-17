@@ -15,7 +15,12 @@
 #include "hardware/pio.h"
 #include "pico/time.h"
 
-#define UNMUTE_AFTER_US 20000u /* zeros on steady clocks before the DAC and amp come on */
+/* The DAC and amp come on with a sound and wait this long on zeros before
+ * it plays (the amp starts in 0.4 ms, the DAC's soft unmute takes ~104
+ * samples), then go off after a second of exact zeros, every effect's tail
+ * done: off, the supply's LED and motor noise doesn't reach the jack. */
+#define WAKE_US 3000u
+#define IDLE_HALVES (48000u / TILES_I2S_OUT_HALF_FRAMES)
 #define BCK_HZ (64u * 48000u)
 #define PIO_CYCLES_A_BIT 15u
 #define HALF_WORDS (2u * TILES_I2S_OUT_HALF_FRAMES)
@@ -28,11 +33,15 @@ static int s_dma[2] = {-1, -1};
 static int s_playing = -1; /* the channel last seen busy */
 static bool s_due[2];      /* its half played, not filled again yet */
 static uint32_t s_underruns;
-static uint32_t s_started_us;
-static bool s_unmuted;
-static float s_gain; /* the gain the last half ended on */
+static bool s_on;          /* XSMT high: DAC and amp on */
+static uint32_t s_woke_us;
+static uint32_t s_quiet;   /* halves of exact zeros in a row */
+static float s_gain;       /* the gain the last half ended on */
+static volatile bool s_forced; /* TEST AMP ON: on in silence too (noise tests) */
 
 bool tiles_i2s_out_start(void) {
+    gpio_init(TILES_GPIO_DAC_XSMT); /* low: DAC muted, amp off */
+    gpio_set_dir(TILES_GPIO_DAC_XSMT, GPIO_OUT);
     uint offset;
     if (!pio_claim_free_sm_and_add_program_for_gpio_range(&tiles_i2s_program, &s_pio, &s_sm, &offset,
                                                           TILES_GPIO_I2S_DIN,
@@ -73,8 +82,8 @@ bool tiles_i2s_out_start(void) {
     }
     s_playing = -1;
     s_due[0] = s_due[1] = false;
-    s_started_us = time_us_32();
-    s_unmuted = false;
+    s_on = false;
+    s_quiet = 0u;
     s_gain = 0.0f;
     dma_channel_start((uint)s_dma[0]);
     pio_sm_set_enabled(s_pio, s_sm, true);
@@ -109,22 +118,49 @@ uint32_t tiles_i2s_out_underruns(void) {
     return s_underruns;
 }
 
+void tiles_i2s_out_force_on(bool on) {
+    s_forced = on;
+}
+
+bool tiles_i2s_out_hold(bool wake, bool sounding) {
+    wake |= s_forced;
+    sounding |= s_forced;
+    if (!s_on) {
+        if (!wake && s_quiet != 0u) {
+            return false;
+        }
+        gpio_put(TILES_GPIO_DAC_XSMT, true);
+        s_on = true;
+        s_woke_us = time_us_32();
+        return true;
+    }
+    if (time_us_32() - s_woke_us < WAKE_US) {
+        return true;
+    }
+    if (!sounding && s_quiet >= IDLE_HALVES) {
+        gpio_put(TILES_GPIO_DAC_XSMT, false);
+        s_on = false;
+    }
+    return false;
+}
+
 void TILES_AUDIO_HOT(tiles_i2s_out_done)(int32_t *half, float gain) {
     if (s_dma[0] < 0 || half == NULL) {
         return;
     }
-    if (!s_unmuted && time_us_32() - s_started_us >= UNMUTE_AFTER_US) {
-        gpio_put(TILES_GPIO_DAC_XSMT, true);
-        s_unmuted = true;
-    }
-    float to = s_unmuted ? gain : 0.0f;
+    float to = gain;
     float g = s_gain, step = (to - g) * (1.0f / (float)TILES_I2S_OUT_HALF_FRAMES);
+    int32_t any = 0;
     for (uint32_t i = 0; i < TILES_I2S_OUT_HALF_FRAMES; i++) {
+        any |= half[2u * i] | half[2u * i + 1u];
         g += step;
-        half[2u * i] = (int32_t)((float)half[2u * i] * g);
-        half[2u * i + 1u] = (int32_t)((float)half[2u * i + 1u] * g);
+        /* Bit 8 (1 LSB of 24, -138 dB) set: never all zeros, so the DAC
+         * doesn't mute itself (a click; PCM5102A can't turn that off). */
+        half[2u * i] = (int32_t)((float)half[2u * i] * g) | 0x100;
+        half[2u * i + 1u] = (int32_t)((float)half[2u * i + 1u] * g) | 0x100;
     }
     s_gain = to;
+    s_quiet = any != 0 ? 0u : s_quiet + 1u;
     int h = half == s_half[0] ? 0 : 1;
     /* Back to the half's start for when the other channel chains to it. */
     dma_channel_set_read_addr((uint)s_dma[h], s_half[h], false);
@@ -141,6 +177,14 @@ int32_t *tiles_i2s_out_due(void) {
 }
 uint32_t tiles_i2s_out_underruns(void) {
     return 0u;
+}
+void tiles_i2s_out_force_on(bool on) {
+    (void)on;
+}
+bool tiles_i2s_out_hold(bool wake, bool sounding) {
+    (void)wake;
+    (void)sounding;
+    return false;
 }
 void tiles_i2s_out_done(int32_t *half, float gain) {
     (void)half;

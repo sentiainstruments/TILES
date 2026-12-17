@@ -11,7 +11,8 @@
 #define STRING_TOP_HZ 7000.0f /* a string's past its 8th: 18 dB under the bridge's roll-off above, where the pulse stands in */
 #define SILENT 1e-5f         /* the smoothed output a lifted bow's string ends at */
 #define RETUNE_SEMIS 0.01f   /* a pitch move that sets the modes again (a cent: vibrato retunes every few blocks) */
-#define OUT_NORM 0.2f        /* the bridge to full scale: a string at full pressure peaks near 0.5 (by render) */
+#define OUT_NORM 0.8f        /* the bridge to the other engines' level: a string at full pressure peaks near 2 (by render) */
+#define BODY_DC_R 0.99869f /* the bowed tracks' DC blocker: 10 Hz */
 #define PULSE_NORM 0.5f
 #define PULSE_HARMONIC 8.0f /* the pulse from this harmonic up (by the expression rule on the host) */
 #define BOW_SCALE 0.2f       /* the bow's top speed in the modes' units (first guess) */
@@ -595,6 +596,19 @@ void TILES_AUDIO_HOT(tiles_bowed_body_render)(tiles_bowed_body_t *body, const ti
     if (body->hz != b->body_hz || body->res != b->body_res || body->mix != b->body_mix || body->material != b->material ||
         body->low == 0u) {
         body_set(body, b);
+    }
+    /* The bow drags one way: its push, heard at the bridge, carries DC (a
+     * bar's up to 20 % of its level, a string's 5 %). A 10 Hz high-pass. */
+    for (uint32_t c = 0; c < 2u; c++) {
+        float *s = c == 0u ? l : r, x1 = body->dc_x[c], y1 = body->dc_y[c];
+        for (uint32_t i = 0; i < n; i++) {
+            float y = s[i] - x1 + BODY_DC_R * y1;
+            x1 = s[i];
+            y1 = y;
+            s[i] = y;
+        }
+        body->dc_x[c] = x1;
+        body->dc_y[c] = y1;
     }
     if (body->mix <= 0.0f) {
         return;

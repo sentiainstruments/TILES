@@ -14,7 +14,7 @@ Decided with Mats2000 on 2026-11-14.
 | Sound direction | The inspiration's world: Oklou's glossy trance arps and airy pads, late-90s/2000s trance and Eurodance supersaws, 90s breakbeat and rave (hoovers, Reese, acid, stabs), bass music (wobbles, growls). **Glossy by default, grit per patch**: clean and tightly tuned (arps and unison stay crisp), space from the effects; a patch adds drive, drift or crush. |
 | Code | **Our own code** after published techniques (below). Nothing copied from other projects, so nothing to ship with the firmware; sources are credited here only. |
 | First engine | Wavetable (built). |
-| Quality vs voices | **Balanced** at 150 MHz: filter coefficients at 6 kHz, linear table reads, ~12 voices + 5 drums + reverb and delay as the target. |
+| Quality vs voices | **Balanced** at 150 MHz: filter coefficients at 6 kHz, B-spline table reads (cubic for one copy, quadratic for unison), ~12 voices + 5 drums + reverb and delay as the target. |
 | Expression | Pressure opens the filter and sweeps the wavetable, with a little level; slide (CC74) moves the timbre; bend is pitch. |
 | Unison | Up to 3 copies a voice. |
 | Voice modes | Per patch: poly, mono, legato (glide only on overlapping notes, as on the classic acid box). |
@@ -105,13 +105,18 @@ their returns, the drums and the master's soft clip follow.
 | Pump | Ducks the tracks that ask (depth per sound) on every kick (drum slot 1), and on every beat of a running clock unless a kick just did; down in 1.5 ms, back along a smooth S over 0.7 beat. | 6 |
 
 How they were made cheap enough: 16-bit storage in the lines' own units
-(no scaling per access, SSAT on writes); the plate's lines in two
+(no scaling per access), as IEEE half floats (2026-12-16; one VCVTB each
+way): their rounding is a share of the sound, -66 dB, so it fades with a
+tail. 16-bit integers left a fixed floor that hissed at full volume on the
+First Edition's jack (-81 dBFS at x 8192, -87 at x 16384, their most
+without clipping); with half floats the hiss under a note measures -103
+dBFS on the board. Inputs are held to +-2 (x 1024 in the lines: subnormal
+below -144 dB, overflow past 64). The plate's lines in two
 power-of-two rings (4 K and 16 K at 24 kHz, Mutable Instruments' FxEngine approach)
 so a wrap is one AND, with every offset a constant; the delay's ramps as
 running sums (a per-sample division hid in one). The plate stays at its
 seven taps a side: they are what makes it wide and dense, and nearly all
-of its cost is its 42 memory accesses a sample. Its taps are summed as
-integers (exact, one conversion a side) and the compiler's early
+of its cost is its 42 memory accesses a sample. The compiler's early
 scheduling is off for it: that pass worked out ~30 ring addresses ahead
 and kept them on the stack (2026-11-29, 247 -> 206).
 
@@ -302,6 +307,25 @@ A single copy reads every copy, short ones too, with the cubic B-spline
 linear reads of the short copies come out at most 0.45 dB bright up
 top). Notes A4-C7 on every bank: the bright ones' worst off-harmonic
 energy -41..-58 dB -> -63..-77 dB (neuro -43 -> -67, glass -46 -> -67).
+
+Unison reads the short copies with the quadratic B-spline too
+(2026-12-17): their linear reads let images through at C5-C8, a saw's
+three copies (no detune, the worst case) -55 dB at C8, the hard bank's
+-43; now -78 and -70, and -67..-87 dB from C3 to C8 on every bank tried
+(single copies -68..-91). Cubic on every copy reached -79..-88 but cost
+the computer's render 24-46 % more for unison; the quadratic +7-10 %
+for two or three copies at C4, up to +21 % at C6, and seven copies none
+(one unison loop instead of two: 1.8 KB of RAM back). On the chip
+(TILES-FE-01, a four-note chord, cycles a voice-sample): high notes now
+cost what low ones always did (pluck C6 247 -> 297, wonk 386 -> 434; C3
+unchanged, 298 and 440), so the dearest case, which sets how many voices
+fit, is the same.
+
+A sounding note that moves to another copy (a bend, vibrato near a
+boundary, a pitch envelope's rise) crossfades from the one it left over
+16 samples (2026-12-17): the copies differ by a bright wave's top octave,
+measured up to 12 % of a saw's peak at the hop, a step heard as a pop.
+Only the hop's two control steps read both copies.
 
 ## Voices that differ a little (2026-11-28)
 
@@ -564,6 +588,13 @@ pressure, tilt and the macros (`synth_dsp.h`, "Expression"; held by
   lift) sets the tail: a slow lift x0.5, a medium one as the sound was
   made, a quick one x2; a bowed string's quick lift takes the bow off. A
   note-off with none (sequencers, tapes) is as made.
+- **Pressure after the strike** (2026-12-14, `synth_press_t`): for the
+  first 90 ms a sound hears none; then what the hand adds over where the
+  strike settled, scaled to what is left (at least a quarter of the range).
+  That place only follows down, so easing off and leaning in swells again.
+  It rises in 12 ms and falls in 45, and a note let go keeps what it had,
+  so a tail doesn't drop. A bow takes half of it from the whole pressure:
+  it needs weight from the first touch. The MIDI TILES sends is unchanged.
 - **Vibrato widens with pressure** (x1 untouched to x1.5 at full; at x0.7
   untouched the violin's centroid fell under the expression rule:
   vibrato through its body's sharp low peaks), and **gives way to the
@@ -571,6 +602,37 @@ pressure, tilt and the macros (`synth_dsp.h`, "Expression"; held by
   vibrato fades out, gone at ~2 semitones a second (~10 cents at 5 Hz).
 - **Tilt** bends the pitch; the forward/back slide (CC74) waits until bend
   is solid (`firmware/src/services/README.md`).
+
+## More jobs for pressure, and layers (2026-12-14)
+
+- **Jobs** (`synth_patch_t`; the record's last four bytes): the LFO's rate
+  (a synced one steps 1, 1.5, 2, 3, 4 times), a chop at LFO 2's rate, the
+  held note's level (bring back what died away, or wait for pressure), the
+  track's reverb and delay sends.
+- **A layer:** a second wavetable sound under every note of a poly one
+  (`patch.layer`, the record's byte 191): a preset slot's, or one of
+  TILES's own (`g_factory_layers`). Two voices that start, end and give way
+  together; its RAM is the space a wavetable sound leaves unused in
+  `tiles_sound_t`. It needs its wavetable in one of the four slots: when
+  they run out, layers give theirs up before any sound is refused.
+- **Cost** (unit 4, `synth bench`): silk 301, bubble 214, stutter 363, growl
+  425, a layer ~150-210 more. To fit four tracks at once: a voice quieter
+  than -90 dB makes no samples (a pluck that died away, a layer waiting for
+  pressure); pitch and cutoff are worked out again only past a tenth of a
+  cent; a note that doesn't fit plays with one copy and no layer before it
+  is refused. A four-note chord on silk and on stutter, growl, and bubble
+  over them: 76 % peak, no underrun, every note heard.
+
+## Room for every note (2026-12-14)
+
+Four tracks share the voices' budget. The estimates a sound starts from
+are fitted to SYNTH BENCH on unit 4 (12 cycles off on average; before, a
+third too low, so on the board sets lost up to four notes of nine that
+sounded on the computer). Wide voices stop early (over 3 copies at 70 % of
+the budget, 2-3 at 88 %), later notes play thinner, and a note never takes
+another track's last held sequencer note: a chord doesn't silence the
+bass. All sixteen factory sets on unit 4: 7 to 9 of nine notes (all nine on
+page 1), 64-85 % peak, no underrun.
 
 ## Bowed (built 2026-12-08)
 

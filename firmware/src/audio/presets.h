@@ -23,21 +23,28 @@
 #define TILES_PRESET_GROUPS (TILES_PRESET_SLOTS / TILES_PRESET_GROUP_SLOTS)
 #define TILES_PRESET_RECORD_BYTES 508u
 #define TILES_PRESET_NAME_MAX 10u
-/* The factory sounds' slots: all four pages, laid out as the sound menu
- * shows them (24 a page, a row a role). A record from the computer takes
- * a slot's place; clearing it brings the factory sound back. */
+/* The factory sounds' slots: four pages of 24 as the sound menu shows
+ * them, a role a row, a set a column (factory_presets.c); some are empty.
+ * A record from the computer takes a slot's place; clearing it brings the
+ * factory sound (or the empty slot) back. */
 #define TILES_PRESET_FACTORY_SLOTS 96u
 
 _Static_assert(TILES_PRESET_GROUP_SLOTS * TILES_PRESET_RECORD_BYTES <= TILES_KV_MAX_PAYLOAD,
                "a group's records fit one kv_store payload");
 
 /* A sound with everything it points at, so it can be copied whole: patch's
- * name, fm, grain and bowed point at the members here (tiles_sound_fix()). */
+ * name, fm, grain, bowed and under point at the members here
+ * (tiles_sound_fix()). */
 typedef struct {
     synth_patch_t patch;
-    tiles_grain_params_t grain;
-    tiles_fm_patch_t fm;
-    tiles_bowed_params_t bowed;
+    union {
+        struct {
+            tiles_grain_params_t grain;
+            tiles_fm_patch_t fm;
+            tiles_bowed_params_t bowed;
+        };
+        synth_patch_t under; /* a layered wavetable sound's second one (patch.under) */
+    };
     char name[TILES_PRESET_NAME_MAX + 1u];
 } tiles_sound_t;
 
@@ -51,6 +58,12 @@ void tiles_sound_from_patch(tiles_sound_t *s, const synth_patch_t *p);
  * tracks' sounds at power-up. */
 extern const synth_patch_t g_factory_presets[TILES_PRESET_FACTORY_SLOTS];
 extern const uint8_t g_factory_track_default[4];
+
+/* TILES's own layers, heard only under another sound: patch.layer
+ * TILES_PRESET_LAYER_FIRST and up. */
+#define TILES_PRESET_LAYER_FIRST (TILES_PRESET_SLOTS + 1u)
+#define TILES_PRESET_FACTORY_LAYERS 4u
+extern const synth_patch_t g_factory_layers[TILES_PRESET_FACTORY_LAYERS];
 
 /* Core 0 at boot: the groups' flash ops (ops NULL, or any group's NULL:
  * the factory sounds only). */

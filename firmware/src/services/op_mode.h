@@ -120,6 +120,10 @@ bool tiles_op_mode_get_phase_lock(void);
 void tiles_op_mode_set_menu_entry_enabled(tiles_op_mode_menu_entry_t entry, bool enabled);
 bool tiles_op_mode_get_menu_entry_enabled(tiles_op_mode_menu_entry_t entry);
 
+/* Show desk picked and showing (no menu over it): show_link.c then has the
+ * pads while Show Control's desk messages come. */
+bool tiles_op_mode_show_desk_selected(void);
+
 /* A square click outside the Feel menu. True if the mode took it (Bouncing
  * notes toggles Real gravity); false: it toggles pitch bend. */
 bool tiles_op_mode_handle_square_click(void);

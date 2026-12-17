@@ -6,7 +6,7 @@ import html
 import sys
 from pathlib import Path
 
-ROWS = ["Basses", "Plucks and leads", "Pads", "Bells"]
+ROWS = ["Bass", "Chords", "Lead", "Air"]
 
 
 def main(out):

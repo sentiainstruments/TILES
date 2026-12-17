@@ -40,6 +40,7 @@
 #define CLICK_WORD 0xFDu /* the metronome; bit 8: beat 1 */
 #define LEVEL_WORD 0xFEu /* a track's level: track 3 bits, level x 1000 in 16 */
 #define MACRO_WORD 0xF5u /* a track's Macro 2: track 3 bits, (value + 1) x 1000 in 16 */
+#define WAKE_WORD 0xF3u  /* a pad touched: the First Edition's amp comes on before its note */
 /* Wavetable building on core 0, per main-loop pass (~0.3 s a bank). */
 #define BUILD_BUDGET_US 400u
 /* Drum slot 1 is the kick: it keys the pump. */
@@ -171,6 +172,7 @@ static void core1_main(void) {
 #endif
     s_usb_up = true;
     int32_t block[2u * RENDER_FRAMES];
+    bool wake = false; /* a note, hit or click since the last half: the amp's cue */
     uint32_t window_start = time_us_32();
     uint32_t busy_us = 0;
     for (;;) {
@@ -205,6 +207,10 @@ static void core1_main(void) {
                 break;
             case CLICK_WORD:
                 tiles_audio_engine_click((word >> 8) & 1u);
+                wake = true;
+                break;
+            case WAKE_WORD:
+                wake = true;
                 break;
             case LEVEL_WORD:
                 tiles_audio_engine_set_level((uint8_t)((word >> 8) & 7u), (float)(word >> 16) * 0.001f);
@@ -214,11 +220,13 @@ static void core1_main(void) {
                 break;
             default:
                 tiles_audio_engine_midi((uint8_t)word, (uint8_t)(word >> 8), (uint8_t)(word >> 16));
+                wake |= (word & 0xF0u) == 0x90u && (word & 0x7F0000u) != 0u; /* a note on */
                 break;
             }
         }
         tiles_audio_engine_set_tempo(s_tempo_bpm);
         while (tiles_spsc_pop(&s_drum_ring, &word, 1u) == 1u) {
+            wake = true;
             if ((uint8_t)word == KICK_SLOT) {
                 tiles_fx_pump_kick();
             }
@@ -234,10 +242,17 @@ static void core1_main(void) {
          * host listens (its packets of 47-49 absorb the two clocks' drift). */
         int32_t *half = s_i2s_ok ? tiles_i2s_out_due() : NULL;
         if (half != NULL) {
+            /* While the amp wakes, the sound waits (zeros, not rendered). */
+            bool hold = tiles_i2s_out_hold(wake, s_voices != 0u);
+            wake = false;
             uint32_t t0 = time_us_32();
             for (uint32_t at = 0; at < TILES_I2S_OUT_HALF_FRAMES; at += RENDER_FRAMES) {
                 int32_t *b = &half[2u * at];
-                tiles_audio_engine_render(b, RENDER_FRAMES);
+                if (hold) {
+                    memset(b, 0, 2u * RENDER_FRAMES * sizeof(int32_t));
+                } else {
+                    tiles_audio_engine_render(b, RENDER_FRAMES);
+                }
                 if (streaming) {
                     if (tiles_spsc_space(&s_audio_ring) >= 2u * RENDER_FRAMES) {
                         (void)tiles_spsc_push(&s_audio_ring, (const uint32_t *)b, 2u * RENDER_FRAMES);
@@ -291,7 +306,7 @@ static void core1_main(void) {
         /* Not sleep_us(): its alarm is core 0's interrupt, its code in flash. */
         uint32_t wait = streaming ? 50u : s_usb_on_core1 ? 200u : 1000u;
 #if TILES_BOARD_FIRST_EDITION
-        wait = s_i2s_ok ? 50u : wait; /* a half lasts 1.33 ms: refilled well within it */
+        wait = s_i2s_ok ? 50u : wait; /* a half lasts 0.67 ms: refilled well within it */
 #endif
         while (time_us_32() - now < wait) {
             tight_loop_contents();
@@ -476,6 +491,13 @@ void tiles_usb_audio_follow_clock(bool running, uint32_t song_pulse) {
     }
 }
 
+TILES_AUDIO_COLD void tiles_usb_audio_wake(void) {
+    uint32_t word = WAKE_WORD;
+    if (s_started) {
+        (void)tiles_spsc_push(&s_midi_ring, &word, 1u);
+    }
+}
+
 bool tiles_usb_audio_started(void) {
     return s_started;
 }
@@ -493,13 +515,23 @@ void tiles_usb_audio_set_output_level(float knob) {
     knob = knob < 0.0f ? 0.0f : knob > 1.0f ? 1.0f : knob;
     float gain = knob * knob * knob; /* a log-like taper from a linear knob: half way is -18 dB */
 #if TILES_BOARD_FIRST_EDITION
-    gain *= 0.5f; /* -6 dB at the top until the headphone output is measured (first-edition.md) */
+    /* -3 dB at the top: the master's -1 dBFS peaks reach ~1.3 Vrms, near
+     * the PAM8908's ~1.4 Vrms into 32 ohm (datasheet; unmeasured here). */
+    gain *= 0.7079f;
 #endif
     s_out_gain = gain;
 }
 
 uint32_t tiles_usb_audio_out_underruns(void) {
     return tiles_i2s_out_underruns();
+}
+
+bool tiles_usb_audio_out_running(void) {
+#if TILES_BOARD_FIRST_EDITION
+    return s_i2s_ok;
+#else
+    return false;
+#endif
 }
 
 tiles_usb_audio_info_t tiles_usb_audio_get_info(void) {

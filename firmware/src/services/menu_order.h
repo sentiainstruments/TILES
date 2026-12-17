@@ -31,6 +31,7 @@ typedef enum {
     TILES_MENU_ITEM_SAND,
     TILES_MENU_ITEM_RIPPLES,
     TILES_MENU_ITEM_ORBITS,
+    TILES_MENU_ITEM_SHOW, /* Show desk (show_link.c): always on, controller mode */
     TILES_MENU_ITEM_COUNT
 } tiles_menu_item_t;
 

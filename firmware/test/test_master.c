@@ -1,5 +1,5 @@
 /* The master (audio/master.c): clean below the threshold, the ceiling
- * never passed, the detector deaf to the lowest bass, 1 ms late. */
+ * never passed, the detector deaf to the lowest bass, 0.5 ms late. */
 #include "master.h"
 
 #include <math.h>

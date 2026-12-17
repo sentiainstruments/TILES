@@ -16,6 +16,7 @@
 #include "drum_seq.h"
 #include "expression.h"
 #include "hall.h"
+#include "i2c_bus.h"
 #include "haptics.h"
 #include "lighting.h"
 #include "menu_order.h"
@@ -39,12 +40,14 @@
 #include "presets.h"
 #include "kv_store.h"
 #include "flash_staging.h"
+#include "i2s_out.h"
 #include "usb_audio.h"
 #include "usb_device.h"
 #include "tune.h"
 
 #include "tusb.h"
 
+#include "hardware/gpio.h"
 #include "hardware/structs/m33.h"
 #include "hardware/sync.h"
 #include "hardware/watchdog.h"
@@ -1425,6 +1428,82 @@ static void handle_line(char *line) {
         }
         return;
     }
+    /* Bring-up (tools/bringup.py): which chips answer, every Hall sensor,
+     * and the controls as read. */
+    if (strcmp(cmd, "PROBE") == 0) {
+        static const struct {
+            const char *name;
+            uint8_t bus, addr;
+        } k_dev[] = {
+            {"hall_mux1", 0u, TILES_I2C0_ADDR_HALL_MUX1},  {"hall_mux2", 0u, TILES_I2C0_ADDR_HALL_MUX2},
+            {"hall_mux3", 0u, TILES_I2C0_ADDR_HALL_MUX3},  {"touch1", 0u, TILES_I2C0_ADDR_TOUCH1},
+            {"touch2", 0u, TILES_I2C0_ADDR_TOUCH2},        {"led_select", 1u, TILES_I2C1_ADDR_LED_MUX_TCA9554},
+            {"haptic1", 1u, TILES_I2C1_ADDR_HAPTIC_PCA9685_1}, {"haptic2", 1u, TILES_I2C1_ADDR_HAPTIC_PCA9685_2},
+#if TILES_BOARD_FIRST_EDITION
+            {"keys", 1u, TILES_I2C1_ADDR_KEYS_TCA9555},
+#endif
+        };
+        reply("board=" TILES_BOARD_NAME);
+        for (uint32_t i = 0; i < sizeof(k_dev) / sizeof(k_dev[0]); i++) {
+            uint8_t b;
+            bool ok = tiles_i2c_read(k_dev[i].bus ? i2c1 : i2c0, k_dev[i].addr, &b, 1, false);
+            snprintf(text, sizeof(text), "chip.%s=i2c%u 0x%02X %s", k_dev[i].name, (unsigned)k_dev[i].bus,
+                     (unsigned)k_dev[i].addr, ok ? "ok" : "missing");
+            reply(text);
+        }
+        unsigned hall_ok = 0;
+        int at = snprintf(text, sizeof(text), "hall.missing=");
+        for (uint8_t pad = 1; pad <= TILES_NUM_PADS; pad++) {
+            int16_t z;
+            bool rest;
+            if (tiles_hall_get_rest(pad, &z, &rest)) {
+                hall_ok++;
+            } else if (at < (int)sizeof(text) - 4) {
+                at += snprintf(text + at, sizeof(text) - (size_t)at, "%u,", (unsigned)pad);
+            }
+        }
+        reply(text);
+        snprintf(text, sizeof(text), "hall.sensors=%u/%u", hall_ok, (unsigned)TILES_NUM_PADS);
+        reply(text);
+#if TILES_BOARD_FIRST_EDITION
+        uint8_t reg = 0u, keys = 0xFFu;
+        bool keys_ok = tiles_i2c_write(i2c1, TILES_I2C1_ADDR_KEYS_TCA9555, &reg, 1, true) &&
+                       tiles_i2c_read(i2c1, TILES_I2C1_ADDR_KEYS_TCA9555, &keys, 1, false);
+        snprintf(text, sizeof(text), "keys.raw=0x%02X %s", (unsigned)keys, keys_ok ? "ok" : "unread");
+        reply(text);
+        int32_t enc, wheel;
+        bool enc_ok, wheel_ok;
+        tiles_controls_raw(&enc, &wheel, &enc_ok, &wheel_ok);
+        snprintf(text, sizeof(text), "encoder=%ld %s", (long)enc, enc_ok ? "ok" : "no-pio");
+        reply(text);
+        snprintf(text, sizeof(text), "wheel=%ld %s", (long)wheel, wheel_ok ? "ok" : "no-pio");
+        reply(text);
+        snprintf(text, sizeof(text), "stereo_out=%s underruns=%lu", tiles_usb_audio_out_running() ? "running" : "off",
+                 (unsigned long)tiles_usb_audio_out_underruns());
+        reply(text);
+        /* The stereo out's pins as their pads read them for 2 ms: edges
+         * seen (LRCK ~192; BCK aliases), and XSMT driven vs on the pin. */
+        uint32_t was = gpio_get_all(), lr = 0, bck = 0, din = 0, t0 = time_us_32();
+        while (time_us_32() - t0 < 2000u) {
+            uint32_t now = gpio_get_all(), flip = now ^ was;
+            lr += (flip >> TILES_GPIO_I2S_LRCK) & 1u;
+            bck += (flip >> TILES_GPIO_I2S_BCK) & 1u;
+            din += (flip >> TILES_GPIO_I2S_DIN) & 1u;
+            was = now;
+        }
+        snprintf(text, sizeof(text), "dac.pins=xsmt %u/%u lrck %lu bck %lu din %lu",
+                 (unsigned)gpio_get_out_level(TILES_GPIO_DAC_XSMT), (unsigned)gpio_get(TILES_GPIO_DAC_XSMT),
+                 (unsigned long)lr, (unsigned long)bck, (unsigned long)din);
+        reply(text);
+#endif
+        snprintf(text, sizeof(text), "volume=%u", (unsigned)(tiles_controls_volume() * 1000.0f + 0.5f));
+        reply(text);
+        snprintf(text, sizeof(text), "power.source=%s",
+                 gpio_get(TILES_GPIO_POWER_SOURCE_STATUS) ? "usb" : "external-12v");
+        reply(text);
+        reply_ok();
+        return;
+    }
     /* Every pad's Hall reading now, one row each (the studio's grid). */
     if (strcmp(cmd, "HALL") == 0) {
         start_listing(LISTING_HALL);
@@ -1859,7 +1938,9 @@ static void handle_line(char *line) {
      *   TEST MOTORS <n> [duty%]   pads 1..n's motors (capped at the power
      *                             mode's voices) for 8 s; duty default 100
      *   TEST MOTOR <pad> [duty%]  one pad's motor for 1 s
-     *   TEST OFF                  both off, normal rendering back */
+     *   TEST AMP ON|AUTO          First Edition: the DAC and amp held on
+     *                             in silence (noise tests), or with sound
+     *   TEST OFF                  all off, normal rendering back */
     /* INPUT WHEEL|ENC TURN <n>, INPUT WHEEL|ENC DOWN|UP|CLICK, INPUT POT
      * <0-1000>: the encoder, the wheel and the volume knob played from the
      * computer (controls.h, tools/controls/). */
@@ -1941,9 +2022,15 @@ static void handle_line(char *line) {
             reply_ok();
             return;
         }
+        if (what != NULL && strcmp(what, "AMP") == 0 && arg != NULL) {
+            tiles_i2s_out_force_on(strcmp(arg, "ON") == 0);
+            reply_ok();
+            return;
+        }
         if (what != NULL && strcmp(what, "OFF") == 0) {
             tiles_haptics_test_stop();
             tiles_lighting_set_test_white(0u);
+            tiles_i2s_out_force_on(false);
             reply_ok();
             return;
         }

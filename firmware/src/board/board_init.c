@@ -49,12 +49,8 @@ void board_gpio_init(void) {
     init_input(TILES_GPIO_SHIFT_A + 1u, false);
     init_input(TILES_GPIO_SCROLL_A, false);
     init_input(TILES_GPIO_SCROLL_A + 1u, false);
-    /* The stereo out: muted (DAC and amp off) and its clocks idle until
-     * audio/i2s_out.c has steady clocks and zeros going. */
-    init_output(TILES_GPIO_DAC_XSMT, false);
-    init_output(TILES_GPIO_I2S_DIN, false);
-    init_output(TILES_GPIO_I2S_BCK, false);
-    init_output(TILES_GPIO_I2S_LRCK, false);
+    /* The stereo out's pins are audio/i2s_out.c's: it starts before this
+     * (core 1, standalone). Until then reset and R172 keep XSMT low. */
     /* The volume knob: plain input until services/volume.c claims ADC1. */
     init_input(TILES_GPIO_VOLUME_ADC, false);
 #else

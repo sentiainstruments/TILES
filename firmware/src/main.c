@@ -13,6 +13,7 @@
 #include "tusb.h"
 
 #include "board/board_init.h"
+#include "board/board_pins.h"
 #include "board/unit_id.h"
 #include "diagnostics/boot_stage.h"
 #include "diagnostics/fault.h"
@@ -86,6 +87,25 @@ static void timing_tick(void) {
 #define TILES_VREG_VOLTAGE VREG_VOLTAGE_DEFAULT
 #endif
 
+
+#if TILES_BOARD_FIRST_EDITION
+/* A touched pad's note is on the way: the amp wakes now (it sleeps after a
+ * second of silence), so the note doesn't wait 3 ms for it. */
+static void wake_amp_on_touch(void) {
+    static uint32_t s_last_ms;
+    uint32_t now = to_ms_since_boot(get_absolute_time());
+    if (now - s_last_ms < 200u) {
+        return;
+    }
+    for (uint8_t pad = 1u; pad <= TILES_NUM_PADS; pad++) {
+        if (tiles_touch_is_touched(pad)) {
+            tiles_usb_audio_wake();
+            s_last_ms = now;
+            return;
+        }
+    }
+}
+#endif
 int main(void) {
     /* The build's own core voltage: the SDK only raises it at boot, and a
      * reset keeps the last one (a 288 MHz test left 1.20 V under 230.4). */
@@ -436,6 +456,9 @@ int main(void) {
         tiles_loop_stats_part(TILES_LOOP_KEYS, time_us_32());
         tiles_debug_trace('u');
         tiles_touch_scan();
+#if TILES_BOARD_FIRST_EDITION
+        wake_amp_on_touch();
+#endif
         timing_tick();
         tiles_loop_stats_part(TILES_LOOP_TOUCH, time_us_32());
         tiles_debug_trace('d');

@@ -10,7 +10,7 @@ const tiles_grain_params_t g_grain_factory[TILES_GRAIN_FACTORY_COUNT] = {
      * scatters them. */
     [TILES_GRAIN_CLOUD] = {
         .source = TILES_GRAIN_SRC_WAVE,
-        .size_ms = 240.0f, .density = 24.0f, .jitter = 0.6f, .spray = 0.12f,
+        .size_ms = 240.0f, .density = 15.0f, .jitter = 0.6f, .spray = 0.12f,
         .scatter_cents = 8.0f, .octave_up = 0.15f, .fifth = 0.05f,
         .spread = 0.9f,
         .size_pressure = -0.6f, .density_pressure = 1.0f, .spray_pressure = 0.2f, .spray_slide = 0.3f,
@@ -57,7 +57,7 @@ const tiles_grain_params_t g_grain_factory[TILES_GRAIN_FACTORY_COUNT] = {
      * down: it breathes; pressure makes them denser and shorter. */
     [TILES_GRAIN_FROST] = {
         .source = TILES_GRAIN_SRC_WAVE,
-        .size_ms = 800.0f, .density = 2.5f, .jitter = 0.3f, .spray = 0.4f,
+        .size_ms = 560.0f, .density = 2.5f, .jitter = 0.3f, .spray = 0.4f,
         .scatter_cents = 3.0f, .octave_down = 0.25f,
         .spread = 1.0f,
         .size_pressure = -0.5f, .density_pressure = 1.0f, .spray_pressure = 0.2f, .spray_slide = 0.3f,
