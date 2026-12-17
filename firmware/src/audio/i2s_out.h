@@ -21,7 +21,12 @@ bool tiles_i2s_out_start(void);
 int32_t *tiles_i2s_out_due(void);
 uint32_t tiles_i2s_out_underruns(void);
 
+/* Before filling a due half: true while it must be zeros, the DAC and amp
+ * waking for a sound that's waiting (`wake`: a note, hit or click came);
+ * after a second of exact zeros and nothing `sounding`, turns them off. */
+bool tiles_i2s_out_hold(bool wake, bool sounding);
+
 /* Scales the due half in place (interleaved L/R, 24 bits in the top of each
  * int32) to `gain`, ramped from the last half's, and hands it back to its
- * DMA channel; unmutes once the zeros have run long enough. */
+ * DMA channel. */
 void tiles_i2s_out_done(int32_t *half, float gain);

@@ -171,6 +171,7 @@ static void core1_main(void) {
 #endif
     s_usb_up = true;
     int32_t block[2u * RENDER_FRAMES];
+    bool wake = false; /* a note, hit or click since the last half: the amp's cue */
     uint32_t window_start = time_us_32();
     uint32_t busy_us = 0;
     for (;;) {
@@ -205,6 +206,7 @@ static void core1_main(void) {
                 break;
             case CLICK_WORD:
                 tiles_audio_engine_click((word >> 8) & 1u);
+                wake = true;
                 break;
             case LEVEL_WORD:
                 tiles_audio_engine_set_level((uint8_t)((word >> 8) & 7u), (float)(word >> 16) * 0.001f);
@@ -214,11 +216,13 @@ static void core1_main(void) {
                 break;
             default:
                 tiles_audio_engine_midi((uint8_t)word, (uint8_t)(word >> 8), (uint8_t)(word >> 16));
+                wake |= (word & 0xF0u) == 0x90u && (word & 0x7F0000u) != 0u; /* a note on */
                 break;
             }
         }
         tiles_audio_engine_set_tempo(s_tempo_bpm);
         while (tiles_spsc_pop(&s_drum_ring, &word, 1u) == 1u) {
+            wake = true;
             if ((uint8_t)word == KICK_SLOT) {
                 tiles_fx_pump_kick();
             }
@@ -234,10 +238,17 @@ static void core1_main(void) {
          * host listens (its packets of 47-49 absorb the two clocks' drift). */
         int32_t *half = s_i2s_ok ? tiles_i2s_out_due() : NULL;
         if (half != NULL) {
+            /* While the amp wakes, the sound waits (zeros, not rendered). */
+            bool hold = tiles_i2s_out_hold(wake, s_voices != 0u);
+            wake = false;
             uint32_t t0 = time_us_32();
             for (uint32_t at = 0; at < TILES_I2S_OUT_HALF_FRAMES; at += RENDER_FRAMES) {
                 int32_t *b = &half[2u * at];
-                tiles_audio_engine_render(b, RENDER_FRAMES);
+                if (hold) {
+                    memset(b, 0, 2u * RENDER_FRAMES * sizeof(int32_t));
+                } else {
+                    tiles_audio_engine_render(b, RENDER_FRAMES);
+                }
                 if (streaming) {
                     if (tiles_spsc_space(&s_audio_ring) >= 2u * RENDER_FRAMES) {
                         (void)tiles_spsc_push(&s_audio_ring, (const uint32_t *)b, 2u * RENDER_FRAMES);

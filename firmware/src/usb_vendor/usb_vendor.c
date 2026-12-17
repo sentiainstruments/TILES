@@ -1480,6 +1480,20 @@ static void handle_line(char *line) {
         snprintf(text, sizeof(text), "stereo_out=%s underruns=%lu", tiles_usb_audio_out_running() ? "running" : "off",
                  (unsigned long)tiles_usb_audio_out_underruns());
         reply(text);
+        /* The stereo out's pins as their pads read them for 2 ms: edges
+         * seen (LRCK ~192; BCK aliases), and XSMT driven vs on the pin. */
+        uint32_t was = gpio_get_all(), lr = 0, bck = 0, din = 0, t0 = time_us_32();
+        while (time_us_32() - t0 < 2000u) {
+            uint32_t now = gpio_get_all(), flip = now ^ was;
+            lr += (flip >> TILES_GPIO_I2S_LRCK) & 1u;
+            bck += (flip >> TILES_GPIO_I2S_BCK) & 1u;
+            din += (flip >> TILES_GPIO_I2S_DIN) & 1u;
+            was = now;
+        }
+        snprintf(text, sizeof(text), "dac.pins=xsmt %u/%u lrck %lu bck %lu din %lu",
+                 (unsigned)gpio_get_out_level(TILES_GPIO_DAC_XSMT), (unsigned)gpio_get(TILES_GPIO_DAC_XSMT),
+                 (unsigned long)lr, (unsigned long)bck, (unsigned long)din);
+        reply(text);
 #endif
         snprintf(text, sizeof(text), "volume=%u", (unsigned)(tiles_controls_volume() * 1000.0f + 0.5f));
         reply(text);
