@@ -303,7 +303,8 @@ static void test_patches(void) {
         for (uint8_t i = 0; i < 3u; i++) {
             tiles_audio_engine_midi((uint8_t)(0x81u + i), (uint8_t)(48u + 4u * i), 0);
         }
-        for (uint32_t step = 0; step < 6u; step++) {
+        /* Tails fade to -100 dB before the effects sleep: 6.6 s at most. */
+        for (uint32_t step = 0; step < 8u; step++) {
             tiles_audio_engine_render(s_out, 48000u);
         }
         const char *name = snd.name;

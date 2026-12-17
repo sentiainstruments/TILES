@@ -105,13 +105,18 @@ their returns, the drums and the master's soft clip follow.
 | Pump | Ducks the tracks that ask (depth per sound) on every kick (drum slot 1), and on every beat of a running clock unless a kick just did; down in 1.5 ms, back along a smooth S over 0.7 beat. | 6 |
 
 How they were made cheap enough: 16-bit storage in the lines' own units
-(no scaling per access, SSAT on writes); the plate's lines in two
+(no scaling per access), as IEEE half floats (2026-12-16; one VCVTB each
+way): their rounding is a share of the sound, -66 dB, so it fades with a
+tail. 16-bit integers left a fixed floor that hissed at full volume on the
+First Edition's jack (-81 dBFS at x 8192, -87 at x 16384, their most
+without clipping); with half floats the hiss under a note measures -103
+dBFS on the board. Inputs are held to +-2 (x 1024 in the lines: subnormal
+below -144 dB, overflow past 64). The plate's lines in two
 power-of-two rings (4 K and 16 K at 24 kHz, Mutable Instruments' FxEngine approach)
 so a wrap is one AND, with every offset a constant; the delay's ramps as
 running sums (a per-sample division hid in one). The plate stays at its
 seven taps a side: they are what makes it wide and dense, and nearly all
-of its cost is its 42 memory accesses a sample. Its taps are summed as
-integers (exact, one conversion a side) and the compiler's early
+of its cost is its 42 memory accesses a sample. The compiler's early
 scheduling is off for it: that pass worked out ~30 ring addresses ahead
 and kept them on the stack (2026-11-29, 247 -> 206).
 

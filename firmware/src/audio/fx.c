@@ -22,16 +22,21 @@
  * -13 dB); skipped while a send and its history are silent. */
 #define FS2 (SYNTH_RATE * 0.5f)
 
-/* Delay memory holds 16-bit samples of the signal x 8192: +-4 of headroom,
- * a -78 dB floor (Mutable Instruments' reverbs store 12 bits). */
-#define Q 8192.0f
-#define INV_Q (1.0f / 8192.0f)
+/* Delay memory holds IEEE half floats of the signal x 1024: their rounding
+ * is a fixed share of the sound (-66 dB), so it fades with a tail and
+ * leaves no floor. 16-bit integers hissed at full volume (-87 dB at
+ * x 16384, their most without clipping). x 1024: subnormal below -144 dB,
+ * overflow past 64; inputs are held to +-2 (the loops gain at most ~20x
+ * a steady input; four loud sounds' chords at full pressure reach 1.8). */
+#define Q 1024.0f
+#define INV_Q (1.0f / 1024.0f)
+#define IN_MAX 2048.0f
 
 /* ---- Rings: every line of one effect in one circular buffer, one write
  * pointer moving down it; a line is a region at a fixed offset from it. */
 
 typedef struct {
-    int16_t *buf;
+    uint16_t *buf;
     uint32_t size, wp;
 } ring_t;
 
@@ -39,34 +44,81 @@ INLINE uint32_t wrapi(uint32_t i, uint32_t size) {
     return i >= size ? i - size : i;
 }
 
-/* The plate and the delay work in their rings' own units (x Q): a read
- * is a load and a conversion, a write saturates with SSAT. */
-#if defined(__ARM_FEATURE_SAT)
-#include <arm_acle.h>
-INLINE int16_t q16(float x) {
-    return (int16_t)__ssat((int32_t)x, 16);
+/* Half-float bits to and from float: one VCVTB on the board (round to
+ * nearest); the same rounding in C on the computer. */
+#if defined(PICO_ON_DEVICE) && PICO_ON_DEVICE
+INLINE uint16_t h16(float x) {
+    float r;
+    __asm__("vcvtb.f16.f32 %0, %1" : "=t"(r) : "t"(x));
+    uint32_t u;
+    __builtin_memcpy(&u, &r, 4u);
+    return (uint16_t)u;
+}
+
+INLINE float f32h(uint16_t h) {
+    uint32_t u = h;
+    float in, r;
+    __builtin_memcpy(&in, &u, 4u);
+    __asm__("vcvtb.f32.f16 %0, %1" : "=t"(r) : "t"(in));
+    return r;
 }
 #else
-INLINE int16_t q16(float x) {
-    int32_t v = (int32_t)x;
-    return (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v);
+INLINE uint16_t h16(float x) {
+    uint32_t f;
+    memcpy(&f, &x, 4u);
+    uint32_t sign = (f >> 16) & 0x8000u, m = f & 0x7FFFFFu;
+    int32_t e = (int32_t)((f >> 23) & 0xFFu) - 112;
+    uint32_t h, rem, mid;
+    if (e <= 0) { /* subnormal (or zero) */
+        if (e < -10) {
+            return (uint16_t)sign;
+        }
+        uint32_t shift = (uint32_t)(14 - e);
+        m |= 0x800000u;
+        h = m >> shift;
+        rem = m & ((1u << shift) - 1u);
+        mid = 1u << (shift - 1u);
+    } else {
+        h = ((uint32_t)e << 10) | (m >> 13);
+        rem = m & 0x1FFFu;
+        mid = 0x1000u;
+    }
+    h += rem > mid || (rem == mid && (h & 1u));
+    return (uint16_t)(sign | h);
+}
+
+INLINE float f32h(uint16_t h) {
+    uint32_t e = (h >> 10) & 0x1Fu, m = h & 0x3FFu, f;
+    float x;
+    if (e == 0u) {
+        x = (float)m * (1.0f / 16777216.0f);
+        return (h & 0x8000u) != 0u ? -x : x;
+    }
+    f = ((uint32_t)(h & 0x8000u) << 16) | ((e + 112u) << 23) | (m << 13);
+    memcpy(&x, &f, 4u);
+    return x;
 }
 #endif
 
+/* The plate and the delay work in their rings' own units (x Q). */
+INLINE uint16_t q16(float x) {
+    return h16(x);
+}
+
+INLINE float in_q(float x) {
+    return __builtin_fminf(__builtin_fmaxf(x * Q, -IN_MAX), IN_MAX);
+}
+
 /* The plate's power-of-two rings. */
-INLINE int32_t rmi(const int16_t *buf, uint32_t mask, uint32_t wp, uint32_t off) {
-    return buf[(wp + off) & mask];
+INLINE float rm(const uint16_t *buf, uint32_t mask, uint32_t wp, uint32_t off) {
+    return f32h(buf[(wp + off) & mask]);
 }
 
-INLINE float rm(const int16_t *buf, uint32_t mask, uint32_t wp, uint32_t off) {
-    return (float)rmi(buf, mask, wp, off);
-}
-
-INLINE void wm(int16_t *buf, uint32_t mask, uint32_t wp, uint32_t off, float x) {
+INLINE void wm(uint16_t *buf, uint32_t mask, uint32_t wp, uint32_t off, float x) {
     buf[(wp + off) & mask] = q16(x);
 }
 
-INLINE float rm_frac(const int16_t *buf, uint32_t mask, uint32_t wp, float off) {
+INLINE float rm_frac(const uint16_t *buf, uint32_t mask, uint32_t wp, float off) {
     uint32_t i = (uint32_t)off;
     float f = off - (float)i;
     float a = rm(buf, mask, wp, i), b = rm(buf, mask, wp, i + 1u);
@@ -74,7 +126,7 @@ INLINE float rm_frac(const int16_t *buf, uint32_t mask, uint32_t wp, float off) 
 }
 
 /* Schroeder allpass, (z^-d - g) / (1 - g z^-d): writes at w, reads at r = w + d. */
-INLINE float apm(int16_t *buf, uint32_t mask, uint32_t wp, uint32_t w, uint32_t r, float g, float x) {
+INLINE float apm(uint16_t *buf, uint32_t mask, uint32_t wp, uint32_t w, uint32_t r, float g, float x) {
     float z = rm(buf, mask, wp, r);
     float v = x + g * z;
     wm(buf, mask, wp, w, v);
@@ -117,7 +169,7 @@ static const uint32_t DEL2R = AP2R + DAT(2656) + 2u;
 static const uint32_t TANK_END = DEL2R + DAT(3163) + 2u;
 
 typedef struct {
-    int16_t *front, *tank;
+    uint16_t *front, *tank;
     uint32_t wp;    /* both rings' write point, running down */
     uint32_t pre_d; /* predelay, samples (0: none) */
     float bw, damp[2], end[2];
@@ -215,7 +267,7 @@ TILES_AUDIO_COLD void tiles_fx_init(void *memory) {
         s_ready = true;
     }
     memset(memory, 0, TILES_FX_MEMORY_BYTES);
-    int16_t *m16 = (int16_t *)memory;
+    uint16_t *m16 = (uint16_t *)memory;
     memset(&s_rv, 0, sizeof(s_rv));
     s_rv.tank = m16;
     s_rv.front = m16 + REVERB_TANK;
@@ -240,7 +292,7 @@ TILES_AUDIO_COLD void tiles_fx_init(void *memory) {
 _Static_assert((REVERB_TANK + REVERB_FRONT + DELAY_RING) * 2u + CHORUS_LEN * 4u <= TILES_FX_MEMORY_BYTES, "fx memory");
 _Static_assert(DAT(908) == 732u && DAT(3163) == 2551u, "the plate's lengths");
 /* FRONT_END and TANK_END fit their rings: test_fx.c. */
-uint32_t tiles_fx_reverb_extent(bool tank) {
+TILES_AUDIO_COLD uint32_t tiles_fx_reverb_extent(bool tank) {
     return tank ? TANK_END : FRONT_END;
 }
 
@@ -250,7 +302,7 @@ TILES_AUDIO_COLD void tiles_fx_set_bus(const tiles_fx_bus_t *bus) {
     apply_bus();
 }
 
-const tiles_fx_bus_t *tiles_fx_bus(void) {
+TILES_AUDIO_COLD const tiles_fx_bus_t *tiles_fx_bus(void) {
     if (!s_ready) {
         s_bus = g_tiles_fx_bus_default;
         s_ready = true;
@@ -272,16 +324,16 @@ TILES_AUDIO_COLD int16_t *tiles_fx_delay_lend(uint32_t *samples) {
     }
     s_delay_lent = true;
     *samples = s_dl.ring.size;
-    return s_dl.ring.buf;
+    return (int16_t *)s_dl.ring.buf; /* the tape's 16-bit samples, while lent */
 }
 
 TILES_AUDIO_COLD void tiles_fx_delay_return(void) {
     if (!s_delay_lent || s_bypass) {
         return;
     }
-    int16_t *buf = s_dl.ring.buf;
+    uint16_t *buf = s_dl.ring.buf;
     uint32_t size = s_dl.ring.size;
-    memset(buf, 0, size * sizeof(int16_t));
+    memset(buf, 0, size * sizeof(uint16_t));
     memset(&s_dl, 0, sizeof(s_dl));
     s_dl.ring = (ring_t){buf, size, 0u};
     s_dl.time = -1.0f;
@@ -502,7 +554,7 @@ static void delay_run(const float *in, float *l, float *r, float *to_reverb, uin
     const float hp_a = 1.0f - 0.98442f * 0.98442f;                       /* ~120 Hz */
     const float send = synth_clamp(s_bus.delay_to_reverb, 0.0f, 1.0f);
     const uint32_t base_r = DELAY_MAX + 4u;
-    int16_t *const buf = d->ring.buf;
+    uint16_t *const buf = d->ring.buf;
     const uint32_t size = d->ring.size;
     uint32_t wp = d->ring.wp;
     float lp0 = d->lp[0], lp1 = d->lp[1], lo0 = d->lo[0], lo1 = d->lo[1];
@@ -510,20 +562,20 @@ static void delay_run(const float *in, float *l, float *r, float *to_reverb, uin
     float peak = 0.0f;
     const float t_step = (t_to - t_from) / (float)n;
     float t = t_from + wow;
-    /* In the ring's units (x Q); SSAT bounds the loop (feedback is at most
-     * 0.95 and the filters never gain). */
+    /* In the ring's units (x Q); feedback is at most 0.95 and the filters
+     * never gain. */
     for (uint32_t s = 0; s < n; s++, t += t_step) {
         uint32_t i = (uint32_t)t;
         float f = t - (float)i;
         uint32_t a = wp + i, b = a + base_r;
-        float la = buf[wrapi(a, size)], lb = buf[wrapi(a + 1u, size)];
-        float ra = buf[wrapi(b, size)], rb = buf[wrapi(b + 1u, size)];
+        float la = f32h(buf[wrapi(a, size)]), lb = f32h(buf[wrapi(a + 1u, size)]);
+        float ra = f32h(buf[wrapi(b, size)]), rb = f32h(buf[wrapi(b + 1u, size)]);
         float ol = la + f * (lb - la), or_ = ra + f * (rb - ra);
         lp0 += lp_a * (or_ - lp0); /* the left line hears the right's echo */
         lo0 += hp_a * (lp0 - lo0);
         lp1 += lp_a * (ol - lp1);
         lo1 += hp_a * (lp1 - lo1);
-        buf[wp] = q16(in[s] * Q + fb * (lp0 - lo0));
+        buf[wp] = q16(in_q(in[s]) + fb * (lp0 - lo0));
         buf[wrapi(wp + base_r, size)] = q16(fb * (lp1 - lo1));
         ol *= INV_Q;
         or_ *= INV_Q;
@@ -545,14 +597,14 @@ static void delay_run(const float *in, float *l, float *r, float *to_reverb, uin
 #define TM (REVERB_TANK - 1u)
 
 /* Scheduled early, the ring addresses went to the stack (247 -> 217 cycles). */
-TILES_AUDIO_NO_SCHED1 static void reverb_run(const float *in, float *l, float *r, uint32_t n) {
+TILES_AUDIO_ONE_COPY TILES_AUDIO_NO_SCHED1 static void reverb_run(const float *in, float *l, float *r, uint32_t n) {
     reverb_t *rv = &s_rv;
     if (!awake(&rv->quiet, in, n)) {
         return;
     }
     rv->lfo_phase += 0.8f * (float)n * (1.0f / FS2);
     rv->lfo_phase -= (float)(int32_t)rv->lfo_phase;
-    int16_t *const fr = rv->front, *const tk = rv->tank;
+    uint16_t *const fr = rv->front, *const tk = rv->tank;
     uint32_t wp = rv->wp;
     /* The tank's two modulated allpasses, in quadrature, 0 .. 2 x excursion. */
     const float ap1l_r = (float)(AP1L + DAT(672)) + rv->exc * (1.0f + synth_sin_turns(rv->lfo_phase));
@@ -564,7 +616,7 @@ TILES_AUDIO_NO_SCHED1 static void reverb_run(const float *in, float *l, float *r
     float bw = rv->bw, damp0 = rv->damp[0], damp1 = rv->damp[1], end0 = rv->end[0], end1 = rv->end[1];
     float peak = 0.0f;
     for (uint32_t s = 0; s < n; s++) {
-        float x = in[s] * Q;
+        float x = in_q(in[s]);
         if (pre) {
             wm(fr, FM, wp, PRE, x);
             x = rm(fr, FM, wp, pre_r);
@@ -595,17 +647,16 @@ TILES_AUDIO_NO_SCHED1 static void reverb_run(const float *in, float *l, float *r
         wm(tk, TM, wp, DEL2R, y);
         end1 = rm(tk, TM, wp, DEL2R + DAT(3163));
 
-        /* His table 2: seven taps a side, mirrored; summed as integers
-         * (exact), one conversion a side. */
-        int32_t sl = rmi(tk, TM, wp, DEL1R + DAT(266)) + rmi(tk, TM, wp, DEL1R + DAT(2974)) -
-                     rmi(tk, TM, wp, AP2R + DAT(1913)) + rmi(tk, TM, wp, DEL2R + DAT(1996)) -
-                     rmi(tk, TM, wp, DEL1L + DAT(1990)) - rmi(tk, TM, wp, AP2L + DAT(187)) -
-                     rmi(tk, TM, wp, DEL2L + DAT(1066));
-        int32_t sr = rmi(tk, TM, wp, DEL1L + DAT(353)) + rmi(tk, TM, wp, DEL1L + DAT(3627)) -
-                     rmi(tk, TM, wp, AP2L + DAT(1228)) + rmi(tk, TM, wp, DEL2L + DAT(2673)) -
-                     rmi(tk, TM, wp, DEL1R + DAT(2111)) - rmi(tk, TM, wp, AP2R + DAT(335)) -
-                     rmi(tk, TM, wp, DEL2R + DAT(121));
-        float ol = out_gain * (float)sl, or_ = out_gain * (float)sr;
+        /* His table 2: seven taps a side, mirrored. */
+        float sl = rm(tk, TM, wp, DEL1R + DAT(266)) + rm(tk, TM, wp, DEL1R + DAT(2974)) -
+                   rm(tk, TM, wp, AP2R + DAT(1913)) + rm(tk, TM, wp, DEL2R + DAT(1996)) -
+                   rm(tk, TM, wp, DEL1L + DAT(1990)) - rm(tk, TM, wp, AP2L + DAT(187)) -
+                   rm(tk, TM, wp, DEL2L + DAT(1066));
+        float sr = rm(tk, TM, wp, DEL1L + DAT(353)) + rm(tk, TM, wp, DEL1L + DAT(3627)) -
+                   rm(tk, TM, wp, AP2L + DAT(1228)) + rm(tk, TM, wp, DEL2L + DAT(2673)) -
+                   rm(tk, TM, wp, DEL1R + DAT(2111)) - rm(tk, TM, wp, AP2R + DAT(335)) -
+                   rm(tk, TM, wp, DEL2R + DAT(121));
+        float ol = out_gain * sl, or_ = out_gain * sr;
         l[s] += ol;
         r[s] += or_;
         peak = synth_clamp(__builtin_fabsf(ol) + __builtin_fabsf(or_), peak, 1e9f);
