@@ -30,6 +30,11 @@ static const float k_unison_norm[SYNTH_UNISON_MAX + 1u] = {1.0f, 1.0f, 0.78f, 0.
  * unison copies, and a slow drift or LFO moves them every step. */
 #define PITCH_MOVE 0.001f /* semitones */
 #define CUTOFF_MOVE 0.001f /* octaves; and as much resonance */
+/* A sounding note that moves to another mip level crossfades from the one
+ * it left over this many control steps (16 samples): the levels differ by
+ * a bright wave's top octave, a step heard as a pop (bubble's rise into
+ * each note, ping's bend). */
+#define XF_STEPS 2u
 /* A held voice this quiet (-90 dB: a pluck that died away, a layer waiting
  * for pressure) makes no samples until it's heard again. */
 #define SILENT 0.00003f
@@ -103,6 +108,7 @@ void synth_voice_start(synth_voice_t *v, const synth_patch_t *patch, const synth
         memset(v->fold_x, 0, sizeof(v->fold_x));
         v->semis = UNSET;
         v->oct = UNSET;
+        v->xf_left = 0u;
         v->lfo_used = patch->lfo_oct != 0.0f || patch->wave_lfo != 0.0f || patch->vibrato_cents != 0.0f;
         v->mod_used = patch->env_oct != 0.0f || patch->wave_env != 0.0f || patch->drive_env != 0.0f ||
                       patch->fold_env != 0.0f || patch->res_env != 0.0f;
@@ -273,8 +279,14 @@ INLINE void control(synth_voice_t *v, const synth_context_t *ctx, const synth_in
             f_max = fu > f_max ? fu : f_max;
         }
         uint32_t level = tiles_wt_level(f_max); /* the top copy decides */
+        uint32_t offset = tiles_wt_level_offset(level) * TILES_WT_FRAMES;
+        if (offset != v->table_offset && v->level > SILENT) {
+            v->xf_offset = v->table_offset;
+            v->xf_fshift = (uint8_t)v->fshift;
+            v->xf_left = XF_STEPS;
+        }
         v->fshift = 32u - tiles_wt_level_bits(level) - 14u;
-        v->table_offset = tiles_wt_level_offset(level) * TILES_WT_FRAMES;
+        v->table_offset = offset;
         if (p->sub > 0.0f) {
             float fs = synth_clamp(0.5f * f, 0.0f, 0.49f);
             uint32_t sub_level = tiles_wt_level(fs);
@@ -737,6 +749,17 @@ INLINE void osc_any(synth_voice_t *v, const ctrl_t *c, const int32_t *gl, const 
     }
 }
 
+/* One control step of the copies (noinline: called twice while a level
+ * hop crossfades, one copy of the loops in RAM). */
+static __attribute__((noinline)) void osc_step(synth_voice_t *v, const ctrl_t *c, const int32_t *gl, const int32_t *gr,
+                                               uint32_t copies, bool stereo, int32_t *al, int32_t *ar) {
+    if (copies == 1u) {
+        osc(v, c, gl, gr, 0u, 1u, false, false, false, al, ar, true);
+    } else {
+        osc_any(v, c, gl, gr, copies, stereo, al, ar, true);
+    }
+}
+
 void TILES_AUDIO_HOT(synth_voice_render)(synth_voice_t *v, const synth_context_t *ctx, const synth_input_t *in,
                                          float *restrict l, float *restrict r, uint32_t n) {
     const synth_patch_t *p = v->patch;
@@ -776,10 +799,27 @@ void TILES_AUDIO_HOT(synth_voice_render)(synth_voice_t *v, const synth_context_t
             v->sub_phase += v->sub_inc * SYNTH_CTRL;
             continue;
         }
-        if (copies == 1u) {
-            osc(v, &c, gl, gr, 0u, 1u, false, false, false, al, ar, true);
+        if (v->xf_left != 0u) {
+            /* The level it left, from the same phases, under the new. */
+            int32_t xl[SYNTH_CTRL], xr[SYNTH_CTRL];
+            uint32_t keep[SYNTH_UNISON_MAX], fs = v->fshift;
+            memcpy(keep, v->phase, sizeof(keep));
+            ctrl_t o = c;
+            o.table = c.table - v->table_offset + v->xf_offset;
+            v->fshift = v->xf_fshift;
+            osc_step(v, &o, gl, gr, copies, stereo, xl, xr);
+            v->fshift = fs;
+            memcpy(v->phase, keep, sizeof(keep));
+            osc_step(v, &c, gl, gr, copies, stereo, al, ar);
+            uint32_t done = (XF_STEPS - v->xf_left) * SYNTH_CTRL;
+            for (uint32_t s = 0; s < SYNTH_CTRL; s++) {
+                int64_t w = (int64_t)(done + s + 1u) * 32768 / (XF_STEPS * SYNTH_CTRL);
+                al[s] = xl[s] + (int32_t)(((int64_t)(al[s] - xl[s]) * w) >> 15);
+                ar[s] = stereo ? xr[s] + (int32_t)(((int64_t)(ar[s] - xr[s]) * w) >> 15) : ar[s];
+            }
+            v->xf_left--;
         } else {
-            osc_any(v, &c, gl, gr, copies, stereo, al, ar, true);
+            osc_step(v, &c, gl, gr, copies, stereo, al, ar);
         }
         const float scale = shaped ? unit * (1.0f + v->drive_now) : unit;
         const synth_fold_t fold = synth_fold_for(folds ? v->fold_now : 0.0f);

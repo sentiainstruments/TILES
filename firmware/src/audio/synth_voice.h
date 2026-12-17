@@ -122,6 +122,8 @@ typedef struct {
     float gain_l[SYNTH_UNISON_MAX], gain_r[SYNTH_UNISON_MAX];
     uint32_t table_offset;  /* the mip level for `semis`, in a bank's data */
     uint32_t fshift;        /* phase >> fshift = table index << 14 | fraction */
+    uint32_t xf_offset;     /* the level it left, faded out over XF_STEPS (a hop without a step) */
+    uint8_t xf_fshift, xf_left;
     float semis;            /* the pitch the increments are for */
     synth_env_t amp, mod;
     synth_svf_t svf;        /* coefficients, and the left channel's state */

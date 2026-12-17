@@ -321,6 +321,12 @@ cost what low ones always did (pluck C6 247 -> 297, wonk 386 -> 434; C3
 unchanged, 298 and 440), so the dearest case, which sets how many voices
 fit, is the same.
 
+A sounding note that moves to another copy (a bend, vibrato near a
+boundary, a pitch envelope's rise) crossfades from the one it left over
+16 samples (2026-12-17): the copies differ by a bright wave's top octave,
+measured up to 12 % of a saw's peak at the hop, a step heard as a pop.
+Only the hop's two control steps read both copies.
+
 ## Voices that differ a little (2026-11-28)
 
 Each new note draws its own pitch (+-2 cents, every engine:
