@@ -114,6 +114,7 @@ typedef struct {
     float x1, x2;
     float lb, la1, la2;   /* the bridge: b0 = b2 = lb, b1 = 2 lb */
     float lx[2][2], ly[2][2];
+    float dc_x[2], dc_y[2]; /* the DC blocker's last input and output, a side */
 } tiles_bowed_body_t;
 
 void tiles_bowed_body_render(tiles_bowed_body_t *body, const tiles_bowed_params_t *b, float *l, float *r, uint32_t n);
