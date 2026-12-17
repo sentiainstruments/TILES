@@ -275,7 +275,6 @@ INLINE void control(synth_voice_t *v, const synth_context_t *ctx, const synth_in
         uint32_t level = tiles_wt_level(f_max); /* the top copy decides */
         v->fshift = 32u - tiles_wt_level_bits(level) - 14u;
         v->table_offset = tiles_wt_level_offset(level) * TILES_WT_FRAMES;
-        v->cubic = level < TILES_WT_CUBIC_LEVELS;
         if (p->sub > 0.0f) {
             float fs = synth_clamp(0.5f * f, 0.0f, 0.49f);
             uint32_t sub_level = tiles_wt_level(fs);
@@ -386,19 +385,9 @@ INLINE uint32_t frame_pair(const int16_t *q) {
 }
 
 /* One copy's sample at phase ph: the frames crossfaded by SMUAD with
- * weights w, then linear interpolation between table points. Q14. */
-INLINE int32_t read_copy(const int16_t *t, uint32_t fs, uint32_t ph, uint32_t w) {
-    uint32_t j = ph >> fs;
-    const int16_t *q = t + (j >> 14) * TILES_WT_FRAMES;
-    int32_t x0 = smuad(frame_pair(q), w);
-    int32_t x1 = smuad(frame_pair(q + TILES_WT_FRAMES), w);
-    int32_t fr = (int32_t)((j & 0x3FFFu) << 17); /* Q31 */
-    return x0 + (int32_t)((uint32_t)smmul(x1 - x0, fr) << 1);
-}
-
-/* The same through four table points with a cubic B-spline, for the 4x
- * copies: its images fall as sinc^4 (the table holds each harmonic over
- * the spline's own droop, wavetable.c). y = c0 + c1 t + c2 t^2 + c3 t^3 by
+ * weights w, then a cubic B-spline through four table points (a single
+ * copy, every level; the sub): its images fall as sinc^4 (the table holds
+ * each harmonic over the spline's own droop, wavetable.c). Q14. y = c0 + c1 t + c2 t^2 + c3 t^3 by
  * Horner, each step one SMMLA: the coefficients are taken at 1/2, 1/4 and
  * 1/8 so the halving SMMUL does is the scale they need. */
 INLINE int32_t read_copy3(const int16_t *t, uint32_t fs, uint32_t ph, uint32_t w) {
@@ -419,10 +408,13 @@ INLINE int32_t read_copy3(const int16_t *t, uint32_t fs, uint32_t ph, uint32_t w
     return (int32_t)((uint32_t)y << 3);
 }
 
-/* A quadratic B-spline through three points, for the wide unison loop:
- * images fall as sinc^3, about the old 8x linear copies' (its own droop is
- * a little under the cubic's the tables hold: +0.9 dB at the top
- * harmonic). Half a table point ahead: the same for every copy. */
+/* A quadratic B-spline through three points, for unison's copies at every
+ * level: images fall as sinc^3 (the 8x copies' top harmonic's -51 dB; its
+ * droop a little under the cubic's the tables hold: +0.9 dB at the top).
+ * Half a table point ahead: the same for every copy. The linear read the
+ * shorter copies had let images through at -55 dB (a saw, three copies at
+ * C8; -43 the hard bank's), now -78 and -70; the cubic would cost ~20 %
+ * more for ~-80 at C3-C4, where this keeps -67. */
 INLINE int32_t read_copy2(const int16_t *t, uint32_t fs, uint32_t ph, uint32_t w) {
     uint32_t j = ph >> fs;
     const int16_t *q = t + (j >> 14) * TILES_WT_FRAMES;
@@ -436,10 +428,9 @@ INLINE int32_t read_copy2(const int16_t *t, uint32_t fs, uint32_t ph, uint32_t w
     return (int32_t)((uint32_t)y << 2);
 }
 
-/* Unison's: two to seven copies, whose detuning masks what the cheaper
- * spline lets through; a single copy gets the cubic. */
 INLINE int32_t read_wide(const int16_t *t, uint32_t fs, uint32_t ph, uint32_t w, const bool spline) {
-    return spline ? read_copy2(t, fs, ph, w) : read_copy(t, fs, ph, w);
+    (void)spline;
+    return read_copy2(t, fs, ph, w);
 }
 
 INLINE int32_t read_copies(const int16_t *t, uint32_t fs, uint32_t ph, uint32_t w, const bool spline,
@@ -550,12 +541,6 @@ INLINE void osc_wide_body(synth_voice_t *v, const ctrl_t *c, const int32_t *gl, 
         }
         v->phase[u] = ph;
     }
-}
-
-static __attribute__((noinline)) void osc_wide(synth_voice_t *v, const ctrl_t *c, const int32_t *gl,
-                                               const int32_t *gr, uint32_t copies, bool stereo, int32_t *al,
-                                               int32_t *ar) {
-    osc_wide_body(v, c, gl, gr, copies, stereo, al, ar, false);
 }
 
 static __attribute__((noinline)) void osc_wide3(synth_voice_t *v, const ctrl_t *c, const int32_t *gl,
@@ -747,11 +732,7 @@ INLINE void osc_any(synth_voice_t *v, const ctrl_t *c, const int32_t *gl, const 
     case 3u: /* one copy: the cubic read whatever the copy (the caller's) */
         break;
     default:
-        if (cubic) {
-            osc_wide3(v, c, gl, gr, copies, stereo, al, ar);
-        } else {
-            osc_wide(v, c, gl, gr, copies, stereo, al, ar);
-        }
+        osc_wide3(v, c, gl, gr, copies, stereo, al, ar);
         break;
     }
 }
@@ -797,10 +778,8 @@ void TILES_AUDIO_HOT(synth_voice_render)(synth_voice_t *v, const synth_context_t
         }
         if (copies == 1u) {
             osc(v, &c, gl, gr, 0u, 1u, false, false, false, al, ar, true);
-        } else if (v->cubic) {
-            osc_any(v, &c, gl, gr, copies, stereo, al, ar, true);
         } else {
-            osc_any(v, &c, gl, gr, copies, stereo, al, ar, false);
+            osc_any(v, &c, gl, gr, copies, stereo, al, ar, true);
         }
         const float scale = shaped ? unit * (1.0f + v->drive_now) : unit;
         const synth_fold_t fold = synth_fold_for(folds ? v->fold_now : 0.0f);

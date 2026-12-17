@@ -14,7 +14,7 @@ Decided with Mats2000 on 2026-11-14.
 | Sound direction | The inspiration's world: Oklou's glossy trance arps and airy pads, late-90s/2000s trance and Eurodance supersaws, 90s breakbeat and rave (hoovers, Reese, acid, stabs), bass music (wobbles, growls). **Glossy by default, grit per patch**: clean and tightly tuned (arps and unison stay crisp), space from the effects; a patch adds drive, drift or crush. |
 | Code | **Our own code** after published techniques (below). Nothing copied from other projects, so nothing to ship with the firmware; sources are credited here only. |
 | First engine | Wavetable (built). |
-| Quality vs voices | **Balanced** at 150 MHz: filter coefficients at 6 kHz, linear table reads, ~12 voices + 5 drums + reverb and delay as the target. |
+| Quality vs voices | **Balanced** at 150 MHz: filter coefficients at 6 kHz, B-spline table reads (cubic for one copy, quadratic for unison), ~12 voices + 5 drums + reverb and delay as the target. |
 | Expression | Pressure opens the filter and sweeps the wavetable, with a little level; slide (CC74) moves the timbre; bend is pitch. |
 | Unison | Up to 3 copies a voice. |
 | Voice modes | Per patch: poly, mono, legato (glide only on overlapping notes, as on the classic acid box). |
@@ -307,6 +307,16 @@ A single copy reads every copy, short ones too, with the cubic B-spline
 linear reads of the short copies come out at most 0.45 dB bright up
 top). Notes A4-C7 on every bank: the bright ones' worst off-harmonic
 energy -41..-58 dB -> -63..-77 dB (neuro -43 -> -67, glass -46 -> -67).
+
+Unison reads the short copies with the quadratic B-spline too
+(2026-12-17): their linear reads let images through at C5-C8, a saw's
+three copies (no detune, the worst case) -55 dB at C8, the hard bank's
+-43; now -78 and -70, and -67..-87 dB from C3 to C8 on every bank tried
+(single copies -68..-91). Cubic on every copy reached -79..-88 but cost
+the computer's render 24-46 % more for unison; the quadratic +7-10 %
+for two or three copies at C4, up to +21 % at C6, and seven copies none
+(one unison loop instead of two: 1.8 KB of RAM back). On the chip: to
+measure (`synth bench`).
 
 ## Voices that differ a little (2026-11-28)
 
