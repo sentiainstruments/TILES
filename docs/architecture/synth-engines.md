@@ -315,8 +315,11 @@ three copies (no detune, the worst case) -55 dB at C8, the hard bank's
 (single copies -68..-91). Cubic on every copy reached -79..-88 but cost
 the computer's render 24-46 % more for unison; the quadratic +7-10 %
 for two or three copies at C4, up to +21 % at C6, and seven copies none
-(one unison loop instead of two: 1.8 KB of RAM back). On the chip: to
-measure (`synth bench`).
+(one unison loop instead of two: 1.8 KB of RAM back). On the chip
+(TILES-FE-01, a four-note chord, cycles a voice-sample): high notes now
+cost what low ones always did (pluck C6 247 -> 297, wonk 386 -> 434; C3
+unchanged, 298 and 440), so the dearest case, which sets how many voices
+fit, is the same.
 
 ## Voices that differ a little (2026-11-28)
 
