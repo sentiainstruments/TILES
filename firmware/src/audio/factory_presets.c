@@ -905,12 +905,12 @@ const synth_patch_t g_factory_presets[TILES_PRESET_FACTORY_SLOTS] = {
         .fx = {.reverb = 0.6f, .delay = 0.2f, .chorus = 0.2f},
         .slide_oct = 1.488f,
     },
-    [AT(3, 3, 2)] = { /* a slow resonant sweep; leaned on, it drifts faster */
+    [AT(3, 3, 2)] = { /* a slow resonant sweep; leaned on, it drifts faster; struck harder, it opens */
         .name = "drift",
         .bank = TILES_WT_BANK_SWEEP,
         .wave = 0.25f, .wave_pressure = 0.55f, .wave_lfo = 0.12f,
         .unison = 2, .detune_cents = 16.0f, .width = 1.0f,
-        .filter = SYNTH_FILTER_LP12, .cutoff_hz = 9000.0f, .resonance = 0.0f,
+        .filter = SYNTH_FILTER_LP12, .cutoff_hz = 1500.0f, .resonance = 0.0f, .velocity_oct = 2.0f,
         .amp = {700.0f, 2000.0f, 0.9f, 2500.0f, 0.0f}, .mod = {1.0f, 100.0f, 1.0f, 100.0f, 0.0f},
         .lfo = {SYNTH_LFO_SINE, false, 0.12f, false, 0.0f},
         .voice_mode = SYNTH_POLY,

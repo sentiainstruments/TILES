@@ -82,7 +82,7 @@ kept theirs.
 |---|---|---|---|---|---|
 | 1 | haze | sub: warms | warble: the tape warps | pure: turns to glass | air: shimmers |
 | 2 | strings | drop: holds and growls | ember: glows on | violin: the bow digs in | whisper: the voices come closer |
-| 3 | chamber | bass: the bow digs in | chime: brighter | whistle: more breath | drift: drifts faster |
+| 3 | chamber | bass: the bow digs in | chime: brighter | whistle: more breath | drift: drifts faster (struck harder, it opens) |
 | 4 | lullaby | yawn: says "aah" | bloom: blooms | cello: the bow digs in | frost: brightens |
 
 A bowed note costs as much as four others (~960-1,170 cycles on unit 4),
