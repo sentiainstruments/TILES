@@ -40,6 +40,7 @@
 #define CLICK_WORD 0xFDu /* the metronome; bit 8: beat 1 */
 #define LEVEL_WORD 0xFEu /* a track's level: track 3 bits, level x 1000 in 16 */
 #define MACRO_WORD 0xF5u /* a track's Macro 2: track 3 bits, (value + 1) x 1000 in 16 */
+#define WAKE_WORD 0xF3u  /* a pad touched: the First Edition's amp comes on before its note */
 /* Wavetable building on core 0, per main-loop pass (~0.3 s a bank). */
 #define BUILD_BUDGET_US 400u
 /* Drum slot 1 is the kick: it keys the pump. */
@@ -208,6 +209,9 @@ static void core1_main(void) {
                 tiles_audio_engine_click((word >> 8) & 1u);
                 wake = true;
                 break;
+            case WAKE_WORD:
+                wake = true;
+                break;
             case LEVEL_WORD:
                 tiles_audio_engine_set_level((uint8_t)((word >> 8) & 7u), (float)(word >> 16) * 0.001f);
                 break;
@@ -302,7 +306,7 @@ static void core1_main(void) {
         /* Not sleep_us(): its alarm is core 0's interrupt, its code in flash. */
         uint32_t wait = streaming ? 50u : s_usb_on_core1 ? 200u : 1000u;
 #if TILES_BOARD_FIRST_EDITION
-        wait = s_i2s_ok ? 50u : wait; /* a half lasts 1.33 ms: refilled well within it */
+        wait = s_i2s_ok ? 50u : wait; /* a half lasts 0.67 ms: refilled well within it */
 #endif
         while (time_us_32() - now < wait) {
             tight_loop_contents();
@@ -487,6 +491,13 @@ void tiles_usb_audio_follow_clock(bool running, uint32_t song_pulse) {
     }
 }
 
+TILES_AUDIO_COLD void tiles_usb_audio_wake(void) {
+    uint32_t word = WAKE_WORD;
+    if (s_started) {
+        (void)tiles_spsc_push(&s_midi_ring, &word, 1u);
+    }
+}
+
 bool tiles_usb_audio_started(void) {
     return s_started;
 }
@@ -504,7 +515,9 @@ void tiles_usb_audio_set_output_level(float knob) {
     knob = knob < 0.0f ? 0.0f : knob > 1.0f ? 1.0f : knob;
     float gain = knob * knob * knob; /* a log-like taper from a linear knob: half way is -18 dB */
 #if TILES_BOARD_FIRST_EDITION
-    gain *= 0.5f; /* -6 dB at the top until the headphone output is measured (first-edition.md) */
+    /* -3 dB at the top: the master's -1 dBFS peaks reach ~1.3 Vrms, near
+     * the PAM8908's ~1.4 Vrms into 32 ohm (datasheet; unmeasured here). */
+    gain *= 0.7079f;
 #endif
     s_out_gain = gain;
 }

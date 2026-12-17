@@ -40,6 +40,7 @@
 #include "presets.h"
 #include "kv_store.h"
 #include "flash_staging.h"
+#include "i2s_out.h"
 #include "usb_audio.h"
 #include "usb_device.h"
 #include "tune.h"
@@ -1937,7 +1938,9 @@ static void handle_line(char *line) {
      *   TEST MOTORS <n> [duty%]   pads 1..n's motors (capped at the power
      *                             mode's voices) for 8 s; duty default 100
      *   TEST MOTOR <pad> [duty%]  one pad's motor for 1 s
-     *   TEST OFF                  both off, normal rendering back */
+     *   TEST AMP ON|AUTO          First Edition: the DAC and amp held on
+     *                             in silence (noise tests), or with sound
+     *   TEST OFF                  all off, normal rendering back */
     /* INPUT WHEEL|ENC TURN <n>, INPUT WHEEL|ENC DOWN|UP|CLICK, INPUT POT
      * <0-1000>: the encoder, the wheel and the volume knob played from the
      * computer (controls.h, tools/controls/). */
@@ -2019,9 +2022,15 @@ static void handle_line(char *line) {
             reply_ok();
             return;
         }
+        if (what != NULL && strcmp(what, "AMP") == 0 && arg != NULL) {
+            tiles_i2s_out_force_on(strcmp(arg, "ON") == 0);
+            reply_ok();
+            return;
+        }
         if (what != NULL && strcmp(what, "OFF") == 0) {
             tiles_haptics_test_stop();
             tiles_lighting_set_test_white(0u);
+            tiles_i2s_out_force_on(false);
             reply_ok();
             return;
         }

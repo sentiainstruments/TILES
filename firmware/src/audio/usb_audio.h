@@ -112,8 +112,11 @@ tiles_usb_audio_info_t tiles_usb_audio_get_info(void);
 bool tiles_usb_audio_is_quiet(void);
 
 /* The volume knob's position, 0-1 (core 0): what you hear's level, the
- * jack on the First Edition (from -6 dB at the top), USB on Rev A0. */
+ * jack on the First Edition (from -3 dB at the top), USB on Rev A0. */
 void tiles_usb_audio_set_output_level(float knob);
+/* Core 0: a pad is touched, its note on the way: the First Edition's DAC
+ * and amp come on now, so the note doesn't wait for them. */
+void tiles_usb_audio_wake(void);
 /* The First Edition's stereo out: times core 1 was late for it (0 on Rev A0). */
 uint32_t tiles_usb_audio_out_underruns(void);
 /* The First Edition's stereo out started (its PIO and DMA); false on Rev A0. */

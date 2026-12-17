@@ -4,14 +4,14 @@
  * colour a little and stay clean. Glue compression (2:1, soft knee, a
  * detector that doesn't hear the lowest bass, under a full mix and over a
  * single sound, which keeps its dynamics), +2 dB of makeup, a gentle cubic
- * saturation (no averaging that would dull the top) and a 1 ms look-ahead
+ * saturation (no averaging that would dull the top) and a 0.5 ms look-ahead
  * limiter at -1 dBFS for the peaks that get through: the output never
- * passes it. Everything is 1 ms late (the look-ahead). Plain C, tested on
+ * passes it. Everything is 0.5 ms late (the look-ahead). Plain C, tested on
  * the computer (test/test_master.c). */
 
 #include <stdint.h>
 
-#define TILES_MASTER_LOOKAHEAD 48u /* samples, 1 ms */
+#define TILES_MASTER_LOOKAHEAD 24u /* samples, 0.5 ms */
 #define TILES_MASTER_CEILING 0.891f /* -1 dBFS: the usual true-peak margin */
 
 void tiles_master_init(void);

@@ -20,7 +20,7 @@
  * samples), then go off after a second of exact zeros, every effect's tail
  * done: off, the supply's LED and motor noise doesn't reach the jack. */
 #define WAKE_US 3000u
-#define IDLE_HALVES 750u
+#define IDLE_HALVES (48000u / TILES_I2S_OUT_HALF_FRAMES)
 #define BCK_HZ (64u * 48000u)
 #define PIO_CYCLES_A_BIT 15u
 #define HALF_WORDS (2u * TILES_I2S_OUT_HALF_FRAMES)
@@ -37,6 +37,7 @@ static bool s_on;          /* XSMT high: DAC and amp on */
 static uint32_t s_woke_us;
 static uint32_t s_quiet;   /* halves of exact zeros in a row */
 static float s_gain;       /* the gain the last half ended on */
+static volatile bool s_forced; /* TEST AMP ON: on in silence too (noise tests) */
 
 bool tiles_i2s_out_start(void) {
     gpio_init(TILES_GPIO_DAC_XSMT); /* low: DAC muted, amp off */
@@ -117,7 +118,13 @@ uint32_t tiles_i2s_out_underruns(void) {
     return s_underruns;
 }
 
+void tiles_i2s_out_force_on(bool on) {
+    s_forced = on;
+}
+
 bool tiles_i2s_out_hold(bool wake, bool sounding) {
+    wake |= s_forced;
+    sounding |= s_forced;
     if (!s_on) {
         if (!wake && s_quiet != 0u) {
             return false;
@@ -170,6 +177,9 @@ int32_t *tiles_i2s_out_due(void) {
 }
 uint32_t tiles_i2s_out_underruns(void) {
     return 0u;
+}
+void tiles_i2s_out_force_on(bool on) {
+    (void)on;
 }
 bool tiles_i2s_out_hold(bool wake, bool sounding) {
     (void)wake;

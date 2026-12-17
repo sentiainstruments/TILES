@@ -13,7 +13,7 @@
  * zeros. False if either is missing (the output stays muted). */
 bool tiles_i2s_out_start(void);
 
-#define TILES_I2S_OUT_HALF_FRAMES 64u
+#define TILES_I2S_OUT_HALF_FRAMES 32u /* 0.67 ms: the output buffer's latency, 1-2 of them */
 
 /* The half (TILES_I2S_OUT_HALF_FRAMES frames) that wants filling now, or
  * NULL. A half played again before it was filled (core 1 late) counts an
@@ -25,6 +25,10 @@ uint32_t tiles_i2s_out_underruns(void);
  * waking for a sound that's waiting (`wake`: a note, hit or click came);
  * after a second of exact zeros and nothing `sounding`, turns them off. */
 bool tiles_i2s_out_hold(bool wake, bool sounding);
+
+/* TEST AMP ON (core 0): the DAC and amp stay on in silence, for measuring
+ * the jack's noise; false gives them back to the sound. */
+void tiles_i2s_out_force_on(bool on);
 
 /* Scales the due half in place (interleaved L/R, 24 bits in the top of each
  * int32) to `gain`, ramped from the last half's, and hands it back to its
