@@ -164,7 +164,7 @@ const synth_patch_t g_factory_presets[TILES_PRESET_FACTORY_SLOTS] = {
         .lfo = {SYNTH_LFO_SINE, false, 4.8f, false, 350.0f}, .vibrato_cents = 11.0f,
         .pitch_env_semis = -0.4f, .pitch_env_ms = 40.0f, .drift_cents = 3.0f,
         .voice_mode = SYNTH_POLY,
-        .level = 1.198f, .velocity_level = 0.4f, .pressure_level = 0.5f,
+        .level = 1.104f, .velocity_level = 0.4f, .pressure_level = 0.5f,
         .fx = {.reverb = 0.4f, .delay = 0.2f},
         .pressure_space = 1.0f,
         .layer = TILES_PRESET_LAYER_FIRST + 3u,
@@ -369,7 +369,7 @@ const synth_patch_t g_factory_presets[TILES_PRESET_FACTORY_SLOTS] = {
         .pressure_oct = 1.6f, .slide_oct = 0.932f,
         .amp = {5.0f, 100.0f, 1.0f, 200.0f, 0.0f}, .mod = {1.0f, 100.0f, 1.0f, 100.0f, 0.0f},
         .voice_mode = SYNTH_POLY,
-        .level = 0.644f, .velocity_level = 0.3f, .pressure_level = 0.3f,
+        .level = 0.619f, .velocity_level = 0.3f, .pressure_level = 0.3f,
         .lfo2 = {SYNTH_LFO_SQUARE, true, 0.25f, true, 0.0f}, .lfo2_level = 0.9f,
         .fx = {.reverb = 0.35f, .delay = 0.25f, .chorus = 0.2f},
         .pressure_space = 1.0f,
@@ -456,7 +456,7 @@ const synth_patch_t g_factory_presets[TILES_PRESET_FACTORY_SLOTS] = {
         .amp = {1200.0f, 2000.0f, 0.85f, 3000.0f, 0.0f}, .mod = {1.0f, 100.0f, 1.0f, 100.0f, 0.0f},
         .lfo = {SYNTH_LFO_SINE, false, 0.12f, false, 0.0f},
         .voice_mode = SYNTH_POLY,
-        .level = 0.337f, .velocity_level = 0.3f, .pressure_level = 0.3f,
+        .level = 0.351f, .velocity_level = 0.3f, .pressure_level = 0.3f,
         .noise = 0.05f,
         .fx = {.reverb = 0.75f, .delay = 0.2f, .chorus = 0.4f, .crush = 0.1f},
         .pressure_rate = 4.0f,
@@ -768,7 +768,7 @@ const synth_patch_t g_factory_presets[TILES_PRESET_FACTORY_SLOTS] = {
         .cutoff_hz = 700.0f, .pressure_oct = 2.6f, .slide_oct = 3.2f, /* the string's edge, opened by the bow; the bridge caps the top */
         .vibrato_cents = 10.0f, .lfo = {SYNTH_LFO_SINE, false, 4.8f, false, 450.0f}, /* a player's vibrato, after a moment */
         .voice_mode = SYNTH_POLY,
-        .level = 3.262f, .velocity_level = 0.3f,
+        .level = 2.746f, .velocity_level = 0.3f,
         .fx = {.reverb = 0.2f},
     },
     [AT(3, 0, 3)] = { /* a talking bass; leaned on, it says "aah" */
@@ -831,7 +831,7 @@ const synth_patch_t g_factory_presets[TILES_PRESET_FACTORY_SLOTS] = {
         .lfo = {SYNTH_LFO_SINE, true, 1.0f, false, 300.0f}, .vibrato_cents = 12.0f,
         .pitch_env_semis = -1.0f, .pitch_env_ms = 160.0f,
         .voice_mode = SYNTH_POLY,
-        .level = 0.472f, .velocity_level = 0.3f, .pressure_level = 0.3f,
+        .level = 0.501f, .velocity_level = 0.3f, .pressure_level = 0.3f,
         .fx = {.reverb = 0.5f, .delay = 0.12f, .chorus = 0.6f, .pump = 0.7f},
         .pressure_space = 1.0f,
     },
@@ -864,7 +864,7 @@ const synth_patch_t g_factory_presets[TILES_PRESET_FACTORY_SLOTS] = {
         .amp = {30.0f, 200.0f, 0.9f, 300.0f, 0.0f}, .mod = {1.0f, 100.0f, 1.0f, 100.0f, 0.0f},
         .lfo = {SYNTH_LFO_SINE, false, 5.8f, false, 300.0f}, .vibrato_cents = 30.0f,
         .voice_mode = SYNTH_LEGATO, .glide_ms = 80.0f,
-        .level = 0.845f, .velocity_level = 0.3f, .pressure_level = 0.35f,
+        .level = 0.770f, .velocity_level = 0.3f, .pressure_level = 0.35f,
         .noise = 0.08f,
         .fx = {.reverb = 0.4f, .delay = 0.3f},
     },
@@ -955,7 +955,7 @@ const synth_patch_t g_factory_layers[TILES_PRESET_FACTORY_LAYERS] = {
         .amp = {350.0f, 800.0f, 1.0f, 1900.0f, 0.0f}, .mod = {1.0f, 100.0f, 1.0f, 100.0f, 0.0f},
         .lfo = {SYNTH_LFO_SINE, false, 4.7f, false, 700.0f},
         .vibrato_cents = 8.0f, .drift_cents = 6.0f,
-        .level = 1.25f, .velocity_level = 0.1f, .pressure_hold = -1.0f,
+        .level = 0.84f, .velocity_level = 0.1f, .pressure_hold = -1.0f,
     },
     { /* stutter's bell, on the strike */
         .bank = TILES_WT_BANK_GLASS,
@@ -972,7 +972,7 @@ const synth_patch_t g_factory_layers[TILES_PRESET_FACTORY_LAYERS] = {
         .filter = SYNTH_FILTER_BP12, .cutoff_hz = 620.0f, .resonance = 0.7f, .key_track = 1.0f,
         .velocity_oct = 0.4f,
         .amp = {4.0f, 130.0f, 0.14f, 180.0f, 0.0f}, .mod = {1.0f, 100.0f, 1.0f, 100.0f, 0.0f},
-        .level = 0.5f, .velocity_level = 0.6f, .pressure_hold = 0.4f,
+        .level = 0.461f, .velocity_level = 0.6f, .pressure_hold = 0.4f,
     },
 };
 
