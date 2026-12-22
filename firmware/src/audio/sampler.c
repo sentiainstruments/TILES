@@ -197,7 +197,7 @@ static void TILES_AUDIO_HOT(service_fetch)(void) {
     }
 }
 
-void tiles_sampler_hit(uint8_t slot, uint8_t velocity) {
+TILES_AUDIO_COLD void tiles_sampler_hit(uint8_t slot, uint8_t velocity) {
     if (slot >= TILES_SAMPLE_SLOT_COUNT || velocity == 0u) {
         return;
     }

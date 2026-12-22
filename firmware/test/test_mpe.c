@@ -46,7 +46,7 @@ static const char *const k_tone_exempt[] = {
  * strings' strike plucks (test_bowed.c). */
 static const char *const k_strike_exempt[] = {
     "plum", "sub", "rumble", "glass", "pure", "pound", "organ", "screech", "drop", "void", "musicbox",
-    "chug", "ping", "bass", "cello", "violin",
+    "chug", "ping", "bass", "cello", "violin", "drone",
 };
 
 static bool named(const char *name, const char *const *list, size_t n) {
@@ -253,8 +253,6 @@ static bool is_bowed(uint8_t slot) {
 }
 
 int main(void) {
-    /* Each page's rows in their registers (sound_menu.c's previews). */
-    static const uint8_t k_note[4][4] = {{40, 60, 72, 57}, {40, 60, 72, 57}, {40, 60, 60, 57}, {40, 60, 67, 57}};
     tiles_presets_init(NULL);
     char name[TILES_PRESET_NAME_MAX + 1u];
     unsigned held = 0, brighter = 0, slid = 0, struck = 0;
@@ -263,7 +261,7 @@ int main(void) {
         if (name[0] == '\0') {
             continue;
         }
-        uint8_t note = k_note[slot / 24u][(slot % 24u) / 6u];
+        uint8_t note = tiles_tag_preview_note(g_factory_presets[slot].tag);
         play((uint8_t)slot, note, false, false, 0.0f, 0);
         uint32_t at = loudest();
         double r0, b0, r2, b2;

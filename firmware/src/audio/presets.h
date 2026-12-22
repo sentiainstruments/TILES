@@ -10,6 +10,7 @@
  * record's byte layout is in README.md ("Preset record"). */
 
 #include "bowed_voice.h"
+#include "bubble_voice.h"
 #include "fm_voice.h"
 #include "grain_voice.h"
 #include "kv_store.h"
@@ -23,28 +24,36 @@
 #define TILES_PRESET_GROUPS (TILES_PRESET_SLOTS / TILES_PRESET_GROUP_SLOTS)
 #define TILES_PRESET_RECORD_BYTES 508u
 #define TILES_PRESET_NAME_MAX 10u
-/* The factory sounds' slots: four pages of 24 as the sound menu shows
- * them, a role a row, a set a column (factory_presets.c); some are empty.
+/* The factory sounds' slots, a group after another (factory_presets.c).
  * A record from the computer takes a slot's place; clearing it brings the
- * factory sound (or the empty slot) back. */
+ * factory sound back. */
 #define TILES_PRESET_FACTORY_SLOTS 96u
 
 _Static_assert(TILES_PRESET_GROUP_SLOTS * TILES_PRESET_RECORD_BYTES <= TILES_KV_MAX_PAYLOAD,
                "a group's records fit one kv_store payload");
 
+/* An engine's own settings: a granular, FM or bowed sound's. */
+typedef union {
+    tiles_grain_params_t grain;
+    tiles_fm_patch_t fm;
+    tiles_bowed_params_t bowed;
+    tiles_bubble_params_t bubble;
+} tiles_engine_params_t;
+
 /* A sound with everything it points at, so it can be copied whole: patch's
  * name, fm, grain, bowed and under point at the members here
- * (tiles_sound_fix()). */
+ * (tiles_sound_fix()). A layer (`under`, any engine) has its own settings. */
 typedef struct {
     synth_patch_t patch;
-    union {
-        struct {
-            tiles_grain_params_t grain;
-            tiles_fm_patch_t fm;
-            tiles_bowed_params_t bowed;
-        };
-        synth_patch_t under; /* a layered wavetable sound's second one (patch.under) */
+    union { /* the patch's engine's */
+        tiles_grain_params_t grain;
+        tiles_fm_patch_t fm;
+        tiles_bowed_params_t bowed;
+        tiles_bubble_params_t bubble;
+        tiles_engine_params_t params;
     };
+    synth_patch_t under; /* a layered sound's second one (patch.under) */
+    tiles_engine_params_t under_params;
     char name[TILES_PRESET_NAME_MAX + 1u];
 } tiles_sound_t;
 
@@ -54,15 +63,40 @@ void tiles_sound_fix(tiles_sound_t *s);
 /* A copy of `p` and what it points at. */
 void tiles_sound_from_patch(tiles_sound_t *s, const synth_patch_t *p);
 
-/* The factory sounds by slot (an empty slot: name NULL), and the four
- * tracks' sounds at power-up. */
+/* A sound's group in the list (patch.tag): the factory sounds come one
+ * group after another, each group its colour on the pads; 16 and up are
+ * the companion app's own. */
+enum {
+    TILES_TAG_NONE = 0,
+    TILES_TAG_BASS,
+    TILES_TAG_KEYS,
+    TILES_TAG_PLUCK,
+    TILES_TAG_LEAD,
+    TILES_TAG_STRINGS,
+    TILES_TAG_PAD,
+    TILES_TAG_TEXTURE,
+    TILES_TAG_BUBBLES,
+    TILES_TAG_FACTORY_COUNT,
+};
+#define TILES_TAG_USER_FIRST 16u
+const char *tiles_tag_name(uint8_t tag);
+/* Its colour on the pads, 0..1 each (a tag of the app's: white). */
+const float *tiles_tag_rgb(uint8_t tag);
+/* The note its sounds preview and are tested on. */
+uint8_t tiles_tag_preview_note(uint8_t tag);
+
+/* The factory sounds by slot (an empty slot: name NULL), the four tracks'
+ * sounds at power-up, and the sets (a track a row) shift + a pad loads in
+ * the sound menu. */
 extern const synth_patch_t g_factory_presets[TILES_PRESET_FACTORY_SLOTS];
 extern const uint8_t g_factory_track_default[4];
+#define TILES_FACTORY_SETS 16u
+extern const uint8_t g_factory_sets[TILES_FACTORY_SETS][4];
 
 /* TILES's own layers, heard only under another sound: patch.layer
  * TILES_PRESET_LAYER_FIRST and up. */
 #define TILES_PRESET_LAYER_FIRST (TILES_PRESET_SLOTS + 1u)
-#define TILES_PRESET_FACTORY_LAYERS 4u
+#define TILES_PRESET_FACTORY_LAYERS 24u
 extern const synth_patch_t g_factory_layers[TILES_PRESET_FACTORY_LAYERS];
 
 /* Core 0 at boot: the groups' flash ops (ops NULL, or any group's NULL:
@@ -75,8 +109,8 @@ bool tiles_preset_get(uint8_t slot, tiles_sound_t *out);
 /* Its record (as a stored one, or its factory sound encoded); false if
  * empty. */
 bool tiles_preset_record(uint8_t slot, uint8_t out[TILES_PRESET_RECORD_BYTES]);
-/* Its name ("" if empty). */
-void tiles_preset_name(uint8_t slot, char name[TILES_PRESET_NAME_MAX + 1u]);
+/* Its name ("" if empty) and its group (patch.tag). */
+uint8_t tiles_preset_name(uint8_t slot, char name[TILES_PRESET_NAME_MAX + 1u]);
 /* A slot holding a record from the computer (not its factory sound). */
 bool tiles_preset_stored(uint8_t slot);
 

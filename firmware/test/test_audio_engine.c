@@ -191,7 +191,7 @@ static void test_tracks(void) {
 }
 
 static void test_voices(void) {
-    /* A track holds 8 at most. */
+    /* A track holds TILES_AUDIO_TRACK_VOICES at most. */
     reset();
     for (uint8_t i = 0; i < 10u; i++) {
         tiles_audio_engine_midi(ON(MELODIC), (uint8_t)(48u + i), 100);
@@ -206,14 +206,15 @@ static void test_voices(void) {
         tiles_audio_engine_midi(ON(MELODIC), (uint8_t)(70u + i), 100);
     }
     tiles_audio_engine_midi(ON(MELODIC), 80, 100);
-    CHECK(tiles_audio_engine_track_voices(1u) == 8u, "track 2 holds %u", tiles_audio_engine_track_voices(1u));
+    CHECK(tiles_audio_engine_track_voices(1u) == TILES_AUDIO_TRACK_VOICES, "track 2 holds %u",
+          tiles_audio_engine_track_voices(1u));
     for (uint8_t i = 0; i < 4u; i++) {
         tiles_audio_engine_midi(OFF(MELODIC), (uint8_t)(70u + i), 0);
     }
     tiles_audio_engine_midi(OFF(MELODIC), 80, 0);
     render(SECOND / 2u);
-    CHECK(tiles_audio_engine_track_voices(1u) == 3u, "lane 2 kept %u notes, want 3",
-          tiles_audio_engine_track_voices(1u));
+    CHECK(tiles_audio_engine_track_voices(1u) == TILES_AUDIO_TRACK_VOICES - 5u, "lane 2 kept %u notes, want %u",
+          tiles_audio_engine_track_voices(1u), TILES_AUDIO_TRACK_VOICES - 5u);
 
     /* A lane note never takes a played one: skipped. */
     reset();

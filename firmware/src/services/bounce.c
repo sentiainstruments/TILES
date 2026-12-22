@@ -12,6 +12,7 @@
 #include "midi_channels.h"
 #include "midi_out.h"
 #include "note_map.h"
+#include "physics.h"
 #include "touch.h"
 
 #include "pico/time.h"
@@ -160,6 +161,7 @@ static void play_landings(uint16_t landed) {
         uint8_t note = lane_note(lane);
         if (note != 0u) {
             tiles_midi_note_on(BOUNCE_CHANNEL, note, VELOCITY_FOR_HEIGHT[s_balls.height[lane]]);
+            tiles_physics_motion_hit(VELOCITY_FOR_HEIGHT[s_balls.height[lane]]);
             s_sounding[lane] = note;
         }
         s_landed_ms[lane] = now | 1u;
@@ -224,6 +226,7 @@ static void gravity_advance(uint32_t now) {
         uint8_t velocity = (uint8_t)(BOUNCE_GRAVITY_MIN_VELOCITY + (127.0f - BOUNCE_GRAVITY_MIN_VELOCITY) * hit);
         if (note != 0u) {
             tiles_midi_note_on(BOUNCE_CHANNEL, note, velocity);
+            tiles_physics_motion_hit(velocity);
             s_sounding[lane] = note;
             s_note_off_ms[lane] = (now + (uint32_t)eighth_ms) | 1u;
         }

@@ -1,7 +1,8 @@
 # Factory presets: the sound design (planning)
 
-Status: **four curated pages, 2026-12-14** (below). The slots, store and
-browsing are in `sound-roadmap.md` ("Presets: 96 slots in 4 pages").
+Status: **96 sounds in eight groups, 2026-12-21** (below); the 16 sets of
+the 2026-12-14 pages kept as sets. The slots, store and browsing are in
+`sound-roadmap.md` ("Presets: 96 slots in 4 pages").
 
 ## The Sentia sound (proposal)
 
@@ -20,35 +21,90 @@ browsing are in `sound-roadmap.md` ("Presets: 96 slots in 4 pages").
   factory name breaks this today and gets a new one in the preset pass:
   *reese* (an artist's alias); *hoover* (a brand) became *swoop*.
 
-## The pages (2026-12-14)
+## The groups (2026-12-21)
 
-Owner: banks that make sense instead of a flood of sounds; curate, then
-organize. 96 sounds became 64, and the grid means something:
+Owner: group the sounds one after another, a colour a group; the companion
+app can add the player's own groups (tags 16 and up). Each sound carries
+its group (`patch.tag`, saved in the record); the sound menu lights a pad
+in its sound's group colour and previews it on the group's note
+(`factory_presets.c`, `k_tags`). 64 curated sounds plus 32 signature
+sounds (below), in slot order:
 
-- **A page is a world:** Bubbly, Club (techno), Heavy (bass music), Dream
-  (breath, strings, glass).
-- **A row is a role, the same on every page,** top to bottom: bass, chords,
-  lead, air.
-- **A column is a set:** its four sounds are made to play together, one a
-  track. The first set is the tracks' sounds at power-up; shift + a pad in
-  the sound menu loads a whole set, a row a track.
-- **Four sets a page; the last two columns are empty,** the player's own.
+| Group | Pads | Note | Sounds |
+|---|---|---|---|
+| Bass (16) | magenta | E2 | gum plum wonk punch acid rumble pound chug growl wobble neuro reese sub drop bass yawn |
+| Keys and chords (13) | violet | C4 | jelly organ dub stab gate future brass bloom ember **glasstine brassorgan velvet dewkeys** |
+| Plucks and mallets (13) | blue | C4 | pluck stutter glass chime musicbox clang chop ping bleep **harp kalimba blossom marble** |
+| Leads (14) | teal | C5 | bubble flute coo alarm swoop screech yoi siren laser pure whistle **vowel fiddle sparkle** |
+| Strings (6) | orange | C4 | violin cello **bowpluck glassbow cellobell drone** |
+| Pads (10) | periwinkle | A3 | silk choir tunnel doom air drift warble **halo breath aurora** |
+| Textures and effects (12) | lime | A3 | shimmer cloud fog ritual riser void blast fall whisper frost **tide comet** |
+| Bubbles (12) | pink | C5 | **pop fizz droplet boil beads soda lagoon raindrop gulp jellyfish seltzer lava** |
 
-| Page | Row | Set 1 | Set 2 | Set 3 | Set 4 |
+## The signature sounds (2026-12-21)
+
+Playable first, a trick each: most are a sound and a second engine under it
+(a hybrid). Leaning past the strike crossfades into the second engine
+(`layer_balance`, `layer_pressure`); tilting the key along its length moves
+the second engine's morph (`layer_tilt`, slide); a few add routes (velocity,
+a physics mode's motion). Heavy layers (bowed strings) only on sounds
+played a note at a time or few: a hybrid note is two voices.
+
+| Sound | Is | Lean | Tilt / other |
+|---|---|---|---|
+| glasstine | FM tine | turns to glass (wavetable) | glass's morph |
+| brassorgan | organ | saws open into brass | a hard strike grits it (drive) |
+| velvet | soft saw chords | into an FM piano | the piano's brightness |
+| dewkeys | FM piano + bubbles | more bubbles, louder | bubbles glide up |
+| harp | plucked triangle | sustains | strings in key ring after (resonator) |
+| kalimba | FM mallet | its tines hum (glass) | rings in key |
+| blossom | pluck | blooms into an FM bell | the bell's brightness |
+| marble | FM mallet + a drop | more drops | the drop glides up |
+| vowel | sung wavetable lead | breath comes in (grains) | shapes the vowel; hard strike grits |
+| fiddle | synth lead | becomes a violin (bowed) | the bow's place |
+| sparkle | glass lead + fizz | fizzes more | fizz glides up |
+| bowpluck | pluck | the bow takes over (cello) | the bow's place |
+| glassbow | bowed glass | the bow digs in | a hard strike rings a bell in it |
+| cellobell | cello | the bow digs in | a hard strike rings a mallet over it |
+| drone | bowed drone | the bow digs in | strings in key answer it |
+| halo | glass pad | opens | a physics mode's motion opens it |
+| breath | choir | turns to breath (grains) | the breath's place |
+| aurora | drifting pad | rings like bells (FM) | the bells' brightness |
+| tide | swell | the water comes in (bubbles) | motion brings the water in |
+| comet | grain cloud | denser | motion sweeps it |
+| pop ... lava | bubbles (engine 4) | more bubbles | bubbles glide up a fifth, smaller, brighter |
+| soda | pluck | fizzes | the fizz glides |
+| lagoon | glass pad | a slow boil rises | the boil glides |
+| gulp | round sub + a bubble | louder | the bubble glides; a hard strike brighter |
+| jellyfish | glassy bubbles | a bow takes over (glass) | the bow's place |
+
+Glass and grit only on a few (brassorgan, vowel). The in-key strings
+(`fx.resonator`, a send a track) on harp, kalimba, drone, halo, raindrop and
+others: 14 resonators on the scale's notes, so any note played rings the
+key's strings, never a wrong note.
+
+## The sets (2026-12-14)
+
+The 2026-12-14 pages became 16 sets (`g_factory_sets`): four sounds made to
+play together, one a track. The first set is the tracks' sounds at
+power-up; in the sound menu, shift + a pad of the first four columns loads
+set (page - 1) x 4 + column, a row a track, wherever the sounds sit.
+
+| Sets | Track | Set 1 | Set 2 | Set 3 | Set 4 |
 |---|---|---|---|---|---|
-| 1 Bubbly | bass | gum | plum | wonk | punch |
+| 1-4 Bubbly | bass | gum | plum | wonk | punch |
 | | chords | jelly | glass | stutter | pluck |
 | | lead | bubble | flute | coo | musicbox |
 | | air | silk | shimmer | choir | cloud |
-| 2 Club | bass | acid | rumble | pound | chug |
+| 5-8 Club | bass | acid | rumble | pound | chug |
 | | chords | organ | dub | stab | gate |
 | | lead | bleep | ping | alarm | swoop |
 | | air | tunnel | fog | ritual | riser |
-| 3 Heavy | bass | growl | wobble | neuro | reese |
+| 9-12 Heavy | bass | growl | wobble | neuro | reese |
 | | chords | future | chop | clang | brass |
 | | lead | screech | yoi | siren | laser |
 | | air | doom | void | blast | fall |
-| 4 Dream | bass | sub | drop | bass | yawn |
+| 13-16 Dream | bass | sub | drop | bass | yawn |
 | | chords | warble | ember | chime | bloom |
 | | lead | pure | violin | whistle | cello |
 | | air | air | whisper | drift | frost |
@@ -98,7 +154,7 @@ its loudness (K-weighted: bass -19, chords -20, lead -21, air -21.5 dB,
 within 2); and loaded over any other set as shift + a pad does, every
 track takes its sound.
 
-**What was cut** (37, near-duplicates by measurement or a role already
+**What was cut** in 2026-12-14 (37, near-duplicates by measurement or a role already
 filled; the last table with them is commit ae13610): lead, super, sync (one
 saw lead three times), steel, anvil, glint, spark, zap, zip (metal and blips near
 clang, stab and musicbox), keys (near organ), mallet, throb, dust,
@@ -106,7 +162,7 @@ scatter (silent without the player's sample), pulse, swell, dread,
 cathedral, wash (pads near bloom, air and ritual), wub, rip, snarl, tear,
 gravel, grind, roll, thump, slam, bounce, brawl, melt, glitch, gong,
 impact, vibes, rubbed, drone (bowed, three or four notes of them are over
-the budget).
+the budget; back as a strings sound at 307.2 MHz).
 
 ## Expression: a job for every movement (2026-12-14)
 
@@ -169,6 +225,14 @@ build it from two or three simple parts (a body, a layer that says
 something else, space); play it with a recorded hand inside a short loop
 with drums, next to what it replaces, at the same loudness; the owner picks
 by ear. `dist/touch_prototype/` (not in git) holds the first round's tools.
+
+**Two wavetables** (oscillator B, `synth-engines.md`): a bass or lead
+layers B in mono (an octave, a vowel, a square under a saw), usually
+brought in by pressure; a chord or air sound plays one copy of each, a few
+cents apart, A left and B right, instead of unison copies. A set stays
+within three banks besides classic, the first set within two (so a
+sound picked on one track still finds room), and B costs ~110-140 cycles a
+voice: B on every row of a set doesn't fit nine notes.
 
 ## How a preset is made
 

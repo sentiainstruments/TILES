@@ -637,6 +637,15 @@ static bool note_in_scale_table(uint8_t note, tiles_scale_table_t table) {
     return false;
 }
 
+uint16_t tiles_note_map_pitch_classes(void) {
+    tiles_scale_table_t table = current_scale_table();
+    uint16_t mask = 0u;
+    for (uint8_t pc = 0u; pc < 12u; pc++) {
+        mask |= note_in_scale_table((uint8_t)(60u + pc), table) ? (uint16_t)(1u << pc) : 0u;
+    }
+    return mask;
+}
+
 /* Outward search by semitone (0, then +-1, +-2, ...), lower neighbor wins
  * a tie (arbitrary but consistent), capped at an octave. The chromatic
  * fallback guarantees a match. */

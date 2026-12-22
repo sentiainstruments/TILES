@@ -93,6 +93,8 @@ add_executable(sentia_tiles_firmware
     audio/grain_voice.c
     audio/bowed_patches.c
     audio/bowed_voice.c
+    audio/bubble_patches.c
+    audio/bubble_voice.c
     audio/presets.c
     audio/sample_slot.c
     audio/sample_store.c
@@ -172,7 +174,8 @@ pico_enable_stdio_uart(sentia_tiles_firmware 0)
 target_compile_definitions(sentia_tiles_firmware PRIVATE PICO_STDIO_USB_STDOUT_TIMEOUT_US=5000)
 
 # Core 1 runs the audio engine (audio/usb_audio.c); 4 KB rather than the
-# SDK's 2 KB leaves room for the engine and pico_time's sleep.
+# SDK's 2 KB leaves room for the engine and pico_time's sleep (it reaches
+# ~2.7 KB with hybrids, bowed bodies and drums: INFO audio.stack_free).
 target_compile_definitions(sentia_tiles_firmware PRIVATE PICO_CORE1_STACK_SIZE=0x1000)
 # panic() records its message and restarts (diagnostics/fault.h).
 target_compile_definitions(sentia_tiles_firmware PRIVATE PICO_PANIC_FUNCTION=tiles_panic)
@@ -295,5 +298,5 @@ set_source_files_properties(${TILES_USB_SIZE_SOURCES} TARGET_DIRECTORY sentia_ti
 # Core 1's audio code: on the Cortex-M33 a fused multiply-add takes 3
 # cycles against 2 for a multiply then an add (measured: the ladder 81 -> 67
 # cycles a sample), so GCC mustn't fuse them.
-set_source_files_properties(audio/synth_voice.c audio/fm_voice.c audio/grain_voice.c audio/bowed_voice.c audio/audio_engine.c
+set_source_files_properties(audio/synth_voice.c audio/fm_voice.c audio/grain_voice.c audio/bowed_voice.c audio/bubble_voice.c audio/audio_engine.c
     audio/sampler.c audio/drum_synth.c audio/fx.c audio/master.c PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")

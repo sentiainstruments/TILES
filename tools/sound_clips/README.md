@@ -13,14 +13,15 @@ tools/sound_clips/make_clips.sh 15     # slot 15 only
 
 Writes `dist/sound_clips/` (not in git): `NN-name.wav` (48 kHz, 24-bit
 stereo), `NN-name.mp3` (192 kbps, needs `ffmpeg`), `clips.txt` (each
-clip's kind, length and loudest peak) and `index.html`, a page with a
-player a sound laid out as the sound menu's four pages, to choose from
+clip's kind, length, loudest peak, group, and LIMITED if the master's
+limiter had to work) and `index.html`, a page with a player a sound,
+group by group as the sound menu has them, to choose from
 (open it from a local server, e.g. `python3 -m http.server -d
 dist/sound_clips`).
 
-Each sound plays its row's phrase (`render.c`), in C minor at 120 BPM:
-basses a riff, plucks and leads a melody, pads two held chords, bells an
-arpeggio and a chord. Every note gets a pressure swell (pressure is Macro
+Each sound plays its group's phrase (`render.c`), in C minor at 120 BPM:
+basses a riff, keys chords, pads and textures two held chords, the rest a
+melody. Every note gets a pressure swell (pressure is Macro
 1, so the sound's own tone moves) and some end with a bend, so the clips
 show what playing TILES does to a sound. Change a phrase in `render.c`.
 

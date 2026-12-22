@@ -16,6 +16,7 @@
 #include "pico/time.h"
 
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define PHYS_CHANNEL TILES_MIDI_CH_BOUNCE
@@ -89,9 +90,39 @@ static uint8_t pad_of(uint8_t cell) {
     return board_pad_for_row_col((uint8_t)(cell / TILES_PHYS_COLS + 1u), (uint8_t)(cell % TILES_PHYS_COLS + 1u));
 }
 
+/* ---- motion ---- */
+
+/* The worlds' notes as an energy that decays, sent as CC1 on their
+ * channel: a sound's MOTION source (synth_voice.h routes). */
+#define MOTION_DECAY_MS 700.0f
+#define MOTION_HIT 0.4f /* a full-velocity note's energy */
+#define MOTION_SEND_MS 20u
+static float s_motion_energy;
+static uint32_t s_motion_last_ms, s_motion_sent_ms;
+static uint8_t s_motion_sent;
+
+void tiles_physics_motion_hit(uint8_t velocity) {
+    s_motion_energy += (float)velocity * (MOTION_HIT / 127.0f);
+}
+
+static void motion_service(uint32_t now) {
+    s_motion_energy *= expf(-(float)(now - s_motion_last_ms) / MOTION_DECAY_MS);
+    s_motion_last_ms = now;
+    if (now - s_motion_sent_ms < MOTION_SEND_MS) {
+        return;
+    }
+    uint8_t v = (uint8_t)(127.0f * (1.0f - expf(-s_motion_energy)) + 0.5f);
+    if (v != s_motion_sent && (abs((int)v - (int)s_motion_sent) >= 2 || v == 0u)) {
+        s_motion_sent = v;
+        s_motion_sent_ms = now;
+        tiles_midi_send_cc(PHYS_CHANNEL, 1u, v);
+    }
+}
+
 /* ---- notes and haptics ---- */
 
 static void voice_on(uint8_t note, uint8_t velocity, uint32_t off_ms) {
+    tiles_physics_motion_hit(velocity);
     uint8_t free_slot = PHYS_VOICES, soonest = 0u;
     for (uint8_t v = 0; v < PHYS_VOICES; v++) {
         if (s_voice_note[v] == note) {
@@ -295,6 +326,7 @@ void tiles_physics_advance(tiles_midi_clock_state_t clock, int shown) {
     }
     voices_service(now);
     haptics_service(now);
+    motion_service(now);
     tiles_phys_out_t out;
     tiles_phys_out_clear(&out);
     tiles_ripples_step(&s_ripples, s_beats, &out);

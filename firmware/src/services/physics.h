@@ -27,6 +27,10 @@ void tiles_physics_init(void);
 /* Entering a mode: a finger already down isn't a strike. */
 void tiles_physics_enter(tiles_phys_kind_t kind);
 
+/* A note from a world (Bounce's too): its velocity adds to the motion,
+ * which decays and is sent as CC1 on their channel (a sound's MOTION). */
+void tiles_physics_motion_hit(uint8_t velocity);
+
 /* Every scan and playback tick: moves every mode on, plays what happens.
  * `shown`: the kind on the pads (felt, and its fingers live), or
  * TILES_PHYS_NONE. */

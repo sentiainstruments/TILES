@@ -131,7 +131,7 @@ static void tune_voice(uint32_t m, voice_t *v) {
     }
 }
 
-void tiles_drum_synth_hit(uint8_t model, uint8_t velocity) {
+TILES_AUDIO_COLD void tiles_drum_synth_hit(uint8_t model, uint8_t velocity) {
     if (model >= TILES_DRUM_MODELS || velocity == 0u) {
         return;
     }

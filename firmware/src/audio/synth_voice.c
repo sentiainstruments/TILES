@@ -4,8 +4,8 @@
 
 #include <string.h>
 
-/* Pressure and slide arrive in steps; smoothed over ~8 ms. */
-#define INPUT_SMOOTH 0.12f
+/* Pressure and slide arrive in steps; smoothed over ~8 ms (a step's share). */
+#define INPUT_SMOOTH 0.2256f
 /* Drift: a new target every ~0.7 s, approached slowly. */
 #define DRIFT_SMOOTH 0.0006f
 #define DRIFT_CHANCE 0.0002f
@@ -63,8 +63,9 @@ static uint32_t copies_of(const synth_patch_t *p) {
     return p->unison < 1u ? 1u : p->unison > SYNTH_UNISON_MAX ? SYNTH_UNISON_MAX : p->unison;
 }
 
-void synth_voice_start(synth_voice_t *v, const synth_patch_t *patch, const synth_input_t *in, uint32_t seed,
-                       bool legato) {
+/* Once a note: in flash, the per-sample code keeps the RAM. */
+TILES_AUDIO_COLD void synth_voice_start(synth_voice_t *v, const synth_patch_t *patch, const synth_input_t *in,
+                                        uint32_t seed, bool legato) {
     /* A voice still sounding keeps its phases, filter and level: a retrigger
      * or a steal rises from where it is, without a click. */
     bool sounding = synth_voice_active(v) && v->patch == patch;
@@ -97,6 +98,37 @@ void synth_voice_start(synth_voice_t *v, const synth_patch_t *patch, const synth
             v->gain_r[i] = norm * sqrtf(pan);
             v->phase[i] = patch->phase_reset ? 0u : synth_rand(&v->rng);
         }
+        /* B's copies after A's: -d, +d, 0 like A's up to 3 (their phases
+         * set above). */
+        uint32_t bc = 0u;
+        if (synth_patch_has_b(patch)) {
+            bc = patch->b_unison < 1u ? 1u : patch->b_unison;
+            bc = bc > SYNTH_B_UNISON_MAX ? SYNTH_B_UNISON_MAX : bc;
+            bc = bc > SYNTH_UNISON_MAX - copies ? SYNTH_UNISON_MAX - copies : bc;
+        }
+        v->b_copies = (uint8_t)bc;
+        float b_semis = patch->b_semis + patch->b_cents * 0.01f;
+        for (uint32_t i = 0; i < bc; i++) {
+            uint32_t u = copies + i;
+            float spread = bc == 1u ? 0.0f : i == 0u ? -1.0f : i == 1u ? 1.0f : 0.0f;
+            v->ratio[u] = exp2f((b_semis + spread * patch->b_detune_cents * 0.01f) / 12.0f);
+            float pan = 0.5f + 0.5f * spread * patch->width;
+            v->gain_l[u] = k_unison_norm[bc] * sqrtf(1.0f - pan);
+            v->gain_r[u] = k_unison_norm[bc] * sqrtf(pan);
+        }
+        /* One copy each: the width sets A left and B right. */
+        if (copies == 1u && bc == 1u && patch->width > 0.0f) {
+            float pan = 0.5f - 0.35f * patch->width;
+            v->gain_l[0] = v->gain_r[1] = sqrtf(1.0f - pan);
+            v->gain_r[0] = v->gain_l[1] = sqrtf(pan);
+        }
+        v->b_wave_pos = synth_clamp(patch->b_wave, 0.0f, 1.0f) * (float)(TILES_WT_FRAMES - 1u);
+        v->route_dsts = 0u;
+        for (uint32_t i = 0; i < SYNTH_ROUTES; i++) {
+            const synth_route_t *rt = &patch->routes[i];
+            v->route_dsts |= rt->src != SYNTH_SRC_NONE && rt->dst < SYNTH_DST_COUNT ? (uint16_t)(1u << rt->dst) : 0u;
+        }
+        v->random = v->route_dsts != 0u ? synth_rand_bipolar(&v->rng) : 0.0f;
 
         memset(&v->svf, 0, sizeof(v->svf));
         memset(&v->ladder, 0, sizeof(v->ladder));
@@ -108,12 +140,19 @@ void synth_voice_start(synth_voice_t *v, const synth_patch_t *patch, const synth
         memset(v->fold_x, 0, sizeof(v->fold_x));
         v->semis = UNSET;
         v->oct = UNSET;
-        v->xf_left = 0u;
+        v->rd[0].xf_left = 0u;
+        v->rd[1].xf_left = 0u;
         v->lfo_used = patch->lfo_oct != 0.0f || patch->wave_lfo != 0.0f || patch->vibrato_cents != 0.0f;
         v->mod_used = patch->env_oct != 0.0f || patch->wave_env != 0.0f || patch->drive_env != 0.0f ||
                       patch->fold_env != 0.0f || patch->res_env != 0.0f;
         v->lfo2_used = patch->lfo2_oct != 0.0f || patch->lfo2_wave != 0.0f || patch->lfo2_cents != 0.0f ||
                        patch->lfo2_level != 0.0f || patch->pressure_gate != 0.0f;
+        for (uint32_t i = 0; i < SYNTH_ROUTES && v->route_dsts != 0u; i++) {
+            uint8_t src = patch->routes[i].src;
+            v->lfo_used |= src == SYNTH_SRC_LFO1;
+            v->lfo2_used |= src == SYNTH_SRC_LFO2;
+            v->mod_used |= src == SYNTH_SRC_MOD_ENV;
+        }
         float rate = patch->lfo.rate > 0.0f ? patch->lfo.rate : 1.0f;
         v->lfo_step = patch->lfo.synced ? 1.0f / (rate * STEPS_PER_S) : rate / STEPS_PER_S;
         v->lfo_delay_steps = (uint32_t)(patch->lfo.delay_ms / STEP_MS);
@@ -180,21 +219,21 @@ INLINE float held_level(float amp, float hold, float pressure) {
 }
 
 /* The envelope takes over from the level pressure was holding. */
-static void let_go(synth_voice_t *v) {
+TILES_AUDIO_COLD static void let_go(synth_voice_t *v) {
     if (v->patch != NULL && v->patch->pressure_hold != 0.0f && v->amp.stage != SYNTH_ENV_IDLE &&
         v->amp.stage != SYNTH_ENV_RELEASE) {
         v->amp.value = held_level(v->amp.value, v->patch->pressure_hold, v->pressure_s);
     }
 }
 
-void synth_voice_release(synth_voice_t *v, float lift) {
+TILES_AUDIO_COLD void synth_voice_release(synth_voice_t *v, float lift) {
     let_go(v);
     float tail = synth_lift_tail(lift);
     synth_env_release_scaled(&v->amp, tail);
     synth_env_release_scaled(&v->mod, tail);
 }
 
-void synth_voice_kill(synth_voice_t *v) {
+TILES_AUDIO_COLD void synth_voice_kill(synth_voice_t *v) {
     let_go(v);
     synth_env_kill(&v->amp);
 }
@@ -202,15 +241,70 @@ void synth_voice_kill(synth_voice_t *v) {
 /* What one control step hands its SYNTH_CTRL samples. */
 typedef struct {
     const int16_t *table; /* the mip level, at the first of two frames */
+    uint32_t fshift;      /* the mip level's */
     int32_t ff, ff_step;  /* the second frame's share, Q24 */
     float level_from, level_step;
+    float mix;            /* B's share 0..1 */
 } ctrl_t;
+
+/* An oscillator's mip level for its top frequency; a hop while it sounds
+ * fades the level it left out. */
+INLINE void read_level(const synth_voice_t *v, synth_wt_read_t *rd, float f_max) {
+    uint32_t level = tiles_wt_level(f_max);
+    uint32_t offset = tiles_wt_level_offset(level) * TILES_WT_FRAMES;
+    if (offset != rd->table_offset && v->level > SILENT) {
+        rd->xf_offset = rd->table_offset;
+        rd->xf_fshift = rd->fshift;
+        rd->xf_left = XF_STEPS;
+    }
+    rd->fshift = (uint8_t)(32u - tiles_wt_level_bits(level) - 14u);
+    rd->table_offset = offset;
+}
+
+/* The frame pair holding the step's middle; the share ramps across it (a
+ * step crossing a frame edge rounds at the edge). `wave` in frames. */
+INLINE void frames(float *pos, float wave, const tiles_wt_bank_t *bank, const synth_wt_read_t *rd, ctrl_t *c) {
+    float from = *pos;
+    *pos = wave;
+    int32_t fi = (int32_t)(0.5f * (from + wave));
+    fi = fi > (int32_t)TILES_WT_FRAMES - 2 ? (int32_t)TILES_WT_FRAMES - 2 : fi;
+    float a = synth_clamp(from - (float)fi, 0.0f, 1.0f);
+    float b = synth_clamp(wave - (float)fi, 0.0f, 1.0f);
+    c->ff = (int32_t)(a * FF_ONE);
+    c->ff_step = (int32_t)((b - a) * (FF_ONE / (float)SYNTH_CTRL));
+    c->table = &bank->data[rd->table_offset + (uint32_t)fi];
+    c->fshift = rd->fshift;
+}
+
+/* The routes: each source times its amount onto its destination. */
+static __attribute__((noinline)) void route(const synth_voice_t *v, const synth_input_t *in, float pressure,
+                                            float slide, float lfo, float lfo2, float mod, float amp, float *md) {
+    for (uint32_t d = 0; d < SYNTH_DST_COUNT; d++) {
+        md[d] = 0.0f;
+    }
+    if (v->route_dsts == 0u) {
+        return;
+    }
+    const float src[SYNTH_SRC_COUNT] = {
+        [SYNTH_SRC_VELOCITY] = in->velocity, [SYNTH_SRC_PRESSURE] = pressure, [SYNTH_SRC_TILT] = slide,
+        [SYNTH_SRC_BEND] = in->bend,         [SYNTH_SRC_LFO1] = lfo,          [SYNTH_SRC_LFO2] = lfo2,
+        [SYNTH_SRC_MOD_ENV] = mod,           [SYNTH_SRC_AMP_ENV] = amp,       [SYNTH_SRC_MOTION] = in->motion,
+        [SYNTH_SRC_RANDOM] = v->random,      [SYNTH_SRC_KEY] = (v->pitch - 60.0f) * (1.0f / 12.0f),
+    };
+    for (uint32_t i = 0; i < SYNTH_ROUTES; i++) {
+        const synth_route_t *rt = &v->patch->routes[i];
+        if (rt->src < SYNTH_SRC_COUNT && rt->dst < SYNTH_DST_COUNT) {
+            md[rt->dst] += src[rt->src] * (float)rt->amount * 0.001f;
+        }
+    }
+}
 
 /* Envelopes, LFO, pitch, wave position, filter and level for the next
  * SYNTH_CTRL samples. Pitch and cutoff are worked out again only when
  * they move; nothing here divides. */
 INLINE void control(synth_voice_t *v, const synth_context_t *ctx, const synth_input_t *in,
-                    const tiles_wt_bank_t *bank, uint32_t copies, ctrl_t *c) {
+                    const tiles_wt_bank_t *bank, uint32_t copies, ctrl_t *c, const tiles_wt_bank_t *bank_b,
+                    ctrl_t *cb) {
     const synth_patch_t *p = v->patch;
     float pressure = v->pressure_s + (in->pressure - v->pressure_s) * INPUT_SMOOTH;
     float slide = v->slide_s + (in->slide - v->slide_s) * INPUT_SMOOTH;
@@ -231,7 +325,7 @@ INLINE void control(synth_voice_t *v, const synth_context_t *ctx, const synth_in
             v->lfo_held = synth_rand_bipolar(&v->rng);
         }
         if (v->lfo_fade < 1.0f && v->elapsed_steps >= v->lfo_delay_steps) {
-            v->lfo_fade = synth_clamp(v->lfo_fade + 0.004f, 0.0f, 1.0f); /* ~40 ms fade in */
+            v->lfo_fade = synth_clamp(v->lfo_fade + STEP_MS * (1.0f / 40.0f), 0.0f, 1.0f); /* ~40 ms fade in */
         }
         lfo = synth_lfo_shape(p->lfo.shape, v->lfo_phase, v->lfo_held) * v->lfo_fade;
     }
@@ -246,6 +340,10 @@ INLINE void control(synth_voice_t *v, const synth_context_t *ctx, const synth_in
         lfo2 = synth_lfo_shape(p->lfo2.shape, v->lfo2_phase, v->lfo2_held);
     }
 
+    /* The routes (the companion app's), onto md[] by destination. */
+    float md[SYNTH_DST_COUNT];
+    route(v, in, pressure, slide, lfo, lfo2, mod, amp, md);
+
     /* Pitch: glide, pitch envelope, vibrato (wider with pressure, giving
      * way to the player's own), drift. */
     float moved = in->note - v->pitch;
@@ -258,6 +356,7 @@ INLINE void control(synth_voice_t *v, const synth_context_t *ctx, const synth_in
     if (v->lfo2_used) {
         semis += p->lfo2_cents * 0.01f * lfo2;
     }
+    semis += md[SYNTH_DST_PITCH];
     if (v->pitch_env != 0.0f) {
         semis += v->pitch_env;
         v->pitch_env = __builtin_fabsf(v->pitch_env) > 0.001f ? v->pitch_env * v->pitch_env_k : 0.0f;
@@ -272,21 +371,21 @@ INLINE void control(synth_voice_t *v, const synth_context_t *ctx, const synth_in
     if (__builtin_fabsf(semis - v->semis) > PITCH_MOVE) {
         v->semis = semis;
         float f = F_NOTE0 * synth_exp2(semis * (1.0f / 12.0f));
-        float f_max = 0.0f;
+        float f_max = 0.0f, fb_max = 0.0f;
         for (uint32_t u = 0; u < copies; u++) {
             float fu = synth_clamp(f * v->ratio[u], 0.0f, 0.49f);
             v->inc[u] = (uint32_t)(fu * 4294967296.0f);
             f_max = fu > f_max ? fu : f_max;
         }
-        uint32_t level = tiles_wt_level(f_max); /* the top copy decides */
-        uint32_t offset = tiles_wt_level_offset(level) * TILES_WT_FRAMES;
-        if (offset != v->table_offset && v->level > SILENT) {
-            v->xf_offset = v->table_offset;
-            v->xf_fshift = (uint8_t)v->fshift;
-            v->xf_left = XF_STEPS;
+        for (uint32_t u = copies; u < copies + v->b_copies; u++) {
+            float fu = synth_clamp(f * v->ratio[u], 0.0f, 0.49f);
+            v->inc[u] = (uint32_t)(fu * 4294967296.0f);
+            fb_max = fu > fb_max ? fu : fb_max;
         }
-        v->fshift = 32u - tiles_wt_level_bits(level) - 14u;
-        v->table_offset = offset;
+        read_level(v, &v->rd[0], f_max); /* the top copy decides */
+        if (v->b_copies != 0u) {
+            read_level(v, &v->rd[1], fb_max);
+        }
         if (p->sub > 0.0f) {
             float fs = synth_clamp(0.5f * f, 0.0f, 0.49f);
             uint32_t sub_level = tiles_wt_level(fs);
@@ -296,22 +395,21 @@ INLINE void control(synth_voice_t *v, const synth_context_t *ctx, const synth_in
         }
     }
 
-    /* Wave position: the frame pair holding the step's middle; the share
-     * ramps across it (a step crossing a frame edge rounds at the edge). */
+    /* Wave position; B's from its own place, taking its share of A's moves. */
     float wave = p->wave + p->wave_pressure * pressure + p->wave_slide * slide + p->wave_env * mod + p->wave_lfo * lfo;
     if (v->lfo2_used) {
         wave += p->lfo2_wave * lfo2;
     }
-    wave = synth_clamp(wave, 0.0f, 1.0f) * (float)(TILES_WT_FRAMES - 1u);
-    float from = v->wave_pos;
-    v->wave_pos = wave;
-    int32_t fi = (int32_t)(0.5f * (from + wave));
-    fi = fi > (int32_t)TILES_WT_FRAMES - 2 ? (int32_t)TILES_WT_FRAMES - 2 : fi;
-    float a = synth_clamp(from - (float)fi, 0.0f, 1.0f);
-    float b = synth_clamp(wave - (float)fi, 0.0f, 1.0f);
-    c->ff = (int32_t)(a * FF_ONE);
-    c->ff_step = (int32_t)((b - a) * (FF_ONE / (float)SYNTH_CTRL));
-    c->table = &bank->data[v->table_offset + (uint32_t)fi];
+    /* The morph (Macro 2, or the tilt on a layer) moves through the table. */
+    wave += md[SYNTH_DST_WAVE] + 0.5f * (in->macro + md[SYNTH_DST_MORPH]);
+    if (bank_b != NULL) {
+        float bw = p->b_wave + p->b_follow * (wave - p->wave) + md[SYNTH_DST_WAVE_B];
+        frames(&v->b_wave_pos, synth_clamp(bw, 0.0f, 1.0f) * (float)(TILES_WT_FRAMES - 1u), bank_b, &v->rd[1], cb);
+    }
+    frames(&v->wave_pos, synth_clamp(wave, 0.0f, 1.0f) * (float)(TILES_WT_FRAMES - 1u), bank, &v->rd[0], c);
+    c->mix = v->b_copies != 0u ? synth_clamp(p->mix + p->mix_pressure * pressure + p->mix_slide * slide +
+                                                 md[SYNTH_DST_MIX], 0.0f, 1.0f)
+                               : 0.0f;
 
     /* Filter */
     float oct = v->var_oct + v->oct_base + v->strike + p->env_oct * mod + p->pressure_oct * pressure +
@@ -319,9 +417,10 @@ INLINE void control(synth_voice_t *v, const synth_context_t *ctx, const synth_in
     if (v->lfo2_used) {
         oct += p->lfo2_oct * lfo2;
     }
+    oct += md[SYNTH_DST_CUTOFF];
     float res = p->resonance;
-    if (p->res_env != 0.0f || p->pressure_res != 0.0f) {
-        res = synth_clamp(res + p->res_env * mod + p->pressure_res * pressure, 0.0f, 1.0f);
+    if (p->res_env != 0.0f || p->pressure_res != 0.0f || md[SYNTH_DST_RESONANCE] != 0.0f) {
+        res = synth_clamp(res + p->res_env * mod + p->pressure_res * pressure + md[SYNTH_DST_RESONANCE], 0.0f, 1.0f);
     }
     /* Faded out, the strike stops moving the cutoff (each move costs a set-up). */
     v->strike = __builtin_fabsf(v->strike) > 0.01f ? v->strike * (1.0f - STEP_MS / SYNTH_STRIKE_MS) : 0.0f;
@@ -343,11 +442,15 @@ INLINE void control(synth_voice_t *v, const synth_context_t *ctx, const synth_in
             synth_svf_set(&v->hp, hz, p->hp_resonance);
         }
     }
-    v->drive_now = synth_clamp(p->drive + p->drive_env * mod + p->pressure_drive * pressure, 0.0f, 8.0f);
-    v->fold_now = synth_clamp(p->fold + p->fold_env * mod + p->pressure_fold * pressure, 0.0f, 1.0f);
+    v->drive_now =
+        synth_clamp(p->drive + p->drive_env * mod + p->pressure_drive * pressure + md[SYNTH_DST_DRIVE], 0.0f, 8.0f);
+    v->fold_now = synth_clamp(p->fold + p->fold_env * mod + p->pressure_fold * pressure + md[SYNTH_DST_FOLD], 0.0f, 1.0f);
 
     /* Level: envelope, velocity, pressure. */
     float target = amp * v->level_base * (1.0f + p->pressure_level * pressure);
+    if (md[SYNTH_DST_LEVEL] != 0.0f) {
+        target *= synth_clamp(1.0f + md[SYNTH_DST_LEVEL], 0.0f, 4.0f);
+    }
     if (v->lfo2_used) {
         float depth = p->pressure_gate != 0.0f ? synth_clamp(p->lfo2_level + p->pressure_gate * pressure, 0.0f, 1.0f)
                                                : p->lfo2_level;
@@ -457,7 +560,7 @@ INLINE void osc(synth_voice_t *v, const ctrl_t *c, const int32_t *gl, const int3
                 const uint32_t copies, const bool gained, const bool stereo, const bool accumulate, int32_t *al,
                 int32_t *ar, const bool cubic) {
     const int16_t *t = c->table;
-    const uint32_t fs = v->fshift;
+    const uint32_t fs = c->fshift;
     uint32_t p0 = v->phase[base], p1 = copies > 1u ? v->phase[base + 1u] : 0u,
              p2 = copies > 2u ? v->phase[base + 2u] : 0u;
     const uint32_t i0 = v->inc[base], i1 = copies > 1u ? v->inc[base + 1u] : 0u,
@@ -505,20 +608,23 @@ INLINE void osc(synth_voice_t *v, const ctrl_t *c, const int32_t *gl, const int3
  * in through its gains; the frame weights worked out once a step. One loop
  * for every count: specialised like the 1-3 copy loops, eleven copies of
  * it cost ~4 KB of RAM. Integer sums: the grouping doesn't change a bit. */
-INLINE void osc_wide_body(synth_voice_t *v, const ctrl_t *c, const int32_t *gl, const int32_t *gr, uint32_t copies,
-                          bool stereo, int32_t *al, int32_t *ar, const bool cubic) {
+INLINE void osc_wide_body(synth_voice_t *v, const ctrl_t *c, const int32_t *gl, const int32_t *gr, uint32_t base,
+                          uint32_t copies, bool stereo, bool acc, int32_t *al, int32_t *ar, const bool cubic) {
     const int16_t *t = c->table;
-    const uint32_t fs = v->fshift;
+    const uint32_t fs = c->fshift;
     uint32_t wt[SYNTH_CTRL];
     int32_t ffa = c->ff;
     for (uint32_t s = 0; s < SYNTH_CTRL; s++) {
-        al[s] = 0;
-        ar[s] = 0;
+        if (!acc) {
+            al[s] = 0;
+            ar[s] = 0;
+        }
         wt[s] = 16384u + (uint32_t)(ffa >> 10) * 65535u;
         ffa += c->ff_step;
     }
-    uint32_t u = 0;
-    for (; u + 3u <= copies; u += 3u) {
+    const uint32_t end = base + copies;
+    uint32_t u = base;
+    for (; u + 3u <= end; u += 3u) {
         uint32_t p0 = v->phase[u], p1 = v->phase[u + 1u], p2 = v->phase[u + 2u];
         const uint32_t i0 = v->inc[u], i1 = v->inc[u + 1u], i2 = v->inc[u + 2u];
         const int32_t l0 = gl[u], l1 = gl[u + 1u], l2 = gl[u + 2u];
@@ -538,7 +644,7 @@ INLINE void osc_wide_body(synth_voice_t *v, const ctrl_t *c, const int32_t *gl, 
         v->phase[u + 1u] = p1;
         v->phase[u + 2u] = p2;
     }
-    for (; u < copies; u++) {
+    for (; u < end; u++) {
         uint32_t ph = v->phase[u];
         const uint32_t inc = v->inc[u];
         const int32_t g_l = gl[u], g_r = gr[u];
@@ -555,10 +661,58 @@ INLINE void osc_wide_body(synth_voice_t *v, const ctrl_t *c, const int32_t *gl, 
     }
 }
 
+/* Copies base.. through their gains (A's supersaw; either oscillator of a
+ * sound with B, read quadratically), added in with `acc`. */
 static __attribute__((noinline)) void osc_wide3(synth_voice_t *v, const ctrl_t *c, const int32_t *gl,
-                                                const int32_t *gr, uint32_t copies, bool stereo, int32_t *al,
-                                                int32_t *ar) {
-    osc_wide_body(v, c, gl, gr, copies, stereo, al, ar, true);
+                                                const int32_t *gr, uint32_t base, uint32_t copies, bool stereo,
+                                                bool acc, int32_t *al, int32_t *ar) {
+    osc_wide_body(v, c, gl, gr, base, copies, stereo, acc, al, ar, true);
+}
+
+/* One copy through its gains, read with the cubic (an oscillator of a
+ * sound with B), added in with `acc`. */
+static __attribute__((noinline)) void osc_one(synth_voice_t *v, const ctrl_t *c, int32_t g_l, int32_t g_r,
+                                              uint32_t u, bool stereo, bool acc, int32_t *al, int32_t *ar) {
+    const int16_t *t = c->table;
+    const uint32_t fs = c->fshift, inc = v->inc[u];
+    uint32_t ph = v->phase[u];
+    int32_t ffa = c->ff;
+    UNROLL
+    for (uint32_t s = 0; s < SYNTH_CTRL; s++) {
+        int32_t x = read_copy3(t, fs, ph, 16384u + (uint32_t)(ffa >> 10) * 65535u);
+        al[s] = acc ? smmla(x, g_l, al[s]) : smmul(x, g_l);
+        if (stereo) {
+            ar[s] = acc ? smmla(x, g_r, ar[s]) : smmul(x, g_r);
+        }
+        ph += inc;
+        ffa += c->ff_step;
+    }
+    v->phase[u] = ph;
+}
+
+/* A's one copy and B's in one loop, each through its gains (the mix in
+ * them): the common sound with B, at the cost of a second read. */
+static __attribute__((noinline)) void osc_two(synth_voice_t *v, const ctrl_t *ca, const ctrl_t *cb, int32_t gal,
+                                              int32_t gar, int32_t gbl, int32_t gbr, bool stereo, int32_t *al,
+                                              int32_t *ar) {
+    const int16_t *ta = ca->table, *tb = cb->table;
+    const uint32_t fa = ca->fshift, fb = cb->fshift, ia = v->inc[0], ib = v->inc[1];
+    uint32_t pa = v->phase[0], pb = v->phase[1];
+    int32_t ffa = ca->ff, ffb = cb->ff;
+    for (uint32_t s = 0; s < SYNTH_CTRL; s++) {
+        int32_t xa = read_copy3(ta, fa, pa, 16384u + (uint32_t)(ffa >> 10) * 65535u);
+        int32_t xb = read_copy3(tb, fb, pb, 16384u + (uint32_t)(ffb >> 10) * 65535u);
+        al[s] = smmla(xb, gbl, smmul(xa, gal));
+        if (stereo) {
+            ar[s] = smmla(xb, gbr, smmul(xa, gar));
+        }
+        pa += ia;
+        pb += ib;
+        ffa += ca->ff_step;
+        ffb += cb->ff_step;
+    }
+    v->phase[0] = pa;
+    v->phase[1] = pb;
 }
 
 /* The sub (a CLASSIC frame an octave down, its own mip level) and white
@@ -744,7 +898,7 @@ INLINE void osc_any(synth_voice_t *v, const ctrl_t *c, const int32_t *gl, const 
     case 3u: /* one copy: the cubic read whatever the copy (the caller's) */
         break;
     default:
-        osc_wide3(v, c, gl, gr, copies, stereo, al, ar);
+        osc_wide3(v, c, gl, gr, 0u, copies, stereo, false, al, ar);
         break;
     }
 }
@@ -760,6 +914,63 @@ static __attribute__((noinline)) void osc_step(synth_voice_t *v, const ctrl_t *c
     }
 }
 
+/* One oscillator's step: A alone (its own loops), or either one of a
+ * sound with B (always through the gains); a level hop fades in under
+ * the level it left, from the same phases. */
+static __attribute__((noinline)) void osc_part(synth_voice_t *v, const ctrl_t *c, synth_wt_read_t *rd,
+                                               const int32_t *gl, const int32_t *gr, uint32_t base, uint32_t copies,
+                                               bool stereo, bool mixed, int32_t *al, int32_t *ar) {
+    const bool fading = rd->xf_left != 0u;
+    int32_t xl[SYNTH_CTRL], xr[SYNTH_CTRL];
+    uint32_t keep[SYNTH_UNISON_MAX];
+    for (uint32_t pass = fading ? 0u : 1u; pass < 2u; pass++) {
+        ctrl_t o = *c;
+        int32_t *ol = al, *orr = ar;
+        if (pass == 0u) {
+            memcpy(keep, v->phase, sizeof(keep));
+            o.table = c->table - rd->table_offset + rd->xf_offset;
+            o.fshift = rd->xf_fshift;
+            ol = xl;
+            orr = xr;
+        } else if (fading) {
+            memcpy(v->phase, keep, sizeof(keep));
+        }
+        if (!mixed) {
+            osc_step(v, &o, gl, gr, copies, stereo, ol, orr);
+        } else if (copies == 1u) {
+            osc_one(v, &o, gl[base], gr[base], base, stereo, false, ol, orr);
+        } else {
+            osc_wide3(v, &o, gl, gr, base, copies, stereo, false, ol, orr);
+        }
+    }
+    if (fading) {
+        uint32_t done = (XF_STEPS - rd->xf_left) * SYNTH_CTRL;
+        for (uint32_t s = 0; s < SYNTH_CTRL; s++) {
+            int64_t w = (int64_t)(done + s + 1u) * 32768 / (XF_STEPS * SYNTH_CTRL);
+            al[s] = xl[s] + (int32_t)(((int64_t)(al[s] - xl[s]) * w) >> 15);
+            ar[s] = stereo ? xr[s] + (int32_t)(((int64_t)(ar[s] - xr[s]) * w) >> 15) : ar[s];
+        }
+        rd->xf_left--;
+    }
+}
+
+/* A and B into al, ar at their scales ka, kb (B's at the gained one), by
+ * Q31 weights (the high-word multiplies halve: the scale out doubles); A
+ * mono (`a_mono`) goes to both sides. Returns the scale out. */
+INLINE float mix_in(int32_t *al, int32_t *ar, const int32_t *bl, const int32_t *br, float ka, float kb, bool stereo,
+                    bool a_mono) {
+    float k = ka > kb ? ka : kb;
+    float inv = 2147483520.0f / k;
+    int32_t wa = (int32_t)(ka * inv), wb = (int32_t)(kb * inv);
+    for (uint32_t s = 0; s < SYNTH_CTRL; s++) {
+        if (stereo) {
+            ar[s] = smmla(br[s], wb, smmul(a_mono ? al[s] : ar[s], wa));
+        }
+        al[s] = smmla(bl[s], wb, smmul(al[s], wa));
+    }
+    return k * (1.0f / 4096.0f);
+}
+
 void TILES_AUDIO_HOT(synth_voice_render)(synth_voice_t *v, const synth_context_t *ctx, const synth_input_t *in,
                                          float *restrict l, float *restrict r, uint32_t n) {
     const synth_patch_t *p = v->patch;
@@ -769,20 +980,31 @@ void TILES_AUDIO_HOT(synth_voice_render)(synth_voice_t *v, const synth_context_t
         return;
     }
     const uint32_t copies = v->copies != 0u ? v->copies : copies_of(p);
-    const bool stereo = copies > 1u && p->width > 0.0f;
+    /* B's bank not in RAM yet: A plays at its share until it is. */
+    const uint32_t bc = v->b_copies;
+    const bool mixed = bc != 0u;
+    const tiles_wt_bank_t *bank_b = mixed ? ctx->banks[p->b_bank < TILES_WT_BANK_IDS ? p->b_bank : 0u] : NULL;
+    /* A runs its own loops, B through the gains; spread copies of either,
+     * or one copy each set apart, make the voice stereo. */
+    const bool a_apart = copies == 1u && bc == 1u && p->width > 0.0f;
+    const bool a_stereo = (copies > 1u || a_apart) && p->width > 0.0f;
+    const bool stereo = a_stereo || (bc > 1u && p->width > 0.0f);
     /* Over 3 copies always through their gains: summed bare, 7 Q14
      * samples would overflow. */
-    const bool gained = stereo || copies > 3u;
-    const bool folds = p->fold > 0.0f || p->fold_env != 0.0f || p->pressure_fold != 0.0f;
-    const bool shaped = folds || p->drive > 0.0f || p->drive_env != 0.0f || p->pressure_drive != 0.0f;
+    const bool gained = a_stereo || copies > 3u;
+    const bool folds = p->fold > 0.0f || p->fold_env != 0.0f || p->pressure_fold != 0.0f ||
+                       (v->route_dsts & (1u << SYNTH_DST_FOLD)) != 0u;
+    const bool shaped = folds || p->drive > 0.0f || p->drive_env != 0.0f || p->pressure_drive != 0.0f ||
+                        (v->route_dsts & (1u << SYNTH_DST_DRIVE)) != 0u;
     const bool extra = p->sub > 0.0f || p->noise > 0.0f;
     const bool hp = p->hp_hz > 0.0f;
     /* Q14 samples (at half the Q31 gains when gained) in, the bank's scale
      * (and the drive, set each step) out. */
-    const float unit = gained ? bank->gain * (1.0f / 8192.0f) : bank->gain * v->gain_l[0] * (1.0f / 16384.0f);
+    float unit = gained ? bank->gain * (1.0f / 8192.0f) : bank->gain * v->gain_l[0] * (1.0f / 16384.0f);
+    const float a_scale = unit * 8192.0f; /* A's scale against B's gained one */
     const int kind = p->filter;
     int32_t gl[SYNTH_UNISON_MAX], gr[SYNTH_UNISON_MAX];
-    for (uint32_t u = 0; u < copies; u++) {
+    for (uint32_t u = 0; u < copies + bc; u++) {
         gl[u] = (int32_t)(synth_clamp(v->gain_l[u], 0.0f, 0.9999f) * 2147483648.0f);
         gr[u] = (int32_t)(synth_clamp(v->gain_r[u], 0.0f, 0.9999f) * 2147483648.0f);
     }
@@ -790,36 +1012,62 @@ void TILES_AUDIO_HOT(synth_voice_render)(synth_voice_t *v, const synth_context_t
     float bl[SYNTH_CTRL], br[SYNTH_CTRL];
 
     for (uint32_t base = 0; base < n; base += SYNTH_CTRL) {
-        ctrl_t c;
-        control(v, ctx, in, bank, copies, &c);
+        ctrl_t c, cb;
+        control(v, ctx, in, bank, copies, &c, bank_b, &cb);
         if (c.level_from < SILENT && v->level < SILENT) {
-            for (uint32_t u = 0; u < copies; u++) {
+            for (uint32_t u = 0; u < copies + bc; u++) {
                 v->phase[u] += v->inc[u] * SYNTH_CTRL;
             }
             v->sub_phase += v->sub_inc * SYNTH_CTRL;
             continue;
         }
-        if (v->xf_left != 0u) {
-            /* The level it left, from the same phases, under the new. */
-            int32_t xl[SYNTH_CTRL], xr[SYNTH_CTRL];
-            uint32_t keep[SYNTH_UNISON_MAX], fs = v->fshift;
-            memcpy(keep, v->phase, sizeof(keep));
-            ctrl_t o = c;
-            o.table = c.table - v->table_offset + v->xf_offset;
-            v->fshift = v->xf_fshift;
-            osc_step(v, &o, gl, gr, copies, stereo, xl, xr);
-            v->fshift = fs;
-            memcpy(v->phase, keep, sizeof(keep));
-            osc_step(v, &c, gl, gr, copies, stereo, al, ar);
-            uint32_t done = (XF_STEPS - v->xf_left) * SYNTH_CTRL;
-            for (uint32_t s = 0; s < SYNTH_CTRL; s++) {
-                int64_t w = (int64_t)(done + s + 1u) * 32768 / (XF_STEPS * SYNTH_CTRL);
-                al[s] = xl[s] + (int32_t)(((int64_t)(al[s] - xl[s]) * w) >> 15);
-                ar[s] = stereo ? xr[s] + (int32_t)(((int64_t)(ar[s] - xr[s]) * w) >> 15) : ar[s];
+        /* B's share m, each by power: 1 - m^2 and 1 - (1 - m)^2. */
+        const float m = c.mix;
+        const bool fused = mixed && bank_b != NULL && v->rd[0].xf_left == 0u && v->rd[1].xf_left == 0u;
+        if (fused) {
+            /* Both through their gains, the mix folded into them (Q31: the
+             * louder side at full). */
+            float ka = bank->gain * (1.0f - m * m), kb = bank_b->gain * (1.0f - (1.0f - m) * (1.0f - m));
+            float k = ka > kb ? ka : kb, inv = 2147483520.0f / k;
+            int32_t wa = (int32_t)(ka * inv), wb = (int32_t)(kb * inv);
+            int32_t sl[SYNTH_UNISON_MAX], sr[SYNTH_UNISON_MAX];
+            for (uint32_t u = 0; u < copies + bc; u++) {
+                int32_t w = u < copies ? wa : wb;
+                sl[u] = smmul(gl[u], w) << 1;
+                sr[u] = smmul(gr[u], w) << 1;
             }
-            v->xf_left--;
+            if (copies == 1u && bc == 1u) {
+                osc_two(v, &c, &cb, sl[0], sr[0], sl[1], sr[1], stereo, al, ar);
+            } else {
+                if (copies == 1u) {
+                    osc_one(v, &c, sl[0], sr[0], 0u, stereo, false, al, ar);
+                } else {
+                    osc_wide3(v, &c, sl, sr, 0u, copies, stereo, false, al, ar);
+                }
+                if (bc == 1u) {
+                    osc_one(v, &cb, sl[copies], sr[copies], copies, stereo, true, al, ar);
+                } else {
+                    osc_wide3(v, &cb, sl, sr, copies, bc, stereo, true, al, ar);
+                }
+            }
+            unit = k * (1.0f / 8192.0f);
         } else {
-            osc_step(v, &c, gl, gr, copies, stereo, al, ar);
+            osc_part(v, &c, &v->rd[0], gl, gr, 0u, copies, a_stereo, a_apart, al, ar);
+            if (mixed) {
+                /* A level hop fading, or B's bank still being built. */
+                float ka = a_scale * (1.0f - m * m);
+                if (bank_b != NULL) {
+                    int32_t xl[SYNTH_CTRL], xr[SYNTH_CTRL];
+                    osc_part(v, &cb, &v->rd[1], gl, gr, copies, bc, stereo, true, xl, xr);
+                    unit = mix_in(al, ar, xl, xr, ka, bank_b->gain * (1.0f - (1.0f - m) * (1.0f - m)), stereo,
+                                  !a_stereo);
+                } else {
+                    unit = ka * (1.0f / 8192.0f);
+                    if (stereo && !a_stereo) {
+                        memcpy(ar, al, sizeof(ar));
+                    }
+                }
+            }
         }
         const float scale = shaped ? unit * (1.0f + v->drive_now) : unit;
         const synth_fold_t fold = synth_fold_for(folds ? v->fold_now : 0.0f);

@@ -36,18 +36,8 @@
 /* After a page change the top row shows its number this long. */
 #define PAGE_FLASH_MS 500u
 
-/* A preset slot's home is its page and row (factory_presets.c): a role a
- * row, top to bottom (bass, chords, lead, air), a set a column; the preview
- * note suits the role. Each home page its own colour family, a shade a row. A sound
- * keeps its home's colour and note wherever the menu's order puts it
- * (menu_order.h). First guesses. */
-static const float k_page_rgb[PAGES][ROWS][3] = {
-    {{1.0f, 0.0f, 0.45f}, {1.0f, 0.3f, 0.65f}, {0.6f, 0.1f, 1.0f}, {0.85f, 0.55f, 1.0f}}, /* magenta */
-    {{0.0f, 0.15f, 1.0f}, {0.0f, 0.55f, 1.0f}, {0.0f, 0.9f, 0.85f}, {0.55f, 0.85f, 1.0f}}, /* blue */
-    {{0.15f, 1.0f, 0.0f}, {0.55f, 1.0f, 0.0f}, {0.0f, 1.0f, 0.45f}, {0.8f, 1.0f, 0.55f}},  /* green */
-    {{1.0f, 0.0f, 0.0f}, {1.0f, 0.3f, 0.0f}, {1.0f, 0.6f, 0.0f}, {1.0f, 0.85f, 0.45f}},    /* red */
-};
-static const uint8_t k_preview[PAGES][ROWS] = {{36u, 60u, 72u, 57u}, {36u, 60u, 72u, 57u}, {36u, 60u, 60u, 57u}, {36u, 60u, 67u, 57u}};
+/* A sound shows its group's colour and previews on its group's note
+ * (presets.h tags) wherever the menu's order puts it (menu_order.h). */
 
 /* An effect a column; its amount as a meter from the bottom row (off) up. */
 static const uint8_t k_fx_param[COLS] = {TILES_FX_TRACK_REVERB, TILES_FX_TRACK_DELAY, TILES_FX_TRACK_CHORUS,
@@ -78,6 +68,7 @@ static uint8_t s_page;
 static uint32_t s_page_flash_until;
 static bool s_page_flash;
 static int16_t s_patch_at[ROWS][COLS]; /* -1: none */
+static uint8_t s_tag_at[ROWS][COLS];
 static uint8_t s_patch;                /* the track's, as picked here */
 static float s_fx[COLS];               /* the track's amounts, as set here */
 static uint32_t s_fx_sent_ms[COLS];
@@ -103,7 +94,8 @@ static void preview_off(void) {
 
 /* Track t previews slot's note once it plays it. */
 static void preview_when_ready(uint8_t t, uint8_t slot) {
-    s_preview_note[t] = k_preview[(slot / (ROWS * COLS)) % PAGES][(slot % (ROWS * COLS)) / COLS];
+    char name[TILES_PRESET_NAME_MAX + 1u];
+    s_preview_note[t] = tiles_tag_preview_note(tiles_preset_name(slot, name));
     s_preview_slot[t] = slot;
     s_preview_wait |= (uint8_t)(1u << t);
 }
@@ -116,19 +108,12 @@ static bool load_page(uint8_t page) {
         for (uint32_t c = 0; c < COLS; c++) {
             char name[TILES_PRESET_NAME_MAX + 1u] = "";
             uint8_t slot = order[page * ROWS * COLS + r * COLS + c];
-            if (slot != TILES_MENU_ORDER_EMPTY) {
-                tiles_preset_name(slot, name);
-            }
+            s_tag_at[r][c] = slot != TILES_MENU_ORDER_EMPTY ? tiles_preset_name(slot, name) : TILES_TAG_NONE;
             s_patch_at[r][c] = name[0] != '\0' ? (int16_t)slot : -1;
             any |= name[0] != '\0';
         }
     }
     return any;
-}
-
-/* A slot's home colour (its home page's family, its row's shade). */
-static const float *home_rgb(uint8_t slot) {
-    return k_page_rgb[(slot / (ROWS * COLS)) % PAGES][(slot % (ROWS * COLS)) / COLS];
 }
 
 /* The track's sound, its effects, and the page its sound is on. */
@@ -186,7 +171,7 @@ void tiles_sound_menu_set_track(uint8_t track) {
 }
 
 void tiles_sound_menu_rgb(bool effects, float rgb[3]) {
-    const float *c = effects ? k_fx_rgb[0] : k_page_rgb[s_page][0];
+    const float *c = effects ? k_fx_rgb[0] : tiles_tag_rgb(s_tag_at[0][0]);
     rgb[0] = c[0];
     rgb[1] = c[1];
     rgb[2] = c[2];
@@ -208,7 +193,7 @@ static void pick_sound(uint32_t row, uint32_t col, uint32_t now_ms) {
     preview_off();
     s_set_slot[s_track] = -1; /* a set still loading leaves this track be */
     if ((uint8_t)p != s_patch) {
-        if (!tiles_usb_audio_set_patch(s_track, (uint8_t)p)) {
+        if (!tiles_usb_audio_set_patch(s_track, (uint8_t)p, false)) {
             return; /* no room for its wavetable: the track keeps its sound */
         }
         s_patch = (uint8_t)p;
@@ -217,12 +202,15 @@ static void pick_sound(uint32_t row, uint32_t col, uint32_t now_ms) {
     s_preview_until = now_ms + PREVIEW_WAIT_MS;
 }
 
-/* Shift + a pad: the column's sounds on the four tracks, a row a track,
- * previewed together. */
+/* Shift + a pad of the first four columns: a factory set (page by page,
+ * a column a set) on the four tracks, previewed together. */
 static void pick_set(uint32_t col, uint32_t now_ms) {
+    if (col >= 4u || s_page * 4u + col >= TILES_FACTORY_SETS) {
+        return;
+    }
     preview_off();
     for (uint32_t row = 0; row < ROWS; row++) {
-        s_set_slot[row] = s_patch_at[row][col];
+        s_set_slot[row] = g_factory_sets[s_page * 4u + col][row];
     }
     s_set_until = now_ms + SET_WAIT_MS;
     s_preview_until = now_ms + SET_WAIT_MS + PREVIEW_WAIT_MS;
@@ -236,7 +224,7 @@ static void load_set(uint32_t now_ms) {
             continue;
         }
         uint8_t slot = (uint8_t)s_set_slot[t];
-        if (tiles_usb_audio_set_patch(t, slot)) {
+        if (tiles_usb_audio_set_patch(t, slot, true)) {
             s_set_slot[t] = -1;
             if (s_open) {
                 preview_when_ready(t, slot);
@@ -365,7 +353,7 @@ static void render(void) {
                 level = col <= s_page ? 1.0f : 0.0f;
             } else {
                 int16_t p = s_patch_at[row][col];
-                rgb = p < 0 ? k_page_rgb[s_page][row] : home_rgb((uint8_t)p);
+                rgb = tiles_tag_rgb(s_tag_at[row][col]);
                 level = p < 0 ? 0.0f : (uint8_t)p == s_patch ? 1.0f : DIM;
             }
             px[0] = rgb[0] * level;

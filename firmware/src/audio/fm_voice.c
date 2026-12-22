@@ -353,7 +353,7 @@ static float op_pitch(const uint8_t *op, float note_oct) {
     return oct;
 }
 
-void tiles_fm_voice_start(tiles_fm_voice_t *v, const tiles_fm_patch_t *patch, const tiles_fm_input_t *in,
+TILES_AUDIO_COLD void tiles_fm_voice_start(tiles_fm_voice_t *v, const tiles_fm_patch_t *patch, const tiles_fm_input_t *in,
                           float glide_ms, bool legato) {
     bool was = v->sounding && v->patch == patch;
     legato = legato && was;
@@ -431,7 +431,7 @@ void tiles_fm_voice_start(tiles_fm_voice_t *v, const tiles_fm_patch_t *patch, co
     v->sounding = true;
 }
 
-void tiles_fm_voice_release(tiles_fm_voice_t *v, float lift) {
+TILES_AUDIO_COLD void tiles_fm_voice_release(tiles_fm_voice_t *v, float lift) {
     const uint8_t *d = v->patch->dx7;
     float tail = synth_lift_tail(lift);
     for (uint32_t k = 0; k < 6u; k++) {

@@ -45,8 +45,9 @@ uint8_t tiles_usb_audio_drum_instrument(void);
  * whose wavetable bank isn't in RAM switches once it is built (~0.3 s,
  * tiles_audio_engine_sound_load()). False outside standalone mode, for an
  * empty slot, while the track's last change is still to be switched to,
- * or when the other tracks' sounds hold every wavetable slot. */
-bool tiles_usb_audio_set_patch(uint8_t track, uint8_t slot);
+ * or when the other tracks' sounds hold every wavetable slot (unless
+ * `in_set`: tiles_audio_engine_sound_load_set()). */
+bool tiles_usb_audio_set_patch(uint8_t track, uint8_t slot, bool in_set);
 /* The track's sound reading wavetable `bank` instead, the same way, in
  * RAM only (tiles_audio_engine_sound_wavetable()); REFUSED outside
  * standalone mode too. */
@@ -100,7 +101,7 @@ typedef struct {
     uint32_t fx_cost;     /* the effects' cycles per sample */
     bool fx_lent;         /* their memory lent to the pad capture: quiet */
     uint8_t load_peak_pct; /* the busiest second since boot */
-    uint32_t stack_free;  /* core 1's stack never reached, bytes (of 4,096) */
+    uint32_t stack_free;  /* core 1's stack never reached, bytes (of PICO_CORE1_STACK_SIZE) */
     tiles_audio_master_t master; /* the mix before its soft clip, since boot */
 } tiles_usb_audio_info_t;
 

@@ -39,7 +39,7 @@ static const double k_level[4] = {-19.0, -20.0, -21.0, -21.5};
 static const uint8_t k_count[4] = {1u, 4u, 1u, 3u};
 
 static uint8_t slot_at(uint32_t page, uint32_t row, uint32_t col) {
-    return (uint8_t)(page * 24u + row * 6u + col);
+    return g_factory_sets[page * 4u + col][row];
 }
 
 static void press(uint32_t row, bool on) {
@@ -93,7 +93,7 @@ static int load_like_menu(uint32_t p, uint32_t c) {
             if (!left[t]) {
                 continue;
             }
-            tiles_sound_load_t r = tiles_audio_engine_sound_load(t, slot_at(p, t, c));
+            tiles_sound_load_t r = tiles_audio_engine_sound_load_set(t, slot_at(p, t, c));
             if (r == TILES_SOUND_READY) {
                 tiles_audio_engine_sound_use(t);
             }
@@ -121,7 +121,7 @@ int main(void) {
         for (uint32_t c = 0; c < SETS; c++) {
             double db[4];
             char set[64] = "";
-            tiles_audio_engine_init(48u, 230u, NULL);
+            tiles_audio_engine_init(48u, 307u, NULL);
             for (uint32_t r = 0; r < 4u; r++) {
                 CHECK(tiles_preset_get(slot_at(p, r, c), &s), "page %u set %u: no sound in row %u", p + 1u, c + 1u, r + 1u);
                 strncat(set, s.name, 12u);
@@ -135,11 +135,16 @@ int main(void) {
                 tiles_preset_get(slot_at(p, r, c), &s);
                 bool wt = s.patch.engine == SYNTH_ENGINE_WAVETABLE || s.patch.engine == SYNTH_ENGINE_GRAIN;
                 banks |= wt ? 1u << s.patch.bank : 0u;
+                banks |= wt && synth_patch_has_b(&s.patch) ? 1u << s.patch.b_bank : 0u;
                 banks |= s.patch.under != NULL ? 1u << s.under.bank : 0u;
+                banks |= s.patch.under != NULL && synth_patch_has_b(&s.under) ? 1u << s.under.b_bank : 0u;
                 layers = layers && tiles_audio_engine_patch((uint8_t)r) == slot_at(p, r, c);
             }
             banks &= ~(1u << TILES_WT_BANK_CLASSIC);
             CHECK(__builtin_popcount(banks) <= 3, "%s: %d wavetables besides classic, 3 fit", set, __builtin_popcount(banks));
+            /* The power-up set leaves a slot: a sound picked on one track finds room. */
+            CHECK(p + c != 0u || __builtin_popcount(banks) <= 2, "%s: the first set holds %d wavetables, 2 leave room",
+                  set, __builtin_popcount(banks));
             CHECK(layers, "%s: a track didn't take its sound", set);
             for (uint32_t r = 0; r < 4u; r++) {
                 press(r, true);
@@ -172,7 +177,7 @@ int main(void) {
     }
     int most = 0;
     for (uint32_t from = 0; from < PAGES * SETS; from++) {
-        tiles_audio_engine_init(48u, 230u, NULL);
+        tiles_audio_engine_init(48u, 307u, NULL);
         CHECK(load_like_menu(from / SETS, from % SETS) > 0, "set %u didn't load", from + 1u);
         for (uint32_t to = 0; to < PAGES * SETS; to++) {
             if (to == from) {

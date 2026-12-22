@@ -47,7 +47,7 @@ cc -std=c11 -Wall -Wextra -Wpedantic -Isrc/services test/test_deck_core.c src/se
 /tmp/sentia_tiles_test_deck_core
 
 # TILES's own sound (USB audio): tracks, voices, the guard and the cross-core ring.
-SYNTH_SRC="src/audio/audio_engine.c src/audio/master.c src/audio/factory_presets.c src/audio/fm_patches.c src/audio/fm_voice.c src/audio/fx.c src/audio/fx_memory.c src/audio/grain_patches.c src/audio/grain_voice.c src/audio/bowed_patches.c src/audio/bowed_voice.c src/audio/presets.c src/audio/sampler.c src/audio/drum_synth.c src/audio/synth_voice.c src/audio/wavetable.c src/audio/wavetable_banks.c src/storage/kv_store.c"
+SYNTH_SRC="src/audio/audio_engine.c src/audio/master.c src/audio/factory_presets.c src/audio/fm_patches.c src/audio/fm_voice.c src/audio/fx.c src/audio/fx_memory.c src/audio/grain_patches.c src/audio/grain_voice.c src/audio/bowed_patches.c src/audio/bowed_voice.c src/audio/bubble_patches.c src/audio/bubble_voice.c src/audio/presets.c src/audio/sampler.c src/audio/drum_synth.c src/audio/synth_voice.c src/audio/wavetable.c src/audio/wavetable_banks.c src/storage/kv_store.c"
 # shellcheck disable=SC2086
 cc -std=c11 -Wall -Wextra -Wpedantic -Isrc/audio -Isrc/services -Isrc/storage test/test_audio_engine.c $SYNTH_SRC -lm -o /tmp/sentia_tiles_test_audio_engine
 /tmp/sentia_tiles_test_audio_engine
@@ -75,6 +75,10 @@ cc -std=c11 -O2 -Wall -Wextra -Wpedantic -D_DEFAULT_SOURCE -DTILES_BOWED_PROBE -
 # shellcheck disable=SC2086
 cc -std=c11 -O2 -Wall -Wextra -Wpedantic -D_DEFAULT_SOURCE -Isrc/audio -Isrc/services -Isrc/storage test/test_presets.c $SYNTH_SRC -lm -o /tmp/sentia_tiles_test_presets
 /tmp/sentia_tiles_test_presets
+# The signature: bubbles, the in-key resonators, the routes, a hybrid's record.
+# shellcheck disable=SC2086
+cc -std=c11 -O2 -Wall -Wextra -Wpedantic -D_DEFAULT_SOURCE -Isrc/audio -Isrc/services -Isrc/storage test/test_signature.c $SYNTH_SRC -lm -o /tmp/sentia_tiles_test_signature
+/tmp/sentia_tiles_test_signature
 # The master: clean below the threshold, the ceiling never passed, bass-deaf detector, 1 ms late.
 cc -std=c11 -O2 -Wall -Wextra -Wpedantic -D_DEFAULT_SOURCE -Isrc/audio test/test_master.c src/audio/master.c -lm -o /tmp/sentia_tiles_test_master
 /tmp/sentia_tiles_test_master

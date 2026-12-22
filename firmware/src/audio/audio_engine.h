@@ -13,8 +13,8 @@
 #define TILES_AUDIO_RATE_HZ 48000u
 #define TILES_AUDIO_TRACKS 4u
 #define TILES_AUDIO_TRACK_DRUMS TILES_AUDIO_TRACKS /* the kit: no voices here yet */
-#define TILES_AUDIO_VOICES 20u      /* slots; the budget lets ~15 of the cheapest sound, the rest fade */
-#define TILES_AUDIO_TRACK_VOICES 8u /* one track's most */
+#define TILES_AUDIO_VOICES 20u      /* slots: five a track; the budget decides how many sound, stealing the oldest */
+#define TILES_AUDIO_TRACK_VOICES 6u /* one track's most: a chord leaves the others room */
 #define TILES_AUDIO_DRUM_VOICES 5u  /* drum samples ringing at once (the sampler) */
 
 /* The guardrails (docs/architecture/audio-engine.md, "Guardrails"): every
@@ -108,6 +108,10 @@ typedef enum {
     TILES_SOUND_FULL,        /* its bank has no room: the other tracks' sounds hold every slot */
 } tiles_sound_load_t;
 tiles_sound_load_t tiles_audio_engine_sound_load(uint8_t track, uint8_t slot);
+/* One of a set's tracks: where sound_load() would wait or be FULL it
+ * switches now, silent until its banks are built, its old ones freed (the
+ * set's other tracks switch too; a set fits the slots, test_sets.c). */
+tiles_sound_load_t tiles_audio_engine_sound_load_set(uint8_t track, uint8_t slot);
 bool tiles_audio_engine_fm_load(uint8_t track, const uint8_t voice[155], const char *name);
 /* The track's sound as it is, but reading wavetable `bank` (a preset's
  * byte 14: wavetable.h), loaded the same way, for trying wavetables on: in
@@ -173,6 +177,7 @@ enum {
     TILES_FX_TRACK_DARK,
     TILES_FX_TRACK_CRUSH,
     TILES_FX_TRACK_PUMP,
+    TILES_FX_TRACK_RESONATOR, /* the in-key resonators' send */
     TILES_FX_TRACK_PARAMS,
 };
 enum {
@@ -187,6 +192,7 @@ enum {
     TILES_FX_BUS_CHORUS_RATE,
     TILES_FX_BUS_CHORUS_DEPTH,
     TILES_FX_BUS_PUMP_RELEASE,
+    TILES_FX_BUS_RESONATOR_DECAY,
     TILES_FX_BUS_PARAMS,
 };
 #define TILES_FX_TARGET_BUS TILES_AUDIO_TRACKS /* the target for the shared ones */
@@ -200,6 +206,9 @@ uint32_t tiles_audio_engine_fx_cost(void);
  * `frames` (a granular one after 0.5 s untimed, its cloud full), away from
  * the playing voices; `cycles` reads a cycle counter. 0 if its wavetable
  * bank has no room. bench_ready() builds that bank first (up to ~0.15 s,
- * so outside a timed or interrupt-free stretch); false if it can't. */
-bool tiles_audio_engine_bench_ready(uint8_t slot);
-uint32_t tiles_audio_engine_bench(uint8_t slot, uint32_t frames, uint32_t (*cycles)(void));
+ * so outside a timed or interrupt-free stretch); false if it can't. The
+ * sound and its voice live in `area`, the caller's (bench_bytes() of it,
+ * 8-byte aligned: SYNTH BENCH borrows the effects' memory). */
+uint32_t tiles_audio_engine_bench_bytes(void);
+bool tiles_audio_engine_bench_ready(uint8_t slot, void *area);
+uint32_t tiles_audio_engine_bench(uint8_t slot, uint32_t frames, uint32_t (*cycles)(void), void *area);

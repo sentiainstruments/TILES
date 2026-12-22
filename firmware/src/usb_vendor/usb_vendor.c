@@ -35,6 +35,7 @@
 #include "storage_flash.h"
 #include "touch.h"
 #include "audio_engine.h"
+#include "fx_memory.h"
 #include "fx.h"
 #include "master.h"
 #include "presets.h"
@@ -168,6 +169,28 @@ static void reply(const char *text) {
     out_append(s_tag);
     out_append(text);
     out_append("\n");
+}
+
+/* Core 0's stack, painted at init down to scratch Y's data (the I2S halves):
+ * the paint left is what it never reached. */
+#define STACK0_PAINT 0x5AFEC0DEu
+#define STACK0_TOP ((const uint32_t *)0x20082000u)
+extern uint32_t __scratch_y_end__;
+
+static void paint_stack0(void) {
+    uint32_t here;
+    for (volatile uint32_t *p = &__scratch_y_end__; p < &here - 32; p++) {
+        *p = STACK0_PAINT;
+    }
+}
+
+static uint32_t stack0_free(void) {
+    const uint32_t *p = &__scratch_y_end__;
+    uint32_t n = 0;
+    while (&p[n] < STACK0_TOP && p[n] == STACK0_PAINT) {
+        n++;
+    }
+    return n * 4u;
 }
 
 static void reply_ok(void) {
@@ -1238,7 +1261,7 @@ static void handle_synth(void) {
             reply_err("unknown-patch");
             return;
         }
-        tiles_usb_audio_set_patch((uint8_t)(track - 1), (uint8_t)patch) ? reply_ok() : reply_err("busy");
+        tiles_usb_audio_set_patch((uint8_t)(track - 1), (uint8_t)patch, false) ? reply_ok() : reply_err("busy");
         return;
     }
     if (what != NULL && strcmp(what, "WAVETABLE") == 0) {
@@ -1254,7 +1277,20 @@ static void handle_synth(void) {
         return;
     }
     if (what != NULL && strcmp(what, "BENCH") == 0) {
-        /* On core 0 with its interrupts off, ~5 ms a sound. */
+        /* On core 0 with its interrupts off, ~5 ms a sound; the sound and its
+         * voice in the effects' memory, which go quiet meanwhile. */
+        if (tiles_fx_memory_lent()) {
+            reply_err("effects memory lent (CAPTURE RELEASE)");
+            return;
+        }
+        void *area = tiles_fx_memory_borrow();
+        if (area == NULL || tiles_fx_memory_borrow_bytes() < tiles_audio_engine_bench_bytes()) {
+            if (area != NULL) {
+                tiles_fx_memory_return();
+            }
+            reply_err("busy");
+            return;
+        }
         m33_hw->demcr |= M33_DEMCR_TRCENA_BITS;
         m33_hw->dwt_ctrl |= M33_DWT_CTRL_CYCCNTENA_BITS;
         for (uint8_t p = 0; p < TILES_PRESET_SLOTS; p++) {
@@ -1262,17 +1298,21 @@ static void handle_synth(void) {
             if (name[0] == '\0') {
                 continue;
             }
-            watchdog_update(); /* 47 sounds and their wavetable builds outlast the loop's 1 s */
-            if (!tiles_audio_engine_bench_ready(p)) {
+            watchdog_update(); /* the sounds and their wavetable builds outlast the loop's 1 s */
+            if (!tiles_audio_engine_bench_ready(p, area)) {
                 snprintf(text, sizeof(text), "%s no-wavetable-room", name);
                 reply(text);
                 continue;
             }
             uint32_t irq = save_and_disable_interrupts();
-            uint32_t c = tiles_audio_engine_bench(p, 2400u, bench_cycles);
+            uint32_t c = tiles_audio_engine_bench(p, 2400u, bench_cycles, area);
             restore_interrupts(irq);
             snprintf(text, sizeof(text), "%s %lu", name, (unsigned long)c);
             reply(text);
+        }
+        tiles_fx_memory_return();
+        for (uint32_t t0 = time_us_32(); tiles_fx_memory_lent() && time_us_32() - t0 < 20000u;) {
+            tight_loop_contents(); /* core 1 takes the effects' memory back between two blocks */
         }
         /* The effects share core 1's state: only while it isn't rendering. */
         static const char *const k_fx_bench_names[TILES_FX_BENCH_COUNT] = {"chorus", "delay", "reverb", "drive",
@@ -1721,6 +1761,8 @@ static void handle_line(char *line) {
         snprintf(text, sizeof(text), "audio.load_peak_pct=%u", (unsigned)audio.load_peak_pct);
         reply(text);
         snprintf(text, sizeof(text), "audio.stack_free=%lu", (unsigned long)audio.stack_free);
+        reply(text);
+        snprintf(text, sizeof(text), "stack0_free=%lu", (unsigned long)stack0_free());
         reply(text);
         snprintf(text, sizeof(text), "audio.shed=%lu", (unsigned long)audio.shed);
         reply(text);
@@ -2176,6 +2218,7 @@ static void handle_line(char *line) {
 }
 
 void tiles_usb_vendor_init(void) {
+    paint_stack0();
     s_listing = LISTING_NONE;
     s_tag[0] = '\0';
     s_rx_len = 0u;

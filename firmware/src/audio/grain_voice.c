@@ -20,9 +20,9 @@
 #define SMALL __attribute__((noinline, optimize("Os")))
 #endif
 
-/* As the wavetable voice: inputs smoothed over ~8 ms (0.12 a control
- * step; the voice takes two at once), note 0 in cycles a sample. */
-#define INPUT_SMOOTH 0.12f
+/* As the wavetable voice: inputs smoothed over ~8 ms (a control step's
+ * share; the voice may take two at once), note 0 in cycles a sample. */
+#define INPUT_SMOOTH 0.2256f
 #define INPUT_SMOOTH2 (1.0f - (1.0f - INPUT_SMOOTH) * (1.0f - INPUT_SMOOTH))
 #define F_NOTE0 (440.0f * 0.018581361f / SYNTH_RATE)
 #define STEP_MS ((float)SYNTH_CTRL * 1000.0f / SYNTH_RATE)
@@ -228,10 +228,12 @@ INLINE void spawn(tiles_grain_voice_t *v, const synth_patch_t *p, const tiles_gr
  * past the cloud's 8 anyway), the next one placed, the cloud's scale set
  * to the overlap. */
 static SMALL void grains_due(tiles_grain_voice_t *v, const synth_patch_t *p, const tiles_grain_params_t *gp,
-                             bool tape, uint32_t frames, float pressure, float slide, float mod, float lfo) {
+                             bool tape, uint32_t frames, float pressure, float slide, float mod, float lfo,
+                             float morph) {
     shape_t c;
+    /* The morph moves the grains' place, as it moves a wavetable's. */
     float place = p->wave + p->wave_pressure * pressure + p->wave_slide * slide + p->wave_env * mod +
-                  p->wave_lfo * lfo + v->scan_pos;
+                  p->wave_lfo * lfo + 0.5f * morph + v->scan_pos;
     c.place = tape ? wrap01(place) : fold01(place);
     float size_ms = synth_clamp(gp->size_ms * synth_exp2(gp->size_pressure * pressure), SIZE_MIN_MS, SIZE_MAX_MS);
     float density = synth_clamp(gp->density * synth_exp2(gp->density_pressure * pressure), DENSITY_MIN, DENSITY_MAX);
@@ -313,7 +315,7 @@ static SMALL void control(tiles_grain_voice_t *v, const synth_patch_t *p,
     }
     v->next -= len;
     if (v->next <= 0.0f) {
-        grains_due(v, p, gp, tape, frames, pressure, slide, mod, lfo);
+        grains_due(v, p, gp, tape, frames, pressure, slide, mod, lfo, in->macro);
     }
 
     float oct = p->velocity_oct * in->velocity + v->strike + p->env_oct * mod + p->pressure_oct * pressure +

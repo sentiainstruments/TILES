@@ -248,6 +248,7 @@ const tiles_fx_bus_t g_tiles_fx_bus_default = {
     .chorus_rate = 0.5f,
     .chorus_depth = 0.6f,
     .pump_release = 0.7f,
+    .resonator_decay = 0.45f,
 };
 
 TILES_AUDIO_COLD static void apply_bus(void) {
@@ -719,6 +720,108 @@ TILES_AUDIO_ONE_COPY static void up(const float *in, uint32_t n, float *out, flo
         out[2u * m + 1u] += x[1];
     }
     memcpy(h, &c[n], HB_UP_HIST * sizeof(float));
+}
+
+/* ---- The in-key resonators ------------------------------------------------- */
+
+/* A rotating phasor a note (z = z * p + g x, its real part out: stable at
+ * any ring), run at 24 kHz (the notes are under 600 Hz), its output
+ * interpolated back up; silent sends cost nothing once the ring has died. */
+#define RES_MAX 14u
+#define RES_LOW_NOTE 48 /* C3 */
+#define RES_SPAN 26     /* notes from it */
+#define RES_GAIN 0.5f
+typedef struct {
+    float pr, pi, g; /* the pole and the input's gain */
+    float zr, zi;
+} res_t;
+static res_t s_res[RES_MAX];
+static uint32_t s_res_count;
+static volatile uint32_t s_scale_want = 0x5ADu; /* C minor until TILES says */
+static uint32_t s_scale_tuned = UINT32_MAX;
+static float s_res_decay_tuned = -1.0f;
+static float s_res_last;   /* the last 24 kHz output, for the interpolation */
+static float s_res_last_r;
+static float s_res_ring;   /* how loud the bank still rings */
+
+void tiles_fx_set_scale(uint16_t pitch_classes) {
+    s_scale_want = pitch_classes & 0xFFFu;
+}
+
+/* The bank on the scale's notes, rings kept (a key change glides). */
+TILES_AUDIO_COLD static void res_tune(uint32_t mask, float decay) {
+    float t60 = 0.6f + 5.4f * synth_clamp(decay, 0.0f, 1.0f);
+    float r = expf(-6.9078f / (t60 * (FS * 0.5f)));
+    uint32_t n = 0;
+    for (int32_t note = RES_LOW_NOTE; note < RES_LOW_NOTE + RES_SPAN && n < RES_MAX; note++) {
+        if (((mask >> (uint32_t)(note % 12)) & 1u) == 0u) {
+            continue;
+        }
+        float w = 2.0f * SYNTH_PI * 440.0f * synth_exp2(((float)note - 69.0f) * (1.0f / 12.0f)) / (FS * 0.5f);
+        res_t *q = &s_res[n++];
+        q->pr = r * cosf(w);
+        q->pi = r * sinf(w);
+        q->g = (1.0f - r) * RES_GAIN;
+    }
+    for (uint32_t i = n; i < RES_MAX; i++) {
+        s_res[i].zr = s_res[i].zi = 0.0f;
+    }
+    s_res_count = n;
+}
+
+void tiles_fx_resonator(const float *in, float *l, float *r, uint32_t n) {
+    if (s_bypass || (n & 1u) != 0u) {
+        return;
+    }
+    uint32_t want = s_scale_want;
+    float decay = s_ready ? s_bus.resonator_decay : g_tiles_fx_bus_default.resonator_decay;
+    if (want != s_scale_tuned || decay != s_res_decay_tuned) {
+        res_tune(want, decay);
+        s_scale_tuned = want;
+        s_res_decay_tuned = decay;
+    }
+    if (s_res_ring < 1e-6f && silent(in, n)) {
+        return;
+    }
+    float half[TILES_FX_BLOCK_MAX / 2u];
+    float out_l[TILES_FX_BLOCK_MAX / 2u] = {0}, out_r[TILES_FX_BLOCK_MAX / 2u] = {0};
+    _Pragma("GCC unroll 1")
+    for (uint32_t i = 0; i < n / 2u; i++) {
+        half[i] = 0.5f * (in[2u * i] + in[2u * i + 1u]);
+    }
+    float ring = 0.0f;
+    for (uint32_t k = 0; k < s_res_count; k++) {
+        res_t *q = &s_res[k];
+        float zr = q->zr, zi = q->zi;
+        const float pr = q->pr, pi = q->pi, g = q->g;
+        float *out = (k & 1u) != 0u ? out_r : out_l;
+        _Pragma("GCC unroll 2")
+        for (uint32_t i = 0; i < n / 2u; i++) {
+            float nr = pr * zr - pi * zi + g * half[i];
+            zi = pr * zi + pi * zr;
+            zr = nr;
+            out[i] += zr;
+        }
+        q->zr = zr;
+        q->zi = zi;
+        ring += __builtin_fabsf(zr) + __builtin_fabsf(zi);
+    }
+    s_res_ring = ring;
+    /* Back to 48 kHz: each new output and the halfway point before it; the
+     * two sides lean into each other a little. */
+    float pl = s_res_last, pr_ = s_res_last_r;
+    _Pragma("GCC unroll 1")
+    for (uint32_t i = 0; i < n / 2u; i++) {
+        float yl = 0.8f * out_l[i] + 0.2f * out_r[i], yr = 0.8f * out_r[i] + 0.2f * out_l[i];
+        l[2u * i] += 0.5f * (pl + yl);
+        r[2u * i] += 0.5f * (pr_ + yr);
+        l[2u * i + 1u] += yl;
+        r[2u * i + 1u] += yr;
+        pl = yl;
+        pr_ = yr;
+    }
+    s_res_last = pl;
+    s_res_last_r = pr_;
 }
 
 void tiles_fx_busses(const float *chorus_in, const float *delay_in, const float *reverb_in, float *l, float *r,

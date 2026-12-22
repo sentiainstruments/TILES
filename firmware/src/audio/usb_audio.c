@@ -10,6 +10,7 @@
 #include "fx_memory.h"
 #include "i2s_out.h"
 #include "midi_out.h"
+#include "note_map.h"
 #include "drum_synth.h"
 #include "sampler.h"
 #include "usb_device.h"
@@ -381,11 +382,11 @@ static void switch_to_loaded(uint8_t track) {
     }
 }
 
-bool tiles_usb_audio_set_patch(uint8_t track, uint8_t slot) {
+bool tiles_usb_audio_set_patch(uint8_t track, uint8_t slot, bool in_set) {
     if (!s_started) {
         return false;
     }
-    switch (tiles_audio_engine_sound_load(track, slot)) {
+    switch (in_set ? tiles_audio_engine_sound_load_set(track, slot) : tiles_audio_engine_sound_load(track, slot)) {
     case TILES_SOUND_READY:
         switch_to_loaded(track);
         return true;
@@ -417,6 +418,7 @@ bool tiles_usb_audio_set_fm_voice(uint8_t track, const uint8_t voice[155], const
 }
 
 void tiles_usb_audio_service(void) {
+    tiles_fx_set_scale(tiles_note_map_pitch_classes()); /* the in-key resonators follow the scale and key */
     if (!s_started) {
         return;
     }

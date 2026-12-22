@@ -11,7 +11,7 @@
 #include <stdint.h>
 
 #define SYNTH_RATE 48000.0f
-#define SYNTH_CTRL 8u /* samples per control step: 6 kHz */
+#define SYNTH_CTRL 16u /* samples per control step: 3 kHz */
 #define SYNTH_PI 3.14159265358979f
 
 /* fmaxf/fminf: one branch-free instruction each on the RP2350 (VMAXNM). */
