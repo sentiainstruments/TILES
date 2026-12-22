@@ -206,15 +206,17 @@ endif()
 
 pico_add_extra_outputs(sentia_tiles_firmware)
 
-# The system clock: 230.4 MHz on every unit (owner, 2026-11-17; qualified
-# on unit 2 with margin to 288 MHz: docs/architecture/synth-engines.md,
-# "Next"); 150 MHz is the RP2350's rating, 268.8 / 288 margin steps. Each
-# step's PLL and core voltage; above 160 MHz the flash runs at a third of
-# the clock, sampled 3 half-cycles late: about the timing 150 MHz gives
-# (75 MHz, 6.7 ns). A build folder keeps the value it was configured with:
-# reconfigure with -DTILES_CLK_KHZ=230400 (or start it fresh) after this
+# The system clock: 307.2 MHz on every unit (owner, 2026-12-21: the voices
+# for four tracks; run on TILES-FE-01 only: docs/hardware/first-edition-units.md);
+# 230.4 MHz is qualified on unit 2 with margin to 288 MHz; 150 MHz is the
+# RP2350's rating. Each step's PLL and core voltage. Above 160 MHz the flash
+# runs at a third of the clock (a quarter at 307.2), sampled 3 (4)
+# half-cycles late: 76.8 MHz and 6.5 ns at both 230.4 and 307.2, about the
+# timing 150 MHz gives. Only 153.6, 230.4 and 307.2 divide the DAC's bit
+# clock exactly. A build folder keeps the value it was configured with:
+# reconfigure with -DTILES_CLK_KHZ=307200 (or start it fresh) after this
 # default changed.
-set(TILES_CLK_KHZ 230400 CACHE STRING "System clock in kHz: 230400 (default), 150000, 153600, 268800 or 288000")
+set(TILES_CLK_KHZ 307200 CACHE STRING "System clock in kHz: 307200 (default), 150000, 153600, 230400, 268800 or 288000")
 set(TILES_VREG "" CACHE STRING "Core voltage as a VREG_VOLTAGE_ suffix (1_15, 1_20); empty: the step's own")
 if(NOT TILES_CLK_KHZ EQUAL 150000)
     if(TILES_CLK_KHZ EQUAL 153600)
@@ -237,6 +239,11 @@ if(NOT TILES_CLK_KHZ EQUAL 150000)
         set(tiles_pd1 3)
         set(tiles_pd2 1)
         set(tiles_vreg 1_20)
+    elseif(TILES_CLK_KHZ EQUAL 307200)
+        set(tiles_vco 1536000000)
+        set(tiles_pd1 5)
+        set(tiles_pd2 1)
+        set(tiles_vreg 1_25)
     else()
         message(FATAL_ERROR "TILES_CLK_KHZ=${TILES_CLK_KHZ}: not one of the steps")
     endif()
@@ -252,7 +259,11 @@ if(NOT TILES_CLK_KHZ EQUAL 150000)
         SYS_CLK_VREG_VOLTAGE_AUTO_ADJUST=1
         SYS_CLK_VREG_VOLTAGE_MIN=VREG_VOLTAGE_${tiles_vreg}
         TILES_VREG_VOLTAGE=VREG_VOLTAGE_${tiles_vreg})
-    if(TILES_CLK_KHZ GREATER 160000)
+    if(TILES_CLK_KHZ GREATER 300000)
+        pico_define_boot_stage2(tiles_boot2 ${PICO_DEFAULT_BOOT_STAGE2_FILE})
+        target_compile_definitions(tiles_boot2 PRIVATE PICO_FLASH_SPI_CLKDIV=4 PICO_FLASH_SPI_RXDELAY=4)
+        pico_set_boot_stage2(sentia_tiles_firmware tiles_boot2)
+    elseif(TILES_CLK_KHZ GREATER 160000)
         pico_define_boot_stage2(tiles_boot2 ${PICO_DEFAULT_BOOT_STAGE2_FILE})
         target_compile_definitions(tiles_boot2 PRIVATE PICO_FLASH_SPI_CLKDIV=3 PICO_FLASH_SPI_RXDELAY=3)
         pico_set_boot_stage2(sentia_tiles_firmware tiles_boot2)

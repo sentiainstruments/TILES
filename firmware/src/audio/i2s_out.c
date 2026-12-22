@@ -22,7 +22,7 @@
 #define WAKE_US 3000u
 #define IDLE_HALVES (48000u / TILES_I2S_OUT_HALF_FRAMES)
 #define BCK_HZ (64u * 48000u)
-#define PIO_CYCLES_A_BIT 15u
+#define PIO_CYCLES_A_BIT 5u
 #define HALF_WORDS (2u * TILES_I2S_OUT_HALF_FRAMES)
 
 /* In scratch Y, below core 0's 2 KB stack: main RAM has no room left. */
@@ -63,7 +63,7 @@ bool tiles_i2s_out_start(void) {
     sm_config_set_sideset_pins(&c, TILES_GPIO_I2S_BCK);
     sm_config_set_out_shift(&c, false, true, 32u);
     sm_config_set_fifo_join(&c, PIO_FIFO_JOIN_TX);
-    /* An integer divider (5 at 230.4 MHz) keeps BCK free of jitter. */
+    /* An integer divider (15 at 230.4 MHz, 20 at 307.2) keeps BCK free of jitter. */
     sm_config_set_clkdiv(&c, (float)clock_get_hz(clk_sys) / (float)(BCK_HZ * PIO_CYCLES_A_BIT));
     pio_sm_init(s_pio, s_sm, offset, &c);
     pio_sm_exec(s_pio, s_sm, pio_encode_set(pio_x, 30u));
