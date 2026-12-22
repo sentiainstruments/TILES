@@ -28,6 +28,12 @@ void tiles_expression_toggle_pitch_bend(void);
 /* For square's pitch-bend LED. */
 bool tiles_expression_is_pitch_bend_enabled(void);
 
+/* Slide (CC74, 0 at rest) from tilting a key along its length, either way;
+ * bend then reads the side tilt only. On by default: a sound's morph. New
+ * notes use the new setting. */
+void tiles_expression_set_slide_enabled(bool enabled);
+bool tiles_expression_is_slide_enabled(void);
+
 /* MPE on (default): a Member Channel per note. Off: every note on channel
  * 1, the latest held pad driving bend and pressure. Setting
  * expression.mpe_enabled; circle + square on the device. */
@@ -50,7 +56,7 @@ uint16_t tiles_expression_get_aftertouch_sensitivity(void);
 
 /* The response curves, two points each (response_curve.h; the app draws
  * them): strike velocity, pressure, pitch bend, release velocity (the
- * lift) and the vertical tilt (not built yet: kept for it). */
+ * lift) and the slide (the tilt along the key). */
 enum {
     TILES_CURVE_VELOCITY = 0,
     TILES_CURVE_AFTERTOUCH,

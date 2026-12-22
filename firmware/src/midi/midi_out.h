@@ -48,9 +48,9 @@ void tiles_midi_out_batch_end(void);
  * (JUCE receivers reset to 48 on it). Only expression.c calls this. */
 void tiles_midi_mpe_init(uint8_t member_channel_count);
 
-/* MPE per-note setup, right before a Note-On: centre bend and zero
- * pressure on `channel`, skipping what's already there. Not at Note-Off:
- * the tail rings as played. */
+/* MPE per-note setup, right before a Note-On: centre bend, zero pressure
+ * and (if a tilt moved it) zero slide on `channel`, skipping what's already
+ * there. Not at Note-Off: the tail rings as played. */
 void tiles_midi_send_note_setup(uint8_t channel);
 
 /* Note on/off on a channel. `release_velocity`: only expression.c's

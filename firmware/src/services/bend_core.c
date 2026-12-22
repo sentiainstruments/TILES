@@ -142,6 +142,32 @@ static float confidence_multiplier(uint32_t hold_ms, uint32_t arm_ms) {
     return (float)hold_ms / (float)arm_ms;
 }
 
+/* The deadzone, widened by the sensor's noise at this field strength. */
+static float deadzone_of(const tiles_bend_t *b, const tiles_bend_tuning_t *t) {
+    float dead = t->deadzone;
+    if (b->mode != TILES_BEND_MODE_LEGACY && t->noise_xy > 0.0f && b->magnitude >= 1.0f) {
+        dead += t->noise_xy / b->magnitude; /* the whole curve moves out: same range to full bend */
+    }
+    return dead;
+}
+
+/* The tilt along the key -> slide 0..1, either way, past the same
+ * deadzone and over the same range as the bend. */
+static float slide_from_delta(tiles_bend_t *b, const tiles_bend_config_t *cfg, float delta) {
+    const tiles_bend_tuning_t *t = tuning_of(cfg);
+    float over = fabsf(delta) - deadzone_of(b, t);
+    b->slide_active = over > 0.0f;
+    if (!b->slide_active) {
+        return 0.0f;
+    }
+    float usable_range = cfg->max_cosine_deviation - t->deadzone;
+    float x = over / (usable_range < 0.01f ? 0.01f : usable_range);
+    if (cfg->slide_curve != NULL && !tiles_curve_is_linear(cfg->slide_curve)) {
+        x = tiles_curve_apply(cfg->slide_curve, x);
+    }
+    return x > 1.0f ? 1.0f : x;
+}
+
 /* Cosine delta -> 14-bit bend: soft-knee deadzone, then the confidence
  * ramp; linear on purpose (an ease-out curve amplified the ramp and
  * steepened the low end). Max tilt = the declared range even on a receiver
@@ -150,10 +176,7 @@ static uint16_t bend_14bit_from_cosine_delta(tiles_bend_t *b, const tiles_bend_c
                                              uint32_t now_ms) {
     const tiles_bend_tuning_t *t = tuning_of(cfg);
     float magnitude = fabsf(delta);
-    float dead = t->deadzone;
-    if (b->mode != TILES_BEND_MODE_LEGACY && t->noise_xy > 0.0f && b->magnitude >= 1.0f) {
-        dead += t->noise_xy / b->magnitude; /* the whole curve moves out: same range to full bend */
-    }
+    float dead = deadzone_of(b, t);
     bool positive = delta >= 0.0f;
     float sign = positive ? 1.0f : -1.0f;
     if (magnitude <= dead) {
@@ -283,6 +306,8 @@ void tiles_bend_start(tiles_bend_t *b, tiles_bend_mode_t mode, const tiles_press
     b->wiggle_energy = 0.0f;
     b->wiggle_active = false;
     b->last_bend = center;
+    b->slide = 0.0f;
+    b->slide_active = false;
 }
 
 /* PATH at settle: the slope (learned, or this note's own direction) and
@@ -377,7 +402,7 @@ bool tiles_bend_step(tiles_bend_t *b, const tiles_bend_config_t *cfg, int16_t x,
     if (b->mode == TILES_BEND_MODE_PATH) {
         /* Depth is predicted by the path, so nothing chases it: only slow
          * creep is pulled out, and only while no bend is held. */
-        if (!b->run_active) {
+        if (!b->run_active && !b->slide_active) {
             b->baseline_x += t->recenter_slow * (b->x2 - b->baseline_x);
             b->baseline_y += t->recenter_slow * (b->y2 - b->baseline_y);
         }
@@ -387,7 +412,7 @@ bool tiles_bend_step(tiles_bend_t *b, const tiles_bend_config_t *cfg, int16_t x,
         /* Recentre only while no run is confirmed (last pass's state), blending
          * SLOW..FAST by depth activity, cubed: FAST is ~125x SLOW, and a linear
          * blend let sensor noise erase real tilts. */
-        if (!b->run_active) {
+        if (!b->run_active && !b->slide_active) {
             float activity_shaped = depth_activity * depth_activity * depth_activity;
             float recenter_alpha = t->recenter_slow + (t->recenter_fast - t->recenter_slow) * activity_shaped;
             b->baseline_x += recenter_alpha * (b->x2 - b->baseline_x);
@@ -409,15 +434,24 @@ bool tiles_bend_step(tiles_bend_t *b, const tiles_bend_config_t *cfg, int16_t x,
                       direction_cosine_from(b->y2, b->run_magnitude);
         }
     }
-    float combined = sqrtf(delta_x * delta_x + delta_y * delta_y);
     /* No third smoothing stage: it made bends too slow to start. */
-    b->delta = (delta_x >= 0.0f) ? combined : -combined;
+    /* LEGACY's depth compensation reads a straight press as a full slide. */
+    float slide = b->slide;
+    if (cfg->slide && b->mode != TILES_BEND_MODE_LEGACY) {
+        b->delta = delta_x;
+        slide = slide_from_delta(b, cfg, delta_y);
+    } else {
+        float combined = sqrtf(delta_x * delta_x + delta_y * delta_y);
+        b->delta = (delta_x >= 0.0f) ? combined : -combined;
+    }
 
     uint16_t bend = apply_vibrato(b, t, bend_14bit_from_cosine_delta(b, cfg, b->delta, now_ms), now_ms);
     if (b->mode != TILES_BEND_MODE_LEGACY && smoothed_depth < t->release_depth &&
         b->depth_rate < BEND_RELEASE_RATE) {
         bend = b->last_bend; /* coming up near rest: hold */
+        slide = b->slide;
     }
+    b->slide = slide;
     b->last_bend = bend;
     *out_bend = bend;
     return true;

@@ -197,6 +197,9 @@ typedef struct {
     bool pitch_bend_active;
     tiles_bend_t bend;
     uint16_t pitch_bend_last_sent;
+    /* Slide (CC74) from the tilt along the key, latched like the bend. */
+    bool slide_active;
+    uint8_t slide_last_sent;
     /* The bend's centre for this note: 8192, or above it for a quarter tone
      * (bend_center_for()). */
     uint16_t bend_center;
@@ -228,6 +231,7 @@ static uint32_t s_next_mpe_claim_seq = 1u;
  * Default on. With MPE off, the most compatible plain-MIDI layout (see
  * tiles_expression_set_mpe_enabled()). */
 static bool s_mpe_enabled = true;
+static bool s_slide_enabled = true;
 /* Stamps each slot's release_seq as it's freed. */
 static uint32_t s_next_mpe_release_seq = 1u;
 
@@ -716,6 +720,14 @@ bool tiles_expression_is_pitch_bend_enabled(void) {
     return s_pitch_bend_enabled;
 }
 
+void tiles_expression_set_slide_enabled(bool enabled) {
+    s_slide_enabled = enabled;
+}
+
+bool tiles_expression_is_slide_enabled(void) {
+    return s_slide_enabled;
+}
+
 float tiles_expression_get_pad_bend_amount(uint8_t logical_pad) {
     if (logical_pad < 1u || logical_pad > TILES_NUM_PADS) {
         return 0.0f;
@@ -898,7 +910,9 @@ static uint16_t bend_center_for(uint8_t pad) {
  * is enabled now. The baseline is taken later (bend_core.c). */
 static void init_pitch_bend_for_pad(pad_expr_t *s, uint8_t pad, uint32_t now_ms) {
     s->pitch_bend_active = s_pitch_bend_enabled;
-    if (!s->pitch_bend_active) {
+    s->slide_active = s_slide_enabled;
+    s->slide_last_sent = 0u;
+    if (!s->pitch_bend_active && !s->slide_active) {
         return;
     }
     tiles_hall_sample_t hs = tiles_hall_get_sample(pad);
@@ -1271,19 +1285,29 @@ void tiles_expression_scan(void) {
             tiles_haptics_set_sustain_level(pad, at);
         }
 
-        /* Pitch bend, per pad. With MPE off every pad still computes its bend
-         * (keeping each pad's filters warm), but only the owner's is sent. */
-        if (s->pitch_bend_active) {
+        /* Pitch bend and slide, per pad. With MPE off every pad still computes
+         * them (keeping each pad's filters warm), but only the owner's are sent. */
+        if (s->pitch_bend_active || s->slide_active) {
             tiles_hall_sample_t hs = tiles_hall_get_sample(pad);
             const tiles_bend_config_t bend_cfg = {s_pitch_bend_max_cosine_deviation,
                                                   (float)TILES_MIDI_MPE_PITCH_BEND_RANGE_SEMITONES,
-                                                  &tiles_tune()->bend, &s_curves[TILES_CURVE_BEND]};
+                                                  &tiles_tune()->bend,
+                                                  &s_curves[TILES_CURVE_BEND],
+                                                  s->slide_active,
+                                                  &s_curves[TILES_CURVE_TILT]};
             uint16_t bend = 0u;
             if (hs.valid) {
                 bool produced =
                     tiles_bend_step(&s->bend, &bend_cfg, hs.x, hs.y, hs.z, s->smoothed_depth, now_ms, &bend);
                 tiles_capture_bend_stepped(pad, produced, bend);
-                if (produced && bend != s->pitch_bend_last_sent) {
+                uint8_t slide = (uint8_t)(s->bend.slide * 127.0f + 0.5f);
+                if (produced && s->slide_active && slide != s->slide_last_sent) {
+                    s->slide_last_sent = slide;
+                    if (s_mpe_enabled || s_non_mpe_owner_pad == pad) {
+                        tiles_midi_send_cc(s->midi_channel, 74u, slide);
+                    }
+                }
+                if (produced && s->pitch_bend_active && bend != s->pitch_bend_last_sent) {
                     /* This pad's current bend, for resyncing channel 1 (MPE off). */
                     s->pitch_bend_last_sent = bend;
                     if (s_mpe_enabled || s_non_mpe_owner_pad == pad) {

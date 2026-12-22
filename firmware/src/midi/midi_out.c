@@ -239,6 +239,7 @@ void tiles_midi_note_off(uint8_t channel, uint8_t note, uint8_t release_velocity
 #define PITCH_BEND_CENTER_14BIT 8192u
 static uint16_t s_last_bend[16];
 static uint8_t s_last_pressure[16];
+static uint8_t s_last_slide[16]; /* CC74; only ever reset after a tilt sent it */
 
 static void forget_channel_state(void) {
     for (uint8_t i = 0; i < 16u; i++) {
@@ -259,9 +260,15 @@ void tiles_midi_send_note_setup(uint8_t channel) {
     if (s_last_pressure[channel & 0x0Fu] != 0u) {
         tiles_midi_send_channel_pressure(channel, 0u);
     }
+    if (s_last_slide[channel & 0x0Fu] != 0u) {
+        tiles_midi_send_cc(channel, 74u, 0u);
+    }
 }
 
 void tiles_midi_send_cc(uint8_t channel, uint8_t controller, uint8_t value) {
+    if (controller == 74u) {
+        s_last_slide[channel & 0x0Fu] = value;
+    }
     send3((uint8_t)(0xB0u | channel), controller, value);
 }
 
