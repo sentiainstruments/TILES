@@ -208,7 +208,7 @@ steps, its notes keeping their offset, length and velocity.
 | Where | Does |
 |---|---|
 | Home | columns 1-4 the synth tracks, 5 the drums, 6 the scenes; rows are slots 1-4 (no control reaches 5-8 yet). Tap a tape: it starts or stops at the next bar (nothing playing: the clock starts with it). Hold 1/2 s: its steps. A press selects the slot, and so does the encoder, starting nothing. Scene pad: that row on every track. Circle + a tape, then another pad: copy. Circle + hold 2 s: delete. |
-| Steps | columns 1-4 the page's 16 steps (tap: on with the brush, or off), 5-6 the 8 pages (tap: show it; hold 2 s: on or off). **Hold a step** 1/3 s: the grid latches into its layout (melodic's grid, lit as melodic lights it: the colour scheme, the roots; the drum pads for the drums; the step's notes white) and stays when the step lets go. Tap a pad: hear it. Hold a note or a chord (1/4 s, up to 4 notes) and let go: they're the step's (velocity: the deepest press), back to the steps. Tap the held step again: back, unchanged. While the step is still held, press it deeper for its velocity; the encoder moves its notes in the scale. |
+| Steps | columns 1-4 the page's 16 steps , 5-6 the 8 pages (tap: show it; hold 2 s: on or off). **An empty step**, pressed, opens its note picker; one with notes is cleared by a tap and opens it held 1/3 s, its notes sounding. The picker is the tape's layout (melodic's grid, lit as melodic lights it; the drum pads for the drums; the step's notes white). A press there (past half travel, never a touch) picks the note, heard, and letting go goes back to the steps; pressed together, up to 4 notes are a chord (velocity: the deepest press). The step's own pad again: back, unchanged; still held, pressed deeper: its velocity. The encoder moves the step's notes in the scale, heard. `steps.hear_pitch` off: picked in silence. |
 | Drum pads | rows 3-4, columns 1-4: the 8 drums, in the instrument's colour (sampler orange, drum machine amber). A touch selects a drum (blue), before any hit; with a finger on it the encoder is its tune (`drum_kit`; its decay has no control yet). |
 | Anywhere in standalone | circle + "+": record into the selected (or open) tape: a bar of count-in clicks when stopped, else from the next bar; again: the take ends at that bar. A take opens its track in its own layout; the drum track's is the Deck's drum pads (rows 3-4, columns 1-4). Only what the take's track plays goes into it, the physics modes' and Bouncing notes' notes included, and the encoder keeps to that track until it ends. Circle + "-": undo the last of these: a take, a tape deleted or copied over, a set of sounds. |
 
@@ -224,9 +224,11 @@ screen a column, Play on the left; its colour sweeps across in the turn's
 direction and leaves its column lit), letting go of shift lands there.
 The encoder picks the track, 1-4 then the drums, on every screen (owner,
 2026-12-22), and starts nothing: in Play the track comes up in its layout,
-Home and Mix light its column, the sound menus show it, and the other
-screens flash a card with the tracks on their columns. Two exceptions: on
-Clock it is the tempo, 1 BPM; with a step or a drum held, its pitch (a
+Home and Mix light its column, the effects menu shows it, and the other
+screens flash a card with the tracks on their columns. Three exceptions:
+in the sound menu it is the sound (owner, 2026-12-23; the highlight moves a
+detent at a time, the sound loads and plays once it rests); on Clock the
+tempo, 1 BPM; in a step's picker or with a drum held, the pitch (a
 drum: a semitone a detent, ±12). A key held through a change ends on the
 track it began on. The side wheel isn't fitted and does nothing
 (owner, 2026-12-22; what that leaves without a control: the design,
@@ -249,7 +251,7 @@ screen a held shift would land on.
 
 Every layout plays the selected slot's synth track (the engine's live
 track; a physics mode or Bouncing notes left running keeps the track it
-was last shown on); the notes held together are that tape's brush, what a new step plays. A
+was last shown on); the notes held together are that tape's brush (`TEST DECK STEP` writes it). A
 page that's off keeps its notes and drops out of the loop; writing on it
 switches it on. A new tape grows a page a bar as a take rolls. Each
 track's tapes save to flash two seconds after a change, once the clock

@@ -317,7 +317,7 @@ static void core1_main(void) {
     }
 }
 
-void tiles_usb_audio_start(void) {
+TILES_AUDIO_COLD void tiles_usb_audio_start(void) {
     if (s_started) {
         return;
     }
@@ -384,7 +384,7 @@ static void switch_to_loaded(uint8_t track) {
     }
 }
 
-bool tiles_usb_audio_set_patch(uint8_t track, uint8_t slot, bool in_set) {
+TILES_AUDIO_COLD bool tiles_usb_audio_set_patch(uint8_t track, uint8_t slot, bool in_set) {
     if (!s_started) {
         return false;
     }
@@ -443,7 +443,7 @@ void tiles_usb_audio_click(bool accent) {
     }
 }
 
-bool tiles_usb_audio_set_level(uint8_t track, float level) {
+TILES_AUDIO_COLD bool tiles_usb_audio_set_level(uint8_t track, float level) {
     if (!s_started || track > TILES_AUDIO_TRACKS) {
         return false;
     }
@@ -470,7 +470,7 @@ void tiles_usb_audio_set_tempo(float beats_per_minute) {
     s_tempo_bpm = beats_per_minute;
 }
 
-bool tiles_usb_audio_set_fx(uint8_t target, uint8_t param, float value) {
+TILES_AUDIO_COLD bool tiles_usb_audio_set_fx(uint8_t target, uint8_t param, float value) {
     if (!s_started || target > TILES_FX_TARGET_BUS || param > 31u) {
         return false;
     }
@@ -538,7 +538,7 @@ bool tiles_usb_audio_out_running(void) {
 #endif
 }
 
-tiles_usb_audio_info_t tiles_usb_audio_get_info(void) {
+TILES_AUDIO_COLD tiles_usb_audio_info_t tiles_usb_audio_get_info(void) {
     tiles_usb_audio_info_t info = {
         .streaming = s_streaming,
         .packets = s_packets,

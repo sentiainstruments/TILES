@@ -280,9 +280,37 @@ static void test_undo_set(void) {
     printf("  a set undone: the sounds before it with their effects, but not one picked since\n");
 }
 
+/* The encoder: the highlight moves with it, the sound follows once it rests. */
+static void test_turn(void) {
+    tiles_audio_engine_init(12u, 307u, NULL);
+    tiles_audio_engine_set_patch(0u, 22u);
+    tiles_sound_menu_open(false, 0u);
+    run(20);
+    tiles_sound_menu_turn(1, g_now_ms);
+    assert(tiles_audio_engine_patch(0u) == 22u);
+    tiles_sound_menu_turn(1, g_now_ms); /* onto the second page */
+    run(200);
+    assert(tiles_audio_engine_patch(0u) == 24u && s_frame[0][0] + s_frame[0][1] + s_frame[0][2] > 0.9f);
+    tiles_sound_menu_turn(-3, g_now_ms);
+    tiles_sound_menu_close(); /* left before it rested: the sound that showed */
+    assert(tiles_audio_engine_patch(0u) == 21u);
+    tiles_audio_engine_set_patch(0u, 0u);
+    tiles_sound_menu_open(false, 0u);
+    tiles_sound_menu_turn(-1, g_now_ms); /* round to the last */
+    run(200);
+    assert(tiles_audio_engine_patch(0u) == TILES_PRESET_SLOTS - 1u);
+    tiles_sound_menu_open(true, 0u);
+    tiles_sound_menu_turn(1, g_now_ms); /* the effects: op_mode.c's track */
+    run(200);
+    assert(tiles_audio_engine_patch(0u) == TILES_PRESET_SLOTS - 1u);
+    tiles_sound_menu_close();
+    printf("  the encoder scrolls the sounds, page after page\n");
+}
+
 int main(void) {
     test_settings();
     test_undo_set();
+    test_turn();
     printf("test_menus: ok\n");
     return 0;
 }

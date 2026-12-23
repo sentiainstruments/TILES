@@ -38,6 +38,7 @@ typedef struct {
     float phase, inc, k;  /* turns; a turn's share a sample; the rise a sample */
     float amp, decay;     /* level; its fall a sample */
     float gl, gr;         /* pan */
+    float in, in_step;    /* how far in it is, 0..1, and what a control step adds */
 } tiles_bubble_t;
 
 typedef struct {
@@ -55,7 +56,6 @@ typedef struct {
 void tiles_bubble_voice_start(tiles_bubble_voice_t *v, const synth_patch_t *patch, const synth_input_t *in,
                               uint32_t seed, bool legato);
 void tiles_bubble_voice_release(tiles_bubble_voice_t *v, float lift);
-void tiles_bubble_voice_kill(tiles_bubble_voice_t *v);
 bool tiles_bubble_voice_active(const tiles_bubble_voice_t *v);
 float tiles_bubble_voice_level(const tiles_bubble_voice_t *v);
 /* Adds n frames into l and r. */

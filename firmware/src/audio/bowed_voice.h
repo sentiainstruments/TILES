@@ -79,7 +79,6 @@ void tiles_bowed_voice_start(tiles_bowed_voice_t *v, const synth_patch_t *patch,
 /* lift: 0..1, or SYNTH_LIFT_NONE. A quick lift takes the bow off and lets
  * the string ring; a slow one stops the bow on it. */
 void tiles_bowed_voice_release(tiles_bowed_voice_t *v, float lift);
-void tiles_bowed_voice_kill(tiles_bowed_voice_t *v);
 
 static inline bool tiles_bowed_voice_active(const tiles_bowed_voice_t *v) {
     return v->sounding;
@@ -117,6 +116,7 @@ typedef struct {
     float dc_x[2], dc_y[2]; /* the DC blocker's last input and output, a side */
 } tiles_bowed_body_t;
 
+/* b NULL: the body as it was (its sound has gone, it rings on). */
 void tiles_bowed_body_render(tiles_bowed_body_t *body, const tiles_bowed_params_t *b, float *l, float *r, uint32_t n);
 
 /* The bowed factory sounds' settings (audio/bowed_patches.c). */

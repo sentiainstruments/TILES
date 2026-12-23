@@ -233,11 +233,6 @@ TILES_AUDIO_COLD void synth_voice_release(synth_voice_t *v, float lift) {
     synth_env_release_scaled(&v->mod, tail);
 }
 
-TILES_AUDIO_COLD void synth_voice_kill(synth_voice_t *v) {
-    let_go(v);
-    synth_env_kill(&v->amp);
-}
-
 /* What one control step hands its SYNTH_CTRL samples. */
 typedef struct {
     const int16_t *table; /* the mip level, at the first of two frames */

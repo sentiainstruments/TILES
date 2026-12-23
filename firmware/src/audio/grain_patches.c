@@ -71,4 +71,13 @@ const tiles_grain_params_t g_grain_factory[TILES_GRAIN_FACTORY_COUNT] = {
         .spread = 1.0f, .skew = 0.3f,
         .size_pressure = -0.4f, .density_pressure = 1.0f, .spray_pressure = 0.2f, .spray_slide = 0.3f,
     },
+    /* Flakes: struck glass, far apart, most an octave up, some a fifth
+     * over that; pressure lets more fall, slide moves them about. */
+    [TILES_GRAIN_FLAKES] = {
+        .source = TILES_GRAIN_SRC_WAVE,
+        .size_ms = 260.0f, .density = 5.0f, .jitter = 1.0f, .spray = 0.3f,
+        .scatter_cents = 5.0f, .octave_up = 0.7f, .fifth = 0.3f,
+        .spread = 1.0f, .skew = 0.92f,
+        .size_pressure = -0.2f, .density_pressure = 1.6f, .spray_slide = 0.3f,
+    },
 };

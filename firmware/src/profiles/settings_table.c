@@ -7,6 +7,7 @@
 #include "bend_core.h"
 #include "board_pins.h"
 #include "cv_gate.h"
+#include "deck.h"
 #include "device_mode.h"
 #include "din_midi.h"
 #include "expression.h"
@@ -57,6 +58,8 @@ static tiles_setting_value_t get_seq_lock(void) { return U(tiles_op_mode_get_pha
 static tiles_setting_value_t get_device_mode(void) { return U(tiles_device_mode_setting_get()); }
 static void set_device_mode(tiles_setting_value_t v) { tiles_device_mode_setting_set(v.u); }
 static void set_seq_lock(tiles_setting_value_t v) { tiles_op_mode_set_phase_lock(v.u != 0u); }
+static tiles_setting_value_t get_hear_pitch(void) { return U(tiles_deck_mode_hears_pitch() ? 1u : 0u); }
+static void set_hear_pitch(tiles_setting_value_t v) { tiles_deck_mode_set_hear_pitch(v.u != 0u); }
 /* ---- pedal ---- */
 static tiles_setting_value_t get_pedal_mode(void) { return U((uint32_t)tiles_pedal_get_mode()); }
 static void set_pedal_mode(tiles_setting_value_t v) { tiles_pedal_set_mode((tiles_pedal_mode_t)v.u); }
@@ -503,6 +506,9 @@ static const tiles_setting_def_t TABLE[] = {
      * hardware gesture. */
     TILES_SETTING(0x0A00, "seq.lock", TILES_SETTING_ENUM, {.u = 0}, {.u = 1}, SEQ_LOCK_NAMES, get_seq_lock,
                   set_seq_lock),
+    /* A tape step's notes sound as they're picked (deck.h). */
+    TILES_SETTING(0x0A01, "steps.hear_pitch", TILES_SETTING_BOOL, {.u = 0}, {.u = 1}, NULL, get_hear_pitch,
+                  set_hear_pitch),
     /* Controller or standalone mode (services/device_mode.h): a change restarts
      * TILES; also read straight from flash at boot, so the id stays. */
     TILES_SETTING(TILES_DEVICE_MODE_SETTING_ID, "device.mode", TILES_SETTING_ENUM, {.u = 0}, {.u = 1},

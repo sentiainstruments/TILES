@@ -2078,7 +2078,8 @@ static int8_t ov_mode_of(tiles_op_mode_t mode) {
  * navigation") ----------------------------------------------------------
  * Triangle's click goes Home, and from Home to the selected track's layout;
  * held it opens the layout menu. The encoder picks the track on every
- * screen (on Clock the tempo; with a step or a drum held, its pitch);
+ * screen (on Sound the sound, on Clock the tempo; a step's or a held
+ * drum's pitch);
  * shift + the encoder browses Play, Home, Mix, Sound, Effects and Clock (a
  * preview each detent, landing when shift lets go). */
 enum { NAV_PLAY = 0, NAV_HOME, NAV_MIX, NAV_SOUND, NAV_EFFECTS, NAV_CLOCK, NAV_SCREENS };
@@ -2334,6 +2335,8 @@ static void nav_scan(void) {
             tiles_deck_mode_turn_step(e);
         } else if (nav_screen_now() == NAV_CLOCK) {
             nav_tempo((float)e);
+        } else if (nav_screen_now() == NAV_SOUND) {
+            tiles_sound_menu_turn(e, now);
         } else if (nav_screen_now() == NAV_PLAY && s_active_mode == OP_MODE_DECK && tiles_deck_mode_drum_held()) {
             tiles_drum_kit_turn_tune(e);
         } else {

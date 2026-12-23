@@ -290,12 +290,6 @@ static inline void synth_env_release(synth_env_t *e) {
     }
 }
 
-/* Ends quickly (a voice given away): 5 ms to silence. */
-static inline void synth_env_kill(synth_env_t *e) {
-    e->r_coef = synth_env_coef(5.0f, -6.9078f);
-    e->stage = SYNTH_ENV_RELEASE;
-}
-
 /* One control step; returns the new value. */
 static inline float synth_env_step(synth_env_t *e) {
     switch (e->stage) {

@@ -26,6 +26,8 @@
 /* A set's sounds wait for one another's wavetables (one is freed as another
  * switches): given up after this. */
 #define SET_WAIT_MS 3000u
+/* Turning past sounds, one loads once the encoder rests this long. */
+#define TURN_SETTLE_MS 90u /* first guess */
 #define FX_SEND_MS 20u
 /* A sound that isn't the track's, a level an effect hasn't reached: first
  * guesses. */
@@ -69,6 +71,8 @@ static bool s_page_flash;
 static int16_t s_patch_at[ROWS][COLS]; /* -1: none */
 static uint8_t s_tag_at[ROWS][COLS];
 static uint8_t s_patch;                /* the track's, as picked here */
+static bool s_turned;                  /* s_patch turned to, not loading yet */
+static uint32_t s_turned_ms;
 static float s_fx[COLS];               /* the track's amounts, as set here */
 static uint32_t s_fx_sent_ms[COLS];
 static bool s_prev_touched[ROWS * COLS];
@@ -103,6 +107,8 @@ static void preview_when_ready(uint8_t t, uint8_t slot) {
     s_preview_wait |= (uint8_t)(1u << t);
 }
 
+static void load_turned(uint32_t now_ms, bool leaving);
+
 /* The page's sounds, by the menu's order (menu_order.h). */
 static bool load_page(uint8_t page) {
     bool any = false;
@@ -124,6 +130,7 @@ static void load_track(void) {
     if (s_track == DRUMS) {
         return;
     }
+    s_turned = false;
     s_patch = tiles_audio_engine_patch(s_track);
     for (uint32_t c = 0; c < COLS; c++) {
         s_fx[c] = tiles_audio_engine_fx(s_track, k_fx_param[c]);
@@ -168,12 +175,16 @@ void tiles_sound_menu_open(bool effects, uint8_t track) {
 }
 
 void tiles_sound_menu_close(void) {
+    if (s_open) {
+        load_turned(0u, true); /* the sound showing, though the turn hadn't settled */
+    }
     preview_off();
     s_open = false;
 }
 
 void tiles_sound_menu_set_track(uint8_t track) {
     if (s_open && track % TRACKS != s_track) {
+        load_turned(0u, true);
         preview_off();
         s_track = (uint8_t)(track % TRACKS);
         s_page_flash = false;
@@ -196,15 +207,22 @@ bool tiles_sound_menu_is_effects(void) {
     return s_open && s_effects;
 }
 
+/* This track's sound is the hand's: a set still loading, or undone, leaves
+ * it be. */
+static void own_track(void) {
+    preview_off();
+    s_set_slot[s_track] = -1;
+    s_before_of &= (uint8_t)~(1u << s_track);
+    s_fx_back &= (uint8_t)~(1u << s_track);
+}
+
 static void pick_sound(uint32_t row, uint32_t col, uint32_t now_ms) {
     int16_t p = s_patch_at[row][col];
     if (p < 0) {
         return;
     }
-    preview_off();
-    s_set_slot[s_track] = -1; /* a set still loading leaves this track be */
-    s_before_of &= (uint8_t)~(1u << s_track);
-    s_fx_back &= (uint8_t)~(1u << s_track);
+    own_track();
+    s_turned = false;
     if ((uint8_t)p != s_patch) {
         if (!tiles_usb_audio_set_patch(s_track, (uint8_t)p, false)) {
             return; /* no room for its wavetable: the track keeps its sound */
@@ -221,6 +239,41 @@ static void pick_drums(uint32_t row, uint32_t col) {
         tiles_usb_audio_set_drum_instrument(k_drum_instrument[col]);
         tiles_usb_audio_drum_hit(0u, 100u);
     }
+}
+
+void tiles_sound_menu_turn(int16_t detents, uint32_t now_ms) {
+    if (!s_open || s_effects || detents == 0) {
+        return;
+    }
+    if (s_track == DRUMS) {
+        uint8_t next = k_drum_instrument[detents > 0 ? 1u : 0u];
+        if (next != tiles_usb_audio_drum_instrument()) {
+            pick_drums(0u, detents > 0 ? 1u : 0u);
+        }
+        return;
+    }
+    const uint8_t *order = tiles_menu_order_sounds();
+    uint8_t at = s_patch < TILES_PRESET_SLOTS ? tiles_menu_order_sound_position(s_patch) : TILES_MENU_ORDER_EMPTY;
+    uint32_t pos = at != TILES_MENU_ORDER_EMPTY ? at : s_page * ROWS * COLS;
+    for (int16_t left = (int16_t)(detents > 0 ? detents : -detents); left > 0; left--) {
+        for (uint32_t i = 0; i < TILES_PRESET_SLOTS; i++) { /* over the empty ones, round from the last to the first */
+            pos = (pos + (detents > 0 ? 1u : TILES_PRESET_SLOTS - 1u)) % TILES_PRESET_SLOTS;
+            char name[TILES_PRESET_NAME_MAX + 1u] = "";
+            if (order[pos] != TILES_MENU_ORDER_EMPTY && (tiles_preset_name(order[pos], name), name[0] != '\0')) {
+                break;
+            }
+        }
+    }
+    if (order[pos] == TILES_MENU_ORDER_EMPTY || order[pos] == s_patch) {
+        return;
+    }
+    own_track();
+    s_patch = order[pos];
+    s_turned = true;
+    s_turned_ms = now_ms;
+    s_page = (uint8_t)(pos / (ROWS * COLS));
+    s_page_flash = false; /* its number would hide the sound's pad */
+    (void)load_page(s_page);
 }
 
 /* Shift + a pad of the first four columns: a factory set (page by page,
@@ -287,6 +340,22 @@ static void fx_back(uint32_t now_ms) {
     }
     if ((int32_t)(now_ms - (s_set_until + PREVIEW_WAIT_MS)) >= 0) {
         s_fx_back = 0u;
+    }
+}
+
+/* The sound turned to loads once the turn settles (or now, leaving), and
+ * plays its note; one with no room is tried again for a while. */
+static void load_turned(uint32_t now_ms, bool leaving) {
+    if (!s_turned || (!leaving && now_ms - s_turned_ms < TURN_SETTLE_MS)) {
+        return;
+    }
+    if (tiles_usb_audio_set_patch(s_track, s_patch, false)) {
+        s_turned = false;
+        preview_when_ready(s_track, s_patch);
+        s_preview_until = now_ms + PREVIEW_WAIT_MS;
+    } else if (leaving || now_ms - s_turned_ms >= SET_WAIT_MS) {
+        s_turned = false;
+        s_patch = tiles_audio_engine_patch(s_track);
     }
 }
 
@@ -466,6 +535,7 @@ void tiles_sound_menu_scan(uint32_t now_ms) {
     if (!s_open) {
         return;
     }
+    load_turned(now_ms, false);
     handle_input(now_ms);
     render();
 }

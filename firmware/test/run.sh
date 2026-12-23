@@ -45,6 +45,9 @@ cc -std=c11 -Wall -Wextra -Wpedantic -Isrc/services test/test_physics_core.c src
 # The Deck's tapes: steps, pages, launches on the bar, recording, undo.
 cc -std=c11 -Wall -Wextra -Wpedantic -Isrc/services test/test_deck_core.c src/services/deck_core.c -o /tmp/sentia_tiles_test_deck_core
 /tmp/sentia_tiles_test_deck_core
+# Its steps on the pads: the note picker.
+cc -std=c11 -Wall -Wextra -Wno-unused-parameter -D_DEFAULT_SOURCE -Itest/stubs -Isrc/audio -Isrc/services -Isrc/storage -Isrc/board -Isrc/midi -Isrc/diagnostics -Isrc/drivers test/test_steps.c src/services/deck.c src/services/deck_core.c src/services/note_map.c src/services/pixel_font.c src/services/menu_order.c src/board/pad_config.c -lm -o /tmp/sentia_tiles_test_steps
+/tmp/sentia_tiles_test_steps
 
 # TILES's own sound (USB audio): tracks, voices, the guard and the cross-core ring.
 SYNTH_SRC="src/audio/audio_engine.c src/audio/master.c src/audio/factory_presets.c src/audio/fm_patches.c src/audio/fm_voice.c src/audio/fx.c src/audio/fx_memory.c src/audio/grain_patches.c src/audio/grain_voice.c src/audio/bowed_patches.c src/audio/bowed_voice.c src/audio/bubble_patches.c src/audio/bubble_voice.c src/audio/presets.c src/audio/sampler.c src/audio/drum_synth.c src/audio/synth_voice.c src/audio/wavetable.c src/audio/wavetable_banks.c src/storage/kv_store.c"
@@ -87,6 +90,9 @@ cc -std=c11 -O2 -Wall -Wextra -Wpedantic -D_DEFAULT_SOURCE -Isrc/audio test/test
 cc -std=c11 -O2 -Wall -Wextra -Wpedantic -D_DEFAULT_SOURCE -Isrc/audio -Isrc/services -Isrc/storage test/test_mpe.c $SYNTH_SRC -lm -o /tmp/sentia_tiles_test_mpe
 cc -std=c11 -O2 -Wall -Wextra -Wpedantic -D_DEFAULT_SOURCE -Isrc/audio -Isrc/services -Isrc/storage test/test_sets.c $SYNTH_SRC -lm -o /tmp/sentia_tiles_test_sets
 /tmp/sentia_tiles_test_sets
+# shellcheck disable=SC2086
+cc -std=c11 -O2 -Wall -Wextra -Wpedantic -D_DEFAULT_SOURCE -Isrc/audio -Isrc/services -Isrc/storage test/test_clicks.c $SYNTH_SRC -lm -o /tmp/sentia_tiles_test_clicks
+/tmp/sentia_tiles_test_clicks
 # The menus: Settings (pages, picks, ways in and out) and undoing a set of sounds.
 # shellcheck disable=SC2086
 cc -std=c11 -O2 -Wall -Wextra -D_DEFAULT_SOURCE -Itest/stubs -Itest -Isrc/audio -Isrc/services -Isrc/storage -Isrc/board -Isrc/midi -Isrc/diagnostics -Isrc/drivers test/test_menus.c src/services/expression_control.c src/services/sound_menu.c src/services/note_map.c src/board/pad_config.c $SYNTH_SRC -lm -o /tmp/sentia_tiles_test_menus

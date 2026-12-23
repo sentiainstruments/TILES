@@ -406,7 +406,7 @@ TILES_AUDIO_COLD void tiles_fm_voice_start(tiles_fm_voice_t *v, const tiles_fm_p
             }
             o->env.down = true;
             env_stage(&o->env, op, o->outlevel, o->rate_scaling, 0u);
-            if (d[TILES_DX7_OSC_SYNC] != 0u || !was) {
+            if (!was) { /* a sounding voice keeps its phase: a reset would click */
                 o->phase = 0u;
             }
         }
@@ -448,22 +448,11 @@ TILES_AUDIO_COLD void tiles_fm_voice_release(tiles_fm_voice_t *v, float lift) {
     }
 }
 
-void tiles_fm_voice_kill(tiles_fm_voice_t *v) {
-    for (uint32_t k = 0; k < 6u; k++) {
-        tiles_fm_env_t *e = &v->op[k].env;
-        e->down = false;
-        e->ix = 3u;
-        e->target = 16 << 16;
-        e->rising = false;
-        e->inc = (int32_t)((float)(7 << 17) * (RATE_44K1 * (float)BLOCK_MAX)); /* the fastest: ~5 ms */
-    }
-}
-
 bool tiles_fm_voice_active(const tiles_fm_voice_t *v) {
     return v->sounding;
 }
 
-float tiles_fm_voice_level(const tiles_fm_voice_t *v) {
+TILES_AUDIO_COLD float tiles_fm_voice_level(const tiles_fm_voice_t *v) {
     if (!v->sounding) {
         return 0.0f;
     }

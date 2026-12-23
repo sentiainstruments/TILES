@@ -63,7 +63,8 @@ bool tiles_fx_delay_lent(void);
 
 /* A track's insert state. */
 typedef struct {
-    float x_prev[2]; /* the overdrive's last input (synth_sat_adaa()) */
+    float x_prev[2]; /* the overdrive's last input (synth_sat_adaa()), its bias in */
+    float bias;
     float dc_x[2], dc_y[2];     /* its DC blocker */
     float tone[2];              /* its tone low-pass */
     float hold[2], crush_phase; /* bit-crush */

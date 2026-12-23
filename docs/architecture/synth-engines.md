@@ -753,9 +753,9 @@ companion app, never on TILES.
 - **Cost** (SYNTH BENCH, TILES-FE-01): a bubble voice ~50 cycles and ~60 a
   bubble (pop 174, seltzer 319); the estimate counts the strike's, a splash
   and the stream over a bubble's life, at most 6. Bowed hybrids cost the
-  most (cellobell, drone ~880). On the board, each new sound over three
+  most (drone ~880). On the board, each new sound over three
   playing tracks, everything leaned and tilted: 0 underruns, at most 84 %;
-  only breath and tide (a grain or bubble layer under a 4-note chord) lose
+  only tide (a bubble layer under a 4-note chord) loses
   2 notes there. The resonator isn't benched on its own yet.
 
 ## Slide from the key (2026-12-21)

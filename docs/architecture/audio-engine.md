@@ -110,6 +110,13 @@ never breaks up.
    never takes a played one; if it can't fit it is skipped and takes
    nothing. A heavy FM note may take two wavetable voices' room. A taken
    voice fades over 5 ms.
+   **Nothing starts, stops or jumps in one sample** (2026-12-23): every
+   voice of every engine comes in over 2 ms (up to 5 on low notes) and goes
+   over 5; a note struck again starts in a fresh voice while the old one
+   fades (slow and gliding sounds carry on in place); with every slot
+   sounding, a note waits the few milliseconds a fade takes. Levels, mutes
+   and effect amounts glide, and a track's effects and a string's body ring
+   on after its last voice.
 5. **The live guard holds 90 %.** The voices' load, smoothed over ~8
    16-frame blocks (2.7 ms, so a USB interrupt in one block isn't an
    overload), over it three blocks running ends the quietest voice over

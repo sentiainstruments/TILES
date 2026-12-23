@@ -1,6 +1,7 @@
 # Factory presets: the sound design (planning)
 
-Status: **96 sounds in eight groups, 2026-12-21** (below); the 16 sets of
+Status: **96 sounds in eight groups, 2026-12-21; eight near-twins gave way
+to eight ethereal pads, 2026-12-23** (below); the 16 sets of
 the 2026-12-14 pages kept as sets. The slots, store and browsing are in
 `sound-roadmap.md` ("Presets: 96 slots in 4 pages").
 
@@ -27,19 +28,19 @@ Owner: group the sounds one after another, a colour a group; the companion
 app can add the player's own groups (tags 16 and up). Each sound carries
 its group (`patch.tag`, saved in the record); the sound menu lights a pad
 in its sound's group colour and previews it on the group's note
-(`factory_presets.c`, `k_tags`). 64 curated sounds plus 32 signature
-sounds (below), in slot order:
+(`factory_presets.c`, `k_tags`). 60 curated sounds, 28 signature
+sounds and 8 ethereal pads (below), in slot order:
 
 | Group | Pads | Note | Sounds |
 |---|---|---|---|
-| Bass (16) | magenta | E2 | gum plum wonk punch acid rumble pound chug growl wobble neuro reese sub drop bass yawn |
-| Keys and chords (13) | violet | C4 | jelly organ dub stab gate future brass bloom ember **glasstine brassorgan velvet dewkeys** |
+| Bass (15) | magenta | E2 | gum plum punch acid rumble pound chug growl wobble neuro reese sub drop bass yawn |
+| Keys and chords (12) | violet | C4 | jelly organ dub stab gate future brass ember **glasstine brassorgan velvet dewkeys** |
 | Plucks and mallets (13) | blue | C4 | pluck stutter glass chime musicbox clang chop ping bleep **harp kalimba blossom marble** |
-| Leads (14) | teal | C5 | bubble flute coo alarm swoop screech yoi siren laser pure whistle **vowel fiddle sparkle** |
-| Strings (6) | orange | C4 | violin cello **bowpluck glassbow cellobell drone** |
-| Pads (10) | periwinkle | A3 | silk choir tunnel doom air drift warble **halo breath aurora** |
-| Textures and effects (12) | lime | A3 | shimmer cloud fog ritual riser void blast fall whisper frost **tide comet** |
-| Bubbles (12) | pink | C5 | **pop fizz droplet boil beads soda lagoon raindrop gulp jellyfish seltzer lava** |
+| Leads (13) | teal | C5 | bubble flute alarm swoop screech yoi siren laser pure whistle **vowel fiddle sparkle** |
+| Strings (5) | orange | C4 | violin cello **bowpluck glassbow drone** |
+| Pads (16) | periwinkle | A3 | silk choir tunnel doom air drift warble **halo haze chapel snowfall hush inhale flicker starlight feather** |
+| Textures and effects (11) | lime | A3 | shimmer cloud fog ritual riser void blast fall whisper frost **tide** |
+| Bubbles (11) | pink | C5 | **pop fizz droplet boil beads soda lagoon gulp jellyfish seltzer lava** |
 
 ## The signature sounds (2026-12-21)
 
@@ -65,13 +66,9 @@ played a note at a time or few: a hybrid note is two voices.
 | sparkle | glass lead + fizz | fizzes more | fizz glides up |
 | bowpluck | pluck | the bow takes over (cello) | the bow's place |
 | glassbow | bowed glass | the bow digs in | a hard strike rings a bell in it |
-| cellobell | cello | the bow digs in | a hard strike rings a mallet over it |
 | drone | bowed drone | the bow digs in | strings in key answer it |
 | halo | glass pad | opens | a physics mode's motion opens it |
-| breath | choir | turns to breath (grains) | the breath's place |
-| aurora | drifting pad | rings like bells (FM) | the bells' brightness |
 | tide | swell | the water comes in (bubbles) | motion brings the water in |
-| comet | grain cloud | denser | motion sweeps it |
 | pop ... lava | bubbles (engine 4) | more bubbles | bubbles glide up a fifth, smaller, brighter |
 | soda | pluck | fizzes | the fizz glides |
 | lagoon | glass pad | a slow boil rises | the boil glides |
@@ -79,9 +76,33 @@ played a note at a time or few: a hybrid note is two voices.
 | jellyfish | glassy bubbles | a bow takes over (glass) | the bow's place |
 
 Glass and grit only on a few (brassorgan, vowel). The in-key strings
-(`fx.resonator`, a send a track) on harp, kalimba, drone, halo, raindrop and
+(`fx.resonator`, a send a track) on harp, kalimba, drone, halo, hush and
 others: 14 resonators on the scale's notes, so any note played rings the
 key's strings, never a wrong note.
+
+## The ethereal pads (2026-12-23)
+
+Owner: some sounds were still alike, and there weren't enough ethereal pads
+for chords. Every sound was rendered (held, then leaned on) and compared,
+band by band over time; of the closest pairs the plainer one went: wonk
+(near reese), coo (vowel), cellobell (cello), breath (choir), aurora
+(warble), comet (cloud), raindrop (droplet), and bloom, close to five pads
+at once. In their place, eight pads for chords, each further from every
+other sound than those pairs were:
+
+| Sound | Is | Lean | Tilt |
+|---|---|---|---|
+| haze | a warm, dark wash | the sun comes through | opens |
+| chapel | soft pipes in a very large room | more stops are drawn | more pipes |
+| snowfall | a still, dark chord, flakes of glass over it (grains) | it snows harder | the flakes' glass |
+| hush | a chord made of tuned wind | voices murmur in it (grains) | the wind an octave up |
+| inhale | drawn in like breath to a peak, then let go | it stays open | opens |
+| flicker | glass trembling in time | it trembles faster | the glass's place |
+| starlight | far bells (FM), a warm chord rising behind | the chord swallows the bells | brighter |
+| feather | weightless, no lows at all | it catches the light | opens |
+
+Two sets changed with them: Bubbly 3 is gulp, stutter, sparkle, choir (gulp
+3 dB up for it); Dream 4's chords are feather's.
 
 ## The sets (2026-12-14)
 
@@ -92,9 +113,9 @@ set (page - 1) x 4 + column, a row a track, wherever the sounds sit.
 
 | Sets | Track | Set 1 | Set 2 | Set 3 | Set 4 |
 |---|---|---|---|---|---|
-| 1-4 Bubbly | bass | gum | plum | wonk | punch |
+| 1-4 Bubbly | bass | gum | plum | gulp | punch |
 | | chords | jelly | glass | stutter | pluck |
-| | lead | bubble | flute | coo | musicbox |
+| | lead | bubble | flute | sparkle | musicbox |
 | | air | silk | shimmer | choir | cloud |
 | 5-8 Club | bass | acid | rumble | pound | chug |
 | | chords | organ | dub | stab | gate |
@@ -105,7 +126,7 @@ set (page - 1) x 4 + column, a row a track, wherever the sounds sit.
 | | lead | screech | yoi | siren | laser |
 | | air | doom | void | blast | fall |
 | 13-16 Dream | bass | sub | drop | bass | yawn |
-| | chords | warble | ember | chime | bloom |
+| | chords | warble | ember | chime | feather |
 | | lead | pure | violin | whistle | cello |
 | | air | air | whisper | drift | frost |
 
@@ -139,10 +160,10 @@ kept theirs.
 | 1 | haze | sub: warms | warble: the tape warps | pure: turns to glass | air: shimmers |
 | 2 | strings | drop: holds and growls | ember: glows on | violin: the bow digs in | whisper: the voices come closer |
 | 3 | chamber | bass: the bow digs in | chime: brighter | whistle: more breath | drift: drifts faster (struck harder, it opens) |
-| 4 | lullaby | yawn: says "aah" | bloom: blooms | cello: the bow digs in | frost: brightens |
+| 4 | lullaby | yawn: says "aah" | feather: catches the light | cello: the bow digs in | frost: brightens |
 
 A bowed note costs as much as four others (~960-1,170 cycles on unit 4),
-so its sets' other sounds are light: ember and bloom one copy, drift two.
+so its sets' other sounds are light: ember and feather one copy, drift two.
 
 **What a set must pass** (`test/test_sets.c`): its wavetables, layers' too,
 fit the slots (three besides classic); a bass note, a four-note chord, a

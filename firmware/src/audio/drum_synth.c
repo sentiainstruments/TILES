@@ -17,6 +17,7 @@
 #define MS(x) ((uint32_t)((x) * RATE / 1000.0f))
 #define CLAP_BURST_MS 10.0f /* three bursts this far apart, then the tail */
 #define METALS 6u
+#define REST_K 0.98f        /* 50 samples */
 
 typedef struct {
     float b0, b1, b2, a1, a2;
@@ -34,6 +35,7 @@ typedef struct {
     biquad_t f;           /* the hat's, the cymbal's or the clap's filter */
     uint32_t t;           /* samples since the hit */
     uint32_t metal[METALS], metal_inc[METALS];
+    float last, rest;     /* its last sample out; what a hit cut off, dying away in ~1 ms */
 } voice_t;
 
 typedef struct {
@@ -138,8 +140,10 @@ TILES_AUDIO_COLD void tiles_drum_synth_hit(uint8_t model, uint8_t velocity) {
     voice_t *v = &s_v[model];
     float vel = (float)(velocity > 127u ? 127u : velocity) / 127.0f;
     float decay = s_decay[model];
+    float was = v->on ? v->last * v->level : 0.0f;
     v->on = true;
     v->level = vel * (0.45f + 0.55f * vel);
+    v->rest = was / v->level; /* still ringing: no step where the new hit takes over */
     v->pitch = s_pitch[model];
     v->amp = 1.0f;
     v->amp_k = decay_k(k_model[model].amp_ms * decay);
@@ -269,11 +273,15 @@ void TILES_AUDIO_HOT(tiles_drum_synth_render)(float *l, float *r, uint32_t n) {
         float g = v->level;
         /* The hat a little right, the cymbal a little left; the rest centred. */
         float gl = m == TILES_DRUM_HAT ? 0.85f * g : g, gr = m == TILES_DRUM_CYMBAL ? 0.85f * g : g;
+        float rest = v->rest, y = 0.0f;
         for (uint32_t i = 0; i < n; i++) {
-            float y = sample(m, v);
+            y = sample(m, v) + rest;
+            rest *= REST_K;
             l[i] += y * gl;
             r[i] += y * gr;
         }
+        v->last = y;
+        v->rest = rest;
         bool bursting = m == TILES_DRUM_CLAP && v->t < 3u * MS(CLAP_BURST_MS);
         if (!bursting && v->amp < SILENT && v->env2 < SILENT) {
             v->on = false;

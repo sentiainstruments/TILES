@@ -399,12 +399,18 @@ void tiles_fx_insert(tiles_fx_insert_t *s, const tiles_fx_amounts_t *fx, float *
         float makeup = 1.0f / __builtin_sqrtf(g);
         float fc = 18000.0f * synth_exp2(-3.6f * synth_clamp(fx->dark, 0.0f, 1.0f)); /* 18 kHz .. 1.5 kHz */
         float a = 1.0f - synth_exp2(-fc * (2.0f * SYNTH_PI / FS) * 1.442695f);
+        /* Silence in, silence out: the bias's own level out before the DC
+         * blocker, or the first note after a sound change starts with a pop. */
+        float rest = bias, still = synth_sat_adaa(bias, &rest);
+        s->x_prev[0] += bias - s->bias;
+        s->x_prev[1] += bias - s->bias;
+        s->bias = bias;
         float tl = s->tone[0], tr = s->tone[1];
         float dxl = s->dc_x[0], dyl = s->dc_y[0], dxr = s->dc_x[1], dyr = s->dc_y[1];
         for (uint32_t i = 0; i < n; i++) {
-            float yl = drive_sample(s, 0u, l[i] * g + bias);
-            float yr = drive_sample(s, 1u, r[i] * g + bias);
-            float ol = yl - dxl + 0.9987f * dyl; /* DC block, ~10 Hz: the bias out */
+            float yl = drive_sample(s, 0u, l[i] * g + bias) - still;
+            float yr = drive_sample(s, 1u, r[i] * g + bias) - still;
+            float ol = yl - dxl + 0.9987f * dyl; /* DC block, ~10 Hz */
             float or_ = yr - dxr + 0.9987f * dyr;
             dxl = yl;
             dyl = ol;
@@ -421,6 +427,10 @@ void tiles_fx_insert(tiles_fx_insert_t *s, const tiles_fx_amounts_t *fx, float *
         s->dc_y[0] = dyl;
         s->dc_x[1] = dxr;
         s->dc_y[1] = dyr;
+    } else { /* off, it follows the sound: turned on, it goes on from there */
+        s->x_prev[0] = s->dc_x[0] = s->dc_y[0] = s->tone[0] = l[n - 1u];
+        s->x_prev[1] = s->dc_x[1] = s->dc_y[1] = s->tone[1] = r[n - 1u];
+        s->bias = 0.0f;
     }
     if (fx->crush > 0.0f) {
         /* The first half only takes bits away (16 to 8: grit, nothing folded

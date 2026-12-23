@@ -273,16 +273,6 @@ static void test_envelope(void) {
     }
     printf("fm: release rate 50 ends after %.2f s, rate 70 after %.3f s\n", ends[0], ends[1]);
     CHECK(ends[0] > 1.0 && ends[0] < 2.0 && ends[1] < 0.3, "release times %.2f / %.2f s", ends[0], ends[1]);
-
-    /* Given away: silent within ~10 ms. */
-    plain_voice(&p, 32);
-    p.dx7[OP(1) + 16] = 99;
-    memset(&v, 0, sizeof(v));
-    tiles_fm_voice_start(&v, &p, &in, 0.0f, false);
-    render(&v, &in, FS / 10u);
-    tiles_fm_voice_kill(&v);
-    render(&v, &in, FS / 50u);
-    CHECK(!tiles_fm_voice_active(&v), "a killed voice still sounds after 20 ms");
 }
 
 static void test_velocity(void) {

@@ -173,6 +173,10 @@ static uint32_t play_out(uint32_t max_frames) {
         tiles_sampler_render(&s_l[f], &s_r[f], 16u);
         f += 16u;
     }
+    static float rest_l[1024], rest_r[1024];
+    for (uint32_t i = 0; i < 1024u; i += 16u) { /* what the end cut off, dying away: not in the next one */
+        tiles_sampler_render(&rest_l[i], &rest_r[i], 16u);
+    }
     return f;
 }
 

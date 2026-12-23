@@ -272,10 +272,6 @@ TILES_AUDIO_COLD void tiles_bowed_voice_release(tiles_bowed_voice_t *v, float li
     v->ring = t60;
 }
 
-void tiles_bowed_voice_kill(tiles_bowed_voice_t *v) {
-    v->sounding = false;
-}
-
 /* The bow's push on the string for a sample: what keeps the string moving
  * with the bow (sticking) while that stays under the static friction's
  * limit; past it the string slips, dragged by the sliding friction, which
@@ -590,11 +586,11 @@ static inline float tick(tiles_bowed_body_t *body, uint32_t k, float x, float x2
 
 void TILES_AUDIO_HOT(tiles_bowed_body_render)(tiles_bowed_body_t *body, const tiles_bowed_params_t *b, float *l, float *r,
                                                uint32_t n) {
-    if (b == NULL) {
+    if (b == NULL && body->low == 0u) {
         return;
     }
-    if (body->hz != b->body_hz || body->res != b->body_res || body->mix != b->body_mix || body->material != b->material ||
-        body->low == 0u) {
+    if (b != NULL && (body->hz != b->body_hz || body->res != b->body_res || body->mix != b->body_mix ||
+                      body->material != b->material || body->low == 0u)) {
         body_set(body, b);
     }
     /* The bow drags one way: its push, heard at the bridge, carries DC (a

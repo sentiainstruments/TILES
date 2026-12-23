@@ -29,8 +29,7 @@ Not yet, or not as designed:
   metronome. Circle's click stays tap tempo on Rev A0.
 - Timing in MIDI clock pulses (1/24 of a beat): a note's offset is up to
   half a step in pulses, not 1/96 of a beat.
-- Holding a step (2026-11-24): the grid becomes its layout to set its
-  notes, the held step's depth its velocity, the encoder its pitch.
+- A step's note picker (2026-12-23): "A tape: steps" below.
 - The First Edition's controls as built 2026-11-24 (wheel: rows and
   pages; encoder: tempo; a volume-pot click that records) are replaced
   by "Controls and navigation" below: the released board's pot has no
@@ -99,17 +98,18 @@ keys added for it).
   they're back when it's on again (owner). The tape plays only the pages
   that are on.
 - **Tap a page pad** to show it.
-- **Tap a step:** on or off. A new step plays the **brush**: the last
-  note or chord played in this tape's layout (a new tape: the track's
-  root; the drum track: the last drum played).
-- **Hold a step:** the grid turns into the tape's layout (as built, owner
-  2026-11-30: it latches into melodic's grid, lit as melodic lights it;
-  a tap there previews a note, a note or chord held and let go becomes
-  the step's and the grid goes back; the held step tapped again leaves
-  it unchanged). Before that:
-  play the step's notes, let go to keep them (Song mode's step editor did
-  works this way). Or hold a step and **turn encoder 1**: its pitch, in
-  the scale; press the held step deeper: its velocity.
+- **Press an empty step** (owner, 2026-12-23): its note picker opens at
+  once, melodic's grid lit as melodic lights it (the drum track: its 8
+  drum pads).
+- **A step with notes:** a tap clears it; **held** 0.35 s, its picker
+  opens and its notes sound.
+- **In the picker a press picks** (owner, 2026-12-23): the note sounds, is
+  the step's, and letting go goes back to the steps. A touch or a light
+  press does nothing. Pads pressed together are a chord, up to 4 notes,
+  the deepest press its velocity. The **encoder** moves the step's notes in
+  the scale, heard at each detent. The step's own pad again: back,
+  unchanged; still held from opening it, pressed deeper: its velocity.
+- **Hearing the notes** while picking is a setting, `steps.hear_pitch` (on).
 - **Shift + a page pad, then another:** copy the page.
 
 ### A tape: playing a layout (owner)
@@ -137,7 +137,7 @@ press away.
 
 | Control | Plain | With shift |
 |---|---|---|
-| Top encoder, turn | **the selected track**, 1-4 then the drums ("The encoder and "-"/"+"") | **browse the screens**: each detent previews the next (it sweeps the pads in its colour), letting go of shift lands there |
+| Top encoder, turn | **the selected track**, 1-4 then the drums; in the sound menu the sound ("The encoder and "-"/"+"") | **browse the screens**: each detent previews the next (it sweeps the pads in its colour), letting go of shift lands there |
 | Top encoder, push | shift, held (never latched); a double click: metronome | - |
 | Triangle, click | Home (from a tape's steps too); on Home: the selected track in its layout | the scales (a page of Settings) |
 | Triangle, hold | the layout menu for the selected track | - |
@@ -178,12 +178,13 @@ The rest waits for the side wheel (owner, 2026-12-22).
 
 One rule each, so nothing has to be looked up:
 
-- **The encoder is the track, everywhere.** It starts and changes nothing.
+- **The encoder is the track.** It starts and changes nothing.
   In Play the track comes up in its own layout; Home and Mix light its
-  column; in a tape's steps its tape of the same row opens; Sound and
-  Effects show it. Off Home and Mix a card shows the tracks for under half
-  a second, on the columns they have there. Only two exceptions: Clock (the
-  tempo) and a step or a drum held (its pitch). While a take is on or
+  column; in a tape's steps its tape of the same row opens; Effects shows
+  it. Off Home and Mix a card shows the tracks for under half
+  a second, on the columns they have there. Three exceptions: Sound (the
+  sound, one a detent, page after page; owner, 2026-12-23), Clock (the
+  tempo) and a step's picker or a drum held (its pitch). While a take is on or
   waiting it does nothing: a take keeps its track.
 - **"-" stops, "+" plays** what the screen is about, at once: the tape in
   its steps, the drums' on the drum pads, the balls or the physics mode in
@@ -206,7 +207,7 @@ Shift + encoder steps through them in this order:
 | **Play** | the selected track in its layout (boot lands here, in melodic) |
 | **Home** | the recorder: tapes, scenes (below); hold a tape for its steps |
 | **Mix** | columns 1-4 the synth tracks, 5 the drums, each column its level as a bar: a pad sets it in four steps by row; shift + a column mutes it; column 6 is free (later: the shared effects' returns) |
-| **Sound** | the sound menu (diamond's) |
+| **Sound** | the sound menu (diamond's): a pad or the encoder picks the sound |
 | **Effects** | the effects menu (shift + diamond's) |
 | **Clock** | the tempo in the pixel font: the encoder 1 BPM a detent; a pad for tap tempo, one for the metronome |
 
@@ -246,8 +247,8 @@ timing offset (up to half a step either way, 1/96 of a beat), its length
 and its velocity. Bend, pressure and slide aren't kept for now. Each
 track's head runs on its own.
 
-While a step is held, the encoder sets its pitch in the scale and the
-held step's depth its velocity (owner, 2026-11-29).
+In a step's picker the encoder sets its pitch in the scale, and the step's
+pad, still held, its velocity by depth (owner, 2026-11-29).
 
 ### The metronome (owner)
 

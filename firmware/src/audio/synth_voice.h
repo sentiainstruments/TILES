@@ -254,7 +254,6 @@ void synth_voice_start(synth_voice_t *v, const synth_patch_t *patch, const synth
                        bool legato);
 /* lift: 0..1, or SYNTH_LIFT_NONE. */
 void synth_voice_release(synth_voice_t *v, float lift);
-void synth_voice_kill(synth_voice_t *v);
 
 static inline bool synth_voice_active(const synth_voice_t *v) {
     return v->amp.stage != SYNTH_ENV_IDLE;

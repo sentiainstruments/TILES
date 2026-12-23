@@ -59,7 +59,7 @@ take records. It used to be the layout's, which the pads already say.
 
 | Control | Before | Now |
 |---|---|---|
-| Turn | the track; Clock: tempo; a step or drum held: its pitch | keep |
+| Turn | the track; Clock: tempo; a step or drum held: its pitch | keep; in Sounds, the sound (owner, 2026-12-23) |
 | Shift + turn | the next screen | keep |
 | Triangle | Home, and back to playing | keep |
 | Triangle, held 0.4 s | the layout menu | keep |
@@ -83,7 +83,10 @@ take records. It used to be the layout's, which the pads already say.
 | Home: shift + a tape, then another | copy | keep |
 | Home: shift + hold 2 s | delete | keep; undo brings it back |
 | Home: scene; shift + scene | start the row; stop all | shift + scene removed: "-" does it |
-| Steps: hold a step; hold a page 2 s | its notes; page on/off | keep |
+| Steps: an empty step | a tap wrote the last note played | a press opens its note picker (owner, 2026-12-23) |
+| Steps: a step with notes | a tap clears it, held it opens its notes | keep |
+| Steps: picking a note | held 1/4 s | a press picks it and goes back (owner, 2026-12-23) |
+| Steps: hold a page 2 s | page on/off | keep |
 | Mix: a pad; shift + a column | the level; mute | keep |
 | Sounds: shift + a pad, columns 1-4 | a set: all four tracks' sounds | keep; undo brings them back |
 | Physics: strike; shift + tap; shift + hold 1 s | make or remove; remove; clear all | keep |

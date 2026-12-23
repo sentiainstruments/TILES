@@ -102,7 +102,7 @@ INLINE uint32_t pack(int32_t lo, int32_t hi) {
     return (uint16_t)(int16_t)lo | (uint32_t)(uint16_t)(int16_t)hi << 16;
 }
 
-SMALL void tiles_grain_voice_start(tiles_grain_voice_t *v, const synth_patch_t *patch, const synth_input_t *in,
+TILES_AUDIO_COLD void tiles_grain_voice_start(tiles_grain_voice_t *v, const synth_patch_t *patch, const synth_input_t *in,
                                    uint32_t seed, bool sounding, bool legato) {
     legato = legato && sounding;
     if (!sounding) {
@@ -134,14 +134,10 @@ SMALL void tiles_grain_voice_start(tiles_grain_voice_t *v, const synth_patch_t *
     }
 }
 
-void tiles_grain_voice_release(tiles_grain_voice_t *v, float lift) {
+TILES_AUDIO_COLD void tiles_grain_voice_release(tiles_grain_voice_t *v, float lift) {
     float tail = synth_lift_tail(lift);
     synth_env_release_scaled(&v->amp, tail);
     synth_env_release_scaled(&v->mod, tail);
-}
-
-void tiles_grain_voice_kill(tiles_grain_voice_t *v) {
-    synth_env_kill(&v->amp);
 }
 
 uint32_t tiles_grain_voice_grains(const tiles_grain_voice_t *v) {

@@ -13,7 +13,11 @@
  * row on every track.
  * Circle + a tape, then another pad: copy; circle + hold 2 s: delete.
  * Steps: columns 1-4 a page's 16 steps, 5-6 the 8 pages;
- * tap a step on or off; hold a page 2 s: on or off.
+ * hold a page 2 s: on or off. Press an empty step: its note picker, the
+ * track's layout (the drums' pads); a step with notes: a tap clears it,
+ * held it opens the picker. There a press picks the note (several together:
+ * a chord) and goes back; the encoder turns the step's notes; the step's
+ * own pad again: back, nothing changed.
  * Everywhere in standalone: shift + "+" records into the selected tape
  * (one bar of count-in clicks when stopped, else from the next bar; again:
  * the take ends at that bar), shift + "-" undoes the last take,
@@ -78,9 +82,12 @@ void tiles_deck_mode_show(uint8_t screen);
 uint8_t tiles_deck_mode_screen(void);
 /* A screen's colour (Home white, Mix and Clock periwinkle, the drums'). */
 void tiles_deck_mode_screen_rgb(uint8_t screen, float rgb[3]);
-/* A held step's grid is up (latched): the encoder's turns are its pitch, in the scale. */
+/* A step's note picker is up: the encoder's turns are its pitch, in the scale. */
 bool tiles_deck_mode_step_held(void);
 void tiles_deck_mode_turn_step(int16_t detents);
+/* Notes sound as a step's are picked or turned (setting steps.hear_pitch; on). */
+void tiles_deck_mode_set_hear_pitch(bool on);
+bool tiles_deck_mode_hears_pitch(void);
 void tiles_deck_mode_toggle_metronome(void);
 /* The tempo just turned on Clock: its readout shows the digits moving,
  * then the tempo once it settles. */
