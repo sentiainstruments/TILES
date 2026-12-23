@@ -71,7 +71,7 @@ take records. It used to be the layout's, which the pads already say.
 | Square held, "-"/"+" | haptics down / up | removed: it is the first row of Feel |
 | Shift + square or triangle, inside Feel | Light effects; note layouts | removed: they are pages |
 | Shift + square, held 2 s | MPE on/off | keep (owner) |
-| "-" / "+" in a layout | octave; bass: frets | keep |
+| "-" / "+" in a layout | octave; bass: frets; Orbits and Bouncing notes: stop / play | keep; Cradle, Sand and Ripples stop / play too |
 | "-" / "+" on Home, Mix, Clock, steps, drum pads | stop / play | keep |
 | "-" / "+" in Sounds | pages | keep |
 | "-" / "+" in Effects | the track, which the encoder also did | stop / play, to hear an effect on the running song |
@@ -115,8 +115,8 @@ New jobs (owner, 2026-12-22), each the same in every mode:
   nothing playing it only sets the tempo; the clock stays stopped.
 - **The encoder's turn** (First Edition): the tempo, 1 BPM a detent. A clock
   coming in rules. With shift held it does nothing.
-- **"-" / "+" in all four physics modes:** stop and play, as Orbits and
-  Bouncing notes. Stopped, everything stands still and what's struck waits;
+- **"-" / "+" in all four physics modes, standalone too:** stop and play,
+  as Orbits and Bouncing notes. Stopped, everything stands still and what's struck waits;
   "+" carries on whole beats later. The octave is the one set in Melodic.
 
 A tempo just tapped or turned shows on the shift light, green on its beat,
@@ -124,8 +124,6 @@ for 3 seconds.
 
 ## Known gaps
 
-- In standalone, "-"/"+" are the octave in Cradle, Sand and Ripples, and
-  stop and play in Orbits.
 - Bouncing notes shows six of its twelve lanes in standalone: the keys
   that scrolled to the others are undo and record there.
 - Home's rows 5-8, a drum's decay and the space control wait for the side

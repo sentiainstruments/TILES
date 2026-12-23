@@ -3197,7 +3197,7 @@ static void handle_transport_and_length(uint32_t now_ms) {
     bool drum_active = (s_active_mode == OP_MODE_DRUM);
     bool bounce_active = (s_active_mode == OP_MODE_BOUNCE);
     int phys = phys_kind_of(s_active_mode);
-    bool world_active = phys != TILES_PHYS_NONE && tiles_physics_has_transport((tiles_phys_kind_t)phys);
+    bool world_active = phys != TILES_PHYS_NONE;
 
     /* Bouncing notes: circle held first, then "-"/"+" = scroll one lane. */
     if (bounce_active && minus_held && !s_minus_was_held && circle_held) {
@@ -3251,7 +3251,7 @@ static void handle_transport_and_length(uint32_t now_ms) {
                 s_seq_note_sounding[lane] = false;
                 s_seq_pending_start[lane] = false;
             }
-        } else if (world_active) {
+        } else if (world_active && !s_minus_used_as_combo) {
             /* The physics modes: "-" stops everything where it is. */
             tiles_physics_stop((tiles_phys_kind_t)phys);
             stop_clock_if_idle();
@@ -3316,11 +3316,12 @@ static void handle_transport_and_length(uint32_t now_ms) {
                 s_seq_pending_start[lane] = true;
                 s_seq_pending_restart[lane] = false;
             }
-        } else if (world_active) {
+        } else if (world_active && !s_plus_used_as_combo) {
             /* "+" carries on, a whole number of beats after the stop. */
             tiles_physics_play((tiles_phys_kind_t)phys);
-            if (clock_has_tempo(now_ms)) {
-                tiles_midi_clock_set_running(true); /* "-" stopped it */
+            if (!tiles_device_mode_is_standalone() && clock_has_tempo(now_ms)) {
+                /* "-" stopped it. (Standalone's is the song's: running, a take gets no count-in.) */
+                tiles_midi_clock_set_running(true);
             }
         } else if (bounce_active && !s_plus_used_as_combo && first) {
             /* Every ball lands now, the clock started with it. */
@@ -3781,8 +3782,8 @@ void tiles_op_mode_scan(void) {
          * with circle its undo and record). */
         s_minus_was_held = tiles_button_is_pressed(TILES_MINUS_BUTTON_ID);
         s_plus_was_held = tiles_button_is_pressed(TILES_PLUS_BUTTON_ID);
-        s_minus_used_as_combo |= s_minus_was_held;
-        s_plus_used_as_combo |= s_plus_was_held;
+        s_minus_used_as_combo = s_minus_was_held; /* still held when they're given back: not a press here */
+        s_plus_used_as_combo = s_plus_was_held;
     } else {
         handle_transport_and_length(now_ms);
     }
@@ -3954,17 +3955,13 @@ bool tiles_op_mode_owns_pad(uint8_t logical_pad) {
 }
 
 /* Wider than owns_pad_grid(): also bass guitar (its notes play, "-"/"+"
- * are frets). Narrower for a physics mode without a transport (octave). */
+ * are frets). */
 bool tiles_op_mode_owns_octave_buttons(void) {
     if (tiles_show_link_desk_active()) {
         return true;
     }
     if (tiles_device_mode_is_standalone() && tiles_deck_mode_owns_keys()) {
         return true; /* circle + "-"/"+": the Deck's undo and record */
-    }
-    if (!s_menu_visible && !tiles_sound_menu_is_open() &&
-        phys_kind_of(s_active_mode) != TILES_PHYS_NONE) {
-        return tiles_physics_has_transport((tiles_phys_kind_t)phys_kind_of(s_active_mode));
     }
     return tiles_op_mode_owns_pad_grid() || s_active_mode == OP_MODE_GUITAR;
 }

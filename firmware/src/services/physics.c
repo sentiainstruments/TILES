@@ -3,7 +3,6 @@
 #include "board_layout.h"
 #include "board_pins.h"
 #include "buttons.h"
-#include "device_mode.h"
 #include "expression.h"
 #include "hall.h"
 #include "haptics.h"
@@ -11,7 +10,6 @@
 #include "midi_channels.h"
 #include "midi_out.h"
 #include "note_map.h"
-#include "octave_control.h"
 #include "touch.h"
 
 #include "pico/time.h"
@@ -339,11 +337,6 @@ void tiles_physics_advance(tiles_midi_clock_state_t clock, int shown) {
     if (s_paused) {
         return;
     }
-    for (int k = 0; k < TILES_PHYS_KIND_COUNT; k++) {
-        if (!tiles_physics_has_transport((tiles_phys_kind_t)k)) {
-            tiles_phys_time_play(&s_time[k], s_beats); /* stopped in the other device mode: no key would start it */
-        }
-    }
     tiles_phys_out_t out;
     tiles_phys_out_clear(&out);
     tiles_ripples_step(&s_ripples, beats_of(TILES_PHYS_RIPPLES), &out);
@@ -618,14 +611,9 @@ void tiles_physics_render(tiles_phys_kind_t kind, uint32_t now, float beat_flash
     }
     tiles_lighting_set_standby_frame(pads, PHYS_PAD_WRITES_PER_SCAN);
 
-    float minus = 0.0f, plus = 0.0f;
-    if (tiles_physics_has_transport(kind)) {
-        /* "+" lit while it moves, "-" while stopped. */
-        plus = tiles_physics_is_running(kind) ? 1.0f : 0.0f;
-        minus = tiles_physics_is_running(kind) ? 0.0f : 0.35f;
-    } else {
-        tiles_octave_control_led_levels(now, &minus, &plus);
-    }
+    /* "+" lit while it moves, "-" while stopped. */
+    float plus = tiles_physics_is_running(kind) ? 1.0f : 0.0f;
+    float minus = tiles_physics_is_running(kind) ? 0.0f : 0.35f;
     for (uint8_t col = TILES_GRID_MIN_COL; col <= TILES_GRID_MAX_COL; col++) {
         float level = 0.0f;
         if (col == TILES_TRIANGLE_BUTTON_COL) {
@@ -700,10 +688,6 @@ bool tiles_physics_is_playing(tiles_phys_kind_t kind) {
     }
 }
 
-bool tiles_physics_has_transport(tiles_phys_kind_t kind) {
-    return kind == TILES_PHYS_ORBITS || !tiles_device_mode_is_standalone();
-}
-
 void tiles_physics_play(tiles_phys_kind_t kind) {
     s_paused = false;
     if (kind == TILES_PHYS_ORBITS) {
@@ -722,7 +706,7 @@ void tiles_physics_stop(tiles_phys_kind_t kind) {
 }
 
 bool tiles_physics_is_running(tiles_phys_kind_t kind) {
-    return kind == TILES_PHYS_ORBITS ? tiles_orbits_is_running(&s_orbits) : !s_time[kind].stopped;
+    return !s_paused && (kind == TILES_PHYS_ORBITS ? tiles_orbits_is_running(&s_orbits) : !s_time[kind].stopped);
 }
 
 void tiles_physics_set_paused(bool paused) {

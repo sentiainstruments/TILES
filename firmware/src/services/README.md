@@ -107,7 +107,7 @@ melodic, and its setting `modes.song` stays, inert.
 | square, held 0.4 s | Settings |
 | diamond | Live transport: click = play (nothing while Live plays), hold 2 s = record. Standalone mode: the sound menu instead (below). Sequencer: pattern bank |
 | circle + diamond | Live transport: stop; ends a Live recording started from Ableton mode. Sequencer: capture. Standalone mode: the effects menu |
-| "-" / "+" | octave. Sequencer, drums, Bouncing notes: stop/start what's shown ("-" twice rewinds; "+" starts the clock when none comes in, at 120 BPM without a tapped tempo); circle first = length (drums: previous/next 8 drums; Bouncing notes: a lane). The physics modes: stop/start (standalone: only Orbits). Bass guitar: frets. Ableton: pan the 5-track window |
+| "-" / "+" | octave. Sequencer, drums, Bouncing notes: stop/start what's shown ("-" twice rewinds; "+" starts the clock when none comes in, at 120 BPM without a tapped tempo); circle first = length (drums: previous/next 8 drums; Bouncing notes: a lane). The physics modes: stop/start. Bass guitar: frets. Ableton: pan the 5-track window |
 | circle | tap tempo when no external clock, in every controller mode but Show desk: four taps. With nothing playing it only sets the tempo |
 | the encoder's turn (First Edition) | controller mode: the tempo, 1 BPM a detent, when no external clock; with shift, nothing. Standalone: `standalone-recorder.md` |
 

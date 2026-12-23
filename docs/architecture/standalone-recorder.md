@@ -124,7 +124,7 @@ blue (the rest in the instrument's colour, the sampler orange, the drum
 machine amber); held, the encoder tunes it (below, "The macros"). Each
 instrument keeps its own settings, saved with the mode and scale. Each
 track remembers its layout. In a layout the whole grid plays and "-"/"+"
-are octave (owner).
+are octave (owner); in Bouncing notes and the physics modes, stop and play.
 
 ## Controls and navigation (owner, 2026-11-29)
 
@@ -143,7 +143,7 @@ press away.
 | Triangle, hold | the layout menu for the selected track | - |
 | Diamond | the sound menu | the effects menu |
 | Sentia (square) | bend; held 0.4 s: Settings | held 2 s: MPE on or off |
-| "-" / "+" | octave; in a tape's steps: stop at once, keeping the place ("-" twice: back to the start) / play from the place on the next thirty-second (playing: start over from the start); on Home, Mix, Effects and Clock the same for the whole song | undo / record |
+| "-" / "+" | octave; in Bouncing notes and the physics modes: stop / play; in a tape's steps: stop at once, keeping the place ("-" twice: back to the start) / play from the place on the next thirty-second (playing: start over from the start); on Home, Mix, Effects and Clock the same for the whole song | undo / record |
 | Pressure | **Macro 1** | - |
 | Volume knob | the output level (read by the chip, applied before I2S) | - |
 
@@ -186,10 +186,11 @@ One rule each, so nothing has to be looked up:
   tempo) and a step or a drum held (its pitch). While a take is on or
   waiting it does nothing: a take keeps its track.
 - **"-" stops, "+" plays** what the screen is about, at once: the tape in
-  its steps, the drums' on the drum pads, everything on Home, Mix,
-  Effects and Clock. "+" brings back what "-" stopped, in step with each other; before
-  anything was stopped, the selected row. The balls and the physics modes
-  stop and go on with the song.
+  its steps, the drums' on the drum pads, the balls or the physics mode in
+  its layout, everything on Home, Mix, Effects and Clock. "+" brings back
+  what "-" stopped, in step with each other; before anything was stopped,
+  the selected row. The balls and the physics modes stop and go on with
+  the song.
 - **The physics modes and Bouncing notes are layouts like the others:**
   they play the selected track's sound and a take keeps their notes.
 - **The drum track's sounds** are its two instruments, in the sound menu.
