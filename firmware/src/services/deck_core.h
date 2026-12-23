@@ -86,6 +86,9 @@ void tiles_deck_set_brush(uint8_t tape, const uint8_t *pitches, uint8_t count, u
 void tiles_deck_set_layout(uint8_t tape, uint8_t layout);
 /* Empties it (stopping it if it plays). */
 void tiles_deck_clear_tape(uint8_t tape);
+/* The same, for undo to bring back (until the next take or deletion, or
+ * until its notes' room is needed). */
+void tiles_deck_delete_tape(uint8_t tape);
 /* Over `to` (its own notes go); false if the pool can't hold them. */
 bool tiles_deck_copy_tape(uint8_t from, uint8_t to);
 uint16_t tiles_deck_notes_free(void);
@@ -113,6 +116,12 @@ void tiles_deck_stop_now(uint8_t tape);
 /* On the next thirty-second the tape plays from its kept place or its top;
  * playing, it starts over from its top. False if it's empty or its track records. */
 bool tiles_deck_play_soon(uint8_t tape);
+/* The same for every track at once. Stop: each playing tape keeps its place;
+ * nothing playing: all back to their tops, and false. */
+bool tiles_deck_song_stop(void);
+/* Plays what the last song stop stopped, else row `row` on every track;
+ * playing: it all starts over. False: nothing to play. */
+bool tiles_deck_song_play(uint8_t row);
 /* The step a stopped tape picks up from, or TILES_DECK_NONE at its top. */
 uint8_t tiles_deck_paused_step(uint8_t tape);
 /* The row playing on a track, or TILES_DECK_NONE. */
@@ -139,7 +148,8 @@ void tiles_deck_record_note_off(uint8_t pitch);
 void tiles_deck_record_stop(bool at_bar_end);
 /* The tape being recorded, or NONE. */
 uint8_t tiles_deck_recording(void);
-/* Puts back the tape as it was before the last take; false if none. */
+/* Puts back the tape the last take, tiles_deck_delete_tape() or copy over
+ * it changed, as it was; false if none. */
 bool tiles_deck_undo(void);
 
 /* ---- Saving ---- */

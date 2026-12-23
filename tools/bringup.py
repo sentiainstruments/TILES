@@ -21,7 +21,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import tiles_control as tc  # noqa: E402
 
 KEYS = [(0, "minus"), (1, "plus"), (2, "triangle"), (3, "diamond"), (4, "square (Sentia)"),
-        (5, "encoder push (shift)"), (6, "wheel click")]
+        (5, "encoder push (shift)")]  # bit 6, the wheel's click: not fitted
 JACK_BIT = 7
 HALL_DELTA = 1500  # raw counts (~3.7 mT at the +-80 mT range): a key pressed or a magnet near
 PURE_SLOT = 85     # Dream, lead, column 1: a plain sine
@@ -107,7 +107,7 @@ def keys_raw(s):
 
 def counts(s):
     p = kv(s, "PROBE")
-    return int(p["encoder"].split()[0]), int(p["wheel"].split()[0]), p["encoder"].split()[1], p["wheel"].split()[1]
+    return int(p["encoder"].split()[0]), p["encoder"].split()[1]
 
 
 # ---- steps ----
@@ -166,7 +166,7 @@ def step_hall(s):
 
 def step_keys(s):
     print("\n== Keys ==")
-    print("Press and release each one: minus, plus, triangle, diamond, square, the encoder's push, the wheel's click.")
+    print("Press and release each one: minus, plus, triangle, diamond, square, the encoder's push.")
     print("Press Enter when done (or to skip the rest).")
     seen = set()
     raw, ok = keys_raw(s)
@@ -189,15 +189,14 @@ def step_keys(s):
 
 
 def turn(s, which, how):
-    i = 0 if which == "encoder" else 1
-    before = counts(s)
-    if before[2 + i] != "ok":
+    before, state = counts(s)
+    if state != "ok":
         note(f"{which} turns", False, "its PIO didn't start")
         return
     if ask(f"Turn the {which} {how} by exactly 5 clicks, then press Enter (s to skip)") == "s":
         note(f"{which} turns", None, "skipped")
         return
-    d = counts(s)[i] - before[i]
+    d = counts(s)[0] - before
     if d == 0:
         note(f"{which} turns", False, "no count")
     else:
@@ -206,9 +205,8 @@ def turn(s, which, how):
 
 
 def step_controls(s):
-    print("\n== Encoder, wheel, volume ==")
+    print("\n== Encoder, volume ==")
     turn(s, "encoder", "clockwise")
-    turn(s, "wheel", "toward you")
     ask("Turn the volume all the way DOWN, then press Enter")
     lo = int(kv(s, "PROBE")["volume"]) / 1000
     ask("Now all the way UP, then press Enter")

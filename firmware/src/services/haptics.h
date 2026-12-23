@@ -40,8 +40,7 @@ void tiles_haptics_set_sustain_level(uint8_t logical_pad, uint8_t aftertouch_0_1
 /* At note-off: motor to 0 at once (hard cut) and the voice is freed. */
 void tiles_haptics_stop(uint8_t logical_pad);
 
-/* Global intensity, from the Feel menu's haptics row or square + "-"/"+"
- * (same mapping). 0 = off. */
+/* Global intensity, from Settings' haptics row. 0 = off. */
 void tiles_haptics_set_intensity(float level_0_to_1);
 
 /* Current global intensity. For diagnostics/UI. */

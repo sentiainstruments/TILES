@@ -31,7 +31,7 @@ static inline uint8_t board_button_for_col(uint8_t col) {
 #define TILES_CIRCLE_BUTTON_ID 6u
 #define TILES_CIRCLE_BUTTON_COL 6u
 
-/* SW5 (square), "sentia": pitch bend toggle; hold for the expression
+/* SW5 (square), "sentia": pitch bend toggle; hold for the Settings
  * menu (services/expression_control.h). */
 #define TILES_SQUARE_BUTTON_ID 5u
 #define TILES_SQUARE_BUTTON_COL 5u
@@ -43,7 +43,7 @@ static inline uint8_t board_button_for_col(uint8_t col) {
 #define TILES_DIAMOND_BUTTON_ID 4u
 #define TILES_DIAMOND_BUTTON_COL 4u
 
-/* SW3 (triangle): mode menu; with circle, the scale picker. */
+/* SW3 (triangle): mode menu; with circle, the scales. */
 #define TILES_TRIANGLE_BUTTON_ID 3u
 #define TILES_TRIANGLE_BUTTON_COL 3u
 

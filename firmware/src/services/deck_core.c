@@ -48,6 +48,28 @@ static struct {
     bool undo_valid;
 } s_rec;
 
+/* What the last song stop stopped, a row a track; a launch forgets it. */
+static uint8_t s_song_row[TILES_DECK_TRACKS];
+
+static void forget_song(void) {
+    memset(s_song_row, TILES_DECK_NONE, sizeof(s_song_row));
+}
+
+/* A tape deleted, for undo: its notes stay in the pool under BIN, counted as
+ * free, until their room is needed. */
+#define BIN 0xFEu
+static uint8_t s_bin_of; /* the tape, or NONE */
+static tiles_deck_tape_t s_bin;
+
+static void empty_bin(void) {
+    for (uint16_t i = 0; s_bin_of != TILES_DECK_NONE && i < TILES_DECK_NOTES; i++) {
+        if (s_note[i].tape == BIN) {
+            s_note[i].tape = TILES_DECK_NONE;
+        }
+    }
+    s_bin_of = TILES_DECK_NONE;
+}
+
 static uint32_t pages_count(uint8_t pages) {
     return (uint32_t)__builtin_popcount(pages);
 }
@@ -87,6 +109,9 @@ static tiles_deck_note_t *add_note(uint8_t tape, uint8_t step, int8_t offset, ui
                                    uint16_t length, uint16_t *index) {
     if (s_used >= TILES_DECK_NOTES) {
         return NULL;
+    }
+    if (s_bin_of != TILES_DECK_NONE && s_used + s_bin.notes >= TILES_DECK_NOTES) {
+        empty_bin();
     }
     for (uint16_t i = 0; i < TILES_DECK_NOTES; i++) {
         if (s_note[i].tape == TILES_DECK_NONE) {
@@ -152,6 +177,8 @@ void tiles_deck_init(const tiles_deck_out_t *out) {
     s_used = 0u;
     s_abs = 0u;
     s_dirty = 0u;
+    s_bin_of = TILES_DECK_NONE;
+    forget_song();
     for (uint8_t t = 0; t < TILES_DECK_TRACKS; t++) {
         s_track[t].row = TILES_DECK_NONE;
         s_track[t].queued = TILES_DECK_NONE;
@@ -327,6 +354,26 @@ void tiles_deck_clear_tape(uint8_t tape) {
     touched(tape);
 }
 
+void tiles_deck_delete_tape(uint8_t tape) {
+    if (tiles_deck_tape_exists(tape)) {
+        if (s_rec.tape == tape) {
+            tiles_deck_record_stop(false);
+        }
+        empty_bin();
+        s_rec.undo_valid = false;
+        s_bin = s_tape[tape];
+        s_bin_of = tape;
+        for (uint16_t i = 0; i < TILES_DECK_NOTES; i++) {
+            if (s_note[i].tape == tape) {
+                s_note[i].tape = BIN;
+                s_used--;
+            }
+        }
+        s_tape[tape].notes = 0u;
+    }
+    tiles_deck_clear_tape(tape);
+}
+
 bool tiles_deck_copy_tape(uint8_t from, uint8_t to) {
     if (from >= TILES_DECK_TAPES || to >= TILES_DECK_TAPES || from == to) {
         return from == to;
@@ -334,7 +381,7 @@ bool tiles_deck_copy_tape(uint8_t from, uint8_t to) {
     if (TILES_DECK_NOTES - s_used + s_tape[to].notes < s_tape[from].notes) {
         return false;
     }
-    tiles_deck_clear_tape(to);
+    tiles_deck_delete_tape(to);
     s_tape[to] = s_tape[from];
     s_tape[to].notes = 0u;
     for (uint16_t i = 0; i < TILES_DECK_NOTES; i++) {
@@ -463,6 +510,7 @@ void tiles_deck_launch(uint8_t tape) {
         return;
     }
     uint8_t track = tape / TILES_DECK_ROWS, row = tape % TILES_DECK_ROWS;
+    forget_song();
     if (s_track[track].queued == row) {
         s_track[track].queued = TILES_DECK_NONE; /* a second tap takes the launch back */
     } else if (s_track[track].row == row || !tiles_deck_tape_exists(tape)) {
@@ -474,6 +522,7 @@ void tiles_deck_launch(uint8_t tape) {
 }
 
 void tiles_deck_launch_scene(uint8_t row) {
+    forget_song();
     for (uint8_t t = 0; t < TILES_DECK_TRACKS && row < TILES_DECK_ROWS; t++) {
         if (tiles_deck_tape_exists(tiles_deck_tape_of(t, row))) {
             s_track[t].queued = s_track[t].row == row ? TILES_DECK_NONE : row;
@@ -535,6 +584,42 @@ bool tiles_deck_play_soon(uint8_t tape) {
     return true;
 }
 
+bool tiles_deck_song_stop(void) {
+    bool on = false;
+    for (uint8_t t = 0; t < TILES_DECK_TRACKS; t++) {
+        on |= s_track[t].row != TILES_DECK_NONE || s_track[t].queued != TILES_DECK_NONE;
+    }
+    if (!on) {
+        for (uint8_t t = 0; t < TILES_DECK_TRACKS; t++) {
+            s_track[t].paused = TILES_DECK_NONE;
+        }
+        return false;
+    }
+    for (uint8_t t = 0; t < TILES_DECK_TRACKS; t++) {
+        uint8_t row = s_track[t].row, q = s_track[t].queued;
+        /* A launch still waiting is what the player wants next; a stop, nothing. */
+        s_song_row[t] = q == TILES_DECK_STOP ? TILES_DECK_NONE : q != TILES_DECK_NONE ? q : row;
+        s_track[t].queued = TILES_DECK_NONE;
+        s_track[t].soon = false;
+        if (row != TILES_DECK_NONE) {
+            tiles_deck_stop_now(tiles_deck_tape_of(t, row));
+        }
+    }
+    return true;
+}
+
+bool tiles_deck_song_play(uint8_t row) {
+    bool playing = tiles_deck_any_playing(), stopped = false, any = false;
+    for (uint8_t t = 0; t < TILES_DECK_TRACKS; t++) {
+        stopped |= s_song_row[t] != TILES_DECK_NONE && tiles_deck_tape_exists(tiles_deck_tape_of(t, s_song_row[t]));
+    }
+    for (uint8_t t = 0; t < TILES_DECK_TRACKS; t++) {
+        uint8_t r = playing ? s_track[t].row : stopped ? s_song_row[t] : row;
+        any |= r < TILES_DECK_ROWS && tiles_deck_play_soon(tiles_deck_tape_of(t, r));
+    }
+    return any;
+}
+
 uint8_t tiles_deck_paused_step(uint8_t tape) {
     if (tape >= TILES_DECK_TAPES) {
         return TILES_DECK_NONE;
@@ -584,6 +669,7 @@ bool tiles_deck_record_start(uint8_t tape) {
     if (tape >= TILES_DECK_TAPES || s_rec.tape != TILES_DECK_NONE) {
         return false;
     }
+    empty_bin(); /* undo is this take's now */
     s_rec.undo_tape = tape;
     s_rec.undo_pages = s_tape[tape].pages_on;
     s_rec.undo_count = 0u;
@@ -674,15 +760,29 @@ uint8_t tiles_deck_recording(void) {
 }
 
 bool tiles_deck_undo(void) {
-    if (!s_rec.undo_valid) {
+    bool deleted = s_bin_of != TILES_DECK_NONE;
+    if (!deleted && !s_rec.undo_valid) {
         return false;
     }
-    uint8_t tape = s_rec.undo_tape;
+    uint8_t tape = deleted ? s_bin_of : s_rec.undo_tape;
     if (s_rec.tape == tape) {
         finish_take();
     }
     all_off(tape / TILES_DECK_ROWS);
     free_notes_of(tape);
+    if (deleted) {
+        s_tape[tape] = s_bin;
+        s_used = (uint16_t)(s_used + s_bin.notes);
+        for (uint16_t i = 0; i < TILES_DECK_NOTES; i++) {
+            if (s_note[i].tape == BIN) {
+                s_note[i].tape = tape;
+            }
+        }
+        s_bin_of = TILES_DECK_NONE;
+        loop_changed(tape);
+        touched(tape);
+        return true;
+    }
     for (uint16_t i = 0; i < s_rec.undo_count; i++) {
         const tiles_deck_note_t n = s_rec.undo[i];
         (void)add_note(tape, n.step, n.offset, n.pitch, n.velocity, n.length, NULL);

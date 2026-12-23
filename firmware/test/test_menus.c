@@ -1,0 +1,288 @@
+/* The Settings menu (services/expression_control.c) and undoing a set of
+ * sounds (services/sound_menu.c), pressed and turned as a player would, over
+ * the real note map and audio engine; the hardware is faked here. */
+
+#include "audio_engine.h"
+#include "board_layout.h"
+#include "buttons.h"
+#include "controls.h"
+#include "deck.h"
+#include "expression.h"
+#include "expression_control.h"
+#include "factory_slots.h"
+#include "game_mode.h"
+#include "hall.h"
+#include "haptics.h"
+#include "light_effects.h"
+#include "lighting.h"
+#include "menu_order.h"
+#include "note_map.h"
+#include "op_mode.h"
+#include "sound_menu.h"
+#include "standby.h"
+#include "touch.h"
+#include "usb_audio.h"
+
+#include <assert.h>
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+
+uint32_t g_now_ms = 1000u;
+
+/* ---- the unit ---- */
+static bool s_key[7], s_touch[25];
+static uint16_t s_depth[25];
+static float s_frame[24][3], s_haptics, s_led_percent = 100.0f;
+static bool s_standby_on, s_keys_standby_on, s_bend = true, s_mpe = true, s_other_menu;
+static uint32_t s_clicks, s_bend_toggles;
+static tiles_fx_t s_fx_now = TILES_FX_OFF;
+
+bool tiles_button_is_pressed(uint8_t id) { return s_key[id]; }
+bool tiles_touch_is_touched(uint8_t pad) { return s_touch[pad]; }
+uint16_t tiles_hall_get_depth(uint8_t pad) { return s_depth[pad]; }
+bool tiles_controls_shift(void) { return s_key[TILES_CIRCLE_BUTTON_ID]; }
+void tiles_controls_shift_used(void) {}
+void tiles_buttons_set_override_active(uint8_t id, bool on) { (void)id, (void)on; }
+void tiles_buttons_set_override_led(uint8_t id, float level) { (void)id, (void)level; }
+void tiles_buttons_set_standby_active(bool on) { s_keys_standby_on = on; }
+void tiles_buttons_set_standby_led(uint8_t id, float level) { (void)id, (void)level; }
+void tiles_haptics_set_intensity(float v) { s_haptics = v; }
+void tiles_haptics_trigger_click(uint8_t pad, uint8_t v) { (void)pad, (void)v, s_clicks++; }
+void tiles_haptics_trigger_touch_pulse(uint8_t pad) { (void)pad; }
+bool tiles_expression_is_mpe_enabled(void) { return s_mpe; }
+void tiles_expression_set_mpe_enabled(bool on) { s_mpe = on; }
+bool tiles_expression_is_pitch_bend_enabled(void) { return s_bend; }
+void tiles_expression_toggle_pitch_bend(void) { s_bend = !s_bend, s_bend_toggles++; }
+void tiles_expression_set_pitch_bend_sensitivity(float v) { (void)v; }
+void tiles_expression_set_aftertouch_sensitivity(uint16_t v) { (void)v; }
+bool tiles_game_mode_is_active(void) { return false; }
+bool tiles_standby_is_active(void) { return false; }
+bool tiles_standby_is_deep_sleep(void) { return false; }
+bool tiles_op_mode_has_menu_open(void) { return s_other_menu || tiles_sound_menu_is_open(); }
+bool tiles_op_mode_owns_pad_grid(void) { return tiles_op_mode_has_menu_open(); }
+bool tiles_op_mode_handle_square_click(void) { return tiles_sound_menu_is_open(); }
+void tiles_lighting_set_standby_active(bool on) { s_standby_on = on; }
+void tiles_lighting_set_standby_frame(const float rgb[][3], uint8_t n) { (void)n, memcpy(s_frame, rgb, sizeof(s_frame)); }
+void tiles_lighting_set_standby_underglow_rgb(uint8_t i, float r, float g, float b) { (void)i, (void)r, (void)g, (void)b; }
+void tiles_lighting_melodic_rest_rgb(uint8_t pad, float rgb[3]) { (void)pad, rgb[0] = rgb[1] = rgb[2] = 0.1f; }
+void tiles_lighting_set_look(tiles_look_param_t p, uint16_t v) { (void)p, s_led_percent = (float)v; }
+uint16_t tiles_lighting_get_look(tiles_look_param_t p) { return (void)p, (uint16_t)s_led_percent; }
+void tiles_fx_set(tiles_fx_t fx) { s_fx_now = fx; }
+tiles_fx_t tiles_fx_get(void) { return s_fx_now; }
+void tiles_fx_hit(uint8_t pad, uint8_t v, uint32_t now) { (void)pad, (void)v, (void)now; }
+void tiles_fx_release(uint8_t pad, uint32_t now) { (void)pad, (void)now; }
+void tiles_fx_step(uint32_t now) { (void)now; }
+bool tiles_fx_pad_light(uint8_t pad, uint32_t now, float rgb[3]) { return (void)pad, (void)now, rgb[0] = rgb[1] = rgb[2] = 0.0f, false; }
+bool tiles_fx_pressed_colour(uint8_t pad, float rgb[3]) { return (void)pad, (void)rgb, false; }
+
+/* ---- the sound, switched at once ---- */
+bool tiles_usb_audio_set_patch(uint8_t track, uint8_t slot, bool in_set) { return (void)in_set, tiles_audio_engine_set_patch(track, slot), true; }
+bool tiles_usb_audio_set_fx(uint8_t track, uint8_t param, float v) { return tiles_audio_engine_set_fx(track, param, v), true; }
+void tiles_usb_audio_midi(uint8_t a, uint8_t b, uint8_t c) { (void)a, (void)b, (void)c; }
+void tiles_usb_audio_set_drum_instrument(uint8_t i) { (void)i; }
+uint8_t tiles_usb_audio_drum_instrument(void) { return 0u; }
+void tiles_usb_audio_drum_hit(uint8_t drum, uint8_t v) { (void)drum, (void)v; }
+void tiles_deck_mode_drums_rgb(uint8_t i, float rgb[3]) { (void)i, rgb[0] = rgb[1] = rgb[2] = 1.0f; }
+void tiles_deck_mode_track_rgb(uint8_t t, float rgb[3]) { (void)t, rgb[0] = rgb[1] = rgb[2] = 1.0f; }
+float tiles_deck_mode_song_key_led(bool plus) { return (void)plus, 0.0f; }
+const uint8_t *tiles_menu_order_sounds(void) {
+    static uint8_t order[TILES_PRESET_SLOTS];
+    for (uint8_t i = 0; i < TILES_PRESET_SLOTS; i++) {
+        order[i] = i;
+    }
+    return order;
+}
+uint8_t tiles_menu_order_sound_position(uint8_t slot) { return slot; }
+
+/* ---- the player ---- */
+static void run(uint32_t ms) {
+    for (uint32_t i = 0; i < ms; i += 2u, g_now_ms += 2u) {
+        tiles_expression_control_scan();
+        if (!tiles_expression_control_owns_pad_grid()) {
+            tiles_sound_menu_scan(g_now_ms);
+        }
+    }
+}
+static void click(uint8_t key) {
+    s_key[key] = true, run(60);
+    s_key[key] = false, run(60);
+}
+static void press(uint8_t pad, uint16_t depth) {
+    s_touch[pad] = true, run(20);
+    s_depth[pad] = depth, run(60);
+    s_depth[pad] = 0u, run(10);
+    s_touch[pad] = false, run(20);
+}
+static void hold_square(void) {
+    s_key[TILES_SQUARE_BUTTON_ID] = true, run(500);
+    s_key[TILES_SQUARE_BUTTON_ID] = false, run(20);
+}
+static bool open(void) { return tiles_expression_control_owns_pad_grid(); }
+static bool lit(uint8_t pad) { return s_frame[pad - 1u][0] + s_frame[pad - 1u][1] + s_frame[pad - 1u][2] > 0.0f; }
+
+static void test_settings(void) {
+    tiles_note_map_set_layout_enabled(true);
+    tiles_expression_control_init();
+    click(TILES_SQUARE_BUTTON_ID);
+    assert(s_bend_toggles == 1u && !open());
+    hold_square();
+    assert(open() && s_standby_on && s_keys_standby_on && s_bend_toggles == 1u); /* its own release closes nothing */
+
+    /* Feel: a touch does nothing, a press picks and the menu stays. */
+    press(6, 100u);
+    assert(fabsf(s_haptics - 0.72f) < 0.01f && s_clicks == 0u);
+    press(6, 600u);
+    assert(s_haptics == 1.0f && s_clicks == 1u && open());
+    press(1, 600u);
+    assert(s_haptics == 0.0f);
+    /* The LED row shows its new level for a moment, then the menu in full. */
+    press(21, 600u);
+    assert(s_led_percent == 16.0f && tiles_expression_control_shows_led_level());
+    run(1200);
+    assert(!tiles_expression_control_shows_led_level());
+
+    /* "+": Scale, Notes, Light, and round; the number on the top row. */
+    s_key[TILES_PLUS_BUTTON_ID] = true, run(20);
+    assert(tiles_expression_control_shows_scale() && lit(1) && lit(2) && !lit(3));
+    s_key[TILES_PLUS_BUTTON_ID] = false, run(600);
+    press(3, 600u);
+    assert(tiles_note_map_get_scale() == tiles_note_map_scale_for_grid_slot(3) && open());
+
+    click(TILES_PLUS_BUTTON_ID), run(600);
+    assert(lit(7) && !lit(8)); /* seven note layouts */
+    s_touch[4] = true, run(500);
+    assert(tiles_note_map_get_layout() == TILES_LAYOUT_ROWS); /* a resting finger only shows it */
+    s_touch[4] = false, run(20);
+    press(9, 600u);
+    assert(tiles_note_map_get_layout() == TILES_LAYOUT_ROWS); /* an empty pad */
+    press(4, 600u);
+    assert((int)tiles_note_map_get_layout() == 3 && open());
+
+    click(TILES_PLUS_BUTTON_ID), run(600);
+    s_touch[5] = true, run(500);
+    assert((int)s_fx_now == 4); /* tried on */
+    s_touch[5] = false, run(20);
+    assert(s_fx_now == TILES_FX_OFF);
+    s_touch[5] = true, run(500);
+    s_depth[5] = 600u, run(20);
+    s_touch[5] = false, s_depth[5] = 0u, run(20);
+    assert((int)s_fx_now == 4 && open()); /* pressed: kept */
+    /* A page turned with a finger resting undoes what it tried. */
+    s_touch[8] = true, run(500);
+    assert((int)s_fx_now == 7);
+    click(TILES_PLUS_BUTTON_ID);
+    s_touch[8] = false, run(20);
+    assert((int)s_fx_now == 4 && !tiles_expression_control_shows_scale());
+
+    /* Square closes; triangle too, and op_mode still sees its release as the
+     * menu's. */
+    click(TILES_SQUARE_BUTTON_ID);
+    assert(!open() && !s_standby_on && !s_keys_standby_on && s_bend_toggles == 1u);
+    hold_square();
+    s_key[TILES_TRIANGLE_BUTTON_ID] = true, run(60);
+    assert(open());
+    s_key[TILES_TRIANGLE_BUTTON_ID] = false;
+    tiles_expression_control_scan();
+    assert(open());
+    tiles_expression_control_scan();
+    assert(!open());
+
+    /* Shift + triangle inside: to the scales, then out. */
+    hold_square();
+    for (int i = 0; i < 2; i++) {
+        s_key[TILES_CIRCLE_BUTTON_ID] = true, run(20);
+        click(TILES_TRIANGLE_BUTTON_ID);
+        s_key[TILES_CIRCLE_BUTTON_ID] = false, run(20);
+        assert(i == 0 ? tiles_expression_control_shows_scale() : !open());
+    }
+    tiles_expression_control_open_scale();
+    run(20);
+    assert(tiles_expression_control_shows_scale());
+    click(TILES_SQUARE_BUTTON_ID);
+    assert(!open());
+
+    /* Shift + square 2 s: MPE, in or out of the menu, which stays as it was. */
+    for (int i = 0; i < 2; i++) {
+        s_key[TILES_CIRCLE_BUTTON_ID] = s_key[TILES_SQUARE_BUTTON_ID] = true, run(2100);
+        s_key[TILES_SQUARE_BUTTON_ID] = false, run(20);
+        s_key[TILES_CIRCLE_BUTTON_ID] = false, run(20);
+        assert(s_mpe == (i == 1) && open() == (i == 1));
+        if (i == 0) {
+            hold_square();
+        }
+    }
+    click(TILES_SQUARE_BUTTON_ID);
+    /* Square with "+" is nothing special; another menu keeps square. */
+    float before = s_haptics;
+    s_key[TILES_SQUARE_BUTTON_ID] = true, run(20);
+    click(TILES_PLUS_BUTTON_ID);
+    s_key[TILES_SQUARE_BUTTON_ID] = false, run(20);
+    assert(s_haptics == before && !open());
+    s_other_menu = true;
+    hold_square();
+    assert(!open());
+    s_other_menu = false;
+    /* Over the sounds: opens, and the sounds come back. */
+    tiles_sound_menu_open(false, 0u);
+    hold_square();
+    assert(open());
+    click(TILES_SQUARE_BUTTON_ID);
+    assert(!open() && s_standby_on && tiles_sound_menu_is_open());
+    tiles_sound_menu_close();
+    printf("  settings: four pages, a press picks and stays, previews, every way in and out\n");
+}
+
+static void pick_set(uint8_t column) {
+    s_key[TILES_CIRCLE_BUTTON_ID] = true;
+    press(column, 600u);
+    s_key[TILES_CIRCLE_BUTTON_ID] = false, run(1000);
+}
+static bool plays(const uint8_t slot[4]) {
+    bool all = true;
+    for (uint8_t t = 0; t < 4u; t++) {
+        all = all && tiles_audio_engine_patch(t) == slot[t];
+    }
+    return all;
+}
+
+static void test_undo_set(void) {
+    tiles_audio_engine_init(12u, 307u, NULL);
+    const uint8_t own[4] = {slot_of("acid"), slot_of("glass"), slot_of("cello"), slot_of("fog")};
+    for (uint8_t t = 0; t < 4u; t++) {
+        tiles_audio_engine_set_patch(t, own[t]);
+    }
+    tiles_audio_engine_set_fx(2u, TILES_FX_TRACK_DELAY, 0.77f); /* changed by hand */
+    assert(!tiles_sound_menu_undo_set(g_now_ms));
+    tiles_sound_menu_open(false, 0u);
+    run(20);
+    pick_set(1u);
+    assert(plays(g_factory_sets[0]));
+    pick_set(3u); /* another, straight after */
+    assert(plays(g_factory_sets[2]) && fabsf(tiles_audio_engine_fx(2u, TILES_FX_TRACK_DELAY) - 0.77f) > 0.01f);
+    assert(tiles_sound_menu_undo_set(g_now_ms));
+    run(1000);
+    assert(plays(own) && fabsf(tiles_audio_engine_fx(2u, TILES_FX_TRACK_DELAY) - 0.77f) < 0.01f);
+    assert(!tiles_sound_menu_undo_set(g_now_ms));
+    /* A sound picked by hand after the set stays. */
+    pick_set(1u);
+    press(9, 600u);
+    run(1000);
+    uint8_t mine = tiles_audio_engine_patch(0u);
+    assert(mine != g_factory_sets[0][0] && tiles_sound_menu_undo_set(g_now_ms));
+    run(1000);
+    assert(tiles_audio_engine_patch(0u) == mine && tiles_audio_engine_patch(3u) == own[3]);
+    /* Something newer to undo: the set is kept. */
+    pick_set(1u);
+    tiles_sound_menu_forget_set();
+    assert(!tiles_sound_menu_undo_set(g_now_ms));
+    tiles_sound_menu_close();
+    printf("  a set undone: the sounds before it with their effects, but not one picked since\n");
+}
+
+int main(void) {
+    test_settings();
+    test_undo_set();
+    printf("test_menus: ok\n");
+    return 0;
+}

@@ -85,6 +85,7 @@ static float s_bend_range;
 static uint32_t s_age;
 static uint8_t s_track_patch[TILES_AUDIO_TRACKS]; /* its preset slot, or TILES_AUDIO_PATCH_BANK */
 static volatile uint8_t s_live_track = TILES_AUDIO_TRACKS;
+static volatile uint8_t s_world_track = 3u;
 static const synth_patch_t *s_track_sound[TILES_AUDIO_TRACKS];
 static volatile float s_macro[TILES_AUDIO_TRACKS]; /* Macro 2, -1..1: 0 with each new sound */
 
@@ -1034,6 +1035,10 @@ void tiles_audio_engine_set_live_track(uint8_t track) {
     s_live_track = track;
 }
 
+void tiles_audio_engine_set_world_track(uint8_t track) {
+    s_world_track = track < TILES_AUDIO_TRACKS ? track : 3u;
+}
+
 /* The click: a sine burst, ~12 ms to -9 dB. */
 #define CLICK_DECAY 0.99826f
 static struct {
@@ -1150,7 +1155,7 @@ uint8_t tiles_audio_engine_track(uint8_t channel, bool *from_lane) {
     case TILES_MIDI_CH_CHORD: /* Prism, Duet's chords, the chord strip */
         return live < TILES_AUDIO_TRACKS ? live : 2u;
     case TILES_MIDI_CH_GAME: /* the physics modes, bouncing notes, games */
-        return 3u;
+        return s_world_track;
     case TILES_MIDI_CH_DRUMS:
         return TILES_AUDIO_TRACK_DRUMS;
     default: /* the MPE master and pool: melodic, Duet's melody, bass */
@@ -1601,9 +1606,22 @@ TILES_AUDIO_COLD static void note_on(uint8_t channel, uint8_t note, uint8_t velo
     }
 }
 
+/* The track a mono sound holds the note on: the live track may have changed
+ * under a held key. */
+TILES_AUDIO_COLD static uint8_t mono_holder(uint8_t channel, uint8_t note, uint8_t track) {
+    for (uint8_t t = 0; t < TILES_AUDIO_TRACKS; t++) {
+        for (uint8_t i = 0; i < s_mono_count[t]; i++) {
+            if (s_mono_held[t][i].channel == channel && s_mono_held[t][i].note == note) {
+                return t;
+            }
+        }
+    }
+    return track;
+}
+
 TILES_AUDIO_COLD static void note_off(uint8_t channel, uint8_t note, uint8_t lift) {
     bool lane;
-    uint8_t track = tiles_audio_engine_track(channel, &lane);
+    uint8_t track = mono_holder(channel, note, tiles_audio_engine_track(channel, &lane));
     if (track < TILES_AUDIO_TRACKS && s_track_sound[track]->voice_mode != SYNTH_POLY) {
         mono_forget(track, channel, note);
         voice_t *v = mono_voice(track);

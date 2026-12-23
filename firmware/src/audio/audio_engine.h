@@ -148,6 +148,10 @@ void tiles_audio_engine_set_tempo(float beats_per_minute);
  * channels and the chord channel both; TILES_AUDIO_TRACKS: each its own
  * (2 and 3). Any core. */
 void tiles_audio_engine_set_live_track(uint8_t track);
+/* The track the physics modes and Bouncing notes play (3 until set): the one
+ * they were last shown on, so they keep its sound in the background. Any
+ * core. */
+void tiles_audio_engine_set_world_track(uint8_t track);
 
 /* The metronome: a short click after the effects, beat 1 (`accent`) higher
  * and louder. Core 1. */
@@ -157,10 +161,10 @@ void tiles_audio_engine_click(bool accent);
  * 0-3 or TILES_AUDIO_TRACK_DRUMS; ramped over a block. Core 1. */
 void tiles_audio_engine_set_level(uint8_t track, float level);
 
-/* A track's Macro 2 (the wheel), -1..1, back to 0 with each new sound:
- * a bowed sound's bow place (toward the bridge as it rises). Set on core
- * 1; read and asked about (macro_used: the track's sound has one, else
- * the wheel is its level) from any core. */
+/* A track's Macro 2 (no control moves it yet), -1..1, back to 0 with each
+ * new sound: a bowed sound's bow place (toward the bridge as it rises).
+ * Set on core 1; read and asked about (macro_used: the track's sound has
+ * one) from any core. */
 void tiles_audio_engine_set_macro(uint8_t track, float value);
 float tiles_audio_engine_macro(uint8_t track);
 bool tiles_audio_engine_macro_used(uint8_t track);

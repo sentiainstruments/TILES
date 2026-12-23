@@ -38,7 +38,8 @@ void tiles_physics_advance(tiles_midi_clock_state_t clock, int shown);
 
 /* Every scan while the mode is shown. */
 void tiles_physics_handle_input(tiles_phys_kind_t kind, uint32_t now_ms);
-void tiles_physics_render(tiles_phys_kind_t kind, uint32_t now_ms, float beat_flash, float diamond_led);
+void tiles_physics_render(tiles_phys_kind_t kind, uint32_t now_ms, float beat_flash, float diamond_led,
+                          const float glow[3], bool tint);
 
 /* Square, clicked (op_mode.c passes it on). */
 void tiles_physics_toggle_square(tiles_phys_kind_t kind);
@@ -51,6 +52,10 @@ bool tiles_physics_is_playing(tiles_phys_kind_t kind);
 void tiles_physics_orbits_play(void);
 void tiles_physics_orbits_stop(void);
 bool tiles_physics_orbits_is_running(void);
+
+/* Every world stands still (the song stopped) until this is off again or
+ * something is struck. */
+void tiles_physics_set_paused(bool paused);
 
 /* Ends every sounding note (a panic, a game taking the channel). */
 void tiles_physics_end_all_notes(void);

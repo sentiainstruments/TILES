@@ -37,8 +37,8 @@ static const button_route_t s_button_routes[NUM_BUTTONS] = {
 static tiles_tca9555_t s_keys;
 static uint8_t s_keys_pins = 0xFFu; /* port 0 as last read: all up */
 static uint32_t s_keys_read_fails;
-static bool s_wheel_raw, s_wheel_down, s_jack_raw, s_jack;
-static uint32_t s_wheel_change_ms, s_jack_change_ms;
+static bool s_jack_raw, s_jack;
+static uint32_t s_jack_change_ms;
 #define JACK_DEBOUNCE_MS 50u
 #else
 /* The handoff's buttons table. */
@@ -91,7 +91,7 @@ tiles_pca9685_t *tiles_buttons_pca9685_for_addr(uint8_t addr) {
 static int16_t s_led_code[NUM_BUTTONS];
 
 /* The level each LED was last asked for (0..1, before the intensity), by
- * whichever owner drew it, and the LED intensity (Feel menu row 4) applied
+ * whichever owner drew it, and the LED intensity (Settings, Feel) applied
  * on top: changing the intensity redraws every LED from these, without
  * waiting for owners that only draw on change. */
 static float s_led_requested[NUM_BUTTONS];
@@ -286,14 +286,6 @@ void tiles_buttons_scan(void) {
         s_keys_pins = pins;
     } else {
         s_keys_read_fails++;
-    }
-    bool wheel = (s_keys_pins & (1u << TILES_KEYS_BIT_WHEEL)) == 0u;
-    if (wheel != s_wheel_raw) {
-        s_wheel_raw = wheel;
-        s_wheel_change_ms = now_ms;
-    } else if (wheel != s_wheel_down && now_ms - s_wheel_change_ms >= DEBOUNCE_MS) {
-        s_wheel_down = wheel;
-        tiles_controls_press(TILES_CONTROL_WHEEL, wheel);
     }
     bool jack = (s_keys_pins & (1u << TILES_KEYS_BIT_JACK)) != 0u;
     if (jack != s_jack_raw) {

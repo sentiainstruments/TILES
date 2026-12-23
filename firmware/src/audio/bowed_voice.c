@@ -82,8 +82,8 @@
 #define STROKE_VAR 0.35f
 #define CHANGE_S 0.08f
 #define CHANGE_MS 30.0f
-/* The wheel (Macro 2): a string's bow toward PLACE_NEAR (away from you:
- * near the bridge, glassy) or up to PLACE_FAR farther (toward you: over
+/* Macro 2: a string's bow toward PLACE_NEAR (up:
+ * near the bridge, glassy) or up to PLACE_FAR farther (down: over
  * the fingerboard, warm), its tone MACRO_TONE octaves open or closed;
  * beyond, it slips more than once a period (synth-engines.md, "Bowed").
  * A bar's or glass's place halves or doubles. */
@@ -158,7 +158,7 @@ static void TILES_AUDIO_HOT(retune)(tiles_bowed_voice_t *v, const tiles_bowed_pa
     v->semis = semis;
 }
 
-/* Where the bow touches: the sound's place, moved by the wheel, slide
+/* Where the bow touches: the sound's place, moved by Macro 2, slide
  * and pressure. */
 static float place_of(const tiles_bowed_params_t *b, float slide, float pressure, float macro) {
     float m = synth_clamp(macro, -1.0f, 1.0f), x = b->position;

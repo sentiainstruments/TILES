@@ -59,8 +59,8 @@ void tiles_midi_note_on(uint8_t channel, uint8_t note, uint8_t velocity);
 void tiles_midi_note_off(uint8_t channel, uint8_t note, uint8_t release_velocity);
 
 /* Told of every note played live (outside parts_begin/end, drums_begin/end,
- * on the MPE channels 1-9 or the chord channel 12): the Deck's brushes and
- * takes (services/deck.c). NULL: none. */
+ * on the MPE channels 1-9, the worlds' and games' 11 or the chord channel
+ * 12): the Deck's brushes and takes (services/deck.c). NULL: none. */
 typedef void (*tiles_midi_live_note_hook_t)(bool on, uint8_t channel, uint8_t note, uint8_t velocity);
 void tiles_midi_out_set_live_note_hook(tiles_midi_live_note_hook_t hook);
 

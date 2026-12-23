@@ -5,7 +5,7 @@
  * Chord mode: circle + "-"/"+" moves the strip's octave.
  * "-" + "+" together: transpose mode, where "-"/"+" step the key and the
  * pads show its letter. Yields the keys to games, the manual screensaver,
- * the Feel menu and some op_mode views. */
+ * the Settings menu and some op_mode views. */
 
 #include <stdbool.h>
 #include <stdint.h>

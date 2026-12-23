@@ -55,7 +55,7 @@ static bool s_harmonics_enabled = true;
 #define MIN_VELOCITY (tiles_tune()->min_velocity)
 
 /* Depth for full pressure (127): unit 2's average strong strike (4 pads
- * sampled). Changed at runtime by the Feel menu's aftertouch row. */
+ * sampled). Changed at runtime by Settings' pressure row. */
 static uint16_t s_depth_to_aftertouch_full_scale = 1450u;
 
 #define AFTERTOUCH_SMOOTHING_ALPHA (tiles_tune()->pressure_smoothing)
@@ -114,7 +114,7 @@ static uint8_t release_velocity_from_fall_rate(float fall_rate) {
 /* ---- Pitch bend from tilt: bend_core.h ------------------------------------ */
 #define PITCH_BEND_CENTER TILES_BEND_CENTER
 
-/* Cosine delta for full bend; smaller = more sensitive (Feel menu). 0.065
+/* Cosine delta for full bend; smaller = more sensitive (Settings, Feel). 0.065
  * from captured comfortable tilts (median 0.053, max 0.085). Predates the
  * depth compensation: may need a fresh capture. */
 static float s_pitch_bend_max_cosine_deviation = 0.065f;

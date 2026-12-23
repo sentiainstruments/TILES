@@ -87,6 +87,10 @@ cc -std=c11 -O2 -Wall -Wextra -Wpedantic -D_DEFAULT_SOURCE -Isrc/audio test/test
 cc -std=c11 -O2 -Wall -Wextra -Wpedantic -D_DEFAULT_SOURCE -Isrc/audio -Isrc/services -Isrc/storage test/test_mpe.c $SYNTH_SRC -lm -o /tmp/sentia_tiles_test_mpe
 cc -std=c11 -O2 -Wall -Wextra -Wpedantic -D_DEFAULT_SOURCE -Isrc/audio -Isrc/services -Isrc/storage test/test_sets.c $SYNTH_SRC -lm -o /tmp/sentia_tiles_test_sets
 /tmp/sentia_tiles_test_sets
+# The menus: Settings (pages, picks, ways in and out) and undoing a set of sounds.
+# shellcheck disable=SC2086
+cc -std=c11 -O2 -Wall -Wextra -D_DEFAULT_SOURCE -Itest/stubs -Itest -Isrc/audio -Isrc/services -Isrc/storage -Isrc/board -Isrc/midi -Isrc/diagnostics -Isrc/drivers test/test_menus.c src/services/expression_control.c src/services/sound_menu.c src/services/note_map.c src/board/pad_config.c $SYNTH_SRC -lm -o /tmp/sentia_tiles_test_menus
+/tmp/sentia_tiles_test_menus
 /tmp/sentia_tiles_test_mpe
 # The FM engine: DX7 voice data, pitch, modulation, feedback, envelopes, velocity.
 cc -std=c11 -O2 -Wall -Wextra -Wpedantic -D_DEFAULT_SOURCE -Isrc/audio test/test_fm.c src/audio/fm_voice.c -lm -o /tmp/sentia_tiles_test_fm

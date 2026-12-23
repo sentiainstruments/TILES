@@ -220,7 +220,7 @@ int main(void) {
     tiles_boot_stage("octave");
     tiles_octave_control_init();
 
-    /* Square: pitch bend toggle and the expression menu (claims its LED;
+    /* Square: pitch bend toggle and the Settings menu (claims its LED;
      * needs buttons init). */
     tiles_boot_stage("expression_control");
     tiles_expression_control_init();
@@ -234,8 +234,8 @@ int main(void) {
     /* Pedal: sustain by default (setting pedal.mode). */
     tiles_boot_stage("pedal");
     tiles_pedal_init();
-    /* The First Edition's encoder, wheel and volume knob: after the pedal,
-     * which starts the ADC they share. */
+    /* The First Edition's encoder and volume knob: after the pedal, which
+     * starts the ADC they share. */
     tiles_controls_init();
 
     /* CV/gate: off unless external power AND explicitly enabled. After power
@@ -471,7 +471,7 @@ int main(void) {
          * a SET is seen the same pass. */
         tiles_settings_scan();
         /* After buttons and touch, before expression (which reads whether the
-         * expression menu owns the grid). */
+         * Settings menu owns the grid). */
         tiles_debug_trace('E');
         tiles_expression_control_scan();
         /* After buttons and touch. */
@@ -481,7 +481,7 @@ int main(void) {
         /* After buttons, touch and the clock. */
         tiles_debug_trace('S');
         tiles_op_mode_scan();
-        /* Standby, skipped while game mode, transpose, the expression menu or an
+        /* Standby, skipped while game mode, transpose, the Settings menu or an
          * op_mode menu/grid mode owns the display, so its idle timer can't take
          * over the LEDs under them. */
         if (!tiles_game_mode_is_active() && !tiles_octave_control_is_transpose_active() &&

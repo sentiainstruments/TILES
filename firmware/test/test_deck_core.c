@@ -270,6 +270,109 @@ static void test_step_transport(void) {
     printf("  in the steps: stop at once and keep the place, play on the thirty-second from it, again from the top\n");
 }
 
+static void test_song_transport(void) {
+    reset();
+    uint8_t a = tiles_deck_tape_of(0, 1), b = tiles_deck_tape_of(4, 0), c = tiles_deck_tape_of(2, 3), p = 40, q = 36, r = 60;
+    tiles_deck_set_brush(a, &p, 1, 100);
+    tiles_deck_set_brush(b, &q, 1, 100);
+    tiles_deck_set_brush(c, &r, 1, 100);
+    for (uint8_t step = 0; step < 16u; step += 4u) {
+        tiles_deck_toggle_step(a, step);
+        tiles_deck_toggle_step(b, step);
+        tiles_deck_toggle_step(c, step);
+    }
+    assert(!tiles_deck_song_stop() && !tiles_deck_song_play(5u)); /* nothing plays; row 6 is empty */
+    tiles_deck_launch(a);
+    tiles_deck_launch(b);
+    run(31);
+    assert(tiles_deck_song_stop() && !tiles_deck_any_playing() && sounding(40) == 0 && sounding(36) == 0);
+    run(10);
+    /* Play brings back those two, from their place and in step; not the third. */
+    assert(tiles_deck_song_play(3u));
+    run(3);
+    assert(tiles_deck_playing(0) == 1 && tiles_deck_playing(4) == 0 && tiles_deck_playing(2) == TILES_DECK_NONE);
+    assert(tiles_deck_head_step(0) == 5 && tiles_deck_head_step(4) == 5);
+    /* Playing: over from the top. */
+    assert(tiles_deck_song_play(3u));
+    run(3);
+    assert(tiles_deck_head_step(0) == 0 && tiles_deck_head_step(4) == 0);
+    run(40);
+    /* Stopped twice: the top. */
+    assert(tiles_deck_song_stop() && !tiles_deck_song_stop() && tiles_deck_song_play(3u));
+    run(3);
+    assert(tiles_deck_head_step(0) == 0 && tiles_deck_playing(4) == 0);
+    /* A launch waiting for its bar is what plays next; one stopping stays out. */
+    tiles_deck_launch(b);
+    tiles_deck_launch(c);
+    assert(tiles_deck_song_stop() && tiles_deck_queued(2) == TILES_DECK_NONE && tiles_deck_song_play(0u));
+    run(3);
+    assert(tiles_deck_playing(2) == 3 && tiles_deck_playing(4) == TILES_DECK_NONE && tiles_deck_playing(0) == 1);
+    /* A stop ends a take; after a launch, a stop before it is forgotten. */
+    assert(tiles_deck_song_stop() && tiles_deck_record_start(a) && tiles_deck_song_stop());
+    assert(tiles_deck_recording() == TILES_DECK_NONE);
+    tiles_deck_launch(c);
+    tiles_deck_launch(c); /* taken back */
+    assert(tiles_deck_song_play(0u)); /* so: the row asked for, the drums' tape */
+    run(3);
+    assert(tiles_deck_playing(4) == 0 && tiles_deck_playing(0) == TILES_DECK_NONE);
+    printf("  the song: stops and plays together, places kept, twice to the top\n");
+}
+
+static void test_undo_deleted(void) {
+    reset();
+    uint8_t a = tiles_deck_tape_of(1, 0), b = tiles_deck_tape_of(1, 1), c = tiles_deck_tape_of(2, 0), chord[4] = {60, 64, 67, 71};
+    tiles_deck_set_brush(a, chord, 4, 90);
+    for (uint8_t step = 0; step < 128u; step += 2u) {
+        assert(tiles_deck_toggle_step(a, step));
+    }
+    tiles_deck_toggle_step(a, 1);
+    tiles_deck_set_layout(a, 3);
+    tiles_deck_set_page(a, 5, false);
+    uint16_t notes = tiles_deck_tape(a)->notes, left = tiles_deck_notes_free();
+    uint8_t pages = tiles_deck_tape(a)->pages_on, got[4], velocity = 0;
+    assert(notes == 260u); /* more than a take's undo holds */
+    /* Deleted while it plays: gone, its room free; undo: all of it back. */
+    tiles_deck_launch(a);
+    run(100);
+    tiles_deck_delete_tape(a);
+    assert(!tiles_deck_tape_exists(a) && tiles_deck_playing(1) == TILES_DECK_NONE && sounding(60) == 0);
+    assert(tiles_deck_notes_free() == TILES_DECK_NOTES);
+    assert(tiles_deck_undo() && !tiles_deck_undo());
+    assert(tiles_deck_tape(a)->notes == notes && tiles_deck_notes_free() == left && tiles_deck_tape(a)->pages_on == pages);
+    assert(tiles_deck_tape(a)->layout == 3 && tiles_deck_tape(a)->brush_count == 4);
+    assert(tiles_deck_step_notes(a, 126, got, 4, &velocity) == 4 && got[3] == 71 && velocity == 90);
+    /* What was made in its place goes with the undo. */
+    tiles_deck_delete_tape(a);
+    tiles_deck_toggle_step(a, 9);
+    assert(tiles_deck_undo() && tiles_deck_tape(a)->notes == notes && !tiles_deck_step_on(a, 9));
+    /* Copied over: undo brings back what was there. */
+    tiles_deck_toggle_step(b, 7);
+    assert(tiles_deck_copy_tape(a, b) && tiles_deck_tape(b)->notes == notes);
+    assert(tiles_deck_undo() && tiles_deck_tape(b)->notes == 1 && tiles_deck_step_on(b, 7) && tiles_deck_tape(a)->notes == notes);
+    /* An empty slot deleted, or copied to, leaves the last undo. */
+    tiles_deck_delete_tape(b);
+    tiles_deck_delete_tape(c);
+    assert(tiles_deck_copy_tape(a, c) && tiles_deck_undo() && tiles_deck_step_on(b, 7));
+    /* A newer take takes undo over. */
+    tiles_deck_delete_tape(b);
+    assert(tiles_deck_record_start(tiles_deck_tape_of(3, 0)));
+    tiles_deck_record_stop(false);
+    assert(tiles_deck_undo() && !tiles_deck_tape_exists(b) && !tiles_deck_undo());
+    /* The pool filling up takes the deleted tape's room, all of it usable. */
+    tiles_deck_delete_tape(a);
+    uint8_t d = tiles_deck_tape_of(4, 0);
+    uint32_t added = 0;
+    for (uint8_t row = 0; row < TILES_DECK_ROWS; row++) {
+        tiles_deck_set_brush((uint8_t)(d + row), chord, 4, 100);
+        for (uint8_t step = 0; step < 128u && tiles_deck_toggle_step((uint8_t)(d + row), step); step++) {
+            added += 4u;
+        }
+    }
+    assert(tiles_deck_notes_free() == 0u && added + tiles_deck_tape(c)->notes == TILES_DECK_NOTES);
+    assert(!tiles_deck_undo() && !tiles_deck_tape_exists(a));
+    printf("  undo: a deleted tape and one copied over come back whole; a take or a full pool ends that\n");
+}
+
 static void test_halt(void) {
     reset();
     uint8_t tape = tiles_deck_tape_of(3, 0), p = 72;
@@ -342,6 +445,8 @@ int main(void) {
     test_copy_clear_pool();
     test_halt();
     test_step_transport();
+    test_song_transport();
+    test_undo_deleted();
     printf("test_deck_core: ok\n");
     return 0;
 }

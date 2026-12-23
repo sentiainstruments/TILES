@@ -50,7 +50,7 @@
 
 #define TILES_BOARD_NAME "first-edition"
 #define TILES_GPIO_SHIFT_A 14u   /* the encoder's phases (PIO, B the next GPIO) */
-#define TILES_GPIO_SCROLL_A 16u  /* the wheel's phases (PIO, B the next GPIO) */
+#define TILES_GPIO_SCROLL_A 16u  /* the wheel's phases (B the next GPIO); not read */
 #define TILES_GPIO_I2S_DIN 9u
 #define TILES_GPIO_I2S_BCK 18u   /* LRCK the next GPIO */
 #define TILES_GPIO_I2S_LRCK 19u
@@ -65,7 +65,7 @@
 #define TILES_KEYS_BIT_DIAMOND 3u
 #define TILES_KEYS_BIT_SENTIA 4u  /* the square key */
 #define TILES_KEYS_BIT_SHIFT 5u   /* the encoder's push (net BTN_CIRCLE_LED) */
-#define TILES_KEYS_BIT_WHEEL 6u
+#define TILES_KEYS_BIT_WHEEL 6u   /* not read */
 #define TILES_KEYS_BIT_JACK 7u    /* the phones jack's switched contact; polarity to verify */
 #else
 #define TILES_BOARD_NAME "rev-a0"

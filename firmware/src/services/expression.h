@@ -16,7 +16,7 @@ void tiles_expression_init(void);
 
 /* Runs every pad's state machine. Call every main-loop pass, after
  * tiles_touch_scan() and tiles_hall_scan(). No NEW strikes start while
- * the expression menu owns the grid
+ * the Settings menu owns the grid
  * (tiles_expression_control_owns_pad_grid()); notes already sounding
  * finish normally. */
 void tiles_expression_scan(void);
@@ -47,8 +47,8 @@ bool tiles_expression_is_mpe_enabled(void);
  * scan. Nothing else sends an MPE Configuration Message. */
 void tiles_expression_announce_mpe_zone(void);
 
-/* Sensitivities, set by the expression menu (rows 2 and 4) and the
- * settings table. Defaults and meaning: see expression.c. */
+/* Sensitivities, set by Settings (Feel) and the settings
+ * table. Defaults and meaning: see expression.c. */
 void tiles_expression_set_pitch_bend_sensitivity(float max_cosine_deviation);
 float tiles_expression_get_pitch_bend_sensitivity(void);
 void tiles_expression_set_aftertouch_sensitivity(uint16_t depth_full_scale);

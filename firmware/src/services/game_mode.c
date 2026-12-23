@@ -1241,7 +1241,7 @@ static void gm_handle_menu_selection(void) {
 
 static bool gm_combo_held(void) {
     if (tiles_expression_control_owns_pad_grid() || tiles_op_mode_has_menu_open()) {
-        /* Not while the expression menu or an op_mode sub-view owns the grid (the
+        /* Not while the Settings menu or an op_mode sub-view owns the grid (the
          * combo uses square and circle). has_menu_open(), not owns_pad_grid(): the
          * latter made games unreachable from the sequencer. Blocks entry only. */
         return false;

@@ -44,7 +44,8 @@ void board_gpio_init(void) {
     init_input(TILES_GPIO_DIN_MIDI_IN_RX, false);
 
 #if TILES_BOARD_FIRST_EDITION
-    /* The encoder's and wheel's phases (external pull-ups); PIO takes them. */
+    /* The encoder's phases (PIO takes them) and the wheel's, not read
+     * (external pull-ups). */
     init_input(TILES_GPIO_SHIFT_A, false);
     init_input(TILES_GPIO_SHIFT_A + 1u, false);
     init_input(TILES_GPIO_SCROLL_A, false);

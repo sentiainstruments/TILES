@@ -433,11 +433,11 @@ static const tiles_setting_def_t TABLE[] = {
                   get_look_pressure_hue, set_look_pressure_hue),
     TILES_SETTING(0x040A, "look.bend_dim_percent", TILES_SETTING_UINT, {.u = 0}, {.u = 90}, NULL,
                   get_look_bend_dim, set_look_bend_dim),
-    /* Pads, underglow and button LEDs, percent of full (Feel menu row 4: 0,
+    /* Pads, underglow and button LEDs, percent of full (Settings, Feel: 0,
      * 4, 16, 36, 64, 100); 0 = off. */
     TILES_SETTING(0x040B, "look.led_intensity_percent", TILES_SETTING_UINT, {.u = 0}, {.u = 100}, NULL,
                   get_look_led_intensity, set_look_led_intensity),
-    /* The light effect while playing (Feel menu, circle + square). */
+    /* The light effect while playing (Settings, Light). */
     TILES_SETTING(0x040C, "look.play_effect", TILES_SETTING_ENUM, {.u = 0}, {.u = TILES_FX_COUNT - 1u}, PLAY_EFFECT_NAMES,
                   get_play_effect, set_play_effect),
     /* MIDI */
@@ -496,7 +496,7 @@ static const tiles_setting_def_t TABLE[] = {
                   set_modes_ripples),
     TILES_SETTING(0x080C, "modes.orbits", TILES_SETTING_BOOL, {.u = 0}, {.u = 1}, NULL, get_modes_orbits,
                   set_modes_orbits),
-    /* Melodic mode's layout (Feel menu, circle + triangle; note_map.h). */
+    /* Melodic mode's layout (Settings, Notes; note_map.h). */
     TILES_SETTING(0x0900, "layout.melodic", TILES_SETTING_ENUM, {.u = 0}, {.u = TILES_NUM_LAYOUTS - 1u}, LAYOUT_NAMES,
                   get_layout, set_layout),
     /* Phase lock between sequencer lanes and the drums (op_mode.h); no

@@ -182,6 +182,16 @@ int main(void) {
     tiles_play_state_service(t += 2500, 5, false, true);
     assert(g_programs == 0 && !tiles_play_state_get_info().pending);
 
+    /* a new unit (nothing saved) keeps the instrument it starts on, then saves it */
+    memset(g_mem, 0xFF, sizeof(g_mem));
+    tiles_usb_audio_set_drum_instrument(TILES_DRUMS_MACHINE);
+    tiles_play_state_init(&OPS, false);
+    assert(g_instrument == TILES_DRUMS_MACHINE);
+    tiles_play_state_service(t += 100, 0, false, true);
+    tiles_play_state_service(t += 2100, 0, false, true);
+    power_cycle();
+    assert(g_instrument == TILES_DRUMS_MACHINE);
+
     /* 10. no storage: nothing restored or saved */
     tiles_note_map_init(false);
     tiles_play_state_init(NULL, false);

@@ -2,7 +2,7 @@
 
 Host-side helper scripts: `flash.sh` (flash a running board),
 `tiles_control.py` (the settings CLI over USB), `studio/` (the calibration
-studio), `controls/` (the First Edition's wheel, encoder and volume knob,
+studio), `controls/` (the First Edition's encoder and volume knob,
 played from a page until that board exists, and TILES's USB audio heard
 there), `sound_clips/` (the factory sounds rendered as audio files by
 TILES's own engine), `current_test.py` (guided current measurement),
@@ -91,7 +91,7 @@ loads it), then:
 It asks the firmware which chips answer (`PROBE`: the three Hall muxes, both
 touch chips, the LED select, both haptic drivers, the key expander, the 24
 Hall sensors), then walks through the Hall sensors (press each switch or hold
-a magnet), the keys, the encoder and wheel (count and direction), the volume
+a magnet), the keys, the encoder (count and direction), the volume
 knob's range, the jack sense, the lights, a tone on the stereo out and the
 12 V switch-over. A pass/fail report goes to `dist/bringup/`.
 

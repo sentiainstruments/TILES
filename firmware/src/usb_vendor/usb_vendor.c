@@ -1511,12 +1511,10 @@ static void handle_line(char *line) {
                        tiles_i2c_read(i2c1, TILES_I2C1_ADDR_KEYS_TCA9555, &keys, 1, false);
         snprintf(text, sizeof(text), "keys.raw=0x%02X %s", (unsigned)keys, keys_ok ? "ok" : "unread");
         reply(text);
-        int32_t enc, wheel;
-        bool enc_ok, wheel_ok;
-        tiles_controls_raw(&enc, &wheel, &enc_ok, &wheel_ok);
+        int32_t enc;
+        bool enc_ok;
+        tiles_controls_raw(&enc, &enc_ok);
         snprintf(text, sizeof(text), "encoder=%ld %s", (long)enc, enc_ok ? "ok" : "no-pio");
-        reply(text);
-        snprintf(text, sizeof(text), "wheel=%ld %s", (long)wheel, wheel_ok ? "ok" : "no-pio");
         reply(text);
         snprintf(text, sizeof(text), "stereo_out=%s underruns=%lu", tiles_usb_audio_out_running() ? "running" : "off",
                  (unsigned long)tiles_usb_audio_out_underruns());
@@ -1983,11 +1981,11 @@ static void handle_line(char *line) {
      *   TEST AMP ON|AUTO          First Edition: the DAC and amp held on
      *                             in silence (noise tests), or with sound
      *   TEST OFF                  all off, normal rendering back */
-    /* INPUT WHEEL|ENC TURN <n>, INPUT WHEEL|ENC DOWN|UP|CLICK, INPUT POT
-     * <0-1000>: the encoder, the wheel and the volume knob played from the
-     * computer (controls.h, tools/controls/). */
+    /* INPUT ENC TURN <n>, INPUT ENC DOWN|UP|CLICK, INPUT POT <0-1000>: the
+     * encoder and the volume knob played from the computer (controls.h,
+     * tools/controls/). */
     if (strcmp(cmd, "INPUT") == 0) {
-        static const char *const k_names[TILES_CONTROL_COUNT] = {"WHEEL", "ENC"};
+        static const char *const k_names[TILES_CONTROL_COUNT] = {"ENC"};
         char *name = strtok(NULL, " ");
         char *action = strtok(NULL, " ");
         char *amount = strtok(NULL, " ");
@@ -2007,7 +2005,7 @@ static void handle_line(char *line) {
             control = strcmp(name, k_names[k]) == 0 ? k : control;
         }
         if (control < 0 || action == NULL) {
-            reply_err("usage-INPUT-WHEEL|ENC-TURN-n|DOWN|UP|CLICK|POT-0-1000");
+            reply_err("usage-INPUT-ENC-TURN-n|DOWN|UP|CLICK|POT-0-1000");
             return;
         }
         if (strcmp(action, "TURN") == 0 && amount != NULL) {
@@ -2019,7 +2017,7 @@ static void handle_line(char *line) {
             tiles_controls_press((uint8_t)control, true);
             tiles_controls_press((uint8_t)control, false);
         } else {
-            reply_err("usage-INPUT-WHEEL|ENC-TURN-n|DOWN|UP|CLICK|POT-0-1000");
+            reply_err("usage-INPUT-ENC-TURN-n|DOWN|UP|CLICK|POT-0-1000");
             return;
         }
         reply_ok();

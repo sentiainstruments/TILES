@@ -13,7 +13,7 @@ typedef enum {
     TILES_LOOP_USB = 0,    /* USB, DIN, MIDI in, the clock, the sound's service */
     TILES_LOOP_KEYS,       /* power, the keys and controls, menus on them */
     TILES_LOOP_TOUCH,
-    TILES_LOOP_SHELL,      /* pedal, CV, the settings shell, the Feel menu, games */
+    TILES_LOOP_SHELL,      /* pedal, CV, the settings shell, the Settings menu, games */
     TILES_LOOP_MODES,      /* op_mode, standby, the show */
     TILES_LOOP_LIGHTS,
     TILES_LOOP_HALL,

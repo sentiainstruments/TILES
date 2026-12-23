@@ -466,7 +466,40 @@ static void test_thinning(void) {
            tiles_audio_engine_thinned_count() - thinned);
 }
 
+/* The live track changes under held keys (the encoder, while playing): each
+ * note ends where it began, on mono sounds too, and nothing comes back. */
+static void test_live_track_change(void) {
+    tiles_audio_engine_init(12u, 307u, NULL);
+    tiles_audio_engine_set_patch(0u, slot_of("gum"));  /* legato */
+    tiles_audio_engine_set_patch(1u, slot_of("plum")); /* legato */
+    tiles_audio_engine_set_live_track(0u);
+    tiles_audio_engine_midi(0x91, 40, 100);
+    render(SECOND / 10u);
+    tiles_audio_engine_set_live_track(1u);
+    tiles_audio_engine_midi(0x92, 47, 100);
+    render(SECOND / 10u);
+    tiles_audio_engine_midi(0x81, 40, 0); /* held on track 1, let go on track 2 */
+    tiles_audio_engine_midi(0x82, 47, 0);
+    render(SECOND);
+    render(SECOND);
+    CHECK(tiles_audio_engine_active_voices() == 0u, "a note held through a track change still sounds");
+    tiles_audio_engine_set_live_track(0u);
+    tiles_audio_engine_midi(0x93, 45, 100);
+    render(SECOND / 10u);
+    tiles_audio_engine_midi(0x83, 45, 0);
+    render(SECOND);
+    render(SECOND);
+    CHECK(tiles_audio_engine_active_voices() == 0u, "the note let go earlier came back");
+    /* The worlds' channel plays the track it's given, whatever is live. */
+    bool lane;
+    tiles_audio_engine_set_world_track(1u);
+    CHECK(tiles_audio_engine_track(10u, &lane) == 1u && !lane, "the worlds' notes on another track");
+    tiles_audio_engine_set_world_track(3u);
+    tiles_audio_engine_set_live_track(TILES_AUDIO_TRACKS);
+}
+
 int main(void) {
+    test_live_track_change();
     test_bank_voice();
     test_try_wavetable();
     test_thinning();

@@ -25,7 +25,7 @@ Data so far:
 - First unit, all 24 pads: full press measured 784-1184 raw depth,
   average 918, which was already the mechanical bottom-out. That set
   `expression.c`'s aftertouch full scale to 900 (now adjustable from the
-  expression menu).
+  Settings menu).
 - Unit 2, pad 1: rest z=384, strong strike 1697. The other corners are
   still to do before trusting constants derived from unit 2.
 - `TILES_STANDBY_HALL_WAKE_DEPTH` needs a light-touch data point that

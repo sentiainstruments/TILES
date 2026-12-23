@@ -4,7 +4,7 @@
  * resonators (each mode a decaying rotation), played by a bow through a
  * friction curve, so it sticks and slips as a real bow does. Pressure is
  * the bow (its speed and its weight), slide its rasp and tone, bend the
- * pitch, the track's Macro 2 (the wheel) the bow's place; a hard strike
+ * pitch, the track's Macro 2 the bow's place; a hard strike
  * plucks it as the bow comes down, a quick lift lets it ring. What's heard
  * is the bridge (every mode's speed) and a little of the bow's own pulse
  * (the brightness a low note's few modes can't reach); the body's

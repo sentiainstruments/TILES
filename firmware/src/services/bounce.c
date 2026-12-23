@@ -771,7 +771,8 @@ static void commit_frame(uint32_t now) {
     }
 }
 
-void tiles_bounce_mode_render(uint32_t now, float beat_flash, float diamond_led, bool clock_running) {
+void tiles_bounce_mode_render(uint32_t now, float beat_flash, float diamond_led, bool clock_running,
+                              const float glow[3], bool tint) {
     if (tiles_bounce_mode_is_picking()) {
         render_pick(now);
     } else {
@@ -796,6 +797,5 @@ void tiles_bounce_mode_render(uint32_t now, float beat_flash, float diamond_led,
         tiles_buttons_set_standby_led(board_button_for_col(col), level);
     }
     /* The balls light the underglow from above as they land. */
-    tiles_lighting_set_standby_underglow_from_pads((const float(*)[3])s_frame, TILES_BOUNCE_COLOR_R, TILES_BOUNCE_COLOR_G,
-                                                   TILES_BOUNCE_COLOR_B);
+    tiles_lighting_set_standby_underglow_from_pads((const float(*)[3])s_frame, glow, tint);
 }

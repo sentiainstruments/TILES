@@ -6,8 +6,8 @@
  * follows the global value). Each group has a switch, on by default; off,
  * the mode follows the global values and keeps its own for later.
  * Settings mode.<mode>.<global key> and mode.<mode>.<group>.override.
- * Changes made on TILES itself (the scale picker, the Feel and light
- * menus) are always global: in a mode overriding them they land on the
+ * Changes made on TILES itself (the Settings menu)
+ * are always global: in a mode overriding them they land on the
  * global value and the mode keeps its own. While a mode overrides a
  * field its value is live in the module and the global one waits here.
  * Pure logic over the fields settings_table.c registers; tested in

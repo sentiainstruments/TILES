@@ -212,12 +212,14 @@ void tiles_midi_out_set_live_note_hook(tiles_midi_live_note_hook_t hook) {
     s_live_hook = hook;
 }
 
-/* Channel 12 (status nibble 11): Duet's chords and Prism, played live. */
+/* Channel 11 (status nibble 10): the physics modes, Bouncing notes and the
+ * games; channel 12: Duet's chords and Prism. All sound live. */
+#define LIVE_WORLD_CHANNEL 10u
 #define LIVE_CHORD_CHANNEL 11u
 
 static void live_note(bool on, uint8_t channel, uint8_t note, uint8_t velocity) {
     if (s_live_hook != NULL && s_parts_depth == 0u && s_drums_depth == 0u &&
-        (channel < TILES_MIDI_FIRST_PART_CHANNEL || channel == LIVE_CHORD_CHANNEL)) {
+        (channel < TILES_MIDI_FIRST_PART_CHANNEL || channel == LIVE_WORLD_CHANNEL || channel == LIVE_CHORD_CHANNEL)) {
         s_live_hook(on, channel, note, velocity);
     }
 }

@@ -3,6 +3,7 @@
 #include "board_layout.h"
 #include "board_pins.h"
 #include "buttons.h"
+#include "controls.h"
 #include "expression.h"
 #include "game_mode.h"
 #include "hall.h"
@@ -11,13 +12,13 @@
 #include "lighting.h"
 #include "note_map.h"
 #include "op_mode.h"
+#include "sound_menu.h"
 #include "standby.h"
 #include "touch.h"
 
 #include "pico/time.h"
 
 #include <math.h>
-#include <stdio.h>
 #include <stdlib.h>
 
 /* Square LED: HELD = press feedback; TOGGLE_ON = the glow while bend is on,
@@ -28,9 +29,9 @@
 /* Circle + square hold toggles MPE, edge-latched (fires once per hold). */
 #define EXPRESSION_MPE_TOGGLE_HOLD_MS 2000u
 
-/* Square held ALONE this long opens or closes the menu. Own timer and latch
- * (s_submenu_toggle_fired), separate from the MPE combo. */
-#define EXPRESSION_SUBMENU_TOGGLE_HOLD_MS 1000u
+/* Square held ALONE this long opens Settings, as triangle opens its menu
+ * (op_mode.c's TRIANGLE_HOLD_MS). */
+#define SETTINGS_HOLD_MS 400u
 
 /* Soft pulse on square while MPE is off (the non-default mode). Same
  * breathing shape as standby's deep-sleep pulse, kept as a separate copy.
@@ -39,16 +40,20 @@
 #define MPE_DISABLED_PULSE_MIN 0.03f
 #define MPE_DISABLED_PULSE_MAX 0.35f
 
-/* Sentia brand magenta (as in the boot animation's final pulse). */
-#define SENTIA_MAGENTA_R 1.0f
-#define SENTIA_MAGENTA_G 0.0f
-#define SENTIA_MAGENTA_B 1.0f
-
-/* Unselected pads at half magenta, matching the scale picker. Unmeasured. */
+/* What can be picked, or a row's bar under its level; a row above it. */
 #define SUBMENU_UNSELECTED_LEVEL 0.5f
+#define ROW_ABOVE_LEVEL 0.12f /* first guess */
+
+/* A press past half travel picks, as in the other menus (op_mode.c). */
+#define PICK_DEPTH 450.0f
+/* After a page change the top row shows its number, as in the sound menu. */
+#define PAGE_FLASH_MS 500u
+/* A new LED level is seen on the whole page this long. */
+#define LED_SHOW_MS 1000u
+#define KEY_DIM 0.4f
 
 /* Menu standard: the selected/active item is always bright pulsing white
- * (same shape as op_mode.c's scale picker, redefined per file). */
+ * (same shape as op_mode.c's menus, redefined per file). */
 #define SUBMENU_SELECTED_PULSE_PERIOD_MS 900.0f
 #define SUBMENU_SELECTED_PULSE_MIN 0.5f
 #define SUBMENU_SELECTED_PULSE_MAX 1.0f
@@ -87,27 +92,27 @@ static const uint8_t LED_INTENSITY_BY_COLUMN[EXPRESSION_SUBMENU_MAX_COLUMN] = {0
  * LED intensity is saved, so its row shows the nearest column instead. */
 static uint8_t s_row_column[EXPRESSION_SUBMENU_NUM_ROWS];
 
-/* s_submenu_sticky: the menu is open (a 1 s hold until another, or a click);
- * s_submenu_visible: it shows this tick, what owns_pad_grid() reports. */
-static bool s_submenu_sticky;
-static bool s_submenu_visible;
-static bool s_prev_pad_touched[TILES_NUM_PADS];
+typedef enum { PAGE_FEEL = 0, PAGE_SCALE, PAGE_NOTES, PAGE_LIGHT, PAGES } settings_page_t;
+#define NUM_KEYS 6u /* SW1-SW6 (buttons.h) */
 
-static bool s_circle_was_held;
+static bool s_open;
+/* Closed by a key's release: gone on the next scan, so op_mode.c still sees
+ * that release as the menu's. */
+static bool s_closing;
+static settings_page_t s_page;
+static uint32_t s_page_flash_until; /* 0: no */
+static uint32_t s_led_shown_until;  /* 0: no */
+static uint32_t s_scale_tick_ms;
+/* Keys and pads already down when the menu opens do nothing until they're
+ * pressed again. */
+static bool s_key_was[NUM_KEYS], s_key_ours[NUM_KEYS];
+static bool s_triangle_shifted;
+static bool s_pad_was[TILES_NUM_PADS], s_pad_armed[TILES_NUM_PADS];
+
 static bool s_square_was_held;
-/* Set once a long-hold action (MPE combo or sticky lock) fired during the
- * CURRENT square press, so its release isn't also read as a click. Reset
- * on a fresh press. */
+/* This press of square opened the menu or was the MPE combo: its release is
+ * no click. */
 static bool s_square_press_had_long_action;
-/* Same for circle: its release after the MPE combo isn't a click that
- * closes a sticky menu. */
-static bool s_circle_press_had_long_action;
-static bool s_prev_minus_pressed;
-static bool s_prev_plus_pressed;
-
-/* SW1-SW4 edge tracking for dismissing a sticky menu (index 0-3 = button
- * 1-4). */
-static bool s_prev_dismiss_btn[4];
 
 static bool s_combo_was_held;
 static uint32_t s_combo_hold_start_ms;
@@ -115,7 +120,6 @@ static bool s_mpe_toggle_fired;
 
 static bool s_square_alone_was_held;
 static uint32_t s_square_alone_hold_start_ms;
-static bool s_submenu_toggle_fired;
 
 /* Column 1..6 -> value, linear between column 1, column 4 (default) and
  * column 6. For bend and pressure, smaller is stronger. */
@@ -176,7 +180,6 @@ static uint8_t selected_column(submenu_row_t row) {
     return best;
 }
 
-/* The one path for every edit (pad tap or square's "-"/"+"). */
 static void apply_row(submenu_row_t row, uint8_t column) {
     s_row_column[row] = column;
     switch (row) {
@@ -193,7 +196,6 @@ static void apply_row(submenu_row_t row, uint8_t column) {
         apply_row_led_intensity(column);
         break;
     }
-    printf("[expression_control] row %d column %u selected\n", (int)row, column);
 }
 
 /* Haptics and LED intensity have a real "off" (column 1); the others are
@@ -202,37 +204,18 @@ static bool row_column_is_off(submenu_row_t row, uint8_t column) {
     return (row == SUBMENU_ROW_HAPTICS || row == SUBMENU_ROW_LED_INTENSITY) && column == EXPRESSION_SUBMENU_MIN_COLUMN;
 }
 
-static void step_haptics_column(int8_t direction) {
-    int new_column = (int)s_row_column[SUBMENU_ROW_HAPTICS] + (direction > 0 ? 1 : -1);
-    if (new_column < (int)EXPRESSION_SUBMENU_MIN_COLUMN) {
-        new_column = EXPRESSION_SUBMENU_MIN_COLUMN;
-    }
-    if (new_column > (int)EXPRESSION_SUBMENU_MAX_COLUMN) {
-        new_column = EXPRESSION_SUBMENU_MAX_COLUMN;
-    }
-    apply_row(SUBMENU_ROW_HAPTICS, (uint8_t)new_column);
-}
-
 void tiles_expression_control_init(void) {
     for (uint8_t i = 0; i < EXPRESSION_SUBMENU_NUM_ROWS; i++) {
         s_row_column[i] = EXPRESSION_SUBMENU_DEFAULT_COLUMN;
     }
     s_row_column[SUBMENU_ROW_LED_INTENSITY] = LED_INTENSITY_DEFAULT_COLUMN;
-    s_submenu_sticky = false;
-    s_submenu_visible = false;
-    s_circle_was_held = false;
+    s_open = false;
+    s_closing = false;
     s_square_was_held = false;
     s_square_press_had_long_action = false;
-    s_circle_press_had_long_action = false;
-    s_prev_minus_pressed = false;
-    s_prev_plus_pressed = false;
-    for (uint8_t i = 0; i < 4u; i++) {
-        s_prev_dismiss_btn[i] = false;
-    }
     s_combo_was_held = false;
     s_mpe_toggle_fired = false;
     s_square_alone_was_held = false;
-    s_submenu_toggle_fired = false;
     tiles_buttons_set_override_active(TILES_SQUARE_BUTTON_ID, true);
     /* Apply each row's default once, so haptics.c/expression.c/lighting.c
      * agree with the menu from boot (saved settings load after this). */
@@ -242,94 +225,105 @@ void tiles_expression_control_init(void) {
     apply_row(SUBMENU_ROW_LED_INTENSITY, LED_INTENSITY_DEFAULT_COLUMN);
 }
 
-/* ---- Deeper menus, from the Feel menu (expression_control.h) ----------- */
-typedef enum {
-    DEEP_NONE = 0,
-    DEEP_EFFECTS, /* circle + square: the light effect while playing */
-    DEEP_LAYOUTS, /* circle + triangle: melodic layouts */
-} deep_menu_t;
-#define DEEP_NUM_BUTTONS 6u /* SW1-SW6 (buttons.h) */
-static deep_menu_t s_deep;
-static bool s_deep_prev_touched[TILES_NUM_PADS];
-static bool s_deep_prev_button[DEEP_NUM_BUTTONS];
-/* A circle press that may open one: begun with the Feel menu up (or square
- * held), short, with square or triangle joining it. */
-#define DEEP_COMBO_MAX_MS 800u
-static bool s_deep_armed;
-static uint32_t s_deep_circle_down_ms;
-static bool s_deep_saw_square;
-static bool s_deep_saw_triangle;
+/* ---- The menu ----------------------------------------------------------- */
 
 bool tiles_expression_control_owns_pad_grid(void) {
-    return s_submenu_visible || s_deep != DEEP_NONE;
+    return s_open;
 }
 
-/* Shows/hides the menu: claims or releases the pad grid and, on entry,
- * seeds the touch tracker so a finger already resting on a pad isn't read
- * as a tap. */
-static void set_submenu_visible(bool visible) {
-    s_submenu_visible = visible;
-    /* Closing hands the pads back: to op_mode, if its mode draws the whole
-     * grid through standby, else to the normal looks. */
-    tiles_lighting_set_standby_active(visible || tiles_op_mode_owns_pad_grid());
-    if (visible) {
-        for (uint8_t i = 0; i < TILES_NUM_PADS; i++) {
-            s_prev_pad_touched[i] = tiles_touch_is_touched((uint8_t)(i + 1u));
-        }
-    }
-    printf("[expression_control] sub-menu %s\n", visible ? "visible" : "hidden");
+bool tiles_expression_control_shows_scale(void) {
+    return s_open && s_page == PAGE_SCALE;
 }
 
-/* Opens a deeper menu in the Feel menu's place (it keeps the grid). Held
- * buttons and fingers aren't read as new. */
-static bool s_preview_on;
-static uint8_t s_preview_pad;
+bool tiles_expression_control_shows_led_level(void) {
+    return s_open && s_led_shown_until != 0u;
+}
 
-static void open_deep(deep_menu_t menu) {
-    s_deep = menu;
+static uint8_t s_preview_pad; /* the pad resting on Notes or Light (0: none) */
+static bool s_preview_on;     /* past the delay, showing */
+static void preview_end(void);
+
+static void open_settings(settings_page_t page) {
+    s_open = true;
+    s_closing = false;
+    s_page = page;
+    s_page_flash_until = 0u;
+    s_led_shown_until = 0u;
     s_preview_pad = 0u;
     s_preview_on = false;
-    s_submenu_sticky = false;
-    s_submenu_visible = false;
-    tiles_lighting_set_standby_active(true);
-    for (uint8_t i = 0; i < TILES_NUM_PADS; i++) {
-        s_deep_prev_touched[i] = tiles_touch_is_touched((uint8_t)(i + 1u));
+    s_triangle_shifted = false;
+    for (uint8_t b = 0; b < NUM_KEYS; b++) {
+        s_key_was[b] = tiles_button_is_pressed((uint8_t)(b + 1u));
+        s_key_ours[b] = false;
     }
-    for (uint8_t b = 0; b < DEEP_NUM_BUTTONS; b++) {
-        s_deep_prev_button[b] = tiles_button_is_pressed((uint8_t)(b + 1u));
+    for (uint8_t i = 0; i < TILES_NUM_PADS; i++) {
+        s_pad_was[i] = tiles_touch_is_touched((uint8_t)(i + 1u));
+        s_pad_armed[i] = false;
     }
     s_square_press_had_long_action = true; /* its release is no click */
-    s_circle_press_had_long_action = true;
-    printf("[expression_control] deep menu %d\n", (int)menu);
+    tiles_lighting_set_standby_active(true);
+    tiles_buttons_set_standby_active(true);
 }
 
-static void close_deep(void) {
-    s_deep = DEEP_NONE;
-    tiles_lighting_set_standby_active(tiles_op_mode_owns_pad_grid());
-    s_square_press_had_long_action = true;
-    s_circle_press_had_long_action = true;
+void tiles_expression_control_open_scale(void) {
+    open_settings(PAGE_SCALE);
 }
 
-/* Light effects: pad 1 off, 2-6 white effects, 7-12 colour ones. Layouts:
- * pads 1-7 in note_map.h's order. A pad picks; any key closes. */
-static bool deep_slot_valid(uint8_t pad) {
-    return s_deep == DEEP_EFFECTS ? pad <= (uint8_t)TILES_FX_COUNT : pad <= (uint8_t)TILES_NUM_LAYOUTS;
+/* Hands the pads and keys back: to op_mode, if a menu or mode of its own
+ * draws them, else to the normal looks. */
+void tiles_expression_control_close(void) {
+    if (!s_open) {
+        return;
+    }
+    preview_end();
+    s_open = false;
+    s_closing = false;
+    bool op_mode_draws = tiles_op_mode_owns_pad_grid();
+    tiles_lighting_set_standby_active(op_mode_draws);
+    tiles_buttons_set_standby_active(op_mode_draws);
+    tiles_buttons_set_override_led(TILES_TRIANGLE_BUTTON_ID, 0.0f); /* buttons.c doesn't repaint it */
 }
 
-static uint8_t deep_selected_pad(void) {
-    return s_deep == DEEP_EFFECTS ? (uint8_t)(tiles_fx_get() + 1u) : (uint8_t)(tiles_note_map_get_layout() + 1u);
+static void show_page(settings_page_t page, uint32_t now_ms) {
+    preview_end();
+    s_page = page;
+    s_led_shown_until = 0u;
+    s_page_flash_until = (now_ms + PAGE_FLASH_MS) | 1u;
 }
 
-/* Each menu has its own colour so they can't be mixed up: the Feel menu
- * magenta, Light effects amber (its underglow and the Off pad), Layouts
- * cyan (its pads and underglow). */
-static const float DEEP_EFFECTS_RGB[3] = {1.0f, 0.55f, 0.0f};
-static const float DEEP_LAYOUTS_RGB[3] = {0.0f, 0.8f, 1.0f};
+/* Light: pad 1 off, 2-6 white effects, 7-12 colour ones. Notes: pads 1-7 in
+ * note_map.h's order. */
+static bool slot_valid(uint8_t pad) {
+    return s_page == PAGE_LIGHT   ? pad <= (uint8_t)TILES_FX_COUNT
+           : s_page == PAGE_NOTES ? pad <= (uint8_t)TILES_NUM_LAYOUTS
+           : s_page == PAGE_SCALE ? tiles_note_map_scale_is_defined(tiles_note_map_scale_for_grid_slot(pad))
+                                  : true;
+}
 
-/* What an unpicked slot shows: the effect's character (white for the white
- * ones, its colour for the others, Off in amber), a layout in cyan, dark
- * empty. */
-static void deep_slot_rgb(uint8_t pad, float rgb[3]) {
+static bool slot_selected(uint8_t pad) {
+    return s_page == PAGE_LIGHT   ? pad == (uint8_t)tiles_fx_get() + 1u
+           : s_page == PAGE_NOTES ? pad == (uint8_t)tiles_note_map_get_layout() + 1u
+                                  : tiles_note_map_scale_for_grid_slot(pad) == tiles_note_map_get_scale();
+}
+
+/* Each page has its own colours, on the pads and the underglow; Feel a
+ * colour a row (and no underglow). */
+static const float PAGE_RGB[PAGES][3] = {
+    [PAGE_FEEL] = {0.0f, 0.0f, 0.0f},
+    [PAGE_SCALE] = {1.0f, 0.0f, 1.0f},
+    [PAGE_NOTES] = {0.0f, 0.8f, 1.0f},
+    [PAGE_LIGHT] = {1.0f, 0.55f, 0.0f},
+};
+static const float ROW_RGB[EXPRESSION_SUBMENU_NUM_ROWS][3] = {
+    [SUBMENU_ROW_HAPTICS] = {1.0f, 0.0f, 1.0f},
+    [SUBMENU_ROW_PITCH_BEND] = {0.0f, 0.45f, 1.0f},
+    [SUBMENU_ROW_AFTERTOUCH] = {1.0f, 0.3f, 0.0f},
+    [SUBMENU_ROW_LED_INTENSITY] = {1.0f, 1.0f, 1.0f},
+};
+
+/* An unpicked slot: the page's colour; a light effect its character (white
+ * for the white ones, its colour for the others); dark empty. */
+static void slot_rgb(uint8_t pad, float rgb[3]) {
     static const float COLOURS[6][3] = {
         {1.0f, 0.0f, 1.0f},   /* Prism ripple */
         {0.58f, 0.67f, 0.98f}, /* Touch colour: Sentia blue */
@@ -338,37 +332,24 @@ static void deep_slot_rgb(uint8_t pad, float rgb[3]) {
         {0.3f, 0.6f, 1.0f},   /* Rise: sky */
         {0.0f, 0.9f, 0.78f},  /* Ink: teal */
     };
-    rgb[0] = rgb[1] = rgb[2] = 0.0f;
-    if (!deep_slot_valid(pad)) {
-        return;
+    static const float WHITE[3] = {0.7f, 0.7f, 0.7f};
+    const float *c = PAGE_RGB[s_page];
+    if (s_page == PAGE_LIGHT && pad > (uint8_t)TILES_FX_WARMTH + 1u && slot_valid(pad)) {
+        c = COLOURS[pad - (uint8_t)TILES_FX_PRISM_RIPPLE - 1u];
+    } else if (s_page == PAGE_LIGHT && pad > 1u) {
+        c = WHITE;
     }
-    if (s_deep == DEEP_LAYOUTS) {
-        rgb[0] = DEEP_LAYOUTS_RGB[0] * SUBMENU_UNSELECTED_LEVEL;
-        rgb[1] = DEEP_LAYOUTS_RGB[1] * SUBMENU_UNSELECTED_LEVEL;
-        rgb[2] = DEEP_LAYOUTS_RGB[2] * SUBMENU_UNSELECTED_LEVEL;
-        return;
-    }
-    if (pad == 1u) {
-        rgb[0] = DEEP_EFFECTS_RGB[0] * SUBMENU_UNSELECTED_LEVEL; /* off */
-        rgb[1] = DEEP_EFFECTS_RGB[1] * SUBMENU_UNSELECTED_LEVEL;
-        rgb[2] = DEEP_EFFECTS_RGB[2] * SUBMENU_UNSELECTED_LEVEL;
-    } else if (pad <= (uint8_t)TILES_FX_WARMTH + 1u) {
-        rgb[0] = rgb[1] = rgb[2] = 0.35f;
-    } else {
-        const float *c = COLOURS[pad - (uint8_t)TILES_FX_PRISM_RIPPLE - 1u];
-        rgb[0] = c[0] * 0.5f;
-        rgb[1] = c[1] * 0.5f;
-        rgb[2] = c[2] * 0.5f;
+    for (uint8_t k = 0; k < 3u; k++) {
+        rgb[k] = slot_valid(pad) ? c[k] * SUBMENU_UNSELECTED_LEVEL : 0.0f;
     }
 }
 
-/* A resting finger previews the pad after DEEP_PREVIEW_DELAY_MS: Light
- * effects plays a short phrase over the whole grid, soft to hard, with
- * rests for the fades; Layouts shows the resting colours. A press picks;
- * lifting goes back unchanged. */
-#define DEEP_PRESS_DEPTH TILES_EXPRESSION_MIN_STRIKE_DEPTH_DELTA
-#define DEEP_PREVIEW_DELAY_MS 300u /* first guess */
-#define DEEP_FRAME_WRITES 3u /* pads per scan (lighting.h: standby frame) */
+/* A resting finger previews the pad after PREVIEW_DELAY_MS: Light plays a
+ * short phrase over the whole grid, soft to hard, with rests for the fades;
+ * Notes shows the resting colours. A press picks; lifting goes back
+ * unchanged. */
+#define PREVIEW_DELAY_MS 300u /* first guess */
+#define FRAME_WRITES 3u /* pads per scan (lighting.h: standby frame) */
 #define DEMO_LOOP_MS 6000u
 typedef struct {
     uint8_t row, col;
@@ -381,15 +362,13 @@ static const demo_note_t DEMO[] = {
     {3u, 4u, 3300u, 450u, 90u},  {1u, 2u, 4000u, 300u, 120u},
 };
 #define DEMO_NOTES (sizeof(DEMO) / sizeof(DEMO[0]))
-/* s_preview_pad: the pad being touched (0 = none); s_preview_on: past the
- * delay, showing (declared above, for open_deep()). */
 static uint32_t s_preview_touch_ms; /* when it was touched */
 static tiles_fx_t s_demo_saved;      /* the effect in use, back on lift */
 static uint32_t s_demo_start_ms;
 static uint32_t s_demo_last_ms;      /* loop time already played up to */
 
 static void preview_end(void) {
-    if (s_preview_on && s_deep == DEEP_EFFECTS) {
+    if (s_preview_on && s_page == PAGE_LIGHT) {
         tiles_fx_set(s_demo_saved); /* also clears the demo's hits */
     }
     s_preview_pad = 0u;
@@ -398,7 +377,7 @@ static void preview_end(void) {
 
 static void preview_start(uint32_t now_ms) {
     s_preview_on = true;
-    if (s_deep == DEEP_EFFECTS) {
+    if (s_page == PAGE_LIGHT) {
         s_demo_saved = tiles_fx_get();
         s_demo_start_ms = now_ms;
         s_demo_last_ms = DEMO_LOOP_MS - 1u; /* just before 0: the first hit plays now */
@@ -442,93 +421,92 @@ static void layout_preview_frame(float frame[][3]) {
     tiles_note_map_set_layout_enabled(enabled);
 }
 
-static void deep_pick(uint8_t pad) {
-    if (s_deep == DEEP_EFFECTS) {
-        tiles_fx_set((tiles_fx_t)(pad - 1u));
-    } else {
+static void pick(uint8_t pad, uint32_t now_ms) {
+    submenu_row_t row = (submenu_row_t)((pad - 1u) / TILES_GRID_MAX_COL);
+    switch (s_page) {
+    case PAGE_FEEL:
+        if (row == SUBMENU_ROW_LED_INTENSITY) {
+            s_led_shown_until = (now_ms + LED_SHOW_MS) | 1u;
+        }
+        apply_row(row, (uint8_t)((pad - 1u) % TILES_GRID_MAX_COL + 1u));
+        break;
+    case PAGE_SCALE:
+        tiles_note_map_set_scale(tiles_note_map_scale_for_grid_slot(pad));
+        break;
+    case PAGE_NOTES:
         tiles_note_map_set_layout((tiles_melodic_layout_t)(pad - 1u));
+        break;
+    default:
+        tiles_fx_set((tiles_fx_t)(pad - 1u));
+        break;
     }
-    tiles_haptics_trigger_click(pad, 100u);
     s_preview_pad = 0u;
-    s_preview_on = false;
-    close_deep();
+    s_preview_on = false; /* not preview_end(): the effect tried stays */
+    tiles_haptics_trigger_click(pad, 100u); /* on the haptics row: at its new strength */
 }
 
-static void handle_deep_menu(uint32_t now_ms) {
-    for (uint8_t b = 0; b < DEEP_NUM_BUTTONS; b++) {
-        bool pressed = tiles_button_is_pressed((uint8_t)(b + 1u));
-        bool fresh = pressed && !s_deep_prev_button[b];
-        s_deep_prev_button[b] = pressed;
-        if (fresh) {
-            preview_end();
-            close_deep();
-            return;
-        }
-    }
+static void handle_pads(uint32_t now_ms) {
+    bool previews = s_page == PAGE_NOTES || s_page == PAGE_LIGHT;
     for (uint8_t pad = 1u; pad <= TILES_NUM_PADS; pad++) {
+        uint8_t i = (uint8_t)(pad - 1u);
         bool touched = tiles_touch_is_touched(pad);
-        bool fresh = touched && !s_deep_prev_touched[pad - 1u];
-        s_deep_prev_touched[pad - 1u] = touched;
-        if (fresh && deep_slot_valid(pad) && pad != s_preview_pad) {
-            preview_end();
-            s_preview_pad = pad;
-            s_preview_touch_ms = now_ms;
+        bool fresh = touched && !s_pad_was[i];
+        s_pad_was[i] = touched;
+        if (fresh && slot_valid(pad)) {
+            s_pad_armed[i] = true;
             tiles_haptics_trigger_touch_pulse(pad);
-        }
-    }
-    float frame[TILES_NUM_PADS][3];
-    if (s_preview_pad != 0u) {
-        if (tiles_hall_get_depth(s_preview_pad) >= DEEP_PRESS_DEPTH) {
-            deep_pick(s_preview_pad); /* pressed: this one */
-            return;
-        }
-        if (!tiles_touch_is_touched(s_preview_pad)) {
-            preview_end();
-        } else if (!s_preview_on && now_ms - s_preview_touch_ms >= DEEP_PREVIEW_DELAY_MS) {
-            preview_start(now_ms);
-        }
-    }
-    if (s_preview_on) {
-        if (s_deep == DEEP_EFFECTS) {
-            uint32_t t = demo_run(now_ms);
-            /* Over the melodic look, dimmed as in play (full for Off). */
-            float rest = tiles_fx_get() == TILES_FX_OFF ? 1.0f : TILES_LIGHTING_FX_REST_LEVEL;
-            for (uint8_t pad = 1u; pad <= TILES_NUM_PADS; pad++) {
-                float *out = frame[pad - 1u], fx[3];
-                tiles_lighting_melodic_rest_rgb(pad, out);
-                tiles_fx_pad_light(pad, now_ms, fx);
-                for (uint8_t c = 0; c < 3u; c++) {
-                    out[c] = 1.0f - (1.0f - out[c] * rest) * (1.0f - fx[c]);
-                }
+            if (previews) {
+                preview_end();
+                s_preview_pad = pad;
+                s_preview_touch_ms = now_ms;
             }
-            /* The phrase's held pads as in play: white, or Touch colour's tint. */
-            for (uint8_t i = 0; i < DEMO_NOTES; i++) {
-                uint8_t pad = board_pad_for_row_col(DEMO[i].row, DEMO[i].col);
-                bool down = t >= DEMO[i].at_ms && t < (uint32_t)DEMO[i].at_ms + DEMO[i].len_ms;
-                if (down && !tiles_fx_pressed_colour(pad, frame[pad - 1u])) {
-                    frame[pad - 1u][0] = frame[pad - 1u][1] = frame[pad - 1u][2] = 1.0f;
-                }
+        }
+        if (!touched) {
+            s_pad_armed[i] = false;
+            if (pad == s_preview_pad) {
+                preview_end();
             }
-        } else {
-            float *touched = frame[s_preview_pad - 1u];
-            layout_preview_frame(frame);
-            touched[0] = touched[1] = touched[2] = submenu_selected_pulse_level(now_ms) * 0.5f;
-        }
-        tiles_lighting_set_standby_frame(frame, DEEP_FRAME_WRITES);
-        return;
-    }
-    float pulse = submenu_selected_pulse_level(now_ms);
-    uint8_t selected = deep_selected_pad();
-    for (uint8_t pad = 1u; pad <= TILES_NUM_PADS; pad++) {
-        deep_slot_rgb(pad, frame[pad - 1u]);
-        if (pad == selected) {
-            frame[pad - 1u][0] = frame[pad - 1u][1] = frame[pad - 1u][2] = pulse;
+        } else if (s_pad_armed[i] && (float)tiles_hall_get_depth(pad) > PICK_DEPTH) {
+            s_pad_armed[i] = false;
+            pick(pad, now_ms);
         }
     }
-    tiles_lighting_set_standby_frame(frame, DEEP_FRAME_WRITES);
-    const float *glow = s_deep == DEEP_EFFECTS ? DEEP_EFFECTS_RGB : DEEP_LAYOUTS_RGB;
-    for (uint8_t i = 0; i < TILES_NUM_UNDERGLOW_ANCHORS; i++) {
-        tiles_lighting_set_standby_underglow_rgb(i, glow[0], glow[1], glow[2]);
+    if (s_preview_pad != 0u && !s_preview_on && now_ms - s_preview_touch_ms >= PREVIEW_DELAY_MS) {
+        preview_start(now_ms);
+    }
+}
+
+/* "-"/"+" turn the pages; triangle or square closes; shift + triangle goes
+ * to the scales, and closes them. */
+static void handle_keys(uint32_t now_ms) {
+    bool shift = tiles_controls_shift();
+    for (uint8_t b = 0; b < NUM_KEYS; b++) {
+        uint8_t id = (uint8_t)(b + 1u);
+        bool pressed = tiles_button_is_pressed(id);
+        bool down = pressed && !s_key_was[b], up = !pressed && s_key_was[b];
+        s_key_was[b] = pressed;
+        if (down) {
+            s_key_ours[b] = true;
+        }
+        if (id == TILES_TRIANGLE_BUTTON_ID && pressed) {
+            s_triangle_shifted = shift || (s_triangle_shifted && !down);
+        }
+        if (down && !shift && (id == TILES_MINUS_BUTTON_ID || id == TILES_PLUS_BUTTON_ID)) {
+            uint8_t by = id == TILES_PLUS_BUTTON_ID ? 1u : (uint8_t)PAGES - 1u;
+            show_page((settings_page_t)((s_page + by) % PAGES), now_ms);
+        }
+        if (!up || !s_key_ours[b]) {
+            continue;
+        }
+        if (id == TILES_SQUARE_BUTTON_ID && !s_square_press_had_long_action) {
+            s_closing = true;
+        } else if (id == TILES_TRIANGLE_BUTTON_ID) {
+            if (s_triangle_shifted && s_page != PAGE_SCALE) {
+                show_page(PAGE_SCALE, now_ms);
+            } else {
+                s_closing = true;
+            }
+        }
     }
 }
 
@@ -538,79 +516,92 @@ static void toggle_mpe_mode(void) {
     tiles_expression_set_mpe_enabled(enabled);
 }
 
-/* Reads touch directly (expression.c's strikes are suppressed meanwhile):
- * a new touch on a pad selects that column for its row. */
-static void handle_submenu_taps(void) {
-    for (uint8_t row = TILES_GRID_MIN_ROW + 1u; row <= TILES_GRID_MAX_ROW; row++) {
-        for (uint8_t col = TILES_GRID_MIN_COL; col <= TILES_GRID_MAX_COL; col++) {
-            uint8_t pad = board_pad_for_row_col(row, col);
-            bool touched = tiles_touch_is_touched(pad);
-            if (touched && !s_prev_pad_touched[pad - 1u]) {
-                apply_row((submenu_row_t)(row - 1u), col);
-            }
-            s_prev_pad_touched[pad - 1u] = touched;
+static void preview_frame(float frame[][3], uint32_t now_ms) {
+    if (s_page == PAGE_NOTES) {
+        float *touched = frame[s_preview_pad - 1u];
+        layout_preview_frame(frame);
+        touched[0] = touched[1] = touched[2] = submenu_selected_pulse_level(now_ms) * 0.5f;
+        return;
+    }
+    uint32_t t = demo_run(now_ms);
+    /* Over the melodic look, dimmed as in play (full for Off). */
+    float rest = tiles_fx_get() == TILES_FX_OFF ? 1.0f : TILES_LIGHTING_FX_REST_LEVEL;
+    for (uint8_t pad = 1u; pad <= TILES_NUM_PADS; pad++) {
+        float *out = frame[pad - 1u], fx[3];
+        tiles_lighting_melodic_rest_rgb(pad, out);
+        tiles_fx_pad_light(pad, now_ms, fx);
+        for (uint8_t c = 0; c < 3u; c++) {
+            out[c] = 1.0f - (1.0f - out[c] * rest) * (1.0f - fx[c]);
+        }
+    }
+    /* The phrase's held pads as in play: white, or Touch colour's tint. */
+    for (uint8_t i = 0; i < DEMO_NOTES; i++) {
+        uint8_t pad = board_pad_for_row_col(DEMO[i].row, DEMO[i].col);
+        bool down = t >= DEMO[i].at_ms && t < (uint32_t)DEMO[i].at_ms + DEMO[i].len_ms;
+        if (down && !tiles_fx_pressed_colour(pad, frame[pad - 1u])) {
+            frame[pad - 1u][0] = frame[pad - 1u][1] = frame[pad - 1u][2] = 1.0f;
         }
     }
 }
 
-/* Tracks SW1-4 edges every tick, separate from acting on them, so a
- * button already down when the sticky menu appears isn't read as a new
- * press. True if any had a rising edge. */
-static bool poll_dismiss_button_edge(void) {
-    bool edge = false;
-    for (uint8_t i = 0; i < 4u; i++) {
-        bool pressed = tiles_button_is_pressed((uint8_t)(i + 1u));
-        if (pressed && !s_prev_dismiss_btn[i]) {
-            edge = true;
-        }
-        s_prev_dismiss_btn[i] = pressed;
-    }
-    return edge;
-}
-
-static void render_submenu(uint32_t now_ms) {
+/* Feel: each row a bar in its colour up to its level, whose pad pulses
+ * white; a row that's off only blinks its first pad. */
+static void feel_frame(float frame[][3], uint32_t now_ms) {
     bool blink_on = ((now_ms / OFF_INDICATOR_BLINK_PERIOD_MS) % 2u) == 0u;
     float pulse = submenu_selected_pulse_level(now_ms);
-
     for (uint8_t row = TILES_GRID_MIN_ROW + 1u; row <= TILES_GRID_MAX_ROW; row++) {
-        submenu_row_t row_enum = (submenu_row_t)(row - 1u);
-        uint8_t selected_col = selected_column(row_enum);
-        bool off = row_column_is_off(row_enum, selected_col);
+        submenu_row_t r = (submenu_row_t)(row - 1u);
+        uint8_t at = selected_column(r);
+        bool off = row_column_is_off(r, at);
         for (uint8_t col = TILES_GRID_MIN_COL; col <= TILES_GRID_MAX_COL; col++) {
-            uint8_t pad = board_pad_for_row_col(row, col);
-            bool selected = (col == selected_col);
-            if (selected && (!off || blink_on)) {
-                /* Selected: bright pulsing white (menu standard). */
-                tiles_lighting_set_standby_pad_rgb(pad, pulse, pulse, pulse);
-            } else {
-                /* Unselected pads and the off-blink's dim phase share the same dim
-                 * magenta. */
-                tiles_lighting_set_standby_pad_rgb(pad, SENTIA_MAGENTA_R * SUBMENU_UNSELECTED_LEVEL,
-                                                    SENTIA_MAGENTA_G * SUBMENU_UNSELECTED_LEVEL,
-                                                    SENTIA_MAGENTA_B * SUBMENU_UNSELECTED_LEVEL);
+            float *px = frame[board_pad_for_row_col(row, col) - 1u];
+            bool here = col == at && (!off || blink_on);
+            float level = col < at ? SUBMENU_UNSELECTED_LEVEL : ROW_ABOVE_LEVEL;
+            for (uint8_t k = 0; k < 3u; k++) {
+                px[k] = here ? pulse : ROW_RGB[r][k] * level;
             }
         }
     }
-    for (uint8_t i = 0; i < TILES_NUM_UNDERGLOW_ANCHORS; i++) {
-        tiles_lighting_set_standby_underglow_rgb(i, 0.0f, 0.0f, 0.0f);
-    }
 }
 
-/* Square held alone: "-"/"+" step the haptics row's column through
- * apply_row(). */
-static void handle_square_shift_input(void) {
-    bool minus = tiles_button_is_pressed(1u); /* SW1 "-" */
-    bool plus = tiles_button_is_pressed(2u);  /* SW2 "+" */
-
-    if (minus && !s_prev_minus_pressed) {
-        step_haptics_column(-1);
+static void render_settings(uint32_t now_ms) {
+    float frame[TILES_NUM_PADS][3];
+    float pulse = submenu_selected_pulse_level(now_ms);
+    if (s_preview_on) {
+        preview_frame(frame, now_ms);
+    } else if (s_page == PAGE_FEEL) {
+        feel_frame(frame, now_ms);
+    } else {
+        for (uint8_t pad = 1u; pad <= TILES_NUM_PADS; pad++) {
+            float *px = frame[pad - 1u];
+            slot_rgb(pad, px);
+            if (slot_valid(pad) && slot_selected(pad)) {
+                px[0] = px[1] = px[2] = pulse;
+                if (s_page == PAGE_SCALE && now_ms - s_scale_tick_ms >= (uint32_t)SUBMENU_SELECTED_PULSE_PERIOD_MS) {
+                    s_scale_tick_ms = now_ms;
+                    tiles_haptics_trigger_touch_pulse(pad); /* the scale in use, felt as well */
+                }
+            }
+        }
     }
-    if (plus && !s_prev_plus_pressed) {
-        step_haptics_column(1);
+    if (s_page_flash_until != 0u && (int32_t)(now_ms - s_page_flash_until) >= 0) {
+        s_page_flash_until = 0u;
     }
-
-    s_prev_minus_pressed = minus;
-    s_prev_plus_pressed = plus;
+    for (uint8_t col = TILES_GRID_MIN_COL; s_page_flash_until != 0u && col <= TILES_GRID_MAX_COL; col++) {
+        float *px = frame[board_pad_for_row_col(1u, col) - 1u];
+        px[0] = px[1] = px[2] = col <= (uint8_t)s_page + 1u ? 1.0f : 0.0f; /* the page's number */
+    }
+    tiles_lighting_set_standby_frame(frame, FRAME_WRITES);
+    for (uint8_t i = 0; i < TILES_NUM_UNDERGLOW_ANCHORS; i++) {
+        tiles_lighting_set_standby_underglow_rgb(i, PAGE_RGB[s_page][0], PAGE_RGB[s_page][1], PAGE_RGB[s_page][2]);
+    }
+    for (uint8_t b = 1u; b <= NUM_KEYS; b++) {
+        tiles_buttons_set_standby_led(b, b == TILES_SQUARE_BUTTON_ID ? 1.0f
+                                         : b == TILES_MINUS_BUTTON_ID || b == TILES_PLUS_BUTTON_ID ||
+                                                 b == TILES_TRIANGLE_BUTTON_ID
+                                             ? KEY_DIM
+                                             : 0.0f);
+    }
 }
 
 static float mpe_disabled_pulse_level(uint32_t now_ms) {
@@ -632,61 +623,38 @@ static void render_square_led(bool square_held, bool combo_held, uint32_t now_ms
     tiles_buttons_set_override_led(TILES_SQUARE_BUTTON_ID, level);
 }
 
+/* Square and circle belong to someone else this scan: only their edges are
+ * kept, so nothing held is read as new afterwards. */
+static void keep_edges(bool square_held, bool circle_held) {
+    s_square_was_held = square_held;
+    s_combo_was_held = circle_held && square_held;
+    s_square_alone_was_held = square_held && !circle_held;
+}
+
 void tiles_expression_control_scan(void) {
     bool circle_held = tiles_button_is_pressed(TILES_CIRCLE_BUTTON_ID);
     bool square_held = tiles_button_is_pressed(TILES_SQUARE_BUTTON_ID);
+    bool triangle_held = tiles_button_is_pressed(TILES_TRIANGLE_BUTTON_ID);
+    bool diamond_held = tiles_button_is_pressed(TILES_DIAMOND_BUTTON_ID);
 
-    /* Asleep: leave square and circle to standby, or the menu would claim the
-     * grid and square couldn't wake the board. */
-    if (tiles_standby_is_active() || tiles_standby_is_deep_sleep()) {
-        s_square_was_held = square_held;
-        s_circle_was_held = circle_held;
-        s_combo_was_held = circle_held && square_held;
-        s_square_alone_was_held = square_held && !circle_held;
-        return;
+    if (s_closing) {
+        tiles_expression_control_close();
     }
 
-    if (tiles_game_mode_is_active()) {
-        /* A game uses square/circle as controls: keep edge tracking current and
-         * leave the LED alone. The menu can't be visible here (game mode won't
-         * enter while it is). */
-        s_square_was_held = square_held;
-        s_circle_was_held = circle_held;
-        s_combo_was_held = circle_held && square_held;
-        s_square_alone_was_held = square_held && !circle_held;
-        return;
-    }
-
-    if (s_deep != DEEP_NONE) {
-        /* A deeper menu has the grid until a pick or a button. */
-        handle_deep_menu(to_ms_since_boot(get_absolute_time()));
-        s_square_was_held = square_held;
-        s_circle_was_held = circle_held;
-        s_combo_was_held = circle_held && square_held;
-        s_square_alone_was_held = square_held && !circle_held;
-        s_deep_armed = false;
-        return;
-    }
-
-    if (tiles_op_mode_has_menu_open()) {
-        /* An op_mode menu or sub-view (step edit, pattern bank, a capture, a
-         * pitch pick) has the grid: same as above. In the modes that draw the
-         * whole grid otherwise, square still opens this menu. */
-        s_square_was_held = square_held;
-        s_circle_was_held = circle_held;
-        s_combo_was_held = circle_held && square_held;
-        s_square_alone_was_held = square_held && !circle_held;
+    /* Asleep, square and circle wake the board (standby); in a game they're
+     * its controls; in an op_mode menu or sub-view (a step edit, a capture)
+     * that isn't the sound menus, they're its keys. */
+    if (tiles_standby_is_active() || tiles_standby_is_deep_sleep() || tiles_game_mode_is_active() ||
+        (!s_open && tiles_op_mode_has_menu_open() && !tiles_sound_menu_is_open())) {
+        keep_edges(square_held, circle_held);
         return;
     }
 
     /* Triangle + diamond also held = the game mode entry combo in progress.
      * Fingers never land or lift together, so moments where only circle and
      * square are down must not count as this module's gestures. */
-    if (tiles_button_is_pressed(3u) && tiles_button_is_pressed(4u)) {
-        s_square_was_held = square_held;
-        s_circle_was_held = circle_held;
-        s_combo_was_held = circle_held && square_held;
-        s_square_alone_was_held = square_held && !circle_held;
+    if (!s_open && triangle_held && diamond_held) {
+        keep_edges(square_held, circle_held);
         return;
     }
 
@@ -694,17 +662,13 @@ void tiles_expression_control_scan(void) {
     /* Each combo must match its EXACT button set: circle+square with diamond
      * and triangle both UP. Otherwise debug mode's diamond+square+circle hold
      * (8 s) also fired this 2 s combo on the way. */
-    bool combo_held = circle_held && square_held && !tiles_button_is_pressed(TILES_DIAMOND_BUTTON_ID) &&
-                       !tiles_button_is_pressed(TILES_TRIANGLE_BUTTON_ID);
-    bool square_alone_held = square_held && !circle_held;
+    bool combo_held = circle_held && square_held && !diamond_held && !triangle_held;
+    bool square_alone_held = square_held && !circle_held && !diamond_held && !triangle_held;
 
     if (square_held && !s_square_was_held) {
         /* Fresh press: no long action yet, so a release is a click unless one
          * fires below. */
         s_square_press_had_long_action = false;
-    }
-    if (circle_held && !s_circle_was_held) {
-        s_circle_press_had_long_action = false;
     }
 
     /* MPE toggle: circle+square held EXPRESSION_MPE_TOGGLE_HOLD_MS. */
@@ -714,7 +678,6 @@ void tiles_expression_control_scan(void) {
     }
     if (combo_held) {
         s_square_press_had_long_action = true;
-        s_circle_press_had_long_action = true;
         if (!s_mpe_toggle_fired && (now_ms - s_combo_hold_start_ms) >= EXPRESSION_MPE_TOGGLE_HOLD_MS) {
             s_mpe_toggle_fired = true;
             toggle_mpe_mode();
@@ -722,80 +685,31 @@ void tiles_expression_control_scan(void) {
     }
     s_combo_was_held = combo_held;
 
-    /* Deeper menus: a short circle press begun in the Feel menu (or with
-     * square held to open it), joined by square (Light effects) or triangle
-     * (Layouts). The MPE combo needs 2 s, so it never gets here. */
-    bool triangle_held = tiles_button_is_pressed(TILES_TRIANGLE_BUTTON_ID);
-    if (circle_held && !s_circle_was_held) {
-        s_deep_armed = s_submenu_visible || square_held;
-        s_deep_circle_down_ms = now_ms;
-        s_deep_saw_square = square_held;
-        s_deep_saw_triangle = triangle_held;
-    } else if (circle_held && s_deep_armed) {
-        s_deep_saw_square = s_deep_saw_square || square_held;
-        s_deep_saw_triangle = s_deep_saw_triangle || triangle_held;
-    } else if (!circle_held && s_circle_was_held && s_deep_armed) {
-        s_deep_armed = false;
-        if (now_ms - s_deep_circle_down_ms < DEEP_COMBO_MAX_MS && (s_deep_saw_triangle || s_deep_saw_square)) {
-            open_deep(s_deep_saw_triangle ? DEEP_LAYOUTS : DEEP_EFFECTS);
-            s_square_was_held = square_held;
-            s_circle_was_held = circle_held;
-            s_square_alone_was_held = square_held && !circle_held;
-            return;
+    if (s_open) {
+        if (s_led_shown_until != 0u && (int32_t)(now_ms - s_led_shown_until) >= 0) {
+            s_led_shown_until = 0u;
         }
-    }
-
-    /* Opening or closing the menu, and haptics shift: square held ALONE. The streak
-     * restarts if circle joins. */
-    if (square_alone_held && !s_square_alone_was_held) {
-        s_square_alone_hold_start_ms = now_ms;
-        s_submenu_toggle_fired = false;
-    }
-    if (square_alone_held) {
-        if (!s_submenu_toggle_fired && (now_ms - s_square_alone_hold_start_ms) >= EXPRESSION_SUBMENU_TOGGLE_HOLD_MS) {
-            s_submenu_toggle_fired = true;
-            s_square_press_had_long_action = true;
-            s_submenu_sticky = !s_submenu_sticky;
-            printf("[expression_control] sub-menu open=%d\n", (int)s_submenu_sticky);
+        handle_keys(now_ms);
+        handle_pads(now_ms);
+        render_settings(now_ms);
+    } else {
+        /* Square held ALONE opens the menu; the streak restarts if another
+         * key joins. */
+        if (square_alone_held && !s_square_alone_was_held) {
+            s_square_alone_hold_start_ms = now_ms;
         }
-        handle_square_shift_input();
+        if (square_alone_held && !s_square_press_had_long_action &&
+            now_ms - s_square_alone_hold_start_ms >= SETTINGS_HOLD_MS) {
+            open_settings(PAGE_FEEL);
+        }
+        if (!square_held && s_square_was_held && !s_square_press_had_long_action &&
+            !tiles_op_mode_handle_square_click()) {
+            tiles_expression_toggle_pitch_bend(); /* a click the mode left */
+        }
     }
     s_square_alone_was_held = square_alone_held;
-
-    if (!square_held && s_square_was_held && !s_square_press_had_long_action) {
-        /* A real click: closes a sticky menu, else it's the mode's (op_mode.h)
-         * or toggles pitch bend. */
-        if (s_submenu_sticky) {
-            s_submenu_sticky = false;
-        } else if (!tiles_op_mode_handle_square_click()) {
-            tiles_expression_toggle_pitch_bend();
-        }
-    }
-
-    if (!circle_held && s_circle_was_held && !s_circle_press_had_long_action && s_submenu_sticky) {
-        /* A circle click always closes a sticky menu (nothing competes). */
-        s_submenu_sticky = false;
-    }
-
-    /* SW1-4 close a sticky menu, but only while square isn't held (then
-     * "-"/"+" adjust haptics instead). Cleared before the visibility update so
-     * it applies this tick. */
-    bool dismiss_edge = poll_dismiss_button_edge();
-    if (s_submenu_sticky && !square_alone_held && dismiss_edge && !circle_held) { /* circle + triangle: Layouts */
-        s_submenu_sticky = false;
-    }
-
-    bool submenu_should_be_visible = s_submenu_sticky;
-    if (submenu_should_be_visible != s_submenu_visible) {
-        set_submenu_visible(submenu_should_be_visible);
-    }
-    if (s_submenu_visible) {
-        handle_submenu_taps();
-        render_submenu(now_ms);
-    }
 
     render_square_led(square_held, combo_held, now_ms);
 
     s_square_was_held = square_held;
-    s_circle_was_held = circle_held;
 }

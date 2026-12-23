@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""The First Edition's side wheel (turn, click), encoder (turn, push: shift)
-and volume knob on the computer, for the pre-production units that have
+"""The First Edition's encoder (turn, push: shift) and volume knob on the computer, for the pre-production units that have
 none: a page that plays them on a TILES over USB (INPUT, usb_vendor.c),
 with the shift light, the Deck's state (TEST DECK STATE) and the screen
 (INFO) beside them, and TILES's USB audio played on the computer.
@@ -21,7 +20,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 PORT = int(os.environ.get("TILES_CONTROLS_PORT", "8771"))
-CONTROLS = ("WHEEL", "ENC", "POT")
+CONTROLS = ("ENC", "POT")
 ACTIONS = ("TURN", "DOWN", "UP", "CLICK", "SET")
 
 
@@ -57,7 +56,7 @@ class Board:
         self.message = f"TILES stopped answering ({exc}). Unplugged?"
 
     def command(self, line):
-        """One line out, one line back (no drain per command: fast enough to follow a wheel)."""
+        """One line out, one line back (no drain per command: fast enough to follow a turn)."""
         with self.lock:
             try:
                 if self.session is None:
@@ -92,7 +91,7 @@ class Board:
 
 
 BOARD = Board()
-INFO_KEYS = ("nav", "wheel", "track", "preview", "device.mode", "audio.streaming", "audio.packets",
+INFO_KEYS = ("nav", "track", "preview", "device.mode", "audio.streaming", "audio.packets",
              "audio.underruns", "audio.late_frames", "audio.load_pct", "audio.voices")
 
 

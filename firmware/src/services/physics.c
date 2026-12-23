@@ -62,6 +62,7 @@ static uint32_t s_last_pulse_count;
 static uint64_t s_last_pulse_us;
 static float s_ms_per_beat = 500.0f;
 static int s_shown = TILES_PHYS_NONE;
+static bool s_paused;
 
 /* Notes: one voice per note number, ended when its length is up. */
 #define PHYS_VOICES 32u
@@ -265,7 +266,7 @@ static void advance_beats(tiles_midi_clock_state_t clock) {
             step = 0.0;
         }
     }
-    s_beats += step;
+    s_beats += s_paused ? 0.0 : step;
 }
 
 /* ---- the modes ---- */
@@ -327,6 +328,9 @@ void tiles_physics_advance(tiles_midi_clock_state_t clock, int shown) {
     voices_service(now);
     haptics_service(now);
     motion_service(now);
+    if (s_paused) {
+        return;
+    }
     tiles_phys_out_t out;
     tiles_phys_out_clear(&out);
     tiles_ripples_step(&s_ripples, s_beats, &out);
@@ -396,6 +400,7 @@ static void on_strike(tiles_phys_kind_t kind, uint8_t cell, uint8_t i, uint32_t 
     tiles_phys_out_clear(&out);
     uint8_t pad = (uint8_t)(i + 1u);
     uint8_t velocity = s_velocity[i];
+    s_paused = false;
     s_struck_at[i] = s_beats;
     switch (kind) {
     case TILES_PHYS_RIPPLES:
@@ -538,14 +543,8 @@ void tiles_physics_handle_input(tiles_phys_kind_t kind, uint32_t now) {
     }
 }
 
-static const float MODE_RGB[TILES_PHYS_KIND_COUNT][3] = {
-    {TILES_RIPPLES_COLOR_R, TILES_RIPPLES_COLOR_G, TILES_RIPPLES_COLOR_B},
-    {TILES_SAND_COLOR_R, TILES_SAND_COLOR_G, TILES_SAND_COLOR_B},
-    {TILES_ORBITS_COLOR_R, TILES_ORBITS_COLOR_G, TILES_ORBITS_COLOR_B},
-    {TILES_CRADLE_COLOR_R, TILES_CRADLE_COLOR_G, TILES_CRADLE_COLOR_B},
-};
-
-void tiles_physics_render(tiles_phys_kind_t kind, uint32_t now, float beat_flash, float diamond_led) {
+void tiles_physics_render(tiles_phys_kind_t kind, uint32_t now, float beat_flash, float diamond_led,
+                          const float glow[3], bool tint) {
     tiles_phys_frame_t frame;
     switch (kind) {
     case TILES_PHYS_RIPPLES:
@@ -625,8 +624,7 @@ void tiles_physics_render(tiles_phys_kind_t kind, uint32_t now, float beat_flash
         tiles_buttons_set_standby_led(board_button_for_col(col), level);
     }
     /* What moves on the pads lights the underglow from above. */
-    const float *rgb = MODE_RGB[kind < TILES_PHYS_KIND_COUNT ? kind : TILES_PHYS_RIPPLES];
-    tiles_lighting_set_standby_underglow_from_pads((const float(*)[3])pads, rgb[0], rgb[1], rgb[2]);
+    tiles_lighting_set_standby_underglow_from_pads((const float(*)[3])pads, glow, tint);
 }
 
 void tiles_physics_toggle_square(tiles_phys_kind_t kind) {
@@ -679,11 +677,16 @@ bool tiles_physics_is_playing(tiles_phys_kind_t kind) {
 }
 
 void tiles_physics_orbits_play(void) {
+    s_paused = false;
     tiles_orbits_play(&s_orbits, s_beats);
 }
 
 void tiles_physics_orbits_stop(void) {
     tiles_orbits_stop(&s_orbits, s_beats);
+}
+
+void tiles_physics_set_paused(bool paused) {
+    s_paused = paused;
 }
 
 bool tiles_physics_orbits_is_running(void) {

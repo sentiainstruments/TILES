@@ -203,10 +203,11 @@ void tiles_lighting_set_look(tiles_look_param_t param, uint16_t value) {
     }
 }
 
-/* LED intensity (Feel row 4), 1 while the Feel menu is open. Pads, normal
- * underglow and key LEDs; not the underglow indicators. */
+/* LED intensity (Settings' Feel page), 1 while Settings is open, but for the
+ * moment it shows a new level. Pads, normal underglow and key LEDs; not the
+ * underglow indicators. */
 static float led_intensity(void) {
-    if (tiles_expression_control_owns_pad_grid()) {
+    if (tiles_expression_control_owns_pad_grid() && !tiles_expression_control_shows_led_level()) {
         return 1.0f;
     }
     return look_fraction(TILES_LOOK_LED_INTENSITY_PERCENT);
@@ -271,9 +272,6 @@ static tiles_rgb01_t s_show_underglow;
 /* The screens' preview (op_mode.c's ring): drawn in the show's buffers,
  * under it (the show takes them over and clears them). */
 static bool s_preview_active;
-/* Select's cursor: the underglow on, then off, this long each. */
-#define UNDERGLOW_BLINK_MS 400u
-static bool s_underglow_blink, s_underglow_blink_off;
 /* Whether a crash/debug/pattern/capture override owned the underglow last
  * frame (restore on release; see tiles_lighting_service()). */
 static bool s_underglow_override_was_active;
@@ -865,7 +863,7 @@ static void write_underglow(void) {
     uint32_t pixels[TILES_NUM_UNDERGLOW_CHAIN_PIXELS];
     for (uint8_t i = 0; i < TILES_LIGHTING_NUM_UNDERGLOW_PIXELS; i++) {
         const tiles_rgb01_t *c = s_show_active ? &s_show_underglow : &s_underglow_rgb[i];
-        float k = s_underglow_blink_off && !s_show_active ? 0.0f : led_intensity();
+        float k = led_intensity();
         pixels[i] = tiles_sk6805_pack_rgb(underglow_channel_level(c->r * k), underglow_channel_level(c->g * k),
                                            underglow_channel_level(c->b * k));
     }
@@ -1044,13 +1042,6 @@ void tiles_lighting_service(void) {
     tiles_buttons_set_led_intensity(led_intensity());
 
     uint32_t now_ms = to_ms_since_boot(get_absolute_time());
-    bool blink_off = s_underglow_blink && (now_ms / UNDERGLOW_BLINK_MS) % 2u != 0u;
-    if (blink_off != s_underglow_blink_off) {
-        s_underglow_blink_off = blink_off;
-        if (!underglow_override_active) {
-            write_underglow();
-        }
-    }
 
     if (s_preview_active) {
         (void)service_show_frame();
@@ -1077,7 +1068,11 @@ void tiles_lighting_service(void) {
 }
 
 void tiles_lighting_set_mode_underglow(float r, float g, float b) {
-    s_mode_underglow = (tiles_rgb01_t){clamp01(r), clamp01(g), clamp01(b)};
+    tiles_rgb01_t c = {clamp01(r), clamp01(g), clamp01(b)};
+    if (c.r == s_mode_underglow.r && c.g == s_mode_underglow.g && c.b == s_mode_underglow.b) {
+        return;
+    }
+    s_mode_underglow = c;
     if (s_standby_active) {
         return; /* the standby owner draws the underglow; restored on release */
     }
@@ -1153,10 +1148,6 @@ void tiles_lighting_set_preview_pad_rgb(uint8_t logical_pad, float r, float g, f
     }
 }
 
-void tiles_lighting_set_underglow_blink(bool on) {
-    s_underglow_blink = on; /* the next service pass starts or ends it */
-}
-
 void tiles_lighting_set_show_pad_rgb(uint8_t logical_pad, float r, float g, float b) {
     if (!s_show_active || logical_pad < 1u || logical_pad > TILES_NUM_PADS) {
         return;
@@ -1224,7 +1215,7 @@ static float s_glow[TILES_LIGHTING_NUM_UNDERGLOW_PIXELS][3];
 static uint32_t s_glow_ms;
 static uint32_t s_glow_sent_ms;
 
-void tiles_lighting_set_standby_underglow_from_pads(const float rgb[][3], float base_r, float base_g, float base_b) {
+void tiles_lighting_set_standby_underglow_from_pads(const float rgb[][3], const float base[3], bool tint) {
     if (!s_standby_active) {
         return;
     }
@@ -1243,12 +1234,12 @@ void tiles_lighting_set_standby_underglow_from_pads(const float rgb[][3], float 
     uint32_t now_ms = to_ms_since_boot(get_absolute_time());
     float fall = 1.0f - expf(-(float)(now_ms - s_glow_ms) / GLOW_RELEASE_MS);
     s_glow_ms = now_ms;
-    const float base[3] = {base_r, base_g, base_b};
     for (uint8_t i = 0; i < TILES_LIGHTING_NUM_UNDERGLOW_PIXELS; i++) {
         for (uint8_t ch = 0; ch < 3u; ch++) {
             float want = GLOW_FLOOR * clamp01(base[ch]);
             for (uint8_t p = 0; p < TILES_NUM_PADS; p++) {
-                want = fmaxf(want, clamp01(rgb[p][ch]) * s_glow_weight[i][p]);
+                float light = tint ? fmaxf(rgb[p][0], fmaxf(rgb[p][1], rgb[p][2])) * base[ch] : rgb[p][ch];
+                want = fmaxf(want, clamp01(light) * s_glow_weight[i][p]);
             }
             float *g = &s_glow[i][ch];
             *g = want > *g ? want : *g + (want - *g) * fall; /* up at once, down slowly */

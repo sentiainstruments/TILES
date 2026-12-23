@@ -60,7 +60,9 @@ static uint32_t s_drum_words[DRUM_RING_WORDS];
  * the First Edition, USB on Rev A0 (its only output; the First Edition's
  * USB stays at full level for recording). */
 static volatile float s_out_gain = 1.0f;
-static volatile uint8_t s_drum_instrument = TILES_DRUMS_SAMPLER; /* core 0 sets it, core 1 reads it */
+/* Core 0 sets it, core 1 reads it. A new unit's sampler slots are empty: it
+ * starts on the drum machine. */
+static volatile uint8_t s_drum_instrument = TILES_DRUMS_MACHINE;
 #if !TILES_BOARD_FIRST_EDITION
 static float s_usb_gain_now = 1.0f; /* core 1: where the USB copy's ramp is */
 #endif
@@ -450,7 +452,7 @@ bool tiles_usb_audio_set_level(uint8_t track, float level) {
     return tiles_spsc_push(&s_midi_ring, &word, 1u);
 }
 
-/* Core 0's, on a wheel detent: in flash. */
+/* Core 0's: in flash. */
 TILES_AUDIO_COLD bool tiles_usb_audio_set_macro(uint8_t track, float value) {
     if (!s_started || track >= TILES_AUDIO_TRACKS) {
         return false;

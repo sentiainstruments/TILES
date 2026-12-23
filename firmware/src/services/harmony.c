@@ -534,7 +534,7 @@ static void scheme_rgb(tiles_scheme_role_t role, float *r, float *g, float *b) {
     *b = (float)(c & 0xFFu) / 255.0f;
 }
 
-void tiles_harmony_render(uint32_t now_ms, float beat_flash, float diamond_led) {
+void tiles_harmony_render(uint32_t now_ms, float beat_flash, float diamond_led, const float glow[3]) {
     (void)now_ms;
     uint16_t mask = scale_mask();
     uint8_t key_pc = (uint8_t)tiles_note_map_get_key_offset();
@@ -609,6 +609,6 @@ void tiles_harmony_render(uint32_t now_ms, float beat_flash, float diamond_led) 
         tiles_buttons_set_standby_led(board_button_for_col(col), level);
     }
     for (uint8_t i = 0; i < TILES_NUM_UNDERGLOW_ANCHORS; i++) {
-        tiles_lighting_set_standby_underglow_rgb(i, TILES_HARMONY_COLOR_R, TILES_HARMONY_COLOR_G, TILES_HARMONY_COLOR_B);
+        tiles_lighting_set_standby_underglow_rgb(i, glow[0], glow[1], glow[2]);
     }
 }

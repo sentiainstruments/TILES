@@ -905,7 +905,7 @@ stick-slip friction of the physics papers).
   at full speed, +-35%: ~5 s at a typical speed), then the bow turns: its
   speed runs through zero to the other way over ~30 ms, the string freed
   for that moment and caught again, as a real change sounds.
-- **The wheel** (Macro 2, 2026-12-09) moves a string's bow toward 0.12 of
+- **Macro 2** (2026-12-09; no control moves it since 2026-12-22) moves a string's bow toward 0.12 of
   the length (away from you: near the bridge, glassy) or up to 15%
   farther (toward you: over the fingerboard, warm) and its tone filter 1.5
   octaves open or closed; a bar's or glass's place halves or doubles.

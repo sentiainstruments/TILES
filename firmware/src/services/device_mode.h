@@ -4,6 +4,7 @@
  * mode"). Controller: MIDI/MPE, settings and the console over USB, the
  * sound core off. Standalone: TILES's own sound too, a stereo USB audio
  * input, with USB run on core 1 so every 1 ms packet goes out on time.
+ * A new First Edition starts in standalone, Rev A0 in controller mode.
  * The setting device.mode picks it; a tap or hold of triangle during the
  * boot animation switches to the other one, and so does triangle held
  * alone for 10 s while playing. Each mode has a colour: Sentia magenta for

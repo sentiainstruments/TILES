@@ -22,6 +22,8 @@ belonging to one module.
 - [`factory-presets.md`](factory-presets.md): the sound design of the 96
   factory presets: the Sentia sound, a page per genre (techno, EDM, bass
   music, melodic), recipes, and what the engines need first.
+- [`controls-audit.md`](controls-audit.md): every key and combination in
+  standalone, and why each sits where it does.
 - [`standalone-recorder.md`](standalone-recorder.md): the design of
   standalone mode as a tape recorder: the Deck (4 synth tracks + drums),
   tapes of 16-step pages, recording, shift, the

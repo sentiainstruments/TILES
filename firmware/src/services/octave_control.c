@@ -202,7 +202,7 @@ void tiles_octave_control_scan(void) {
     if (tiles_game_mode_is_active() || tiles_standby_owns_octave_buttons() ||
         tiles_expression_control_owns_pad_grid() || tiles_op_mode_owns_octave_buttons()) {
         /* Another module owns "-"/"+" (game mode, the manual screensaver's
-         * scrolling, the expression menu, or op_mode's menus/sequencer/bass guitar
+         * scrolling, the Settings menu, or op_mode's menus/sequencer/bass guitar
          * fret shift; see the header). Keep edge tracking current and do nothing
          * else, so those presses don't also step the octave or key. */
         s_prev_minus_pressed = minus_pressed;
