@@ -24,9 +24,13 @@
 #define BCK_HZ (64u * 48000u)
 #define PIO_CYCLES_A_BIT 5u
 #define HALF_WORDS (2u * TILES_I2S_OUT_HALF_FRAMES)
+#define HALF_BYTES (HALF_WORDS * 4u)
+#define HALF_RING_BITS 8u /* each channel's read address wraps in its half */
+_Static_assert(HALF_BYTES == 1u << HALF_RING_BITS, "a half is its channel's ring");
+#define QUIET_WORD 0x100 /* 1 LSB of 24, -138 dB */
 
 /* In scratch Y, below core 0's 2 KB stack: main RAM has no room left. */
-static int32_t __scratch_y("i2s_out") s_half[2][HALF_WORDS];
+static int32_t __scratch_y("i2s_out") __attribute__((aligned(HALF_BYTES))) s_half[2][HALF_WORDS];
 static PIO s_pio;
 static uint s_sm;
 static int s_dma[2] = {-1, -1};
@@ -76,6 +80,10 @@ bool tiles_i2s_out_start(void) {
         channel_config_set_transfer_data_size(&d, DMA_SIZE_32);
         channel_config_set_read_increment(&d, true);
         channel_config_set_write_increment(&d, false);
+        /* A flash write pauses core 1 for up to hundreds of ms: without the
+         * ring the reads run off the RAM's end, and a bus error stops the
+         * channel for good. */
+        channel_config_set_ring(&d, false, HALF_RING_BITS);
         channel_config_set_dreq(&d, pio_get_dreq(s_pio, s_sm, true));
         channel_config_set_chain_to(&d, (uint)s_dma[1u - h]);
         dma_channel_configure((uint)s_dma[h], &d, &s_pio->txf[s_sm], s_half[h], HALF_WORDS, false);
@@ -118,6 +126,15 @@ uint32_t tiles_i2s_out_underruns(void) {
     return s_underruns;
 }
 
+void tiles_i2s_out_silence(void) {
+    if (s_dma[0] < 0) {
+        return;
+    }
+    for (uint32_t i = 0; i < 2u * HALF_WORDS; i++) {
+        s_half[i / HALF_WORDS][i % HALF_WORDS] = QUIET_WORD;
+    }
+}
+
 void tiles_i2s_out_force_on(bool on) {
     s_forced = on;
 }
@@ -154,17 +171,14 @@ void TILES_AUDIO_HOT(tiles_i2s_out_done)(int32_t *half, float gain) {
     for (uint32_t i = 0; i < TILES_I2S_OUT_HALF_FRAMES; i++) {
         any |= half[2u * i] | half[2u * i + 1u];
         g += step;
-        /* Bit 8 (1 LSB of 24, -138 dB) set: never all zeros, so the DAC
-         * doesn't mute itself (a click; PCM5102A can't turn that off). */
-        half[2u * i] = (int32_t)((float)half[2u * i] * g) | 0x100;
-        half[2u * i + 1u] = (int32_t)((float)half[2u * i + 1u] * g) | 0x100;
+        /* Never all zeros, so the DAC doesn't mute itself (a click;
+         * PCM5102A can't turn that off). */
+        half[2u * i] = (int32_t)((float)half[2u * i] * g) | QUIET_WORD;
+        half[2u * i + 1u] = (int32_t)((float)half[2u * i + 1u] * g) | QUIET_WORD;
     }
     s_gain = to;
     s_quiet = any != 0 ? 0u : s_quiet + 1u;
-    int h = half == s_half[0] ? 0 : 1;
-    /* Back to the half's start for when the other channel chains to it. */
-    dma_channel_set_read_addr((uint)s_dma[h], s_half[h], false);
-    s_due[h] = false;
+    s_due[half == s_half[0] ? 0 : 1] = false;
 }
 
 #else
@@ -177,6 +191,8 @@ int32_t *tiles_i2s_out_due(void) {
 }
 uint32_t tiles_i2s_out_underruns(void) {
     return 0u;
+}
+void tiles_i2s_out_silence(void) {
 }
 void tiles_i2s_out_force_on(bool on) {
     (void)on;

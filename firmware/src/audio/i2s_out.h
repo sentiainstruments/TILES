@@ -1,7 +1,7 @@
 #pragma once
 
 /* The First Edition's stereo out (first-edition.md, section 6): PIO I2S to
- * the PCM5102A from two halves of 64 frames, two DMA channels taking turns
+ * the PCM5102A from two halves of 32 frames, two DMA channels taking turns
  * (each chained to the other); core 1 refills the half just played. Its
  * clocks run on zeros before XSMT unmutes the DAC and amp, and the level
  * ramps from silence. Core 1; not on Rev A0. */
@@ -20,6 +20,10 @@ bool tiles_i2s_out_start(void);
  * underrun. */
 int32_t *tiles_i2s_out_due(void);
 uint32_t tiles_i2s_out_underruns(void);
+
+/* Core 0, with core 1 paused (a flash write): both halves silent, so the
+ * channels loop on silence until it's back. */
+void tiles_i2s_out_silence(void);
 
 /* Before filling a due half: true while it must be zeros, the DAC and amp
  * waking for a sound that's waiting (`wake`: a note, hit or click came);

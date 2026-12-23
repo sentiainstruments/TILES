@@ -1,6 +1,7 @@
 #include "sample_stream.h"
 
 #include "flash_map.h"
+#include "i2s_out.h"
 #include "sample_store.h"
 #include "wt_store.h"
 #include "sampler.h"
@@ -44,8 +45,10 @@ static bool __not_in_flash_func(fetch_start)(uint32_t flash_offset, uint32_t *ds
 
 static const tiles_sampler_fetch_t FETCH = {fetch_busy, fetch_start};
 
-/* Core 0, core 1 paused: let the chunk in flight land, then stop. */
+/* Core 0, core 1 paused: silence the stereo out, let the chunk in flight
+ * land, then stop. */
 static void before_flash_write(void) {
+    tiles_i2s_out_silence();
     s_paused = true;
     uint32_t t0 = time_us_32();
     while (dma_channel_is_busy((uint)s_dma) && time_us_32() - t0 < QUIESCE_TIMEOUT_US) {
