@@ -26,6 +26,7 @@ paths are checked on the board instead (`src/diagnostics/`).
 | `test_mpe.c` | Every factory sound's expression (`docs/architecture/factory-presets.md`, "Expression"): a held note louder and brighter pressed, a tone change slid at its level, a bend of 2 semitones 200 cents; the short hits named in it get the level only. |
 | `test_settings.c` | `profiles/settings.c` and `settings_persist.c`: parsing and ranges, schema text, the sparse flash blob, and the debounced saver (idle gating, retry, RESET). |
 | `pio_sim_din_tx.py` | The assembled DIN OUT PIO program, simulated and decoded as 8N1 at 31,250 baud. Needs a firmware build first (reads pioasm's header); skipped otherwise. |
+| `pio_sim_quadrature.py` | The assembled encoder PIO program, simulated: 40 steps counted each way, a bouncing contact one step, quiet at rest. Needs a firmware build first, like the one above. |
 
 None of these cover the DIN electrical side (jacks, buffer, opto, TRS
 polarity); that is only testable on hardware.

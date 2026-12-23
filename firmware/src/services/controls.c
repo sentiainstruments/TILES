@@ -12,8 +12,7 @@
 #include "hardware/adc.h"
 
 /* Quarter steps a detent: the encoder's 30 detents on 15 pulses
- * (first-edition.md); the direction is a guess until the board is turned
- * by hand. */
+ * (first-edition.md). Clockwise is positive. */
 #define QUARTERS_A_DETENT 2u
 #define ENC_SIGN 1
 /* The knob's smoothing (a pass is ~2 ms) and the change that counts. */

@@ -170,10 +170,11 @@ cc -std=c11 -Wall -Wextra -Wpedantic -Itest/stubs -Isrc/storage -Isrc/services -
 cc -std=c11 -Wall -Wextra -Wpedantic -Isrc/midi test/test_identity.c -o /tmp/sentia_tiles_test_identity
 /tmp/sentia_tiles_test_identity
 
-# The assembled DIN OUT PIO program, decoded as 8N1 @ 31250 baud. Needs a firmware build first
+# The assembled PIO programs: DIN OUT decoded as 8N1 @ 31250 baud, the encoder's steps. Needs a firmware build first
 # (pioasm produces the header it reads); skipped with a note if there isn't one yet.
 if [ -n "$(find build -name din_midi_tx.pio.h 2>/dev/null | head -1)" ]; then
     python3 test/pio_sim_din_tx.py
+    python3 test/pio_sim_quadrature.py
 else
-    echo "(skipping pio_sim_din_tx.py: no firmware build yet -- see BUILD.md)"
+    echo "(skipping the PIO programs' tests: no firmware build yet -- see BUILD.md)"
 fi
