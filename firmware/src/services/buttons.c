@@ -27,8 +27,8 @@ typedef struct {
 /* first-edition.md, "Physical controls": the sixth is the encoder's push,
  * its light the shift pixel (shift_light.c). */
 static const button_route_t s_button_routes[NUM_BUTTONS] = {
-    {TILES_KEYS_BIT_MINUS, TILES_I2C1_ADDR_HAPTIC_PCA9685_1, 1u},
-    {TILES_KEYS_BIT_PLUS, TILES_I2C1_ADDR_HAPTIC_PCA9685_1, 0u},
+    {TILES_KEYS_BIT_MINUS, TILES_I2C1_ADDR_HAPTIC_PCA9685_1, 0u},
+    {TILES_KEYS_BIT_PLUS, TILES_I2C1_ADDR_HAPTIC_PCA9685_1, 1u},
     {TILES_KEYS_BIT_TRIANGLE, TILES_I2C1_ADDR_HAPTIC_PCA9685_2, 2u},
     {TILES_KEYS_BIT_DIAMOND, TILES_I2C1_ADDR_HAPTIC_PCA9685_2, 3u},
     {TILES_KEYS_BIT_SENTIA, TILES_I2C1_ADDR_HAPTIC_PCA9685_2, 4u},

@@ -315,13 +315,13 @@
           {
             "bit": 0,
             "net": "BTN_MINUS_LED",
-            "role": "minus",
+            "role": "plus",
             "active": "low"
           },
           {
             "bit": 1,
             "net": "BTN_PLUS_LED",
-            "role": "plus",
+            "role": "minus",
             "active": "low"
           },
           {
@@ -1141,14 +1141,14 @@
     "function_leds_active_low": [
       {
         "ref": "SW1",
-        "label": "plus",
+        "label": "minus",
         "expander_port0_bit": 1,
         "pca9685_address": 64,
         "channel": 0
       },
       {
         "ref": "SW2",
-        "label": "minus",
+        "label": "plus",
         "expander_port0_bit": 0,
         "pca9685_address": 64,
         "channel": 1

@@ -20,7 +20,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import tiles_control as tc  # noqa: E402
 
-KEYS = [(0, "minus"), (1, "plus"), (2, "triangle"), (3, "diamond"), (4, "square (Sentia)"),
+KEYS = [(1, "minus"), (0, "plus"), (2, "triangle"), (3, "diamond"), (4, "square (Sentia)"),
         (5, "encoder push (shift)")]  # bit 6, the wheel's click: not fitted
 JACK_BIT = 7
 HALL_DELTA = 1500  # raw counts (~3.7 mT at the +-80 mT range): a key pressed or a magnet near

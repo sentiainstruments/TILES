@@ -58,9 +58,10 @@
 #define TILES_GPIO_VOLUME_ADC 27u
 #define TILES_VOLUME_ADC_CHANNEL 1u
 
-/* Port 0 bits (active low; INT not wired: read once a pass). */
-#define TILES_KEYS_BIT_MINUS 0u
-#define TILES_KEYS_BIT_PLUS 1u
+/* Port 0 bits (active low; INT not wired: read once a pass). "-" is the
+ * left key, SW1, on the net named BTN_PLUS_LED; "+" is SW2. */
+#define TILES_KEYS_BIT_MINUS 1u
+#define TILES_KEYS_BIT_PLUS 0u
 #define TILES_KEYS_BIT_TRIANGLE 2u
 #define TILES_KEYS_BIT_DIAMOND 3u
 #define TILES_KEYS_BIT_SENTIA 4u  /* the square key */
