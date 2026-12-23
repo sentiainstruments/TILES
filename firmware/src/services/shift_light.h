@@ -2,9 +2,10 @@
 
 /* The shift light (owner, 2026-11-29; standalone-recorder.md, "The shift
  * light"), dim, the first that applies: shift held white, count-in orange
- * and recording red flashing on the beat, playing green on the beat,
- * asleep Sentia magenta pulsing slowly, else off. The First Edition's RGB
- * pixel after the underglow; on Rev A0 circle's LED, by brightness. */
+ * and recording red flashing on the beat, playing green on the beat (in
+ * controller mode, a tempo just set too), asleep Sentia magenta pulsing
+ * slowly, else off. The First Edition's RGB pixel after the underglow; on
+ * Rev A0 circle's LED, by brightness. */
 
 #include <stdint.h>
 

@@ -48,13 +48,17 @@ int main(void) {
                                       TILES_MENU_ITEM_PRISM, TILES_MENU_ITEM_BOUNCE, TILES_MENU_ITEM_CRADLE,
                                       TILES_MENU_ITEM_SAND, TILES_MENU_ITEM_RIPPLES, TILES_MENU_ITEM_ORBITS,
                                       TILES_MENU_ITEM_SEQUENCER, TILES_MENU_ITEM_DRUMS, TILES_MENU_ITEM_VOLCA,
-                                      TILES_MENU_ITEM_ABLETON, TILES_MENU_ITEM_SHOW};
-    assert(sizeof(k_order) == TILES_MENU_ITEM_COUNT);
+                                      TILES_MENU_ITEM_ABLETON};
+    assert(sizeof(k_order) == TILES_MENU_ITEM_COUNT - 1u && pad_of(modes, TILES_MENU_ITEM_SHOW) < 0);
     for (int i = 0; i < (int)TILES_MENU_ORDER_PADS; i++) {
         assert(modes[i] == (i < (int)sizeof(k_order) ? k_order[i] : E));
     }
     tiles_menu_order_default_sounds(sounds);
     assert(tiles_menu_order_sounds_valid(sounds) && sounds[0] == 0 && sounds[95] == 95);
+
+    /* Show desk ships off the menu; placed, it's there */
+    assert(tiles_menu_order_place_mode(modes, 13, TILES_MENU_ITEM_SHOW) && modes[13] == TILES_MENU_ITEM_SHOW);
+    assert(tiles_menu_order_place_mode(modes, 13, E) && tiles_menu_order_modes_valid(modes));
 
     /* 2. a mode moved onto another swaps with it; onto an empty pad, its old pad empties */
     assert(tiles_menu_order_place_mode(modes, 23, TILES_MENU_ITEM_RIPPLES));

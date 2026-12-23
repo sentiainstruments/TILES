@@ -4,8 +4,9 @@
  * Shared moves: a strike makes something (velocity = how big) that loops
  * and stays lit; strike it again, or circle + tap, to remove it; circle +
  * hold 1 s clears all. Circle: tap tempo. Square: the mode's other physics
- * (Splash, Flip, Pull, Pendulum wave). "-"/"+": octave (Orbits: stop/play).
- * They follow the shared tempo and keep moving in other modes. */
+ * (Splash, Flip, Pull, Pendulum wave). "-"/"+": stop/play (in standalone,
+ * all but Orbits: the octave). They follow the shared tempo and keep
+ * moving in other modes. */
 
 #include "midi_clock.h"
 #include "physics_core.h"
@@ -48,10 +49,13 @@ bool tiles_physics_square_on(tiles_phys_kind_t kind);
 /* Something moving or sounding (the mode menu's background blink). */
 bool tiles_physics_is_playing(tiles_phys_kind_t kind);
 
-/* Orbits' transport, for op_mode.c's "-"/"+". */
-void tiles_physics_orbits_play(void);
-void tiles_physics_orbits_stop(void);
-bool tiles_physics_orbits_is_running(void);
+/* The transport, for op_mode.c's "-"/"+", where the mode has one (Orbits
+ * always, the others in controller mode). Stopped, a world stands still:
+ * what's struck waits for play, which carries on whole beats later. */
+bool tiles_physics_has_transport(tiles_phys_kind_t kind);
+void tiles_physics_play(tiles_phys_kind_t kind);
+void tiles_physics_stop(tiles_phys_kind_t kind);
+bool tiles_physics_is_running(tiles_phys_kind_t kind);
 
 /* Every world stands still (the song stopped) until this is off again or
  * something is struck. */

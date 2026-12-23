@@ -3,6 +3,7 @@
 #include "board_layout.h"
 #include "board_pins.h"
 #include "buttons.h"
+#include "device_mode.h"
 #include "expression.h"
 #include "hall.h"
 #include "haptics.h"
@@ -63,6 +64,7 @@ static uint64_t s_last_pulse_us;
 static float s_ms_per_beat = 500.0f;
 static int s_shown = TILES_PHYS_NONE;
 static bool s_paused;
+static tiles_phys_time_t s_time[TILES_PHYS_KIND_COUNT]; /* each world's stop; Orbits has its own */
 
 /* Notes: one voice per note number, ended when its length is up. */
 #define PHYS_VOICES 32u
@@ -269,6 +271,11 @@ static void advance_beats(tiles_midi_clock_state_t clock) {
     s_beats += s_paused ? 0.0 : step;
 }
 
+/* A world's own beats: they stand still while it's stopped. */
+static double beats_of(int kind) {
+    return kind == TILES_PHYS_ORBITS ? s_beats : tiles_phys_time(&s_time[kind], s_beats);
+}
+
 /* ---- the modes ---- */
 
 void tiles_physics_init(void) {
@@ -277,6 +284,7 @@ void tiles_physics_init(void) {
     }
     s_last_us = time_us_64();
     s_beats = 0.0;
+    memset(s_time, 0, sizeof(s_time));
     tiles_ripples_clear(&s_ripples, 0x51A7u, s_beats);
     tiles_sand_clear(&s_sand, s_beats);
     memset(&s_orbits, 0, sizeof(s_orbits));
@@ -312,7 +320,7 @@ static void let_go(int kind) {
     if (kind != TILES_PHYS_CRADLE) {
         for (uint8_t s = 0; s < 2u; s++) {
             if (s_cradle.lift_cell[s] != TILES_PHYS_NO_CELL) {
-                tiles_cradle_release(&s_cradle, s_cradle.lift_cell[s], s_beats);
+                tiles_cradle_release(&s_cradle, s_cradle.lift_cell[s], beats_of(TILES_PHYS_CRADLE));
             }
         }
     }
@@ -331,18 +339,23 @@ void tiles_physics_advance(tiles_midi_clock_state_t clock, int shown) {
     if (s_paused) {
         return;
     }
+    for (int k = 0; k < TILES_PHYS_KIND_COUNT; k++) {
+        if (!tiles_physics_has_transport((tiles_phys_kind_t)k)) {
+            tiles_phys_time_play(&s_time[k], s_beats); /* stopped in the other device mode: no key would start it */
+        }
+    }
     tiles_phys_out_t out;
     tiles_phys_out_clear(&out);
-    tiles_ripples_step(&s_ripples, s_beats, &out);
+    tiles_ripples_step(&s_ripples, beats_of(TILES_PHYS_RIPPLES), &out);
     deliver(&out, shown == TILES_PHYS_RIPPLES, now);
     tiles_phys_out_clear(&out);
-    tiles_sand_step(&s_sand, s_beats, sec_per_beat(), &out);
+    tiles_sand_step(&s_sand, beats_of(TILES_PHYS_SAND), sec_per_beat(), &out);
     deliver(&out, shown == TILES_PHYS_SAND, now);
     tiles_phys_out_clear(&out);
     tiles_orbits_step(&s_orbits, s_beats, &out);
     deliver(&out, shown == TILES_PHYS_ORBITS, now);
     tiles_phys_out_clear(&out);
-    tiles_cradle_step(&s_cradle, s_beats, &out);
+    tiles_cradle_step(&s_cradle, beats_of(TILES_PHYS_CRADLE), &out);
     deliver(&out, shown == TILES_PHYS_CRADLE, now);
 }
 
@@ -364,10 +377,10 @@ static bool erase(tiles_phys_kind_t kind, uint8_t cell) {
 static void clear_all(tiles_phys_kind_t kind) {
     switch (kind) {
     case TILES_PHYS_RIPPLES:
-        tiles_ripples_clear(&s_ripples, s_ripples.rng, s_beats);
+        tiles_ripples_clear(&s_ripples, s_ripples.rng, beats_of(kind));
         break;
     case TILES_PHYS_SAND:
-        tiles_sand_clear(&s_sand, s_beats);
+        tiles_sand_clear(&s_sand, beats_of(kind));
         break;
     case TILES_PHYS_ORBITS:
         tiles_orbits_clear(&s_orbits, s_beats);
@@ -401,16 +414,16 @@ static void on_strike(tiles_phys_kind_t kind, uint8_t cell, uint8_t i, uint32_t 
     uint8_t pad = (uint8_t)(i + 1u);
     uint8_t velocity = s_velocity[i];
     s_paused = false;
-    s_struck_at[i] = s_beats;
+    s_struck_at[i] = beats_of(kind);
     switch (kind) {
     case TILES_PHYS_RIPPLES:
-        if (!tiles_ripples_strike(&s_ripples, cell, (float)velocity / 127.0f, s_beats, &out)) {
+        if (!tiles_ripples_strike(&s_ripples, cell, (float)velocity / 127.0f, beats_of(kind), &out)) {
             s_consumed[i] = true; /* a stone lifted out */
             s_red_ms[cell] = now | 1u;
         }
         break;
     case TILES_PHYS_SAND:
-        tiles_sand_strike(&s_sand, cell, s_beats);
+        tiles_sand_strike(&s_sand, cell, beats_of(kind));
         feel(pad, 40u, now);
         break;
     case TILES_PHYS_ORBITS:
@@ -427,10 +440,15 @@ static void on_strike(tiles_phys_kind_t kind, uint8_t cell, uint8_t i, uint32_t 
         }
         break;
     case TILES_PHYS_CRADLE:
-        tiles_cradle_strike(&s_cradle, cell, velocity, s_beats, &out);
+        tiles_cradle_strike(&s_cradle, cell, velocity, beats_of(kind), &out);
         break;
     default:
         break;
+    }
+    if (!tiles_physics_is_running(kind)) {
+        /* Standing still, its flash would never fade. */
+        s_sand.flash_amp[cell] = kind == TILES_PHYS_SAND ? 0.0f : s_sand.flash_amp[cell];
+        s_cradle.flash_amp[cell] = kind == TILES_PHYS_CRADLE ? 0.0f : s_cradle.flash_amp[cell];
     }
     deliver(&out, true, now);
 }
@@ -469,7 +487,7 @@ static void on_release(tiles_phys_kind_t kind, uint8_t cell, uint8_t i) {
         }
         break;
     case TILES_PHYS_CRADLE:
-        tiles_cradle_release(&s_cradle, cell, s_beats);
+        tiles_cradle_release(&s_cradle, cell, beats_of(kind));
         break;
     default:
         break;
@@ -548,16 +566,16 @@ void tiles_physics_render(tiles_phys_kind_t kind, uint32_t now, float beat_flash
     tiles_phys_frame_t frame;
     switch (kind) {
     case TILES_PHYS_RIPPLES:
-        tiles_ripples_render(&s_ripples, s_beats, frame);
+        tiles_ripples_render(&s_ripples, beats_of(kind), frame);
         break;
     case TILES_PHYS_SAND:
-        tiles_sand_render(&s_sand, s_beats, frame);
+        tiles_sand_render(&s_sand, beats_of(kind), frame);
         break;
     case TILES_PHYS_ORBITS:
         tiles_orbits_render(&s_orbits, s_beats, frame);
         break;
     default:
-        tiles_cradle_render(&s_cradle, s_beats, frame);
+        tiles_cradle_render(&s_cradle, beats_of(kind), frame);
         break;
     }
     if (tiles_button_is_pressed(TILES_CIRCLE_BUTTON_ID)) {
@@ -601,10 +619,10 @@ void tiles_physics_render(tiles_phys_kind_t kind, uint32_t now, float beat_flash
     tiles_lighting_set_standby_frame(pads, PHYS_PAD_WRITES_PER_SCAN);
 
     float minus = 0.0f, plus = 0.0f;
-    if (kind == TILES_PHYS_ORBITS) {
-        /* Transport: "+" lit while they move, "-" while stopped. */
-        plus = tiles_orbits_is_running(&s_orbits) ? 1.0f : 0.0f;
-        minus = tiles_orbits_is_running(&s_orbits) ? 0.0f : 0.35f;
+    if (tiles_physics_has_transport(kind)) {
+        /* "+" lit while it moves, "-" while stopped. */
+        plus = tiles_physics_is_running(kind) ? 1.0f : 0.0f;
+        minus = tiles_physics_is_running(kind) ? 0.0f : 0.35f;
     } else {
         tiles_octave_control_led_levels(now, &minus, &plus);
     }
@@ -642,7 +660,7 @@ void tiles_physics_toggle_square(tiles_phys_kind_t kind) {
         tiles_orbits_set_pull(&s_orbits, !s_orbits.pull, s_beats);
         break;
     case TILES_PHYS_CRADLE:
-        tiles_cradle_set_wave(&s_cradle, !s_cradle.wave, s_beats);
+        tiles_cradle_set_wave(&s_cradle, !s_cradle.wave, beats_of(kind));
         break;
     default:
         break;
@@ -665,6 +683,9 @@ bool tiles_physics_square_on(tiles_phys_kind_t kind) {
 }
 
 bool tiles_physics_is_playing(tiles_phys_kind_t kind) {
+    if (!tiles_physics_is_running(kind)) {
+        return false;
+    }
     switch (kind) {
     case TILES_PHYS_RIPPLES:
         return tiles_ripples_active(&s_ripples);
@@ -679,19 +700,31 @@ bool tiles_physics_is_playing(tiles_phys_kind_t kind) {
     }
 }
 
-void tiles_physics_orbits_play(void) {
-    s_paused = false;
-    tiles_orbits_play(&s_orbits, s_beats);
+bool tiles_physics_has_transport(tiles_phys_kind_t kind) {
+    return kind == TILES_PHYS_ORBITS || !tiles_device_mode_is_standalone();
 }
 
-void tiles_physics_orbits_stop(void) {
-    tiles_orbits_stop(&s_orbits, s_beats);
+void tiles_physics_play(tiles_phys_kind_t kind) {
+    s_paused = false;
+    if (kind == TILES_PHYS_ORBITS) {
+        tiles_orbits_play(&s_orbits, s_beats);
+    } else {
+        tiles_phys_time_play(&s_time[kind], s_beats);
+    }
+}
+
+void tiles_physics_stop(tiles_phys_kind_t kind) {
+    if (kind == TILES_PHYS_ORBITS) {
+        tiles_orbits_stop(&s_orbits, s_beats);
+    } else {
+        tiles_phys_time_stop(&s_time[kind], s_beats);
+    }
+}
+
+bool tiles_physics_is_running(tiles_phys_kind_t kind) {
+    return kind == TILES_PHYS_ORBITS ? tiles_orbits_is_running(&s_orbits) : !s_time[kind].stopped;
 }
 
 void tiles_physics_set_paused(bool paused) {
     s_paused = paused;
-}
-
-bool tiles_physics_orbits_is_running(void) {
-    return tiles_orbits_is_running(&s_orbits);
 }

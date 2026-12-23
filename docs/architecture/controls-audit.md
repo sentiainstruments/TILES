@@ -93,12 +93,13 @@ take records. It used to be the layout's, which the pads already say.
 
 From pad 1 on, row by row, with no gaps: Melodic, Duet, Bass guitar, Prism,
 Bouncing notes, Cradle, Sand, Ripples, Orbits, then controller mode's own
-(Sequencer, Drums, Volca, Ableton, Show desk). A mode is on the same pad in
-both device modes. A custom order set from the companion app is kept.
+(Sequencer, Drums, Volca, Ableton). A mode is on the same pad in both device
+modes. A custom order set from the companion app is kept. Show desk ships
+off the menu (owner, 2026-12-22); `menu modes 14 show` puts it there.
 
 ## Controller mode
 
-Same rules, same Settings, no gesture moved. Fixed:
+Same rules, same Settings. Fixed:
 
 | Where | Before | Now |
 |---|---|---|
@@ -108,17 +109,23 @@ Same rules, same Settings, no gesture moved. Fixed:
 | Triangle | pulsed for music playing elsewhere in Melodic, Duet and Bass only | in every mode (drums: its other page) |
 | Bass guitar, Ableton | "-"/"+" dark | "+" lit while the frets or the track window are past the first |
 
-Waiting for the owner, since each gives a control a new job:
+New jobs (owner, 2026-12-22), each the same in every mode:
 
-- **Circle's tap tempo** works in the sequencer, drums, Bouncing notes and
-  the physics modes, not in Melodic, Duet, Bass, Prism or Ableton.
-- **The First Edition's encoder turn** does nothing in controller mode.
-  Tempo is the likely job.
-- **Orbits' "-"/"+"** are stop and play; the other three physics modes'
-  are the octave.
+- **Circle, four taps:** the tempo, in every mode but Show desk. With
+  nothing playing it only sets the tempo; the clock stays stopped.
+- **The encoder's turn** (First Edition): the tempo, 1 BPM a detent. A clock
+  coming in rules. With shift held it does nothing.
+- **"-" / "+" in all four physics modes:** stop and play, as Orbits and
+  Bouncing notes. Stopped, everything stands still and what's struck waits;
+  "+" carries on whole beats later. The octave is the one set in Melodic.
+
+A tempo just tapped or turned shows on the shift light, green on its beat,
+for 3 seconds.
 
 ## Known gaps
 
+- In standalone, "-"/"+" are the octave in Cradle, Sand and Ripples, and
+  stop and play in Orbits.
 - Bouncing notes shows six of its twelve lanes in standalone: the keys
   that scrolled to the others are undo and record there.
 - Home's rows 5-8, a drum's decay and the space control wait for the side

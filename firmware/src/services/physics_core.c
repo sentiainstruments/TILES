@@ -11,6 +11,26 @@
 
 /* ---- shared helpers ---- */
 
+double tiles_phys_time(const tiles_phys_time_t *w, double now) {
+    double t = now - w->offset;
+    return w->stopped || t < w->held ? w->held : t;
+}
+
+void tiles_phys_time_stop(tiles_phys_time_t *w, double now) {
+    if (!w->stopped) {
+        w->held = tiles_phys_time(w, now);
+        w->stopped = true;
+    }
+}
+
+void tiles_phys_time_play(tiles_phys_time_t *w, double now) {
+    if (w->stopped) {
+        double behind = ceil(now - w->offset - w->held - 1e-6);
+        w->offset += behind > 0.0 ? behind : 0.0;
+        w->stopped = false;
+    }
+}
+
 void tiles_phys_out_clear(tiles_phys_out_t *out) {
     out->note_count = 0u;
     out->tap_count = 0u;

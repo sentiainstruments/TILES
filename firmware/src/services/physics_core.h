@@ -18,6 +18,17 @@
 #define TILES_PHYS_MAX_TAPS 12u
 #define TILES_PHYS_CELL_NOTE (-1) /* note_degree: play the cell's own note */
 
+/* A world's own beats, so it can stop alone: they stand still, then carry on
+ * a whole number of beats later, still on the grid (Orbits keeps its own). */
+typedef struct {
+    double offset; /* the shared beats less this world's */
+    double held;   /* its beats at the last stop: it never goes back behind them */
+    bool stopped;
+} tiles_phys_time_t;
+double tiles_phys_time(const tiles_phys_time_t *w, double now);
+void tiles_phys_time_stop(tiles_phys_time_t *w, double now);
+void tiles_phys_time_play(tiles_phys_time_t *w, double now);
+
 typedef struct {
     uint8_t note_cell[TILES_PHYS_MAX_NOTES];
     int8_t note_degree[TILES_PHYS_MAX_NOTES]; /* >= 0: that scale degree */

@@ -31,7 +31,7 @@ typedef enum {
     TILES_MENU_ITEM_SAND,
     TILES_MENU_ITEM_RIPPLES,
     TILES_MENU_ITEM_ORBITS,
-    TILES_MENU_ITEM_SHOW, /* Show desk (show_link.c): always on, controller mode */
+    TILES_MENU_ITEM_SHOW, /* Show desk (show_link.c): controller mode, not on the default menu */
     TILES_MENU_ITEM_COUNT
 } tiles_menu_item_t;
 
@@ -49,7 +49,7 @@ const uint8_t *tiles_menu_order_sounds(void);
 const uint8_t *tiles_menu_order_drums(void);
 
 /* The orders TILES ships with: the modes from pad 1 on, standalone's nine
- * first; slot n at position n; drum n on drum pad n. */
+ * first (all but Show desk); slot n at position n; drum n on drum pad n. */
 void tiles_menu_order_default_modes(uint8_t out[TILES_MENU_ORDER_PADS]);
 void tiles_menu_order_default_sounds(uint8_t out[TILES_MENU_ORDER_SOUNDS]);
 void tiles_menu_order_default_drums(uint8_t out[TILES_MENU_ORDER_DRUMS]);

@@ -217,10 +217,10 @@ bool tiles_midi_clock_external_active(uint32_t now_ms) {
     return (now_ms - s_last_external_pulse_ms) < EXTERNAL_CLOCK_TIMEOUT_MS;
 }
 
-void tiles_midi_clock_register_tap(uint32_t now_ms) {
+bool tiles_midi_clock_register_tap(uint32_t now_ms) {
     if (tiles_midi_clock_external_active(now_ms)) {
         /* External clock wins. op_mode already gates on this; defensive. */
-        return;
+        return false;
     }
 
     if (s_tap_count > 0u && (now_ms - s_last_tap_ms) > TAP_TEMPO_SESSION_TIMEOUT_MS) {
@@ -263,7 +263,7 @@ void tiles_midi_clock_register_tap(uint32_t now_ms) {
 
     if (s_tap_count < TAP_TEMPO_MIN_TAPS) {
         /* Fewer than 4 taps: no tempo yet. */
-        return;
+        return false;
     }
 
     float sum_ms = 0.0f;
@@ -293,6 +293,7 @@ void tiles_midi_clock_register_tap(uint32_t now_ms) {
         s_start_edge = true;
         s_song_origin = s_pulse_count;
     }
+    return true;
 }
 
 bool tiles_midi_clock_tap_tempo_established(void) {
@@ -304,7 +305,10 @@ bool tiles_midi_clock_set_bpm(float bpm) {
         return false;
     }
     s_tap_interval_ms = 60000.0f / bpm;
-    s_tap_tempo_established = true;
+    if (!s_tap_tempo_established) {
+        s_next_virtual_pulse_due_us = now_us() + pulse_us_from_beat_ms(s_tap_interval_ms); /* from here, not from boot */
+        s_tap_tempo_established = true;
+    }
     s_external_ms_per_beat = s_tap_interval_ms; /* what get_ms_per_beat() says while stopped */
     return true;
 }

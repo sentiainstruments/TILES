@@ -27,6 +27,9 @@ bool tiles_op_mode_owns_pad_grid(void);
  * "-"/"+" from octave_control.c while notes keep playing. */
 bool tiles_op_mode_owns_octave_buttons(void);
 
+/* A tempo was just tapped or turned: the shift light shows its beat. */
+bool tiles_op_mode_tempo_showing(uint32_t now_ms);
+
 /* Per pad: chord mode's 8 strip pads (op_mode.c plays them directly), or
  * the owns_pad_grid() answer for every other mode and whenever a menu is
  * open. services/expression.c checks this before starting a note. */

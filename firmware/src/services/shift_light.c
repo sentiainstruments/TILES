@@ -8,6 +8,7 @@
 #include "device_mode.h"
 #include "lighting.h"
 #include "midi_clock.h"
+#include "op_mode.h"
 #include "standby.h"
 
 #include <math.h>
@@ -55,7 +56,8 @@ void tiles_shift_light_update(uint32_t now_ms) {
     } else if (recording) {
         c = waiting ? k_orange : k_red;
         level = beat ? 1.0f : BETWEEN;
-    } else if (tiles_midi_clock_is_running() || (standalone && tiles_deck_mode_playing())) {
+    } else if (tiles_midi_clock_is_running() || (standalone && tiles_deck_mode_playing()) ||
+               tiles_op_mode_tempo_showing(now_ms)) {
         c = k_green;
         level = beat ? 1.0f : BETWEEN;
     } else if (tiles_standby_is_active() || tiles_standby_is_deep_sleep()) {

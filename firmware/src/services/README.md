@@ -72,7 +72,8 @@ its menu colour (`MENU_SLOTS` in `op_mode.c`). The first nine are in both
 device modes, on the same pads in both; the rest are controller mode's.
 That's the order TILES ships with: the companion app can put any mode on any
 pad, or take it off the menu (`menu_order`, `MENU MODES`); melodic always
-stays, the way back. The table is the default.
+stays, the way back. The table is the default; Show desk (violet, below) is
+not on it.
 
 | Pad | Mode |
 |---|---|
@@ -89,7 +90,6 @@ stays, the way back. The table is the default.
 | 11 | Drums (orange steps, amber drum pads: 16/32 steps on channel 10, Drum Rack order) |
 | 12 | Volca (cyan: a drum per channel) |
 | 13 | Ableton (teal: Session View clip grid) |
-| 14 | Show desk (violet: Show Control's desk, below) |
 
 Every mode but melodic can be taken off the menu (settings `modes.*`);
 removing the one in use returns to melodic. The current mode pulses white.
@@ -107,8 +107,9 @@ melodic, and its setting `modes.song` stays, inert.
 | square, held 0.4 s | Settings |
 | diamond | Live transport: click = play (nothing while Live plays), hold 2 s = record. Standalone mode: the sound menu instead (below). Sequencer: pattern bank |
 | circle + diamond | Live transport: stop; ends a Live recording started from Ableton mode. Sequencer: capture. Standalone mode: the effects menu |
-| "-" / "+" | octave. Sequencer, drums, Bouncing notes: stop/start what's shown ("-" twice rewinds; "+" starts the clock when none comes in, at 120 BPM without a tapped tempo); circle first = length (drums: previous/next 8 drums; Bouncing notes: a lane). Orbits: stop/start. Bass guitar: frets. Ableton: pan the 5-track window |
-| circle | tap tempo when no external clock (sequencer, drums, Bouncing notes, the physics modes) |
+| "-" / "+" | octave. Sequencer, drums, Bouncing notes: stop/start what's shown ("-" twice rewinds; "+" starts the clock when none comes in, at 120 BPM without a tapped tempo); circle first = length (drums: previous/next 8 drums; Bouncing notes: a lane). The physics modes: stop/start (standalone: only Orbits). Bass guitar: frets. Ableton: pan the 5-track window |
+| circle | tap tempo when no external clock, in every controller mode but Show desk: four taps. With nothing playing it only sets the tempo |
+| the encoder's turn (First Edition) | controller mode: the tempo, 1 BPM a detent, when no external clock; with shift, nothing. Standalone: `standalone-recorder.md` |
 
 | Key lights | Say |
 |---|---|
@@ -346,7 +347,8 @@ underneath. The decays are first guesses.
 
 ## Show desk
 
-Show desk is a mode (pad 14, controller mode; owner, 2026-12-10).
+Show desk is a mode (controller mode; owner, 2026-12-10), off the menu
+TILES ships with: `python3 tools/tiles_control.py menu modes 14 show`.
 Picked, and while Show Control's desk messages come (within 2 s), TILES'
 pads are its control surface: they talk to the app instead of playing, and
 each shows the colour the app sends. Without the app they breathe a dim

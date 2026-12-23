@@ -815,7 +815,7 @@ static void mix_press(uint8_t r, uint8_t c, bool shift) {
 /* Clock: the first pad taps the tempo, the second is the metronome. */
 static void clock_press(uint8_t r, uint8_t c, uint32_t now) {
     if (r == 0u && c == 0u) {
-        tiles_midi_clock_register_tap(now);
+        (void)tiles_midi_clock_register_tap(now);
         s_turn = TURN_TAP;
         s_turn_ms = now;
     } else if (r == 0u && c == 1u) {

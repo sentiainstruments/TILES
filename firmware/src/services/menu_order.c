@@ -10,12 +10,13 @@ static const char *const k_names[TILES_MENU_ITEM_COUNT] = {
 };
 
 /* From pad 1 on, row by row: the ones both device modes have first, so each
- * is on the same pad in both; then controller mode's own. */
+ * is on the same pad in both; then controller mode's own. Show desk ships
+ * off the menu: MENU MODES 14 show puts it there. */
 static const uint8_t k_default_modes[TILES_MENU_ORDER_PADS] = {
     TILES_MENU_ITEM_MELODIC, TILES_MENU_ITEM_DUET,    TILES_MENU_ITEM_BASS,   TILES_MENU_ITEM_PRISM,
     TILES_MENU_ITEM_BOUNCE,  TILES_MENU_ITEM_CRADLE,  TILES_MENU_ITEM_SAND,   TILES_MENU_ITEM_RIPPLES,
     TILES_MENU_ITEM_ORBITS,  TILES_MENU_ITEM_SEQUENCER, TILES_MENU_ITEM_DRUMS, TILES_MENU_ITEM_VOLCA,
-    TILES_MENU_ITEM_ABLETON, TILES_MENU_ITEM_SHOW,    E,                      E,
+    TILES_MENU_ITEM_ABLETON, E,                       E,                      E,
     E,                       E,                       E,                      E,
     E,                       E,                       E,                      E,
 };

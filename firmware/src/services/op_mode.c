@@ -3049,11 +3049,39 @@ static void handle_diamond_transport(uint32_t now_ms) {
     s_diamond_was_held = held;
 }
 
-/* Tap tempo on circle: sequencer or drums with no edit open, no external
- * clock, no other combo key. Committed on release
+/* Tap tempo on circle, in every controller mode but Show desk: no step edit
+ * open, no external clock, no other key or pad with it. Committed on release
  * with the press time, since circle also starts other combos. */
 static uint32_t s_circle_press_ms;
 static bool s_circle_press_pending_tap;
+/* A tempo just tapped or turned: the shift light shows it this long, the
+ * clock running or not. */
+#define OP_TEMPO_SHOW_MS 3000u
+static uint32_t s_tempo_set_ms;
+static bool s_tempo_showing;
+
+static void show_tempo(uint32_t now_ms) {
+    s_tempo_set_ms = now_ms;
+    s_tempo_showing = true;
+}
+
+bool tiles_op_mode_tempo_showing(uint32_t now_ms) {
+    s_tempo_showing = s_tempo_showing && now_ms - s_tempo_set_ms < OP_TEMPO_SHOW_MS;
+    return s_tempo_showing;
+}
+
+/* Controller mode's encoder turn, on every page but Show desk: the tempo, a
+ * BPM a detent. A clock coming in rules; with shift held it does nothing. */
+static void controller_turn(uint32_t now_ms) {
+    int16_t e = tiles_controls_take_turns(TILES_CONTROL_ENC);
+    if (e == 0 || tiles_controls_shift() || s_active_mode == OP_MODE_SHOW_DESK) {
+        return;
+    }
+    float bpm = roundf(60000.0f / tiles_midi_clock_get_ms_per_beat()) + (float)e;
+    if (tiles_midi_clock_set_bpm(fminf(fmaxf(bpm, 20.0f), 300.0f))) {
+        show_tempo(now_ms);
+    }
+}
 
 static bool any_pad_touched(void) {
     for (uint8_t pad = 1u; pad <= TILES_NUM_PADS; pad++) {
@@ -3070,10 +3098,8 @@ static void handle_circle_tap(uint32_t now_ms) {
     if (held && !s_circle_was_held) {
         s_circle_press_ms = now_ms;
         /* Standalone: circle is the encoder's push (shift); tap tempo is Clock's pad. */
-        bool mode_ok = !tiles_device_mode_is_standalone() &&
-                       ((s_active_mode == OP_MODE_SEQUENCER && s_seq_edit_mode == OP_SEQ_EDIT_NONE) ||
-                        s_active_mode == OP_MODE_DRUM || s_active_mode == OP_MODE_BOUNCE ||
-                        phys_kind_of(s_active_mode) != TILES_PHYS_NONE);
+        bool mode_ok = !tiles_device_mode_is_standalone() && s_active_mode != OP_MODE_SHOW_DESK &&
+                       (s_active_mode != OP_MODE_SEQUENCER || s_seq_edit_mode == OP_SEQ_EDIT_NONE);
         bool combo_conflict = tiles_button_is_pressed(TILES_DIAMOND_BUTTON_ID) ||
                                tiles_button_is_pressed(TILES_TRIANGLE_BUTTON_ID) ||
                                tiles_button_is_pressed(TILES_SQUARE_BUTTON_ID);
@@ -3082,7 +3108,8 @@ static void handle_circle_tap(uint32_t now_ms) {
 
     if (held && s_circle_press_pending_tap &&
         (tiles_button_is_pressed(TILES_MINUS_BUTTON_ID) || tiles_button_is_pressed(TILES_PLUS_BUTTON_ID) ||
-         tiles_button_is_pressed(TILES_DIAMOND_BUTTON_ID) || any_pad_touched())) {
+         tiles_button_is_pressed(TILES_DIAMOND_BUTTON_ID) || tiles_button_is_pressed(TILES_TRIANGLE_BUTTON_ID) ||
+         tiles_button_is_pressed(TILES_SQUARE_BUTTON_ID) || any_pad_touched())) {
         /* Another button or a pad joined the hold: it's a combo, not a tap. */
         s_circle_press_pending_tap = false;
     }
@@ -3090,7 +3117,9 @@ static void handle_circle_tap(uint32_t now_ms) {
     if (!held && s_circle_was_held) {
         /* A plain circle release registers the tap. */
         if (s_circle_press_pending_tap) {
-            tiles_midi_clock_register_tap(s_circle_press_ms);
+            if (tiles_midi_clock_register_tap(s_circle_press_ms)) {
+                show_tempo(now_ms);
+            }
         }
     }
 
@@ -3167,7 +3196,8 @@ static void handle_transport_and_length(uint32_t now_ms) {
     bool scene_launch_active = (s_active_mode == OP_MODE_SCENE_LAUNCH);
     bool drum_active = (s_active_mode == OP_MODE_DRUM);
     bool bounce_active = (s_active_mode == OP_MODE_BOUNCE);
-    bool orbits_active = (s_active_mode == OP_MODE_ORBITS);
+    int phys = phys_kind_of(s_active_mode);
+    bool world_active = phys != TILES_PHYS_NONE && tiles_physics_has_transport((tiles_phys_kind_t)phys);
 
     /* Bouncing notes: circle held first, then "-"/"+" = scroll one lane. */
     if (bounce_active && minus_held && !s_minus_was_held && circle_held) {
@@ -3221,9 +3251,10 @@ static void handle_transport_and_length(uint32_t now_ms) {
                 s_seq_note_sounding[lane] = false;
                 s_seq_pending_start[lane] = false;
             }
-        } else if (orbits_active) {
-            /* Orbits: "-" stops the planets where they are. */
-            tiles_physics_orbits_stop();
+        } else if (world_active) {
+            /* The physics modes: "-" stops everything where it is. */
+            tiles_physics_stop((tiles_phys_kind_t)phys);
+            stop_clock_if_idle();
         } else if (bounce_active && !s_minus_used_as_combo) {
             /* Bouncing notes: "-" stops in place; "-" again drops every ball back
              * to its top. */
@@ -3285,9 +3316,12 @@ static void handle_transport_and_length(uint32_t now_ms) {
                 s_seq_pending_start[lane] = true;
                 s_seq_pending_restart[lane] = false;
             }
-        } else if (orbits_active) {
-            /* Orbits: "+" carries on, a whole number of beats after the stop. */
-            tiles_physics_orbits_play();
+        } else if (world_active) {
+            /* "+" carries on, a whole number of beats after the stop. */
+            tiles_physics_play((tiles_phys_kind_t)phys);
+            if (clock_has_tempo(now_ms)) {
+                tiles_midi_clock_set_running(true); /* "-" stopped it */
+            }
         } else if (bounce_active && !s_plus_used_as_combo && first) {
             /* Every ball lands now, the clock started with it. */
             tiles_bounce_mode_start(true);
@@ -3679,6 +3713,9 @@ void tiles_op_mode_scan(void) {
 
     if (!tiles_device_mode_is_standalone() || s_menu_visible || other_feature_owns_input()) {
         nav_idle();
+        if (!tiles_device_mode_is_standalone() && !s_menu_visible && !other_feature_owns_input()) {
+            controller_turn(now_ms);
+        }
         (void)tiles_controls_take_turns(TILES_CONTROL_ENC); /* turned here, it does nothing later */
     }
     if (other_feature_owns_input()) {
@@ -3777,6 +3814,16 @@ void tiles_op_mode_scan(void) {
         !tiles_drum_seq_is_running()) {
         tiles_drum_seq_start(false);
         tiles_midi_clock_set_running(true);
+    }
+
+    /* Anywhere else, with nothing playing, the taps only set the tempo: a
+     * clock left running holds back the saves. */
+    if (!tiles_device_mode_is_standalone() && clock.start_edge && clock.source_is_tap_tempo && !any_lane_running() &&
+        !playing_elsewhere() &&
+        (phys_kind_of(s_active_mode) == TILES_PHYS_NONE ||
+         !tiles_physics_is_running((tiles_phys_kind_t)phys_kind_of(s_active_mode)))) {
+        tiles_midi_clock_set_running(false);
+        clock.running = false;
     }
 
     /* Playback steps here too (and in the ticks between); only the start
@@ -3907,7 +3954,7 @@ bool tiles_op_mode_owns_pad(uint8_t logical_pad) {
 }
 
 /* Wider than owns_pad_grid(): also bass guitar (its notes play, "-"/"+"
- * are frets). Narrower for Ripples, Sand and the cradle ("-"/"+" octave). */
+ * are frets). Narrower for a physics mode without a transport (octave). */
 bool tiles_op_mode_owns_octave_buttons(void) {
     if (tiles_show_link_desk_active()) {
         return true;
@@ -3917,7 +3964,7 @@ bool tiles_op_mode_owns_octave_buttons(void) {
     }
     if (!s_menu_visible && !tiles_sound_menu_is_open() &&
         phys_kind_of(s_active_mode) != TILES_PHYS_NONE) {
-        return s_active_mode == OP_MODE_ORBITS;
+        return tiles_physics_has_transport((tiles_phys_kind_t)phys_kind_of(s_active_mode));
     }
     return tiles_op_mode_owns_pad_grid() || s_active_mode == OP_MODE_GUITAR;
 }
