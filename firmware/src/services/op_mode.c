@@ -992,10 +992,11 @@ static void render_sequencer(float beat_flash_level, bool transport_running) {
             }
         }
     }
-    /* Button row in the step view. Diamond isn't drawn here; its LED is
-     * handle_diamond_transport()'s override. */
     for (uint8_t col = TILES_GRID_MIN_COL; col <= TILES_GRID_MAX_COL; col++) {
         float level = 0.0f;
+        if (col == TILES_TRIANGLE_BUTTON_COL) {
+            continue; /* render_triangle()'s */
+        }
         if (col == TILES_CIRCLE_BUTTON_COL) {
             /* circle flashes on the beat */
             level = beat_flash_level;
@@ -1365,7 +1366,6 @@ static void mode_underglow(void) {
     }
 }
 
-/* The slot pulsing as current: the pending pick, else the active mode. */
 /* The drum instrument the Deck's drum pads play (menu_slot_t.drums), or 0
  * when they aren't shown. */
 static uint8_t drums_shown(void) {
@@ -1375,6 +1375,7 @@ static uint8_t drums_shown(void) {
     return tiles_usb_audio_drum_instrument() == TILES_DRUMS_MACHINE ? 2u : 1u;
 }
 
+/* The slot pulsing as current: the pending pick, else the active mode. */
 static bool slot_is_current(const menu_slot_t *slot) {
     tiles_op_mode_t mode = s_menu_pending ? s_menu_pending_mode : s_active_mode;
     bool volca = s_menu_pending ? s_menu_pending_volca : s_volca_mode;
@@ -1384,8 +1385,6 @@ static bool slot_is_current(const menu_slot_t *slot) {
     return slot == slot_for(mode, volca);
 }
 
-/* Current mode pulses white; other modes on the menu show their color at the
- * dim "available" level; everything else is off. */
 static bool any_lane_running(void);
 
 /* A mode whose playback is running with the clock (in the background,
@@ -2464,9 +2463,6 @@ static void set_active_mode(tiles_op_mode_t mode) {
  * Records what you play into the viewed lane at the running tempo; the
  * scale is chromatic meanwhile. Touches play here (the sequencer still
  * owns the grid); a new touch ends the previous note. */
-/* Capture enabled (it was disabled once over a freeze that turned out to
- * be unrelated printf flooding). */
-#define OP_SEQ_CAPTURE_MODE_ENABLED 1
 static tiles_scale_mode_t s_seq_capture_prev_scale;
 static bool s_seq_capture_prev_pad_touched[TILES_NUM_PADS];
 /* Chord pads are captured on their strike edge (s_chord_pad_sounding[]
@@ -2515,8 +2511,13 @@ static void seq_capture_end_all_sounding_notes(void) {
     s_seq_capture_live_count = 0u;
 }
 
+/* A tempo from outside or TILES's own; without one no step ever comes. */
+static bool clock_has_tempo(uint32_t now_ms) {
+    return tiles_midi_clock_tap_tempo_established() || tiles_midi_clock_external_active(now_ms);
+}
+
 /* Only called in sequencer mode (handle_diamond_transport() checks). */
-static void seq_capture_mode_enter(void) {
+static void seq_capture_mode_enter(uint32_t now_ms) {
     /* Close the pattern bank first; the dispatch checks it before capture,
      * so it would otherwise stay on screen over a running capture. */
     if (s_pattern_bank_visible) {
@@ -2536,6 +2537,9 @@ static void seq_capture_mode_enter(void) {
     /* Mark the lane running, so the recorded pattern keeps looping after
      * capture ends (capture's own clock only checks the shared clock). */
     s_seq_lane_running[s_seq_edit_lane] = true;
+    if (!clock_has_tempo(now_ms)) {
+        (void)tiles_midi_clock_restart(); /* nothing moves yet: its own tempo, as "+" */
+    }
     tiles_midi_clock_set_running(true);
     /* Quantized start at the next beat, as in seq_start(). */
     s_seq_pending_start[s_seq_edit_lane] = true;
@@ -2691,7 +2695,7 @@ static void seq_capture_advance_clock(tiles_midi_clock_state_t clock) {
 
 /* Capture view: melodic colouring (chromatic), recorded steps dim red,
  * playhead pulsing magenta. */
-static void render_seq_capture(uint32_t now_ms) {
+static void render_seq_capture(uint32_t now_ms, float beat_flash_level) {
     float pulse = menu_selected_pulse_level(now_ms);
     op_seq_pattern_t *pat = active_pattern();
     for (uint8_t pad = 1u; pad <= TILES_NUM_PADS; pad++) {
@@ -2725,7 +2729,10 @@ static void render_seq_capture(uint32_t now_ms) {
         }
     }
     for (uint8_t col = TILES_GRID_MIN_COL; col <= TILES_GRID_MAX_COL; col++) {
-        tiles_buttons_set_standby_led(board_button_for_col(col), 0.0f);
+        float level = col == TILES_DIAMOND_BUTTON_COL  ? pulse
+                      : col == TILES_CIRCLE_BUTTON_COL ? beat_flash_level
+                                                       : 0.0f;
+        tiles_buttons_set_standby_led(board_button_for_col(col), level);
     }
     mode_underglow();
 }
@@ -2950,16 +2957,12 @@ static void handle_diamond_transport(uint32_t now_ms) {
     if (!held && s_diamond_was_held) {
         if (!s_diamond_press_had_conflict) {
             if (sequencer_active) {
-                /* Sequencer: circle + diamond = capture (the same gesture as capture
-                 * everywhere else), diamond alone = pattern bank. */
+                /* Sequencer: circle + diamond = capture, diamond alone = pattern bank. */
                 if (s_diamond_press_was_shift) {
                     if (s_seq_capture_mode_active) {
                         seq_capture_mode_exit();
-                    } else if (OP_SEQ_CAPTURE_MODE_ENABLED &&
-                               (tiles_midi_clock_tap_tempo_established() || tiles_midi_clock_external_active(now_ms))) {
-                        /* Capture needs a tempo (tap tempo or external clock); without one it
-                         * would record nothing. Until then the click does nothing, like "+". */
-                        seq_capture_mode_enter();
+                    } else {
+                        seq_capture_mode_enter(now_ms);
                     }
                 } else if (s_pattern_bank_visible) {
                     pattern_bank_exit();
@@ -3007,7 +3010,7 @@ static void handle_diamond_transport(uint32_t now_ms) {
                 /* Ableton mode: circle + diamond = stop all clips. */
                 scene_send_stop_all();
             } else if (s_diamond_press_was_shift) {
-                /* Elsewhere circle + diamond does nothing (it was Song capture). */
+                /* Elsewhere circle + diamond does nothing. */
             } else if (s_diamond_record_armed) {
                 tiles_midi_send_daw_cc(TILES_MIDI_MPE_MASTER_CHANNEL, OP_TRANSPORT_RECORD_CC, 127u);
                 tiles_midi_send_daw_cc(TILES_MIDI_MPE_MASTER_CHANNEL, OP_TRANSPORT_RECORD_CC, 0u);
@@ -3036,12 +3039,7 @@ static void handle_diamond_transport(uint32_t now_ms) {
         s_diamond_press_was_shift = false;
     }
 
-    if (sequencer_active) {
-        /* Sequencer: diamond pulses while capturing, dark otherwise (transport
-         * state shows on "-"/"+" here). */
-        float led_level = s_seq_capture_mode_active ? menu_selected_pulse_level(now_ms) : 0.0f;
-        tiles_buttons_set_override_led(TILES_DIAMOND_BUTTON_ID, led_level);
-    } else {
+    if (!sequencer_active) { /* the sequencer's views draw every key */
         /* Transport LED: armed beats recording beats playing. Playing follows the
          * actual clock; s_transport_playing only decides the next click. */
         tiles_buttons_set_override_led(TILES_DIAMOND_BUTTON_ID,
@@ -3120,6 +3118,32 @@ static bool others_playing(int lane, bool drums, bool bounce) {
         }
     }
     return (!drums && tiles_drum_seq_is_running()) || (!bounce && tiles_bounce_mode_is_running());
+}
+
+/* Something plays that the mode shown doesn't show. */
+static bool playing_elsewhere(void) {
+    int kind = phys_kind_of(s_active_mode);
+    for (int k = 0; k < TILES_PHYS_KIND_COUNT; k++) {
+        if (k != kind && tiles_physics_is_playing((tiles_phys_kind_t)k)) {
+            return true;
+        }
+    }
+    for (uint8_t l = 0u; l < OP_SEQ_NUM_LANES; l++) {
+        if (s_seq_lane_running[l] && s_active_mode != OP_MODE_SEQUENCER) {
+            return true;
+        }
+    }
+    return tiles_drum_seq_is_running() || (tiles_bounce_mode_is_running() && s_active_mode != OP_MODE_BOUNCE) ||
+           tiles_deck_mode_playing();
+}
+
+/* Triangle's light, in every mode but drums (its other page): a slow pulse
+ * while something plays elsewhere. Only one of the two writes takes: the
+ * mode draws through standby, or it doesn't. */
+static void render_triangle(uint32_t now_ms) {
+    float level = playing_elsewhere() ? background_pattern_pulse_level(now_ms / 33u * 33u) : 0.0f; /* ~30 writes a second */
+    tiles_buttons_set_standby_led(TILES_TRIANGLE_BUTTON_ID, level);
+    tiles_buttons_set_override_led(TILES_TRIANGLE_BUTTON_ID, level);
 }
 
 /* After a stop: the internal clock stops once nothing plays on it. */
@@ -3233,10 +3257,12 @@ static void handle_transport_and_length(uint32_t now_ms) {
         s_minus_used_as_combo = false;
     }
     if (!plus_held && s_plus_was_held) {
-        /* Nothing else playing and no clock coming in: this pattern starts the
-         * internal clock. Otherwise it joins the clock that runs. */
-        bool external = tiles_midi_clock_external_active(now_ms);
-        bool first = !external && !others_playing(active ? (int)s_seq_edit_lane : -1, drum_active, bounce_active);
+        /* No clock coming in, and nothing else playing or no tempo to play it
+         * (a clock that went away): this pattern starts the internal clock.
+         * Otherwise it joins the clock that runs. */
+        bool first = !tiles_midi_clock_external_active(now_ms) &&
+                     (!clock_has_tempo(now_ms) ||
+                      !others_playing(active ? (int)s_seq_edit_lane : -1, drum_active, bounce_active));
         if (active && !s_plus_used_as_combo && first) {
             /* Play starts NOW as beat 1, not quantized: the internal clock
              * restarts (a Start), with nothing else on it to retrigger. */
@@ -3250,10 +3276,10 @@ static void handle_transport_and_length(uint32_t now_ms) {
                 /* "+" while playing: restart from step 0 at the next beat. */
                 s_seq_pending_start[lane] = true;
                 s_seq_pending_restart[lane] = true;
-            } else if (tiles_midi_clock_tap_tempo_established() || tiles_midi_clock_external_active(now_ms)) {
-                /* "+" while stopped (needs a tempo, else nothing would advance): resume
-                 * where the playhead is (step 0 after a double stop), quantized to the
-                 * next beat. Also starts the shared clock (no-op if already running). */
+            } else {
+                /* "+" while stopped: resume where the playhead is (step 0 after a
+                 * double stop), quantized to the next beat. Also starts the shared
+                 * clock (no-op if already running). */
                 s_seq_lane_running[lane] = true;
                 tiles_midi_clock_set_running(true);
                 s_seq_pending_start[lane] = true;
@@ -3282,7 +3308,7 @@ static void handle_transport_and_length(uint32_t now_ms) {
              * (locked: both join on the song's step). */
             if (tiles_drum_seq_is_running()) {
                 tiles_drum_seq_start(true);
-            } else if (tiles_midi_clock_tap_tempo_established() || tiles_midi_clock_external_active(now_ms)) {
+            } else {
                 tiles_drum_seq_start(false);
                 tiles_midi_clock_set_running(true);
             }
@@ -3799,7 +3825,7 @@ void tiles_op_mode_scan(void) {
         seq_capture_handle_taps(clock);
         seq_capture_advance_clock(clock);
         /* Sequencer capture has its own handling and view. */
-        render_seq_capture(now_ms);
+        render_seq_capture(now_ms, beat_flash_level);
         return;
     }
 
@@ -3834,12 +3860,13 @@ void tiles_op_mode_scan(void) {
         if (!handle_scene_launch_taps(now_ms)) {
             render_scene_launch(now_ms);
         }
-    } else {
-        /* Outside the sequencer view, triangle pulses slowly (one beat per cycle)
-         * while any lane plays in the background, since nothing else shows it.
-         * Calmer than the menu selection pulse. */
-        float level = any_lane_running() ? background_pattern_pulse_level(now_ms) : 0.0f;
-        tiles_buttons_set_override_led(TILES_TRIANGLE_BUTTON_ID, level);
+    } else if (s_active_mode == OP_MODE_GUITAR) {
+        /* "+" lit while the frets are up the neck ("-" goes back). */
+        tiles_buttons_set_override_led(TILES_PLUS_BUTTON_ID,
+                                       tiles_note_map_get_guitar_fret_offset() > 0u ? OP_TRANSPORT_LED_LEVEL : 0.0f);
+    }
+    if (s_active_mode != OP_MODE_DRUM && s_active_mode != OP_MODE_DECK && s_active_mode != OP_MODE_SHOW_DESK) {
+        render_triangle(now_ms);
     }
     /* Chord pads bypass owns_pad() and expression.c's gate, so check the
      * menus here: no chords under an open menu. */
@@ -4614,8 +4641,14 @@ static void render_scene_launch(uint32_t now_ms) {
     }
 
     for (uint8_t col = TILES_GRID_MIN_COL; col <= TILES_GRID_MAX_COL; col++) {
-        /* Diamond shows the transport LED here (see transport_led_level()). */
-        float level = (col == TILES_DIAMOND_BUTTON_COL) ? transport_led_level(now_ms) : 0.0f;
+        if (col == TILES_TRIANGLE_BUTTON_COL) {
+            continue; /* render_triangle()'s */
+        }
+        /* Diamond: the transport. "+": lit while the window is past the first
+         * track ("-" goes back). */
+        float level = col == TILES_DIAMOND_BUTTON_COL ? transport_led_level(now_ms)
+                      : col == TILES_PLUS_BUTTON_COL && s_scene_track_offset > 0u ? OP_TRANSPORT_LED_LEVEL
+                                                                                  : 0.0f;
         tiles_buttons_set_standby_led(board_button_for_col(col), level);
     }
     render_scene_launch_underglow(now_ms);

@@ -781,6 +781,9 @@ void tiles_bounce_mode_render(uint32_t now, float beat_flash, float diamond_led,
     commit_frame(now);
     for (uint8_t col = TILES_GRID_MIN_COL; col <= TILES_GRID_MAX_COL; col++) {
         float level = 0.0f;
+        if (col == TILES_TRIANGLE_BUTTON_COL) {
+            continue; /* op_mode.c's */
+        }
         if (col == TILES_SQUARE_BUTTON_COL) {
             level = s_gravity ? BOUNCE_TRANSPORT_LED_LEVEL : 0.0f; /* Real gravity on */
         } else if (col == TILES_CIRCLE_BUTTON_COL) {

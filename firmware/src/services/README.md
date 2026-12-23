@@ -41,7 +41,7 @@ before re-tuning a constant or reviving an approach that was dropped.
 
 | Module | Role |
 |---|---|
-| `op_mode` | The mode menu (one column per family, each with its own colours; each mode's underglow its colour, or in standalone the selected track's) and the modes: melodic, Duet (chord + melody), sequencer, bass guitar, Ableton, plus the switch into drums / Volca (`drum_seq`), Prism (`harmony`), Bouncing notes (`bounce`) and the physics modes (`physics`). Pattern bank, captures, Live transport. Modes and keys: below. |
+| `op_mode` | The mode menu (from pad 1 on, each mode in its own colour; each mode's underglow its colour, or in standalone the selected track's) and the modes: melodic, Duet (chord + melody), sequencer, bass guitar, Ableton, plus the switch into drums / Volca (`drum_seq`), Prism (`harmony`), Bouncing notes (`bounce`) and the physics modes (`physics`). Pattern bank, captures, Live transport. Modes and keys: below. |
 | `physics`, `physics_core` | The physics modes: Ripples (stones that drop every bar, rings playing on the sixteenths), Sand (a melody poured in sand: pile height = pitch, a triplet playhead), Orbits (planets round a sun in whole-beat periods), Newton's cradle (knocks on the beat for ever). One set of moves (what you place loops and stays lit, strike it again to remove it; circle + hold clears; square = the mode's other physics), the shared tempo pulled onto the clock's grid, MIDI channel 11. The simulations are `physics_core` (no hardware; tested). |
 | `bounce`, `bounce_core` | Bouncing notes: 12 lanes (6 shown, circle + "-"/"+" scroll), a ball bouncing in each from a height of 1-4 pads, playing the lane's scale note when it lands; on the shared clock, MIDI channel 11. The physics is `bounce_core` (no hardware; tested). |
 | `harmony`, `harmony_core` | Prism mode: a chord machine; a chord type and extensions on the right shape the root played on the left. Chromatic roots (columns 1-3); voicing (column 4), quality (column 5) and extensions (column 6), pressed by depth and latched onto the sounding chord; root bass; pedal strum; key lock from the scale (roots outside it dark and silent, chords unchanged). The chord maths is `harmony_core` (no hardware; tested). |
@@ -67,20 +67,29 @@ before re-tuning a constant or reviving an approach that was dropped.
 
 ## Modes and keys
 
-Triangle opens the mode menu: one column per family, the first of each on
-row 1, each mode in its menu colour (`MENU_SLOTS` in `op_mode.c`). That's
-the order TILES ships with: the companion app can put any mode on any pad,
-or take it off the menu (`menu_order`, `MENU MODES`); melodic always stays,
-the way back. The table is the default.
+Triangle opens the mode menu: the modes from pad 1 on, row by row, each in
+its menu colour (`MENU_SLOTS` in `op_mode.c`). The first nine are in both
+device modes, on the same pads in both; the rest are controller mode's.
+That's the order TILES ships with: the companion app can put any mode on any
+pad, or take it off the menu (`menu_order`, `MENU MODES`); melodic always
+stays, the way back. The table is the default.
 
-| Column | Modes |
+| Pad | Mode |
 |---|---|
-| 1 | Melodic (magenta, default; in controller mode its underglow is that mode's colour), Duet (pink: chords on columns 1-2, melody on 3-6), Bass guitar (lilac: rows = strings, columns = frets, "-"/"+" shift the frets) |
-| 2 | Controller mode: Sequencer (scarlet), Drums (orange steps, amber drum pads: 16/32 steps on channel 10, Drum Rack order). Standalone: the Deck (white, `deck`) |
-| 3 | Prism (blue: chord machine, `harmony`) |
-| 4 | Ableton (teal: Session View clip grid), Volca (cyan: a drum per channel), Show desk (violet: Show Control's desk, below); controller mode only |
-| 5 | Bouncing notes (lime, `bounce`), Newton's cradle (steel), Sand (sand) |
-| 6 | Ripples (water: soft crests with a fading wake; the stone, each ripple's root, ultramarine and breathing with the bar), Orbits (night sky) |
+| 1 | Melodic (magenta, default; in controller mode its underglow is that mode's colour) |
+| 2 | Duet (pink: chords on columns 1-2, melody on 3-6) |
+| 3 | Bass guitar (lilac: rows = strings, columns = frets, "-"/"+" shift the frets) |
+| 4 | Prism (blue: chord machine, `harmony`) |
+| 5 | Bouncing notes (lime, `bounce`) |
+| 6 | Newton's cradle (steel) |
+| 7 | Sand (sand) |
+| 8 | Ripples (water: soft crests with a fading wake; the stone, each ripple's root, ultramarine and breathing with the bar) |
+| 9 | Orbits (night sky) |
+| 10 | Controller mode only, as the rest: Sequencer (scarlet) |
+| 11 | Drums (orange steps, amber drum pads: 16/32 steps on channel 10, Drum Rack order) |
+| 12 | Volca (cyan: a drum per channel) |
+| 13 | Ableton (teal: Session View clip grid) |
+| 14 | Show desk (violet: Show Control's desk, below) |
 
 Every mode but melodic can be taken off the menu (settings `modes.*`);
 removing the one in use returns to melodic. The current mode pulses white.
@@ -96,10 +105,18 @@ melodic, and its setting `modes.song` stays, inert.
 | triangle | mode menu (toggle) |
 | circle + triangle | Settings on its scales (drums: the other step page); cancels a step edit or capture |
 | square, held 0.4 s | Settings |
-| diamond | Live transport: click = play/stop, hold 2 s = record. Standalone mode: the sound menu instead (below). Sequencer: pattern bank |
-| circle + diamond | capture (sequencer); stop all clips in Ableton; end a Live recording. Standalone mode outside the sequencer: the effects menu |
-| "-" / "+" | sequencer and drums: stop/start the viewed lane ("-" twice rewinds; "+" restarts the clock when none comes in); circle first = length (drums: previous/next 8 drums). Bass guitar: frets. Ableton: pan the 5-track window |
-| circle | tap tempo when no external clock; flashes the beat |
+| diamond | Live transport: click = play (nothing while Live plays), hold 2 s = record. Standalone mode: the sound menu instead (below). Sequencer: pattern bank |
+| circle + diamond | Live transport: stop; ends a Live recording started from Ableton mode. Sequencer: capture. Standalone mode: the effects menu |
+| "-" / "+" | octave. Sequencer, drums, Bouncing notes: stop/start what's shown ("-" twice rewinds; "+" starts the clock when none comes in, at 120 BPM without a tapped tempo); circle first = length (drums: previous/next 8 drums; Bouncing notes: a lane). Orbits: stop/start. Bass guitar: frets. Ableton: pan the 5-track window |
+| circle | tap tempo when no external clock (sequencer, drums, Bouncing notes, the physics modes) |
+
+| Key lights | Say |
+|---|---|
+| triangle | on: the mode menu is open. A slow pulse: something plays that this mode doesn't show. Drums: the other step page |
+| diamond | on: the clock runs. A double blink: record armed. Sequencer: on in the pattern bank, a pulse while capturing |
+| square | bend on, or the mode's other physics |
+| circle | the beat |
+| "-" / "+" | the octave, one to three pulses. With a transport: "-" stopped, "+" playing. Bass guitar and Ableton: "+" while the frets or the window are past the first |
 
 **Sequencer.** 4 lanes at once, each on its own channel (`midi_channels.h`),
 each playing one of 6 patterns from the pattern bank (row = lane, column =
@@ -329,7 +346,7 @@ underneath. The decays are first guesses.
 
 ## Show desk
 
-Show desk is a mode (column 4, row 3, controller mode; owner, 2026-12-10).
+Show desk is a mode (pad 14, controller mode; owner, 2026-12-10).
 Picked, and while Show Control's desk messages come (within 2 s), TILES'
 pads are its control surface: they talk to the app instead of playing, and
 each shows the colour the app sends. Without the app they breathe a dim

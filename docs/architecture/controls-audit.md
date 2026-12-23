@@ -1,6 +1,7 @@
 # Controls audit (2026-12-22)
 
-Every key and combination in standalone, and where it should live. **The
+Every key and combination, and where it should live: standalone first, then
+controller mode. **The
 owner approved the changes below and they are built (2026-12-22, not yet
 tried on a board);** how they work now: `firmware/src/services/README.md`,
 "Settings" and "The Deck".
@@ -87,6 +88,34 @@ take records. It used to be the layout's, which the pads already say.
 | Sounds: shift + a pad, columns 1-4 | a set: all four tracks' sounds | keep; undo brings them back |
 | Physics: strike; shift + tap; shift + hold 1 s | make or remove; remove; clear all | keep |
 | The four keys together, 0.7 s; three of them, 8 s | games; debug | keep: hidden on purpose |
+
+## The menu under triangle
+
+From pad 1 on, row by row, with no gaps: Melodic, Duet, Bass guitar, Prism,
+Bouncing notes, Cradle, Sand, Ripples, Orbits, then controller mode's own
+(Sequencer, Drums, Volca, Ableton, Show desk). A mode is on the same pad in
+both device modes. A custom order set from the companion app is kept.
+
+## Controller mode
+
+Same rules, same Settings, no gesture moved. Fixed:
+
+| Where | Before | Now |
+|---|---|---|
+| Sequencer capture | every key dark | diamond pulses while it records, circle on the beat |
+| Sequencer capture, no tempo yet | the press did nothing | starts at 120 BPM, as "+" does |
+| "+" after the computer's clock went away | could do nothing | always plays |
+| Triangle | pulsed for music playing elsewhere in Melodic, Duet and Bass only | in every mode (drums: its other page) |
+| Bass guitar, Ableton | "-"/"+" dark | "+" lit while the frets or the track window are past the first |
+
+Waiting for the owner, since each gives a control a new job:
+
+- **Circle's tap tempo** works in the sequencer, drums, Bouncing notes and
+  the physics modes, not in Melodic, Duet, Bass, Prism or Ableton.
+- **The First Edition's encoder turn** does nothing in controller mode.
+  Tempo is the likely job.
+- **Orbits' "-"/"+"** are stop and play; the other three physics modes'
+  are the octave.
 
 ## Known gaps
 

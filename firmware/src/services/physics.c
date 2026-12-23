@@ -610,6 +610,9 @@ void tiles_physics_render(tiles_phys_kind_t kind, uint32_t now, float beat_flash
     }
     for (uint8_t col = TILES_GRID_MIN_COL; col <= TILES_GRID_MAX_COL; col++) {
         float level = 0.0f;
+        if (col == TILES_TRIANGLE_BUTTON_COL) {
+            continue; /* op_mode.c's */
+        }
         if (col == TILES_SQUARE_BUTTON_COL) {
             level = tiles_physics_square_on(kind) ? PHYS_SQUARE_LED_LEVEL : 0.0f;
         } else if (col == TILES_CIRCLE_BUTTON_COL) {

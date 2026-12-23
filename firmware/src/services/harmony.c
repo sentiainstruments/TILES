@@ -597,6 +597,9 @@ void tiles_harmony_render(uint32_t now_ms, float beat_flash, float diamond_led, 
 
     for (uint8_t col = TILES_GRID_MIN_COL; col <= TILES_GRID_MAX_COL; col++) {
         float level = 0.0f;
+        if (col == TILES_TRIANGLE_BUTTON_COL) {
+            continue; /* op_mode.c's */
+        }
         if (col == TILES_CIRCLE_BUTTON_COL) {
             level = beat_flash;
         } else if (col == TILES_DIAMOND_BUTTON_COL) {

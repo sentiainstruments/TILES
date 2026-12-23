@@ -119,7 +119,7 @@ Set for now (compile-time switches, see `daw-integration/README.md`):
   off), velocity, pressure, per-note pitch bend and vibrato, pedal and
   melodic harmonics, haptics, lighting, standby and deep sleep, games,
   settings saved to flash.
-- **Drum mode** (menu pad 3; bass guitar on pad 7 since 0.2.9): played on
+- **Drum mode**: played on
   units 2 and 4 (0.2.8); 0.2.9-0.3.0 add pages, rolls and lag fixes. Colour schemes and custom scales (0.2.7) not
   yet played.
 - Main loop: ~2.2-2.5 ms per pass (INFO `loop.*`, 2026-10-10, unit 2).
