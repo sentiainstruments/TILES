@@ -233,6 +233,7 @@ static uint32_t s_hb_quiet[3];
 
 /* The pump: seconds since the last duck. */
 static float s_pump_t = 100.0f;
+static float s_pump_from; /* the dip that duck started on */
 static float s_dip_from, s_dip_to;
 static float s_beat_s = 0.5f;
 
@@ -347,22 +348,25 @@ bool tiles_fx_delay_lent(void) {
 
 /* ---- The pump ---------------------------------------------------------- */
 
-#define PUMP_ATTACK_S 0.0015f
+#define PUMP_ATTACK_S 0.006f
 
 void tiles_fx_pump_kick(void) {
     s_pump_t = 0.0f;
+    s_pump_from = s_dip_to;
 }
 
 void tiles_fx_pump_beat(void) {
     if (s_pump_t > 0.5f * s_beat_s) {
-        s_pump_t = 0.0f;
+        tiles_fx_pump_kick();
     }
 }
 
-/* Down within 1.5 ms (no click), back up along a smooth S over the release. */
+/* Down along a smooth S from wherever it is (a corner or a jump clicks on a
+ * held bass), back up along another over the release. */
 static float pump_dip(float t, float release) {
     if (t < PUMP_ATTACK_S) {
-        return t * (1.0f / PUMP_ATTACK_S);
+        float a = t * (1.0f / PUMP_ATTACK_S);
+        return s_pump_from + (1.0f - s_pump_from) * a * a * (3.0f - 2.0f * a);
     }
     float x = (t - PUMP_ATTACK_S) / release;
     if (x >= 1.0f) {

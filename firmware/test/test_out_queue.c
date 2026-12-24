@@ -6,7 +6,7 @@
 
 #include "out_queue.h"
 
-#define BLOCK_US 667u
+#define BLOCK_US 333u
 static uint32_t s_now;
 static tiles_out_queue_t s_q;
 static uint32_t playing(void) {
@@ -40,17 +40,17 @@ static void slow(uint32_t cost) {
 }
 
 int main(void) {
-    run(20000u, 300u);
+    run(20000u, 150u);
     uint32_t start = s_q.late;
-    run(100000u, 600u); /* 90 % */
+    run(100000u, 300u); /* 90 % */
     assert(s_q.late == start && s_q.ready >= 1u);
-    for (uint32_t i = 0; i < 20u; i++) { /* one block at 2.5 times its length, then steady */
-        slow(1660u), run(20000u, 400u);
+    for (uint32_t i = 0; i < 20u; i++) { /* one block at 6 times its length, then steady */
+        slow(6u * BLOCK_US), run(20000u, 200u);
     }
     assert(s_q.late == start);
-    slow(3u * BLOCK_US + 300u); /* longer than all that's ready */
+    slow((TILES_OUT_QUEUE_BLOCKS - 1u) * BLOCK_US + 300u); /* longer than all that's ready */
     assert(s_q.late > start);
-    run(20000u, 400u);
+    run(20000u, 200u);
 
     /* Reached while being filled: late, though it's done by the next look. */
     tiles_out_queue_t q = {.playing = 1u, .ready = 0u};
@@ -59,8 +59,8 @@ int main(void) {
     assert(q.late == 1u && tiles_out_queue_due(&q, 2u) == 3 && q.late == 1u);
 
     /* A pause on silence isn't late. */
-    tiles_out_queue_restart(&q, 3u);
-    assert(tiles_out_queue_due(&q, 3u) == 0 && q.late == 1u);
+    tiles_out_queue_restart(&q, TILES_OUT_QUEUE_BLOCKS - 1u);
+    assert(tiles_out_queue_due(&q, TILES_OUT_QUEUE_BLOCKS - 1u) == 0 && q.late == 1u); /* round again */
     printf("out queue: all checks passed\n");
     return 0;
 }

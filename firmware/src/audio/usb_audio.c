@@ -17,6 +17,8 @@
 #include "board_pins.h"
 
 #include "hardware/clocks.h"
+#include "hardware/irq.h"
+#include "hardware/structs/timer.h"
 #include "hardware/structs/usb.h"
 #include "pico/multicore.h"
 #include "pico/time.h"
@@ -164,6 +166,27 @@ static uint32_t __not_in_flash_func(engine_now_us)(void) {
     return time_us_32();
 }
 
+/* Core 0 helps with string notes in its lowest interrupt: TIMER1's, which
+ * nothing else uses, raised from this core by hand. */
+static void __not_in_flash_func(ask_core0)(void) {
+    timer1_hw->intf = 1u;
+}
+
+/* What a job takes of core 0's stack at most (~800 bytes), with room. With
+ * less left under what it interrupted, core 1 does the job itself. */
+#define HELP_STACK 1200u
+extern uint32_t __scratch_y_end__; /* the stack's last word */
+
+static void __not_in_flash_func(help_isr)(void) {
+    timer1_hw->intf = 0u;
+    __dsb(); /* off before the look: a later ask rings again */
+    uint32_t sp;
+    __asm__ volatile("mov %0, sp" : "=r"(sp));
+    if (sp > (uint32_t)(uintptr_t)&__scratch_y_end__ + HELP_STACK) {
+        tiles_audio_engine_help();
+    }
+}
+
 static void core1_main(void) {
     paint_stack();
     /* Flash writes on core 0 pause this core (storage_flash.h). */
@@ -203,8 +226,11 @@ static void core1_main(void) {
             run_usb_task();
         }
         tiles_fx_memory_service();
+        /* One note a pass, and none while the engine is at the last: a
+         * chord's starts at once would hold up the sound. */
         uint32_t word;
-        while (tiles_spsc_pop(&s_midi_ring, &word, 1u) == 1u) {
+        bool struck = false;
+        while (!struck && !tiles_audio_engine_busy() && tiles_spsc_pop(&s_midi_ring, &word, 1u) == 1u) {
             switch (word & 0xFFu) {
             case SOUND_WORD:
                 tiles_audio_engine_sound_use((uint8_t)(word >> 8));
@@ -231,7 +257,8 @@ static void core1_main(void) {
                 break;
             default:
                 tiles_audio_engine_midi((uint8_t)word, (uint8_t)(word >> 8), (uint8_t)(word >> 16));
-                wake |= (word & 0xF0u) == 0x90u && (word & 0x7F0000u) != 0u; /* a note on */
+                struck = (word & 0xF0u) == 0x90u && (word & 0x7F0000u) != 0u;
+                wake |= struck;
                 break;
             }
         }
@@ -345,6 +372,10 @@ TILES_AUDIO_COLD void tiles_usb_audio_start(void) {
 #else
     s_usb_on_core1 = true;
 #endif
+    irq_set_exclusive_handler(TIMER1_IRQ_0, help_isr);
+    irq_set_priority(TIMER1_IRQ_0, PICO_LOWEST_IRQ_PRIORITY);
+    irq_set_enabled(TIMER1_IRQ_0, true);
+    tiles_audio_engine_set_helper(ask_core0);
     if (s_usb_on_core1) {
         tiles_usb_task_on_core1();
     } else {

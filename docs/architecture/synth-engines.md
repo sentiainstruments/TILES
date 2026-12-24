@@ -102,7 +102,7 @@ their returns, the drums and the master's soft clip follow.
 | Ensemble | Three taps 120 degrees apart, each moved by a slow (0.3-1.2 Hz) and a fast (4.5-7.5 Hz) LFO, as the string ensembles' bucket-brigade lines; L/R correlation -0.18. | 103 |
 | Overdrive (insert) | Up to +28 dB into synth_sat's polynomial with first-order antiderivative anti-aliasing (Parker, Zavalishin, Le Bivic 2016): aliases of a hard-driven 4.7 kHz sine -26 dB against -12.5 dB plain; a bias for even harmonics, removed after; a tone low-pass 18 kHz-1.5 kHz; level matched. | 122 a driven track |
 | Bit-crush (insert) | 16 down to 5 bits and 48 kHz down to 2.1 kHz together, sample and hold. | 29 |
-| Pump | Ducks the tracks that ask (depth per sound) on every kick (drum slot 1), and on every beat of a running clock unless a kick just did; down in 1.5 ms, back along a smooth S over 0.7 beat. | 6 |
+| Pump | Ducks the tracks that ask (depth per sound) on every kick (drum slot 1), and on every beat of a running clock unless a kick just did; down in 6 ms from wherever it is, back along a smooth S over 0.7 beat. | 6 |
 
 How they were made cheap enough: 16-bit storage in the lines' own units
 (no scaling per access), as IEEE half floats (2026-12-16; one VCVTB each
@@ -936,6 +936,13 @@ stick-slip friction of the physics papers).
   work (2026-12-09). The six sounds' settings stay in flash (a
   track plays its RAM copy). Built with `-ffp-contract=off` like the
   others.
+- **Four samples a pass** (2026-12-24, TILES-FE-01): the modes turn four
+  samples at once, the bow's pushes inside a pass added from their answer
+  (the same sums): a string ~690 cycles a voice-sample with its body,
+  ~800 before. The body runs a block and two filters at a time, unchanged
+  to -116 dB. Against the engine before, 60 notes of every material:
+  level within 0.12 dB, half of them the same to 0.001 dB in every third
+  of an octave.
 - **Cost, unit 4** (`synth bench`, 2026-12-09, 230.4 MHz): a string 774
   cycles a voice-sample (22 modes; 735 before the expression work; the
   heaviest other sound, wonk 656), a bar or glass 344 (6 modes); the body ~100 more a track while it plays
@@ -944,8 +951,8 @@ stick-slip friction of the physics papers).
   the voices' 2,880 cycles, about three bowed strings at once with little
   else; a fourth sheds. A string's modes stop past 7 kHz once it has 8 (18
   dB under the bridge's roll-off; the pulse stands in), so a violin above
-  ~E4 costs less. The engine's guess is 185 + 27 a mode (the bench's
-  fit), learned live. Tried and dropped: each mode's four numbers
+  ~E4 costs less. The engine's guess is 230 + 21 a mode (below),
+  learned live. Tried and dropped: each mode's four numbers
   together in memory (763: slower).
 
 Next: measure it on a board (`synth bench`), listen, tune the six sounds.

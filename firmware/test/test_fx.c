@@ -292,7 +292,7 @@ static void test_pump(void) {
     tiles_fx_insert_reset(&s);
     float l[N], r[N];
     tiles_fx_pump_kick();
-    float at_2ms = 0.0f, at_end = 0.0f;
+    float down = 0.0f, at_end = 0.0f, last = 1.0f, fastest = 0.0f, up_ms = 0.0f;
     const uint32_t blocks = SECONDS(0.6) / N;
     for (uint32_t b = 0; b < blocks; b++) {
         for (uint32_t i = 0; i < N; i++) {
@@ -300,13 +300,23 @@ static void test_pump(void) {
         }
         tiles_fx_block_begin(N, 2.0f);
         tiles_fx_insert(&s, &fx, l, r, N);
-        if (b == SECONDS(0.002) / N) {
-            at_2ms = l[N - 1u];
+        for (uint32_t i = 0; i < N; i++) {
+            fastest = fmaxf(fastest, fabsf(l[i] - last));
+            up_ms = b > SECONDS(0.1) / N && b < SECONDS(0.106) / N ? fmaxf(up_ms, l[i] - last) : up_ms;
+            last = l[i];
         }
-        at_end = l[N - 1u];
+        if (b == SECONDS(0.007) / N) {
+            down = last;
+        }
+        if (b == SECONDS(0.1) / N) {
+            tiles_fx_pump_kick(); /* again before it is back up */
+        }
+        at_end = last;
     }
-    printf("pump: %.2f at 2 ms, %.2f at 0.6 s\n", (double)at_2ms, (double)at_end);
-    CHECK(fabsf(at_2ms - 0.2f) < 0.05f, "pump at 2 ms %.2f, not 0.2", (double)at_2ms);
+    printf("pump: %.2f at 7 ms, %.2f at 0.6 s, at most %.4f a sample\n", (double)down, (double)at_end, (double)fastest);
+    CHECK(fabsf(down - 0.2f) < 0.05f, "pump at 7 ms %.2f, not 0.2", (double)down);
+    CHECK(fastest < 0.006f, "the pump moves %.4f a sample: a click", (double)fastest);
+    CHECK(up_ms < 0.0005f, "a second kick lifts the sound first: %.4f", (double)up_ms);
     CHECK(at_end > 0.999f, "pump didn't recover (%.3f)", (double)at_end);
 }
 

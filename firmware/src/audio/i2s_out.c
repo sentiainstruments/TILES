@@ -30,7 +30,9 @@
 _Static_assert(RING_WORDS * 4u == 1u << RING_BITS, "the blocks are the channel's ring");
 #define QUIET_WORD 0x100 /* 1 LSB of 24, -138 dB */
 
-/* In scratch Y, below core 0's 2 KB stack: main RAM has no room left. */
+/* In scratch Y, main RAM having no room left. The 1 KB between it and core
+ * 0's 2 KB stack is that stack's too: a note or a string rendered in its
+ * interrupt takes it past 2 KB (INFO stack0_free counts both). */
 static int32_t __scratch_y("i2s_out") __attribute__((aligned(RING_WORDS * 4u))) s_ring[RING_WORDS];
 static PIO s_pio;
 static uint s_sm;
@@ -41,6 +43,7 @@ static bool s_on;          /* XSMT high: DAC and amp on */
 static uint32_t s_woke_us;
 static uint32_t s_quiet;   /* blocks of exact zeros in a row */
 static float s_gain;       /* the gain the last block ended on */
+static uint32_t s_stalls;  /* the DAC's clock stood still, no data: a pop */
 static volatile bool s_forced; /* TEST AMP ON: on in silence too (noise tests) */
 
 bool tiles_i2s_out_start(void) {
@@ -99,6 +102,11 @@ int32_t *tiles_i2s_out_due(void) {
     if (s_dma < 0) {
         return NULL;
     }
+    uint32_t stalled = 1u << (PIO_FDEBUG_TXSTALL_LSB + s_sm);
+    if ((s_pio->fdebug & stalled) != 0u) {
+        s_pio->fdebug = stalled;
+        s_stalls++;
+    }
     uint32_t now = playing();
     if (s_silenced) {
         s_silenced = false;
@@ -110,6 +118,10 @@ int32_t *tiles_i2s_out_due(void) {
 
 uint32_t tiles_i2s_out_underruns(void) {
     return s_queue.late;
+}
+
+uint32_t tiles_i2s_out_stalls(void) {
+    return s_stalls;
 }
 
 uint32_t tiles_i2s_out_low(void) {
@@ -161,6 +173,7 @@ void TILES_AUDIO_HOT(tiles_i2s_out_done)(int32_t *block, float gain) {
     float to = gain;
     float g = s_gain, step = (to - g) * (1.0f / (float)TILES_I2S_OUT_BLOCK_FRAMES);
     int32_t any = 0;
+#pragma GCC unroll 1 /* 16 of them written out would take 1 KB of RAM */
     for (uint32_t i = 0; i < TILES_I2S_OUT_BLOCK_FRAMES; i++) {
         any |= block[2u * i] | block[2u * i + 1u];
         g += step;
@@ -183,6 +196,9 @@ int32_t *tiles_i2s_out_due(void) {
     return NULL;
 }
 uint32_t tiles_i2s_out_underruns(void) {
+    return 0u;
+}
+uint32_t tiles_i2s_out_stalls(void) {
     return 0u;
 }
 uint32_t tiles_i2s_out_low(void) {

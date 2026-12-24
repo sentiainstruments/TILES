@@ -184,6 +184,8 @@ target_compile_definitions(sentia_tiles_firmware PRIVATE PICO_STDIO_USB_STDOUT_T
 # SDK's 2 KB leaves room for the engine and pico_time's sleep (it reaches
 # ~2.7 KB with hybrids, bowed bodies and drums: INFO audio.stack_free).
 target_compile_definitions(sentia_tiles_firmware PRIVATE PICO_CORE1_STACK_SIZE=0x1000)
+# The firmware allocates nothing; the SDK's 2 KB for it is audio code's.
+target_compile_definitions(sentia_tiles_firmware PRIVATE PICO_HEAP_SIZE=0x400)
 # panic() records its message and restarts (diagnostics/fault.h).
 target_compile_definitions(sentia_tiles_firmware PRIVATE PICO_PANIC_FUNCTION=tiles_panic)
 

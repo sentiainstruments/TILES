@@ -3,6 +3,7 @@
  * (audio/audio_ring.h), on the computer. The synth itself: test_synth.c;
  * the effects: test_fx.c. */
 
+#define _DEFAULT_SOURCE /* fork, pipe */
 #include "audio_engine.h"
 #include "audio_ring.h"
 #include "drum_synth.h"
@@ -15,6 +16,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/wait.h>
+#include <unistd.h>
 
 static int s_failures;
 
@@ -537,6 +540,78 @@ static void test_live_track_change(void) {
     tiles_audio_engine_set_live_track(TILES_AUDIO_TRACKS);
 }
 
+/* String notes the other core helps with: the same sound, bit for bit,
+ * whichever core renders them. */
+static uint32_t s_asked, s_every;
+static void ring(void) {
+    if (tiles_audio_engine_busy() || (s_every != 0u && s_asked++ % s_every == 0u)) {
+        tiles_audio_engine_help();
+    }
+}
+
+static uint32_t chord_hash(void (*helper)(void), uint32_t every, int notes, float *helped) {
+    reset();
+    tiles_audio_engine_set_patch(1u, slot_of("drone"));
+    costs(100u); /* room for all of them either way */
+    tiles_audio_engine_set_helper(helper);
+    s_every = every;
+    s_asked = 0u;
+    uint32_t hash = 2166136261u;
+    for (int i = 0; i < notes; i++) {
+        tiles_audio_engine_midi((uint8_t)(0x90u | MELODIC), (uint8_t)(48 + 5 * i), 100);
+    }
+    for (int b = 0; b < 100; b++) {
+        if (b == 60) {
+            for (int i = 0; i < notes; i++) {
+                tiles_audio_engine_midi((uint8_t)(0x80u | MELODIC), (uint8_t)(48 + 5 * i), 64);
+            }
+        }
+        render(480u);
+        for (uint32_t k = 0; k < 960u; k++) {
+            hash = (hash ^ (uint32_t)s_buf[k]) * 16777619u;
+        }
+    }
+    *helped = tiles_audio_engine_helped();
+    tiles_audio_engine_set_helper(NULL);
+    return hash;
+}
+
+/* Each in a process of its own: the notes' chance starts the same. */
+static uint32_t chord_alone(void (*helper)(void), uint32_t every, int notes, float *helped) {
+    struct {
+        uint32_t hash;
+        float helped;
+    } got = {0u, -1.0f};
+    int ends[2];
+    if (pipe(ends) != 0) {
+        return 0u;
+    }
+    fflush(stdout);
+    pid_t child = fork();
+    if (child == 0) {
+        got.hash = chord_hash(helper, every, notes, &got.helped);
+        _exit(write(ends[1], &got, sizeof(got)) == (ssize_t)sizeof(got) ? 0 : 1);
+    }
+    close(ends[1]);
+    CHECK(read(ends[0], &got, sizeof(got)) == (ssize_t)sizeof(got), "no answer from the other run");
+    close(ends[0]);
+    waitpid(child, NULL, 0);
+    *helped = got.helped;
+    return got.hash;
+}
+
+static void test_help(void) {
+    for (int notes = 1; notes <= 5; notes++) {
+        float never, always, half;
+        uint32_t a = chord_alone(ring, 0u, notes, &never);
+        uint32_t b = chord_alone(ring, 1u, notes, &always), c = chord_alone(ring, 2u, notes, &half);
+        CHECK(a == b && b == c, "%d string notes sound different with help", notes);
+        CHECK(notes == 1 || (always > 0.95f && never < 0.05f), "helped %.2f, %.2f when never", (double)always, (double)never);
+    }
+    float helped;
+    CHECK(chord_alone(ring, 0u, 2, &helped) != chord_alone(ring, 0u, 3, &helped), "the test can't tell two chords apart");
+}
+
 int main(void) {
     test_live_track_change();
     test_bank_voice();
@@ -551,6 +626,7 @@ int main(void) {
     test_guard();
     test_reserve_follows_effects();
     test_ring();
+    test_help();
     if (s_failures) {
         printf("test_audio_engine: %d failure(s)\n", s_failures);
         return 1;

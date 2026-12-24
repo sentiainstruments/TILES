@@ -7,7 +7,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define TILES_OUT_QUEUE_BLOCKS 4u /* a power of 2 */
+#define TILES_OUT_QUEUE_BLOCKS 8u /* a power of 2: small blocks and many, for the most slack in the RAM there is */
 
 typedef struct {
     uint32_t playing; /* as last looked at */

@@ -126,6 +126,15 @@ never breaks up.
    engine's cost follows, so fewer voices are let in after. A block a
    flash write paused is neither counted nor learned from. `audio.shed`
    and `audio.cost` in INFO show it working.
+   **Core 0 helps** (2026-12-24), in its lowest interrupt (TIMER1's, raised
+   by core 1): it prepares each new note (0.3-0.4 ms of code from flash,
+   its voices off until done) and renders string notes, all but the first:
+   two, a third when nearly full, up to four while cut ones fade. A job it
+   hasn't taken core 1 does itself, so nothing waits and the sound is the
+   same bit for bit (`test_help()`); with little stack left under what it
+   interrupted it takes none. Core 1 starts one note a pass, and none while
+   the cut ones' fades take over a fifth of the core. Core 0's loop goes
+   from ~0.8 to ~1.3 ms under two chord tracks.
 6. **Saves never break the sound.** No erase while the clock runs or the
    sound rings; pages go out at least 8 ms apart, so at 90 % core 1
    refills its 3 ms of audio between them.

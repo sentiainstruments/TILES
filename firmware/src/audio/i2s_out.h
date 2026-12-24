@@ -14,13 +14,15 @@
  * zeros. False if either is missing (the output stays muted). */
 bool tiles_i2s_out_start(void);
 
-#define TILES_I2S_OUT_BLOCK_FRAMES 32u /* 0.67 ms; 3-4 of them are the output's latency */
+#define TILES_I2S_OUT_BLOCK_FRAMES 16u /* 0.33 ms; 7-8 of them are the output's latency */
 
 /* The block (TILES_I2S_OUT_BLOCK_FRAMES frames) that wants filling now, or
  * NULL. One reached before it was filled (core 1 late: old sound, a pop)
  * counts an underrun. */
 int32_t *tiles_i2s_out_due(void);
 uint32_t tiles_i2s_out_underruns(void);
+/* Times the DAC's clock stood still for want of data (once at the start). */
+uint32_t tiles_i2s_out_stalls(void);
 /* The fewest blocks ready since last asked. */
 uint32_t tiles_i2s_out_low(void);
 

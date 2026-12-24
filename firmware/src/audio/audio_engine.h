@@ -43,6 +43,16 @@
  * clk_mhz sets the budget; now_us (NULL: none) times each track's voices
  * live, to learn their cost and run the load guard. */
 void tiles_audio_engine_init(uint8_t bend_range_semitones, uint32_t clk_mhz, uint32_t (*now_us)(void));
+/* Another core's help with the dearest notes: `ring` asks it to call
+ * tiles_audio_engine_help() soon (NULL: none). Late or never, the notes are
+ * rendered here: the sound is the same. */
+void tiles_audio_engine_set_helper(void (*ring)(void));
+void tiles_audio_engine_help(void);
+/* Hand it no MIDI just now: a note is being started, or the ones cut for
+ * the last few still fade (a few ms). */
+bool tiles_audio_engine_busy(void);
+/* How much of what was offered it took lately, 0..1. */
+float tiles_audio_engine_helped(void);
 
 /* One channel message (status 0x80-0xEF). Note on/off (a note-off's
  * release velocity: the lift), poly and channel pressure, pitch bend,
@@ -78,6 +88,8 @@ uint32_t tiles_audio_engine_track_cost(uint8_t track);
 
 /* Voices the load guard has ended since boot. */
 uint32_t tiles_audio_engine_shed_count(void);
+/* Notes that gave way to a new one. */
+uint32_t tiles_audio_engine_cut_count(void);
 /* Notes that started with fewer unison copies to fit the budget, since init. */
 uint32_t tiles_audio_engine_thinned_count(void);
 

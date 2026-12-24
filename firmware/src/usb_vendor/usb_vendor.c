@@ -1676,6 +1676,8 @@ static void handle_line(char *line) {
         snprintf(text, sizeof(text), "controls.jack_sense=%d keys_read_fails=%lu", tiles_buttons_jack_sense() ? 1 : 0,
                  (unsigned long)tiles_buttons_keys_read_fails());
         reply(text);
+        snprintf(text, sizeof(text), "audio.out_stalls=%lu", (unsigned long)tiles_i2s_out_stalls());
+        reply(text);
         snprintf(text, sizeof(text), "audio.out_underruns=%lu", (unsigned long)tiles_usb_audio_out_underruns());
         reply(text);
         uint32_t slow, longest_us, between_us, low;
@@ -1768,6 +1770,8 @@ static void handle_line(char *line) {
         reply(text);
         snprintf(text, sizeof(text), "stack0_free=%lu", (unsigned long)stack0_free());
         reply(text);
+        snprintf(text, sizeof(text), "audio.cut=%lu", (unsigned long)tiles_audio_engine_cut_count());
+        reply(text);
         snprintf(text, sizeof(text), "audio.shed=%lu", (unsigned long)audio.shed);
         reply(text);
         uint32_t peak_milli = (uint32_t)(audio.master.peak * 1000.0f + 0.5f);
@@ -1783,6 +1787,8 @@ static void handle_line(char *line) {
         snprintf(text, sizeof(text), "audio.drums=%u", (unsigned)audio.drum_voices);
         reply(text);
         snprintf(text, sizeof(text), "audio.drum_underruns=%lu", (unsigned long)audio.drum_underruns);
+        reply(text);
+        snprintf(text, sizeof(text), "audio.helped_pct=%u", (unsigned)(tiles_audio_engine_helped() * 100.0f));
         reply(text);
         snprintf(text, sizeof(text), "audio.cost=%u,%u,%u,%u", (unsigned)audio.cost[0], (unsigned)audio.cost[1],
                  (unsigned)audio.cost[2], (unsigned)audio.cost[3]);

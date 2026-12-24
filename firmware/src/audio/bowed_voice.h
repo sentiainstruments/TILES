@@ -59,7 +59,7 @@ typedef struct {
     float pressure_s, slide_s;
     float kappa;          /* 1 / the modes' shapes squared, summed at the bow */
     float sum_phi;        /* the modes' shapes summed: a push's share at the bridge */
-    float push;           /* the bow's push last sample, given at the next */
+    float push[4];        /* the bow's pushes over the last pass, given at the next */
     float hp_x, hp_y;     /* the pulse's DC blocker */
     float vib_phase, age; /* the vibrato's turn; seconds since the bow came on (negative: a pluck before it) */
     float hand;           /* the player's own vibrato (synth_hand_follow()) */
@@ -113,10 +113,11 @@ typedef struct {
     float x1, x2;
     float lb, la1, la2;   /* the bridge: b0 = b2 = lb, b1 = 2 lb */
     float lx[2][2], ly[2][2];
-    float dc_x[2], dc_y[2]; /* the DC blocker's last input and output, a side */
+    float dc_x, dc_y;     /* the DC blocker's last input and output */
 } tiles_bowed_body_t;
 
-/* b NULL: the body as it was (its sound has gone, it rings on). */
+/* The notes' sum in l (they're mono), the two sides out in l and r; n even,
+ * at most 16. b NULL: the body as it was (its sound has gone, it rings on). */
 void tiles_bowed_body_render(tiles_bowed_body_t *body, const tiles_bowed_params_t *b, float *l, float *r, uint32_t n);
 
 /* The bowed factory sounds' settings (audio/bowed_patches.c). */
