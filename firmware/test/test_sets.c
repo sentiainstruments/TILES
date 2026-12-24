@@ -135,15 +135,15 @@ int main(void) {
                 tiles_preset_get(slot_at(p, r, c), &s);
                 bool wt = s.patch.engine == SYNTH_ENGINE_WAVETABLE || s.patch.engine == SYNTH_ENGINE_GRAIN;
                 banks |= wt ? 1u << s.patch.bank : 0u;
+                banks |= s.patch.engine == SYNTH_ENGINE_WAVETABLE && s.patch.sub > 0.0f ? 1u << TILES_WT_BANK_CLASSIC : 0u;
                 banks |= wt && synth_patch_has_b(&s.patch) ? 1u << s.patch.b_bank : 0u;
                 banks |= s.patch.under != NULL ? 1u << s.under.bank : 0u;
                 banks |= s.patch.under != NULL && synth_patch_has_b(&s.under) ? 1u << s.under.b_bank : 0u;
                 layers = layers && tiles_audio_engine_patch((uint8_t)r) == slot_at(p, r, c);
             }
-            banks &= ~(1u << TILES_WT_BANK_CLASSIC);
-            CHECK(__builtin_popcount(banks) <= 3, "%s: %d wavetables besides classic, 3 fit", set, __builtin_popcount(banks));
+            CHECK(__builtin_popcount(banks) <= 4, "%s: %d wavetables, 4 fit", set, __builtin_popcount(banks));
             /* The power-up set leaves a slot: a sound picked on one track finds room. */
-            CHECK(p + c != 0u || __builtin_popcount(banks) <= 2, "%s: the first set holds %d wavetables, 2 leave room",
+            CHECK(p + c != 0u || __builtin_popcount(banks) <= 3, "%s: the first set holds %d wavetables, 3 leave room",
                   set, __builtin_popcount(banks));
             CHECK(layers, "%s: a track didn't take its sound", set);
             for (uint32_t r = 0; r < 4u; r++) {

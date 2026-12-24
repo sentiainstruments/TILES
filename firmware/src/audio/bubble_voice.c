@@ -34,7 +34,7 @@ static float snap(float semis) {
 
 /* A new bubble of size `sz` (0..1), `up` semitones higher, its rise `rise`
  * octaves, in the place of the quietest; false while they are all loud. */
-TILES_AUDIO_COLD static bool spawn(tiles_bubble_voice_t *v, const tiles_bubble_params_t *b, float sz, float up,
+static bool TILES_AUDIO_HOT(spawn)(tiles_bubble_voice_t *v, const tiles_bubble_params_t *b, float sz, float up,
                                    float rise, float gain) {
     tiles_bubble_t *q = &v->b[0];
     for (uint32_t i = 1; i < TILES_BUBBLES_MAX; i++) {
@@ -64,7 +64,7 @@ TILES_AUDIO_COLD static bool spawn(tiles_bubble_voice_t *v, const tiles_bubble_p
     return true;
 }
 
-TILES_AUDIO_COLD void tiles_bubble_voice_start(tiles_bubble_voice_t *v, const synth_patch_t *patch,
+void TILES_AUDIO_HOT(tiles_bubble_voice_start)(tiles_bubble_voice_t *v, const synth_patch_t *patch,
                                                const synth_input_t *in, uint32_t seed, bool legato) {
     const tiles_bubble_params_t *b = patch->bubble;
     if (!legato) {

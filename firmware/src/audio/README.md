@@ -126,6 +126,7 @@ standalone mode with USB on core 1.
 | `audio.load_pct` | core 1 time rendering in the last second |
 | `audio.load_peak_pct` | the busiest second since boot |
 | `audio.stack_free` | core 1's stack (4,096 bytes) never reached, painted at its start: under the heaviest stress test (every sound, every effect at 100, all tracks) 2,576 |
+| `audio.help_stack_free` | the same of core 0's 2,048 bytes for helping (past its end: a fault, `fault` in INFO) |
 | `audio.drums` | drum samples ringing now |
 | `audio.drum_underruns` | 0 (the stream from flash never ran dry) |
 | `audio.cut` | notes that gave way to a new one (a 5 ms fade) |

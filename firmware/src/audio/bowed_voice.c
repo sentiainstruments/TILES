@@ -201,13 +201,13 @@ static float approach(float ms) {
     return ms > 0.1f ? 1.0f - synth_exp2(-1.4426950f * 1000.0f / (ms * RATE)) : 1.0f;
 }
 
-static TILES_AUDIO_COLD float rand01(uint32_t *rng) {
+static float rand01(uint32_t *rng) {
     return 0.5f + 0.5f * synth_rand_bipolar(rng);
 }
 
 /* A finger's pluck at `at` of the length: each mode let go from rest, its
  * speed after a triangle's (sin(k pi at) / k). */
-static TILES_AUDIO_COLD void pluck(tiles_bowed_voice_t *v, float at, float amount) {
+static void pluck(tiles_bowed_voice_t *v, float at, float amount) {
     float c2 = 2.0f * synth_sin_turns(0.5f * at + 0.25f);
     float prev = 0.0f, s = synth_sin_turns(0.5f * at);
     for (uint32_t k = 0; k < v->modes; k++) {
@@ -218,9 +218,8 @@ static TILES_AUDIO_COLD void pluck(tiles_bowed_voice_t *v, float at, float amoun
     }
 }
 
-/* A note's start and end, once each: in flash (RAM is short; core 1
- * takes them between blocks). */
-TILES_AUDIO_COLD void tiles_bowed_voice_start(tiles_bowed_voice_t *v, const synth_patch_t *patch,
+/* A note's start; its end, below, in flash. */
+void tiles_bowed_voice_start(tiles_bowed_voice_t *v, const synth_patch_t *patch,
                                               const synth_input_t *in, uint32_t seed, bool legato) {
     const tiles_bowed_params_t *b = params_of(patch);
     if (b == NULL) {

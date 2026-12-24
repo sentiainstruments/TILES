@@ -395,7 +395,7 @@ void tiles_fx_insert_reset(tiles_fx_insert_t *s) {
     memset(s, 0, sizeof(*s));
 }
 
-void tiles_fx_insert(tiles_fx_insert_t *s, const tiles_fx_amounts_t *fx, float *l, float *r, uint32_t n) {
+TILES_AUDIO_FAST void tiles_fx_insert(tiles_fx_insert_t *s, const tiles_fx_amounts_t *fx, float *l, float *r, uint32_t n) {
     if (fx->drive > 0.0f) {
         float drive = synth_clamp(fx->drive, 0.0f, 1.0f);
         float g = 1.0f + 24.0f * drive * drive;               /* up to +28 dB */
@@ -494,7 +494,7 @@ static void note_output(uint32_t *quiet, float peak) {
     }
 }
 
-static void chorus_run(const float *in, float *l, float *r, uint32_t n) {
+TILES_AUDIO_FAST static void chorus_run(const float *in, float *l, float *r, uint32_t n) {
     chorus_t *c = &s_ch;
     if (!awake(&c->quiet, in, n)) {
         return;

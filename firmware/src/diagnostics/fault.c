@@ -14,7 +14,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#define FAULT_MAGIC 0xFA017EC0u
+#define FAULT_MAGIC 0xFA017EC1u /* the record's layout */
 /* Core 1's loop passes every ~0.2 ms; a whole second still is a hang. */
 #define CORE1_STILL_US 1000000u
 /* Core 0 away this long (a flash write pauses core 1): start over. */
@@ -29,11 +29,12 @@ static bool s_have_last;
 static uint32_t s_reset_bits;
 static char s_reset_cause[96];
 
-#define SAVED_VERSION 1u
+#define SAVED_VERSION 2u
 static tiles_kv_t s_store;
 static bool s_store_ready;
 static tiles_fault_saved_t s_saved; /* count 0: none */
 extern char __flash_binary_end;
+extern uint32_t __data_start__, __data_end__, __etext; /* RAM's code and data, and where they load from */
 
 void tiles_fault_boot(void) {
     s_reset_bits = powman_hw->chip_reset;
@@ -189,7 +190,14 @@ static void __attribute__((noreturn)) __not_in_flash_func(record_frame)(const ui
     }
     s_record.message[i] = '\0';
     find_callers(frame + 8, 32u);
-    s_magic = FAULT_MAGIC;
+    s_record.code = s_record.code_flash = 0u;
+    s_magic = FAULT_MAGIC; /* kept even if the reads below fault */
+    uint32_t at = s_record.pc & ~3u;
+    if (at >= (uint32_t)(uintptr_t)&__data_start__ && at < (uint32_t)(uintptr_t)&__data_end__) {
+        s_record.code = *(const volatile uint32_t *)(uintptr_t)at;
+        s_record.code_flash =
+            *(const volatile uint32_t *)((uintptr_t)&__etext + (at - (uint32_t)(uintptr_t)&__data_start__));
+    }
     watchdog_reboot(0, 0, 0);
     for (;;) {
         __wfi();
@@ -204,9 +212,12 @@ void __used __not_in_flash_func(tiles_fault_bell_record)(const uint32_t *frame) 
     record_frame(frame, "core 1 stuck");
 }
 
-/* The stack the faulting code used: MSP or PSP by EXC_RETURN bit 2. */
+/* The stack the faulting code used: MSP or PSP by EXC_RETURN bit 2. No
+ * stack limit from here: past it is what may have faulted. */
 void __attribute__((naked)) __not_in_flash_func(isr_hardfault)(void) {
     __asm volatile(
+        "movs r0, #0\n"
+        "msr msplim, r0\n"
         "movs r0, #4\n"
         "mov r1, lr\n"
         "tst r0, r1\n"

@@ -63,71 +63,110 @@ static uint32_t copies_of(const synth_patch_t *p) {
     return p->unison < 1u ? 1u : p->unison > SYNTH_UNISON_MAX ? SYNTH_UNISON_MAX : p->unison;
 }
 
-/* Once a note: in flash, the per-sample code keeps the RAM. */
-TILES_AUDIO_COLD void synth_voice_start(synth_voice_t *v, const synth_patch_t *patch, const synth_input_t *in,
-                                        uint32_t seed, bool legato) {
+static uint32_t copies_with(const synth_patch_t *p, uint32_t cap) {
+    uint32_t copies = copies_of(p);
+    return cap != 0u && cap < copies ? cap : copies;
+}
+
+TILES_AUDIO_COLD void synth_voice_prepare(synth_ready_t *s, const synth_patch_t *patch, uint32_t copies_cap) {
+    uint32_t copies = copies_with(patch, copies_cap);
+    s->copies = (uint8_t)copies;
+    /* A supersaw's side copies quieter: the level kept by power. */
+    float side = copies >= 4u ? SSAW_SIDE : 1.0f, power = 0.0f;
+    for (uint32_t i = 0; i < copies; i++) {
+        bool centre = (copies & 1u) != 0u && 2u * i + 1u == copies;
+        power += centre ? 1.0f : side * side;
+    }
+    float norm_all = k_unison_norm[copies] * sqrtf((float)copies / power);
+    for (uint32_t i = 0; i < SYNTH_UNISON_MAX; i++) {
+        /* Up to 3: copies at -d, +d and 0 (the centre last: one copy
+         * plays straight); more: a supersaw, bunched toward the middle. */
+        float lin = copies >= 4u && i < copies ? -1.0f + 2.0f * (float)i / (float)(copies - 1u) : 0.0f;
+        float spread = copies == 1u   ? 0.0f
+                       : copies <= 3u ? (i == 0u ? -1.0f : i == 1u ? 1.0f : 0.0f)
+                       : i < copies   ? (lin < 0.0f ? -1.0f : 1.0f) * powf(fabsf(lin), SSAW_CURVE)
+                                      : 0.0f;
+        s->ratio[i] = exp2f(spread * patch->detune_cents / 1200.0f);
+        float pan = 0.5f + 0.5f * spread * patch->width;
+        float norm = i >= copies ? 0.0f : spread == 0.0f || copies < 4u ? norm_all : norm_all * side;
+        s->gain_l[i] = norm * sqrtf(1.0f - pan);
+        s->gain_r[i] = norm * sqrtf(pan);
+    }
+    /* B's copies after A's: -d, +d, 0 like A's up to 3. */
+    uint32_t bc = 0u;
+    if (synth_patch_has_b(patch)) {
+        bc = patch->b_unison < 1u ? 1u : patch->b_unison;
+        bc = bc > SYNTH_B_UNISON_MAX ? SYNTH_B_UNISON_MAX : bc;
+        bc = bc > SYNTH_UNISON_MAX - copies ? SYNTH_UNISON_MAX - copies : bc;
+    }
+    s->b_copies = (uint8_t)bc;
+    float b_semis = patch->b_semis + patch->b_cents * 0.01f;
+    for (uint32_t i = 0; i < bc; i++) {
+        uint32_t u = copies + i;
+        float spread = bc == 1u ? 0.0f : i == 0u ? -1.0f : i == 1u ? 1.0f : 0.0f;
+        s->ratio[u] = exp2f((b_semis + spread * patch->b_detune_cents * 0.01f) / 12.0f);
+        float pan = 0.5f + 0.5f * spread * patch->width;
+        s->gain_l[u] = k_unison_norm[bc] * sqrtf(1.0f - pan);
+        s->gain_r[u] = k_unison_norm[bc] * sqrtf(pan);
+    }
+    /* One copy each: the width sets A left and B right. */
+    if (copies == 1u && bc == 1u && patch->width > 0.0f) {
+        float pan = 0.5f - 0.35f * patch->width;
+        s->gain_l[0] = s->gain_r[1] = sqrtf(1.0f - pan);
+        s->gain_r[0] = s->gain_l[1] = sqrtf(pan);
+    }
+    s->wave_pos = synth_clamp(patch->wave, 0.0f, 1.0f) * (float)(TILES_WT_FRAMES - 1u);
+    s->b_wave_pos = synth_clamp(patch->b_wave, 0.0f, 1.0f) * (float)(TILES_WT_FRAMES - 1u);
+    s->route_dsts = 0u;
+    for (uint32_t i = 0; i < SYNTH_ROUTES; i++) {
+        const synth_route_t *rt = &patch->routes[i];
+        s->route_dsts |= rt->src != SYNTH_SRC_NONE && rt->dst < SYNTH_DST_COUNT ? (uint16_t)(1u << rt->dst) : 0u;
+    }
+    s->lfo_used = patch->lfo_oct != 0.0f || patch->wave_lfo != 0.0f || patch->vibrato_cents != 0.0f;
+    s->mod_used = patch->env_oct != 0.0f || patch->wave_env != 0.0f || patch->drive_env != 0.0f ||
+                  patch->fold_env != 0.0f || patch->res_env != 0.0f;
+    s->lfo2_used = patch->lfo2_oct != 0.0f || patch->lfo2_wave != 0.0f || patch->lfo2_cents != 0.0f ||
+                   patch->lfo2_level != 0.0f || patch->pressure_gate != 0.0f;
+    for (uint32_t i = 0; i < SYNTH_ROUTES && s->route_dsts != 0u; i++) {
+        uint8_t src = patch->routes[i].src;
+        s->lfo_used |= src == SYNTH_SRC_LFO1;
+        s->lfo2_used |= src == SYNTH_SRC_LFO2;
+        s->mod_used |= src == SYNTH_SRC_MOD_ENV;
+    }
+    float rate = patch->lfo.rate > 0.0f ? patch->lfo.rate : 1.0f;
+    s->lfo_step = patch->lfo.synced ? 1.0f / (rate * STEPS_PER_S) : rate / STEPS_PER_S;
+    s->lfo_delay_steps = (uint32_t)(patch->lfo.delay_ms / STEP_MS);
+    float rate2 = patch->lfo2.rate > 0.0f ? patch->lfo2.rate : 1.0f;
+    s->lfo2_step = patch->lfo2.synced ? 1.0f / (rate2 * STEPS_PER_S) : rate2 / STEPS_PER_S;
+    s->glide_coef = ms_coef(patch->glide_ms);
+    s->pitch_env_k = expf(-STEP_MS / (patch->pitch_env_ms > 1.0f ? patch->pitch_env_ms : 1.0f));
+    s->patch = patch;
+}
+
+void synth_voice_start(synth_voice_t *v, const synth_patch_t *patch, const synth_ready_t *ready, const synth_input_t *in,
+                       uint32_t seed, bool legato) {
     /* A voice still sounding keeps its phases, filter and level: a retrigger
      * or a steal rises from where it is, without a click. */
     bool sounding = synth_voice_active(v) && v->patch == patch;
     legato = legato && sounding;
     v->patch = patch;
+    synth_ready_t own;
+    if (ready == NULL || ready->patch != patch || (!sounding && ready->copies != copies_with(patch, v->copies_cap))) {
+        synth_voice_prepare(&own, patch, v->copies_cap);
+        ready = &own;
+    }
     if (!sounding) {
         v->rng = seed | 1u;
-        uint32_t copies = copies_of(patch);
-        copies = v->copies_cap != 0u && v->copies_cap < copies ? v->copies_cap : copies;
-        v->copies = (uint8_t)copies;
-        /* A supersaw's side copies quieter: the level kept by power. */
-        float side = copies >= 4u ? SSAW_SIDE : 1.0f, power = 0.0f;
-        for (uint32_t i = 0; i < copies; i++) {
-            bool centre = (copies & 1u) != 0u && 2u * i + 1u == copies;
-            power += centre ? 1.0f : side * side;
-        }
-        float norm_all = k_unison_norm[copies] * sqrtf((float)copies / power);
+        v->copies = ready->copies;
+        v->b_copies = ready->b_copies;
+        memcpy(v->ratio, ready->ratio, sizeof(v->ratio));
+        memcpy(v->gain_l, ready->gain_l, sizeof(v->gain_l));
+        memcpy(v->gain_r, ready->gain_r, sizeof(v->gain_r));
         for (uint32_t i = 0; i < SYNTH_UNISON_MAX; i++) {
-            /* Up to 3: copies at -d, +d and 0 (the centre last: one copy
-             * plays straight); more: a supersaw, bunched toward the middle. */
-            float lin = copies >= 4u && i < copies ? -1.0f + 2.0f * (float)i / (float)(copies - 1u) : 0.0f;
-            float spread = copies == 1u   ? 0.0f
-                           : copies <= 3u ? (i == 0u ? -1.0f : i == 1u ? 1.0f : 0.0f)
-                           : i < copies   ? (lin < 0.0f ? -1.0f : 1.0f) * powf(fabsf(lin), SSAW_CURVE)
-                                          : 0.0f;
-            v->ratio[i] = exp2f(spread * patch->detune_cents / 1200.0f);
-            float pan = 0.5f + 0.5f * spread * patch->width;
-            float norm = i >= copies ? 0.0f : spread == 0.0f || copies < 4u ? norm_all : norm_all * side;
-            v->gain_l[i] = norm * sqrtf(1.0f - pan);
-            v->gain_r[i] = norm * sqrtf(pan);
             v->phase[i] = patch->phase_reset ? 0u : synth_rand(&v->rng);
         }
-        /* B's copies after A's: -d, +d, 0 like A's up to 3 (their phases
-         * set above). */
-        uint32_t bc = 0u;
-        if (synth_patch_has_b(patch)) {
-            bc = patch->b_unison < 1u ? 1u : patch->b_unison;
-            bc = bc > SYNTH_B_UNISON_MAX ? SYNTH_B_UNISON_MAX : bc;
-            bc = bc > SYNTH_UNISON_MAX - copies ? SYNTH_UNISON_MAX - copies : bc;
-        }
-        v->b_copies = (uint8_t)bc;
-        float b_semis = patch->b_semis + patch->b_cents * 0.01f;
-        for (uint32_t i = 0; i < bc; i++) {
-            uint32_t u = copies + i;
-            float spread = bc == 1u ? 0.0f : i == 0u ? -1.0f : i == 1u ? 1.0f : 0.0f;
-            v->ratio[u] = exp2f((b_semis + spread * patch->b_detune_cents * 0.01f) / 12.0f);
-            float pan = 0.5f + 0.5f * spread * patch->width;
-            v->gain_l[u] = k_unison_norm[bc] * sqrtf(1.0f - pan);
-            v->gain_r[u] = k_unison_norm[bc] * sqrtf(pan);
-        }
-        /* One copy each: the width sets A left and B right. */
-        if (copies == 1u && bc == 1u && patch->width > 0.0f) {
-            float pan = 0.5f - 0.35f * patch->width;
-            v->gain_l[0] = v->gain_r[1] = sqrtf(1.0f - pan);
-            v->gain_r[0] = v->gain_l[1] = sqrtf(pan);
-        }
-        v->b_wave_pos = synth_clamp(patch->b_wave, 0.0f, 1.0f) * (float)(TILES_WT_FRAMES - 1u);
-        v->route_dsts = 0u;
-        for (uint32_t i = 0; i < SYNTH_ROUTES; i++) {
-            const synth_route_t *rt = &patch->routes[i];
-            v->route_dsts |= rt->src != SYNTH_SRC_NONE && rt->dst < SYNTH_DST_COUNT ? (uint16_t)(1u << rt->dst) : 0u;
-        }
+        v->b_wave_pos = ready->b_wave_pos;
+        v->route_dsts = ready->route_dsts;
         v->random = v->route_dsts != 0u ? synth_rand_bipolar(&v->rng) : 0.0f;
 
         memset(&v->svf, 0, sizeof(v->svf));
@@ -142,20 +181,11 @@ TILES_AUDIO_COLD void synth_voice_start(synth_voice_t *v, const synth_patch_t *p
         v->oct = UNSET;
         v->rd[0].xf_left = 0u;
         v->rd[1].xf_left = 0u;
-        v->lfo_used = patch->lfo_oct != 0.0f || patch->wave_lfo != 0.0f || patch->vibrato_cents != 0.0f;
-        v->mod_used = patch->env_oct != 0.0f || patch->wave_env != 0.0f || patch->drive_env != 0.0f ||
-                      patch->fold_env != 0.0f || patch->res_env != 0.0f;
-        v->lfo2_used = patch->lfo2_oct != 0.0f || patch->lfo2_wave != 0.0f || patch->lfo2_cents != 0.0f ||
-                       patch->lfo2_level != 0.0f || patch->pressure_gate != 0.0f;
-        for (uint32_t i = 0; i < SYNTH_ROUTES && v->route_dsts != 0u; i++) {
-            uint8_t src = patch->routes[i].src;
-            v->lfo_used |= src == SYNTH_SRC_LFO1;
-            v->lfo2_used |= src == SYNTH_SRC_LFO2;
-            v->mod_used |= src == SYNTH_SRC_MOD_ENV;
-        }
-        float rate = patch->lfo.rate > 0.0f ? patch->lfo.rate : 1.0f;
-        v->lfo_step = patch->lfo.synced ? 1.0f / (rate * STEPS_PER_S) : rate / STEPS_PER_S;
-        v->lfo_delay_steps = (uint32_t)(patch->lfo.delay_ms / STEP_MS);
+        v->lfo_used = ready->lfo_used;
+        v->mod_used = ready->mod_used;
+        v->lfo2_used = ready->lfo2_used;
+        v->lfo_step = ready->lfo_step;
+        v->lfo_delay_steps = ready->lfo_delay_steps;
         v->amp.value = 0.0f;
         v->mod.value = 0.0f;
         v->amp.stage = SYNTH_ENV_IDLE;
@@ -163,15 +193,14 @@ TILES_AUDIO_COLD void synth_voice_start(synth_voice_t *v, const synth_patch_t *p
         v->level = 0.0f;
         v->pressure_s = in->pressure;
         v->slide_s = in->slide;
-        v->wave_pos = synth_clamp(patch->wave, 0.0f, 1.0f) * (float)(TILES_WT_FRAMES - 1u);
+        v->wave_pos = ready->wave_pos;
         v->drift = 0.0f;
         v->drift_target = 0.0f;
         v->lfo_phase = 0.0f;
         v->lfo_held = 0.0f;
         v->pitch = in->note;
         v->sub_phase = patch->phase_reset ? 0u : synth_rand(&v->rng);
-        float rate2 = patch->lfo2.rate > 0.0f ? patch->lfo2.rate : 1.0f;
-        v->lfo2_step = patch->lfo2.synced ? 1.0f / (rate2 * STEPS_PER_S) : rate2 / STEPS_PER_S;
+        v->lfo2_step = ready->lfo2_step;
         v->lfo2_phase = 0.0f;
         v->lfo2_held = 0.0f;
         /* Its own cutoff (+-2 %) and envelope times (+-3 %): rich, not loose. */
@@ -181,7 +210,7 @@ TILES_AUDIO_COLD void synth_voice_start(synth_voice_t *v, const synth_patch_t *p
     }
     /* Glide on a legato step, or always in mono mode. */
     bool glide = legato || (sounding && patch->voice_mode == SYNTH_MONO);
-    v->glide_coef = glide ? ms_coef(patch->glide_ms) : 1.0f;
+    v->glide_coef = glide ? ready->glide_coef : 1.0f;
     if (!glide) {
         v->pitch = in->note;
     }
@@ -208,7 +237,7 @@ TILES_AUDIO_COLD void synth_voice_start(synth_voice_t *v, const synth_patch_t *p
         v->lfo_fade = patch->lfo.delay_ms > 0.0f ? 0.0f : 1.0f;
         v->strike = synth_strike_oct(in->velocity);
         v->pitch_env = patch->pitch_env_semis;
-        v->pitch_env_k = expf(-STEP_MS / (patch->pitch_env_ms > 1.0f ? patch->pitch_env_ms : 1.0f));
+        v->pitch_env_k = ready->pitch_env_k;
     }
 }
 
@@ -714,8 +743,8 @@ static __attribute__((noinline)) void osc_two(synth_voice_t *v, const ctrl_t *ca
  * noise into the filter's input, after the drive: a clean low end. */
 INLINE void extras(synth_voice_t *v, const synth_context_t *ctx, const synth_patch_t *p, bool stereo, float *bl,
                    float *br) {
-    if (p->sub > 0.0f) {
-        const tiles_wt_bank_t *classic = ctx->banks[TILES_WT_BANK_CLASSIC];
+    const tiles_wt_bank_t *classic = ctx->banks[TILES_WT_BANK_CLASSIC];
+    if (p->sub > 0.0f && classic != NULL) {
         const int16_t *t = &classic->data[v->sub_offset + (p->sub_shape == SYNTH_SUB_SQUARE ? 4u : 0u)];
         const float k = classic->gain * 0.70710678f * (1.0f / 16384.0f) * p->sub;
         uint32_t ph = v->sub_phase;

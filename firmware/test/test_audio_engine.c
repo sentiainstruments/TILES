@@ -468,7 +468,7 @@ static void test_try_wavetable(void) {
     tiles_audio_engine_midi((uint8_t)(0x80u | MELODIC), 57u, 0u);
     render(SECOND / 2u); /* rung out: a voice still sounding keeps its wavetable in RAM */
     CHECK(tiles_audio_engine_sound_wavetable(1u, TILES_WT_BANK_COUNT) == TILES_SOUND_REFUSED, "a number no wavetable has");
-    /* RAM holds classic and three more: tracks 1, 3, 4 on three others leave track 2's fourth no room. */
+    /* RAM holds four, whichever they are: one a track fits. */
     static const uint8_t k_track[4] = {1u, 0u, 2u, 3u};
     static const uint8_t k_bank[4] = {TILES_WT_BANK_CLASSIC, TILES_WT_BANK_GROWL, TILES_WT_BANK_BITS, TILES_WT_BANK_ORGAN};
     for (uint32_t i = 0; i < 4u; i++) {
@@ -478,8 +478,16 @@ static void test_try_wavetable(void) {
         }
         tiles_audio_engine_sound_use(k_track[i]);
     }
+    r = tiles_audio_engine_sound_wavetable(1u, TILES_WT_BANK_SWEEP);
+    CHECK(r == TILES_SOUND_READY || r == TILES_SOUND_BUILDING, "four tracks' own wavetables don't fit (%d)", (int)r);
+    for (uint32_t k = 0; r == TILES_SOUND_BUILDING && k < 400u && !(tiles_audio_engine_service(2000u) & 2u); k++) {
+    }
+    tiles_audio_engine_sound_use(1u);
+    /* A sub reads classic besides its sound's own: a fifth has no room. */
+    tiles_audio_engine_set_patch(1u, slot_of("pluck"));
+    tiles_audio_engine_set_patch(0u, slot_of("yawn"));
     CHECK(tiles_audio_engine_sound_wavetable(1u, TILES_WT_BANK_SWEEP) == TILES_SOUND_FULL,
-          "a fourth wavetable found room (tracks read %d %d %d %d)", tiles_audio_engine_track_wavetable(0u),
+          "a fifth wavetable found room (tracks read %d %d %d %d)", tiles_audio_engine_track_wavetable(0u),
           tiles_audio_engine_track_wavetable(1u), tiles_audio_engine_track_wavetable(2u), tiles_audio_engine_track_wavetable(3u));
     tiles_audio_engine_set_patch(1u, slot_of("punch")); /* FM */
     CHECK(tiles_audio_engine_track_wavetable(1u) == -1 &&
@@ -540,8 +548,8 @@ static void test_live_track_change(void) {
     tiles_audio_engine_set_live_track(TILES_AUDIO_TRACKS);
 }
 
-/* String notes the other core helps with: the same sound, bit for bit,
- * whichever core renders them. */
+/* Notes the other core helps with: the same sound, bit for bit, whichever
+ * core renders them, in every engine. */
 static uint32_t s_asked, s_every;
 static void ring(void) {
     if (tiles_audio_engine_busy() || (s_every != 0u && s_asked++ % s_every == 0u)) {
@@ -549,10 +557,14 @@ static void ring(void) {
     }
 }
 
-static uint32_t chord_hash(void (*helper)(void), uint32_t every, int notes, float *helped) {
+/* `cost` a voice: room for six either way, enough to share from four on. */
+static uint32_t chord_hash(const char *sound, void (*helper)(void), uint32_t every, int notes, float *helped) {
+    const uint32_t cost = 300u;
     reset();
-    tiles_audio_engine_set_patch(1u, slot_of("drone"));
-    costs(100u); /* room for all of them either way */
+    tiles_audio_engine_set_patch(1u, slot_of(sound));
+    while (tiles_audio_engine_service(1000000u) != 0u) {
+    }
+    costs(cost);
     tiles_audio_engine_set_helper(helper);
     s_every = every;
     s_asked = 0u;
@@ -577,7 +589,7 @@ static uint32_t chord_hash(void (*helper)(void), uint32_t every, int notes, floa
 }
 
 /* Each in a process of its own: the notes' chance starts the same. */
-static uint32_t chord_alone(void (*helper)(void), uint32_t every, int notes, float *helped) {
+static uint32_t chord_alone(const char *sound, void (*helper)(void), uint32_t every, int notes, float *helped) {
     struct {
         uint32_t hash;
         float helped;
@@ -589,7 +601,7 @@ static uint32_t chord_alone(void (*helper)(void), uint32_t every, int notes, flo
     fflush(stdout);
     pid_t child = fork();
     if (child == 0) {
-        got.hash = chord_hash(helper, every, notes, &got.helped);
+        got.hash = chord_hash(sound, helper, every, notes, &got.helped);
         _exit(write(ends[1], &got, sizeof(got)) == (ssize_t)sizeof(got) ? 0 : 1);
     }
     close(ends[1]);
@@ -601,15 +613,22 @@ static uint32_t chord_alone(void (*helper)(void), uint32_t every, int notes, flo
 }
 
 static void test_help(void) {
-    for (int notes = 1; notes <= 5; notes++) {
-        float never, always, half;
-        uint32_t a = chord_alone(ring, 0u, notes, &never);
-        uint32_t b = chord_alone(ring, 1u, notes, &always), c = chord_alone(ring, 2u, notes, &half);
-        CHECK(a == b && b == c, "%d string notes sound different with help", notes);
-        CHECK(notes == 1 || (always > 0.95f && never < 0.05f), "helped %.2f, %.2f when never", (double)always, (double)never);
+    /* strings, bars, supersaws, FM, a cloud, bubbles, a hybrid */
+    static const char *const k_sounds[] = {"drone", "glass", "silk", "ember", "future", "brass", "frost", "pop", "chapel"};
+    for (uint32_t k = 0; k < sizeof(k_sounds) / sizeof(k_sounds[0]); k++) {
+        for (int notes = 1; notes <= 6; notes++) {
+            float never, always, half;
+            uint32_t a = chord_alone(k_sounds[k], ring, 0u, notes, &never);
+            uint32_t b = chord_alone(k_sounds[k], ring, 1u, notes, &always);
+            uint32_t c = chord_alone(k_sounds[k], ring, 2u, notes, &half);
+            CHECK(a == b && b == c, "%s: %d notes sound different with help", k_sounds[k], notes);
+            CHECK(notes < 5 || (always > 0.95f && never < 0.05f), "%s: helped %.2f, %.2f when never", k_sounds[k],
+                  (double)always, (double)never);
+        }
     }
     float helped;
-    CHECK(chord_alone(ring, 0u, 2, &helped) != chord_alone(ring, 0u, 3, &helped), "the test can't tell two chords apart");
+    CHECK(chord_alone("drone", ring, 0u, 2, &helped) != chord_alone("drone", ring, 0u, 3, &helped),
+          "the test can't tell two chords apart");
 }
 
 int main(void) {

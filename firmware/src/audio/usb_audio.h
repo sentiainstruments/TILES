@@ -102,6 +102,7 @@ typedef struct {
     bool fx_lent;         /* their memory lent to the pad capture: quiet */
     uint8_t load_peak_pct; /* the busiest second since boot */
     uint32_t stack_free;  /* core 1's stack never reached, bytes (of PICO_CORE1_STACK_SIZE) */
+    uint32_t help_stack_free; /* the same of the helping core's own for it */
     tiles_audio_master_t master; /* the mix before its soft clip, since boot */
 } tiles_usb_audio_info_t;
 

@@ -53,21 +53,21 @@ print-only steps and the boot animation.
 ## RAM
 
 512 KB, nearly all static (the cores' stacks sit in the two 4 KB scratch
-banks). Rev A0 build, 2026-11-30, from the link map
+banks). Rev A0 build, 2026-12-24, from the link map
 (`build/src/sentia_tiles_firmware.elf.map`):
 
 | What | KB | Why |
 |---|---|---|
-| Wavetables, four banks loaded at once | 166 | a track each; a bank is 8 frames, mip-mapped, 16-bit (42 KB); `audio_engine.c` builds others on demand |
-| Code run from RAM | 97 | the voices, effects, engine and core 1's USB: from flash they stall behind core 0 (`src/link/`, `src/audio/README.md`) |
+| Wavetables, four banks loaded at once | 166 | only the ones the tracks' sounds read; a bank is 8 frames, mip-mapped, 16-bit (42 KB); `audio_engine.c` builds others on demand |
+| Code run from RAM | 103 | the voices, effects, engine and core 1's USB: from flash they stall behind core 0 (`src/link/`, `src/audio/README.md`); the audio files at `-O2`, but for what gains most from more (`src/CMakeLists.txt`) |
 | Effects memory | 91 | the plate, the ping-pong delay and the ensemble at 24 kHz (`audio/fx_memory.h`) |
-| Voices, samples, sounds | 61 | synth, FM, grain, bowed and sampler voices, the drum slots' first 1 KB, wavetable building, USB audio rings |
-| Settings, saves, USB, MIDI | 26 | the flash staging buffer, the settings reply, content, TinyUSB |
+| Voices, samples, sounds | 68 | synth, FM, grain, bowed and sampler voices, the sounds and their prepared notes, the drum slots' first 1 KB, the 8 KB the saves and the wavetable building share, USB audio rings |
+| Settings, USB, MIDI | 27 | the settings reply, content, TinyUSB |
 | The Deck | 12 | the tapes' 1,536 notes, six bytes each (9 KB), the take's undo |
 | Modes | 15 | physics, the sequencer's state, Bounce, Prism |
-| Pads, lights, haptics | 13 | |
-| C library, heap | 5 | |
-| Free | ~4 | measured 2026-12-09 (the bowed rework and menu orders, then the expression work: strike, lift, pizzicato, the wheel's bow place, ~1.6 KB); 2026-12-08: ~11 after the bowed engine, 2026-12-01: ~17 |
+| Pads, lights, haptics | 11 | |
+| C library, stacks, heap | 11 | |
+| Free | ~7 | First Edition ~6 |
 
 Controller mode never starts the sound, and switching modes restarts
 TILES, so controller mode's sequencer and drum-mode patterns (22 KB) live

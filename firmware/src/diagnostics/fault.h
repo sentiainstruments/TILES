@@ -13,6 +13,9 @@
 typedef struct {
     uint32_t core, pc, lr, psr, cfsr, hfsr, mmfar, bfar, sp;
     uint32_t callers[4]; /* code addresses found up the stack, newest first */
+    uint32_t code, code_flash; /* for a pc in RAM code: the word there, and the one loaded from flash.
+                                * Different: overwritten. The same, and an undefined instruction
+                                * (cfsr 00010000): the chip misread it (clock, voltage) */
     char message[80];    /* a panic's own words ("" for a fault) */
 } tiles_fault_t;
 

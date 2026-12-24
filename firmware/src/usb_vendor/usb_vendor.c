@@ -1768,6 +1768,8 @@ static void handle_line(char *line) {
         reply(text);
         snprintf(text, sizeof(text), "audio.stack_free=%lu", (unsigned long)audio.stack_free);
         reply(text);
+        snprintf(text, sizeof(text), "audio.help_stack_free=%lu", (unsigned long)audio.help_stack_free);
+        reply(text);
         snprintf(text, sizeof(text), "stack0_free=%lu", (unsigned long)stack0_free());
         reply(text);
         snprintf(text, sizeof(text), "audio.cut=%lu", (unsigned long)tiles_audio_engine_cut_count());
@@ -1858,6 +1860,9 @@ static void handle_line(char *line) {
                      (unsigned long)fault.callers[1], (unsigned long)fault.callers[2],
                      (unsigned long)fault.callers[3]);
             reply(text);
+            snprintf(text, sizeof(text), "fault.code=%08lx flash=%08lx psr=%08lx", (unsigned long)fault.code,
+                     (unsigned long)fault.code_flash, (unsigned long)fault.psr);
+            reply(text);
             snprintf(text, sizeof(text), "fault.message=%s", fault.message);
         } else {
             snprintf(text, sizeof(text), "fault=none");
@@ -1877,6 +1882,9 @@ static void handle_line(char *line) {
             snprintf(text, sizeof(text), "fault.saved_callers=%08lx,%08lx,%08lx,%08lx",
                      (unsigned long)saved.fault.callers[0], (unsigned long)saved.fault.callers[1],
                      (unsigned long)saved.fault.callers[2], (unsigned long)saved.fault.callers[3]);
+            reply(text);
+            snprintf(text, sizeof(text), "fault.saved_code=%08lx flash=%08lx psr=%08lx", (unsigned long)saved.fault.code,
+                     (unsigned long)saved.fault.code_flash, (unsigned long)saved.fault.psr);
             reply(text);
             snprintf(text, sizeof(text), "fault.saved_message=%s", saved.fault.message);
         } else {

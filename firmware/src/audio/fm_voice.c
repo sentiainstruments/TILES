@@ -353,7 +353,7 @@ static float op_pitch(const uint8_t *op, float note_oct) {
     return oct;
 }
 
-TILES_AUDIO_COLD void tiles_fm_voice_start(tiles_fm_voice_t *v, const tiles_fm_patch_t *patch, const tiles_fm_input_t *in,
+void tiles_fm_voice_start(tiles_fm_voice_t *v, const tiles_fm_patch_t *patch, const tiles_fm_input_t *in,
                           float glide_ms, bool legato) {
     bool was = v->sounding && v->patch == patch;
     legato = legato && was;

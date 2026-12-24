@@ -163,7 +163,7 @@ static void voice_run(const synth_patch_t *p, synth_input_t in, uint32_t n) {
         ctx.banks[b] = &s_banks[b];
     }
     memset(&v, 0, sizeof(v));
-    synth_voice_start(&v, p, &in, 99u, false);
+    synth_voice_start(&v, p, NULL, &in, 99u, false);
     memset(s_l, 0, n * sizeof(float));
     memset(s_r, 0, n * sizeof(float));
     for (uint32_t i = 0; i < n; i += 16u) {

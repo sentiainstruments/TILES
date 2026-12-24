@@ -250,8 +250,23 @@ typedef struct {
     float tape_gain;      /* brings what it holds to one loudness */
 } synth_context_t;
 
-void synth_voice_start(synth_voice_t *v, const synth_patch_t *patch, const synth_input_t *in, uint32_t seed,
-                       bool legato);
+/* What every note of a sound starts with, worked out once: the slow part
+ * (powers and exponentials), done when the sound is picked. */
+typedef struct {
+    const synth_patch_t *patch;
+    uint8_t copies, b_copies;
+    bool lfo_used, mod_used, lfo2_used;
+    uint16_t route_dsts;
+    float ratio[SYNTH_UNISON_MAX], gain_l[SYNTH_UNISON_MAX], gain_r[SYNTH_UNISON_MAX];
+    float wave_pos, b_wave_pos, lfo_step, lfo2_step, glide_coef, pitch_env_k;
+    uint32_t lfo_delay_steps;
+} synth_ready_t;
+
+/* copies_cap as the voice's (0: all of the sound's). */
+void synth_voice_prepare(synth_ready_t *s, const synth_patch_t *patch, uint32_t copies_cap);
+/* ready: the sound's, or NULL (or another's): worked out here. */
+void synth_voice_start(synth_voice_t *v, const synth_patch_t *patch, const synth_ready_t *ready, const synth_input_t *in,
+                       uint32_t seed, bool legato);
 /* lift: 0..1, or SYNTH_LIFT_NONE. */
 void synth_voice_release(synth_voice_t *v, float lift);
 

@@ -306,6 +306,11 @@ set_source_files_properties(${TILES_USB_SIZE_SOURCES} TARGET_DIRECTORY sentia_ti
 
 # Core 1's audio code: on the Cortex-M33 a fused multiply-add takes 3
 # cycles against 2 for a multiply then an add (measured: the ladder 81 -> 67
-# cycles a sample), so GCC mustn't fuse them.
+# cycles a sample), so GCC mustn't fuse them. It runs from RAM: at -O2 it
+# takes 23 KB less than at -O3 for 3 % more cycles a voice; the two options
+# below and TILES_AUDIO_FAST win a quarter of that back for 7 KB.
 set_source_files_properties(audio/synth_voice.c audio/fm_voice.c audio/grain_voice.c audio/bowed_voice.c audio/bubble_voice.c audio/audio_engine.c
-    audio/sampler.c audio/drum_synth.c audio/fx.c audio/master.c PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")
+    audio/sampler.c audio/drum_synth.c audio/fx.c audio/master.c PROPERTIES COMPILE_OPTIONS "-ffp-contract=off;-O2")
+set_source_files_properties(audio/synth_voice.c PROPERTIES COMPILE_OPTIONS "-ffp-contract=off;-O2;-funswitch-loops")
+set_source_files_properties(audio/fm_voice.c PROPERTIES COMPILE_OPTIONS "-ffp-contract=off;-O2;-fpeel-loops")
+set_source_files_properties(audio/usb_audio.c PROPERTIES COMPILE_OPTIONS "-O2")

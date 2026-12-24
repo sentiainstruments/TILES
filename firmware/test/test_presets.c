@@ -372,6 +372,7 @@ static void test_swapping(void) {
     for (uint32_t i = 0; i < 6u; i++) {
         tiles_preset_get(slot_of("pluck"), &s);
         s.patch.bank = banks[i];
+        s.patch.sub = banks[i] == TILES_WT_BANK_GROWL ? 0.2f : 0.0f; /* classic too */
         strcpy(s.name, tiles_wt_bank_name(banks[i]));
         tiles_preset_encode(&s, s_rec);
         CHECK(tiles_preset_put((uint8_t)(70u + i), s_rec, s_staging) == TILES_PRESET_OK, "put %u", i);
@@ -393,7 +394,7 @@ static void test_swapping(void) {
     CHECK(slots_hold("talk"), "silk's layer has its bank");
     tiles_audio_engine_set_patch(1u, FOLD); /* silk's layer makes room */
     CHECK(slots_hold("growl") && slots_hold("fold") && slots_hold("glass"), "growl, fold and glass in RAM");
-    CHECK(tiles_audio_engine_sound_load(2u, BITS) == TILES_SOUND_FULL, "a fourth bank with every slot held");
+    CHECK(tiles_audio_engine_sound_load(2u, BITS) == TILES_SOUND_FULL, "a fifth bank with every slot held");
 
     tiles_audio_engine_set_patch(3u, slot_of("acid")); /* glass is free */
     CHECK(tiles_audio_engine_sound_load(2u, BITS) == TILES_SOUND_BUILDING, "bits doesn't wait for its bank");

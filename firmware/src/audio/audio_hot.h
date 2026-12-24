@@ -20,7 +20,10 @@
 #if defined(__GNUC__) && !defined(__clang__)
 #define TILES_AUDIO_ONE_COPY __attribute__((noipa))
 #define TILES_AUDIO_NO_SCHED1 __attribute__((optimize("no-schedule-insns")))
+/* The files are built at -O2 (RAM); a function -O3 makes faster, one copy. */
+#define TILES_AUDIO_FAST __attribute__((noipa, optimize("O3")))
 #else
+#define TILES_AUDIO_FAST
 #define TILES_AUDIO_ONE_COPY
 #define TILES_AUDIO_NO_SCHED1
 #endif

@@ -426,10 +426,10 @@ the same loudness, -24 dBFS.
 
 Pages 2-4 of the factory sounds are built on them (`factory-presets.md`).
 
-**Only 4 banks are in RAM** (`TILES_AUDIO_WT_SLOTS`, 38 KB each): slot 1
-is classic for good (the sub reads it), the other three hold whatever
-the tracks' sounds want, built on core 0 when one is needed, a step at
-a time (a frame's design, or one mip level of it) for ~0.4 ms each main
+**Only 4 banks are in RAM** (`TILES_AUDIO_WT_SLOTS`, 42 KB each),
+whichever the tracks' sounds want: A's, B's, a layer's, and classic for a
+sound with a sub (it reads it) or an empty user bank (it plays it). They
+are built on core 0 when one is needed, a step at a time (a frame's design, or one mip level of it) for ~0.4 ms each main
 loop pass:
 
 - **A sound on a bank not in RAM waits for it** (`tiles_audio_engine_sound_load()`
@@ -442,8 +442,8 @@ loop pass:
   no voice ever reads a half-built bank.
 - **When the only room is the track's own old bank** the track switches
   at once and is silent until the new one is built.
-- **When the other three tracks hold every slot** (three different banks
-  besides classic) the sound is refused: the sound menu leaves the track
+- **When the other three tracks hold every slot** (four different banks)
+  the sound is refused: the sound menu leaves the track
   as it was, `SYNTH PATCH` answers `ERR busy`.
 - At boot the tracks' banks are built, then the library in order fills
   the empty slots (classic, glass, voice, talk with the factory tracks).

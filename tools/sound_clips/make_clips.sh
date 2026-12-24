@@ -16,7 +16,7 @@ SRC="$F/audio/audio_engine.c $F/audio/master.c $F/audio/factory_presets.c $F/aud
 $F/audio/fm_voice.c $F/audio/fx.c $F/audio/fx_memory.c $F/audio/grain_patches.c $F/audio/grain_voice.c $F/audio/bowed_patches.c $F/audio/bowed_voice.c \
 $F/audio/bubble_patches.c $F/audio/bubble_voice.c \
 $F/audio/presets.c $F/audio/sampler.c $F/audio/drum_synth.c $F/audio/synth_voice.c $F/audio/wavetable.c \
-$F/audio/wavetable_banks.c $F/storage/kv_store.c"
+$F/audio/wavetable_banks.c $F/storage/kv_store.c $F/storage/flash_staging.c"
 # shellcheck disable=SC2086
 cc -std=c11 -O2 -D_DEFAULT_SOURCE -I$F/audio -I$F/services -I$F/storage tools/sound_clips/render.c $SRC -lm -o "$BIN"
 

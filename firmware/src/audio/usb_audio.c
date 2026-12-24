@@ -166,25 +166,47 @@ static uint32_t __not_in_flash_func(engine_now_us)(void) {
     return time_us_32();
 }
 
-/* Core 0 helps with string notes in its lowest interrupt: TIMER1's, which
+/* Core 0 helps with the notes in its lowest interrupt: TIMER1's, which
  * nothing else uses, raised from this core by hand. */
 static void __not_in_flash_func(ask_core0)(void) {
     timer1_hw->intf = 1u;
 }
 
-/* What a job takes of core 0's stack at most (~800 bytes), with room. With
- * less left under what it interrupted, core 1 does the job itself. */
-#define HELP_STACK 1200u
-extern uint32_t __scratch_y_end__; /* the stack's last word */
-
-static void __not_in_flash_func(help_isr)(void) {
+void __used __not_in_flash_func(tiles_help_run)(void) {
     timer1_hw->intf = 0u;
     __dsb(); /* off before the look: a later ask rings again */
-    uint32_t sp;
-    __asm__ volatile("mov %0, sp" : "=r"(sp));
-    if (sp > (uint32_t)(uintptr_t)&__scratch_y_end__ + HELP_STACK) {
-        tiles_audio_engine_help();
+    tiles_audio_engine_help();
+}
+
+/* A voice takes over 1 KB of stack, more than core 0's 2 KB have left: the
+ * help has its own, and the stack limit stands at its end (past it a fault,
+ * recorded, not another's data). */
+#define HELP_STACK_BYTES 2048
+#define STR_(x) #x
+#define STR(x) STR_(x)
+uint32_t __used tiles_help_stack[HELP_STACK_BYTES / 4] __aligned(8);
+
+static void __attribute__((naked)) __not_in_flash_func(help_isr)(void) {
+    __asm__("push {r4, r5, r6, lr}\n"
+            "mov r4, sp\n"
+            "mrs r5, msplim\n"
+            "movw r0, #:lower16:tiles_help_stack\n"
+            "movt r0, #:upper16:tiles_help_stack\n"
+            "msr msplim, r0\n"
+            "add r0, r0, #" STR(HELP_STACK_BYTES) "\n"
+            "mov sp, r0\n"
+            "bl tiles_help_run\n"
+            "mov sp, r4\n"
+            "msr msplim, r5\n"
+            "pop {r4, r5, r6, pc}\n");
+}
+
+static uint32_t help_stack_free(void) {
+    uint32_t n = 0;
+    while (n < HELP_STACK_BYTES / 4u && tiles_help_stack[n] == STACK_PAINT) {
+        n++;
     }
+    return n * 4u;
 }
 
 static void core1_main(void) {
@@ -372,6 +394,9 @@ TILES_AUDIO_COLD void tiles_usb_audio_start(void) {
 #else
     s_usb_on_core1 = true;
 #endif
+    for (uint32_t i = 0; i < HELP_STACK_BYTES / 4u; i++) {
+        tiles_help_stack[i] = STACK_PAINT;
+    }
     irq_set_exclusive_handler(TIMER1_IRQ_0, help_isr);
     irq_set_priority(TIMER1_IRQ_0, PICO_LOWEST_IRQ_PRIORITY);
     irq_set_enabled(TIMER1_IRQ_0, true);
@@ -610,6 +635,7 @@ TILES_AUDIO_COLD tiles_usb_audio_info_t tiles_usb_audio_get_info(void) {
         .fx_lent = tiles_fx_memory_lent(),
         .load_peak_pct = s_load_peak_pct,
         .stack_free = s_started ? stack_free() : 0u,
+        .help_stack_free = s_started ? help_stack_free() : 0u,
         .master = tiles_audio_engine_master(),
     };
     for (uint8_t t = 0; t < TILES_AUDIO_TRACKS; t++) {

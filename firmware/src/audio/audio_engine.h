@@ -31,10 +31,10 @@
  * master and 5 drums. */
 #define TILES_AUDIO_RESERVE_REST 410u
 
-/* Wavetable banks in RAM at once (38 KB each): slot 1 always the classic
- * bank, the others any of the library's (wavetable.h), built on core 0 when
- * a sound needs one (tiles_audio_engine_service()). Every track's sound
- * fits while the four want at most this many - 1 banks besides classic. */
+/* Wavetable banks in RAM at once (42 KB each), any of the library's
+ * (wavetable.h), built on core 0 when a sound needs one
+ * (tiles_audio_engine_service()). Every track's sound fits while the four
+ * want at most this many. */
 #define TILES_AUDIO_WT_SLOTS 4u
 
 /* Builds the wavetables the tracks' sounds need and fills the other slots

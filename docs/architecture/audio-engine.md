@@ -16,7 +16,7 @@ Agreed 2026-11-11. Cycle figures are **measured on unit 2** the same day
 | | Today | Notes |
 |---|---|---|
 | CPU | core 1 only: 3,125 cycles per sample at 150 MHz / 48 kHz; voices are let in up to 85 % and the live guard holds 90 % (Guardrails) | core 0 scans the pads and stays as it is (its loop measured the same, 2.2 ms, during the test; flash reads from core 1 slow it, see Drum samples) |
-| RAM | ~25 KB free of 512 KB (2026-11-30) | where it goes: `firmware/README.md`, "RAM" |
+| RAM | ~6 KB free of 512 KB (2026-12-24) | where it goes: `firmware/README.md`, "RAM" |
 | Flash | ~3.7 MB free of 4 MB (the image is ~330 KB) | 1.5 MB for the 8 drum sample slots, ~1 MB kept for code, the rest for wavetables; not a full sampled piano |
 
 ## Tracks
@@ -127,14 +127,17 @@ never breaks up.
    flash write paused is neither counted nor learned from. `audio.shed`
    and `audio.cost` in INFO show it working.
    **Core 0 helps** (2026-12-24), in its lowest interrupt (TIMER1's, raised
-   by core 1): it prepares each new note (0.3-0.4 ms of code from flash,
-   its voices off until done) and renders string notes, all but the first:
-   two, a third when nearly full, up to four while cut ones fade. A job it
-   hasn't taken core 1 does itself, so nothing waits and the sound is the
-   same bit for bit (`test_help()`); with little stack left under what it
-   interrupted it takes none. Core 1 starts one note a pass, and none while
-   the cut ones' fades take over a fifth of the core. Core 0's loop goes
-   from ~0.8 to ~1.3 ms under two chord tracks.
+   by core 1): it starts each new note (its voices off until done) and
+   renders voices of any engine: those fading out, and past 45 % of the
+   budget others too, the dear ones first, up to 22 % of its time (33 %
+   when nearly full). A job it hasn't taken core 1 does itself, so nothing
+   waits and the sound is the same bit for bit (`test_help()`). It works on
+   a 2 KB stack of its own, with the stack limit at its end. Core 1 starts
+   one note a pass, and none while the cut ones' fades take over a fifth of
+   the core.
+   **A note's slow part is done when its sound is picked**
+   (`synth_voice_prepare()`): the copies' tuning, levels and places, the
+   LFO steps. The rest of a start runs from RAM.
 6. **Saves never break the sound.** No erase while the clock runs or the
    sound rings; pages go out at least 8 ms apart, so at 90 % core 1
    refills its 3 ms of audio between them.

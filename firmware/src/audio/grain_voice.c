@@ -102,7 +102,7 @@ INLINE uint32_t pack(int32_t lo, int32_t hi) {
     return (uint16_t)(int16_t)lo | (uint32_t)(uint16_t)(int16_t)hi << 16;
 }
 
-TILES_AUDIO_COLD void tiles_grain_voice_start(tiles_grain_voice_t *v, const synth_patch_t *patch, const synth_input_t *in,
+void tiles_grain_voice_start(tiles_grain_voice_t *v, const synth_patch_t *patch, const synth_input_t *in,
                                    uint32_t seed, bool sounding, bool legato) {
     legato = legato && sounding;
     if (!sounding) {
