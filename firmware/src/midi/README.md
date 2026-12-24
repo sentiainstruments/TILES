@@ -43,7 +43,9 @@ channel map is `../services/midi_channels.h` and per-note allocation is
   zeroed (only if needed). At Note-Off nothing is reset, so tails ring
   as played.
 - Pressure is Channel Pressure (not Poly Aftertouch). Release velocity
-  is real. CC74 (Y/timbre) is not sent yet.
+  is real. CC74 is the tilt away from the player. With
+  `expression.pressure_mode` on `aftertouch`, USB and DIN get other
+  pressure than TILES's own sound (`tiles_midi_send_pressure()`).
 - Pedals go on the Master Channel only. Panic is the one broadcast.
 
 ## USB details worth knowing

@@ -16,6 +16,7 @@
 #include "drum_seq.h"
 #include "expression.h"
 #include "hall.h"
+#include "i2c_bus.h"
 #include "haptics.h"
 #include "lighting.h"
 #include "menu_order.h"
@@ -34,17 +35,20 @@
 #include "storage_flash.h"
 #include "touch.h"
 #include "audio_engine.h"
+#include "fx_memory.h"
 #include "fx.h"
 #include "master.h"
 #include "presets.h"
 #include "kv_store.h"
 #include "flash_staging.h"
+#include "i2s_out.h"
 #include "usb_audio.h"
 #include "usb_device.h"
 #include "tune.h"
 
 #include "tusb.h"
 
+#include "hardware/gpio.h"
 #include "hardware/structs/m33.h"
 #include "hardware/sync.h"
 #include "hardware/watchdog.h"
@@ -165,6 +169,28 @@ static void reply(const char *text) {
     out_append(s_tag);
     out_append(text);
     out_append("\n");
+}
+
+/* Core 0's stack, painted at init down to scratch Y's data (the I2S halves):
+ * the paint left is what it never reached. */
+#define STACK0_PAINT 0x5AFEC0DEu
+#define STACK0_TOP ((const uint32_t *)0x20082000u)
+extern uint32_t __scratch_y_end__;
+
+static void paint_stack0(void) {
+    uint32_t here;
+    for (volatile uint32_t *p = &__scratch_y_end__; p < &here - 32; p++) {
+        *p = STACK0_PAINT;
+    }
+}
+
+static uint32_t stack0_free(void) {
+    const uint32_t *p = &__scratch_y_end__;
+    uint32_t n = 0;
+    while (&p[n] < STACK0_TOP && p[n] == STACK0_PAINT) {
+        n++;
+    }
+    return n * 4u;
 }
 
 static void reply_ok(void) {
@@ -943,10 +969,10 @@ static uint32_t bench_cycles(void) {
 /* SYNTH FX names, in audio_engine.h's TILES_FX_* order. Values are typed
  * as 0-100, except the bus's predelay (ms) and time (sixteenths). */
 static const char *const k_fx_track_names[TILES_FX_TRACK_PARAMS] = {"reverb", "delay", "chorus", "drive",
-                                                                     "dark",   "crush", "pump"};
+                                                                     "dark",   "crush", "pump",   "resonator"};
 static const char *const k_fx_bus_names[TILES_FX_BUS_PARAMS] = {
     "decay", "damping", "predelay", "mod", "time", "feedback", "tone", "echo-verb", "chorus-rate",
-    "chorus-depth", "pump-release"};
+    "chorus-depth", "pump-release", "resonator-decay"};
 
 static float fx_unit(uint8_t target, uint8_t param) {
     bool literal = target == TILES_FX_TARGET_BUS &&
@@ -954,13 +980,13 @@ static float fx_unit(uint8_t target, uint8_t param) {
     return literal ? 1.0f : 0.01f;
 }
 
-/* SYNTH FX: every track's effects, then the shared ones' settings. SYNTH FX
- * <track 1-4|BUS> <name> <value>: sets one. */
+/* SYNTH FX: every track's effects (5: the drums), then the shared ones'
+ * settings. SYNTH FX <track 1-5|BUS> <name> <value>: sets one. */
 static void handle_synth_fx(void) {
     char text[USB_VENDOR_LINE_MAX];
     char *target_arg = strtok(NULL, " ");
     if (target_arg == NULL) {
-        for (uint8_t t = 0; t < TILES_AUDIO_TRACKS; t++) {
+        for (uint8_t t = 0; t < TILES_FX_TARGETS; t++) {
             int n = snprintf(text, sizeof(text), "track %u", (unsigned)t + 1u);
             for (uint8_t p = 0; p < TILES_FX_TRACK_PARAMS && n < (int)sizeof(text); p++) {
                 n += snprintf(text + n, sizeof(text) - (size_t)n, " %s=%d", k_fx_track_names[p],
@@ -979,8 +1005,9 @@ static void handle_synth_fx(void) {
     char *name = strtok(NULL, " ");
     char *value_arg = strtok(NULL, " ");
     uint8_t target = strcmp(target_arg, "BUS") == 0 ? TILES_FX_TARGET_BUS : (uint8_t)(atoi(target_arg) - 1);
-    if (target > TILES_FX_TARGET_BUS || name == NULL || value_arg == NULL) {
-        reply_err("fx-<1-4|BUS>-<name>-<value>");
+    if (target > TILES_FX_TARGET_BUS || (target == TILES_FX_TARGET_BUS && strcmp(target_arg, "BUS") != 0) ||
+        name == NULL || value_arg == NULL) {
+        reply_err("fx-<1-5|BUS>-<name>-<value>");
         return;
     }
     const char *const *names = target == TILES_FX_TARGET_BUS ? k_fx_bus_names : k_fx_track_names;
@@ -1235,7 +1262,7 @@ static void handle_synth(void) {
             reply_err("unknown-patch");
             return;
         }
-        tiles_usb_audio_set_patch((uint8_t)(track - 1), (uint8_t)patch) ? reply_ok() : reply_err("busy");
+        tiles_usb_audio_set_patch((uint8_t)(track - 1), (uint8_t)patch, false) ? reply_ok() : reply_err("busy");
         return;
     }
     if (what != NULL && strcmp(what, "WAVETABLE") == 0) {
@@ -1251,7 +1278,20 @@ static void handle_synth(void) {
         return;
     }
     if (what != NULL && strcmp(what, "BENCH") == 0) {
-        /* On core 0 with its interrupts off, ~5 ms a sound. */
+        /* On core 0 with its interrupts off, ~5 ms a sound; the sound and its
+         * voice in the effects' memory, which go quiet meanwhile. */
+        if (tiles_fx_memory_lent()) {
+            reply_err("effects memory lent (CAPTURE RELEASE)");
+            return;
+        }
+        void *area = tiles_fx_memory_borrow();
+        if (area == NULL || tiles_fx_memory_borrow_bytes() < tiles_audio_engine_bench_bytes()) {
+            if (area != NULL) {
+                tiles_fx_memory_return();
+            }
+            reply_err("busy");
+            return;
+        }
         m33_hw->demcr |= M33_DEMCR_TRCENA_BITS;
         m33_hw->dwt_ctrl |= M33_DWT_CTRL_CYCCNTENA_BITS;
         for (uint8_t p = 0; p < TILES_PRESET_SLOTS; p++) {
@@ -1259,17 +1299,21 @@ static void handle_synth(void) {
             if (name[0] == '\0') {
                 continue;
             }
-            watchdog_update(); /* 47 sounds and their wavetable builds outlast the loop's 1 s */
-            if (!tiles_audio_engine_bench_ready(p)) {
+            watchdog_update(); /* the sounds and their wavetable builds outlast the loop's 1 s */
+            if (!tiles_audio_engine_bench_ready(p, area)) {
                 snprintf(text, sizeof(text), "%s no-wavetable-room", name);
                 reply(text);
                 continue;
             }
             uint32_t irq = save_and_disable_interrupts();
-            uint32_t c = tiles_audio_engine_bench(p, 2400u, bench_cycles);
+            uint32_t c = tiles_audio_engine_bench(p, 2400u, bench_cycles, area);
             restore_interrupts(irq);
             snprintf(text, sizeof(text), "%s %lu", name, (unsigned long)c);
             reply(text);
+        }
+        tiles_fx_memory_return();
+        for (uint32_t t0 = time_us_32(); tiles_fx_memory_lent() && time_us_32() - t0 < 20000u;) {
+            tight_loop_contents(); /* core 1 takes the effects' memory back between two blocks */
         }
         /* The effects share core 1's state: only while it isn't rendering. */
         static const char *const k_fx_bench_names[TILES_FX_BENCH_COUNT] = {"chorus", "delay", "reverb", "drive",
@@ -1425,6 +1469,80 @@ static void handle_line(char *line) {
         }
         return;
     }
+    /* Bring-up (tools/bringup.py): which chips answer, every Hall sensor,
+     * and the controls as read. */
+    if (strcmp(cmd, "PROBE") == 0) {
+        static const struct {
+            const char *name;
+            uint8_t bus, addr;
+        } k_dev[] = {
+            {"hall_mux1", 0u, TILES_I2C0_ADDR_HALL_MUX1},  {"hall_mux2", 0u, TILES_I2C0_ADDR_HALL_MUX2},
+            {"hall_mux3", 0u, TILES_I2C0_ADDR_HALL_MUX3},  {"touch1", 0u, TILES_I2C0_ADDR_TOUCH1},
+            {"touch2", 0u, TILES_I2C0_ADDR_TOUCH2},        {"led_select", 1u, TILES_I2C1_ADDR_LED_MUX_TCA9554},
+            {"haptic1", 1u, TILES_I2C1_ADDR_HAPTIC_PCA9685_1}, {"haptic2", 1u, TILES_I2C1_ADDR_HAPTIC_PCA9685_2},
+#if TILES_BOARD_FIRST_EDITION
+            {"keys", 1u, TILES_I2C1_ADDR_KEYS_TCA9555},
+#endif
+        };
+        reply("board=" TILES_BOARD_NAME);
+        for (uint32_t i = 0; i < sizeof(k_dev) / sizeof(k_dev[0]); i++) {
+            uint8_t b;
+            bool ok = tiles_i2c_read(k_dev[i].bus ? i2c1 : i2c0, k_dev[i].addr, &b, 1, false);
+            snprintf(text, sizeof(text), "chip.%s=i2c%u 0x%02X %s", k_dev[i].name, (unsigned)k_dev[i].bus,
+                     (unsigned)k_dev[i].addr, ok ? "ok" : "missing");
+            reply(text);
+        }
+        unsigned hall_ok = 0;
+        int at = snprintf(text, sizeof(text), "hall.missing=");
+        for (uint8_t pad = 1; pad <= TILES_NUM_PADS; pad++) {
+            int16_t z;
+            bool rest;
+            if (tiles_hall_get_rest(pad, &z, &rest)) {
+                hall_ok++;
+            } else if (at < (int)sizeof(text) - 4) {
+                at += snprintf(text + at, sizeof(text) - (size_t)at, "%u,", (unsigned)pad);
+            }
+        }
+        reply(text);
+        snprintf(text, sizeof(text), "hall.sensors=%u/%u", hall_ok, (unsigned)TILES_NUM_PADS);
+        reply(text);
+#if TILES_BOARD_FIRST_EDITION
+        uint8_t reg = 0u, keys = 0xFFu;
+        bool keys_ok = tiles_i2c_write(i2c1, TILES_I2C1_ADDR_KEYS_TCA9555, &reg, 1, true) &&
+                       tiles_i2c_read(i2c1, TILES_I2C1_ADDR_KEYS_TCA9555, &keys, 1, false);
+        snprintf(text, sizeof(text), "keys.raw=0x%02X %s", (unsigned)keys, keys_ok ? "ok" : "unread");
+        reply(text);
+        int32_t enc;
+        bool enc_ok;
+        tiles_controls_raw(&enc, &enc_ok);
+        snprintf(text, sizeof(text), "encoder=%ld %s", (long)enc, enc_ok ? "ok" : "no-pio");
+        reply(text);
+        snprintf(text, sizeof(text), "stereo_out=%s underruns=%lu", tiles_usb_audio_out_running() ? "running" : "off",
+                 (unsigned long)tiles_usb_audio_out_underruns());
+        reply(text);
+        /* The stereo out's pins as their pads read them for 2 ms: edges
+         * seen (LRCK ~192; BCK aliases), and XSMT driven vs on the pin. */
+        uint32_t was = gpio_get_all(), lr = 0, bck = 0, din = 0, t0 = time_us_32();
+        while (time_us_32() - t0 < 2000u) {
+            uint32_t now = gpio_get_all(), flip = now ^ was;
+            lr += (flip >> TILES_GPIO_I2S_LRCK) & 1u;
+            bck += (flip >> TILES_GPIO_I2S_BCK) & 1u;
+            din += (flip >> TILES_GPIO_I2S_DIN) & 1u;
+            was = now;
+        }
+        snprintf(text, sizeof(text), "dac.pins=xsmt %u/%u lrck %lu bck %lu din %lu",
+                 (unsigned)gpio_get_out_level(TILES_GPIO_DAC_XSMT), (unsigned)gpio_get(TILES_GPIO_DAC_XSMT),
+                 (unsigned long)lr, (unsigned long)bck, (unsigned long)din);
+        reply(text);
+#endif
+        snprintf(text, sizeof(text), "volume=%u", (unsigned)(tiles_controls_volume() * 1000.0f + 0.5f));
+        reply(text);
+        snprintf(text, sizeof(text), "power.source=%s",
+                 gpio_get(TILES_GPIO_POWER_SOURCE_STATUS) ? "usb" : "external-12v");
+        reply(text);
+        reply_ok();
+        return;
+    }
     /* Every pad's Hall reading now, one row each (the studio's grid). */
     if (strcmp(cmd, "HALL") == 0) {
         start_listing(LISTING_HALL);
@@ -1558,7 +1676,14 @@ static void handle_line(char *line) {
         snprintf(text, sizeof(text), "controls.jack_sense=%d keys_read_fails=%lu", tiles_buttons_jack_sense() ? 1 : 0,
                  (unsigned long)tiles_buttons_keys_read_fails());
         reply(text);
+        snprintf(text, sizeof(text), "audio.out_stalls=%lu", (unsigned long)tiles_i2s_out_stalls());
+        reply(text);
         snprintf(text, sizeof(text), "audio.out_underruns=%lu", (unsigned long)tiles_usb_audio_out_underruns());
+        reply(text);
+        uint32_t slow, longest_us, between_us, low;
+        tiles_usb_audio_out_slow(&slow, &longest_us, &between_us, &low);
+        snprintf(text, sizeof(text), "audio.out_slow=%lu, longest %lu us, between %lu us, ready %lu", (unsigned long)slow,
+                 (unsigned long)longest_us, (unsigned long)between_us, (unsigned long)low);
         reply(text);
 #endif
         if (TILES_FW_POINT == 0u) {
@@ -1643,6 +1768,10 @@ static void handle_line(char *line) {
         reply(text);
         snprintf(text, sizeof(text), "audio.stack_free=%lu", (unsigned long)audio.stack_free);
         reply(text);
+        snprintf(text, sizeof(text), "stack0_free=%lu", (unsigned long)stack0_free());
+        reply(text);
+        snprintf(text, sizeof(text), "audio.cut=%lu", (unsigned long)tiles_audio_engine_cut_count());
+        reply(text);
         snprintf(text, sizeof(text), "audio.shed=%lu", (unsigned long)audio.shed);
         reply(text);
         uint32_t peak_milli = (uint32_t)(audio.master.peak * 1000.0f + 0.5f);
@@ -1653,9 +1782,13 @@ static void handle_line(char *line) {
         reply(text);
         snprintf(text, sizeof(text), "audio.clips=%lu", (unsigned long)audio.master.clips);
         reply(text);
+        snprintf(text, sizeof(text), "audio.rescues=%lu", (unsigned long)audio.master.rescues);
+        reply(text);
         snprintf(text, sizeof(text), "audio.drums=%u", (unsigned)audio.drum_voices);
         reply(text);
         snprintf(text, sizeof(text), "audio.drum_underruns=%lu", (unsigned long)audio.drum_underruns);
+        reply(text);
+        snprintf(text, sizeof(text), "audio.helped_pct=%u", (unsigned)(tiles_audio_engine_helped() * 100.0f));
         reply(text);
         snprintf(text, sizeof(text), "audio.cost=%u,%u,%u,%u", (unsigned)audio.cost[0], (unsigned)audio.cost[1],
                  (unsigned)audio.cost[2], (unsigned)audio.cost[3]);
@@ -1859,12 +1992,14 @@ static void handle_line(char *line) {
      *   TEST MOTORS <n> [duty%]   pads 1..n's motors (capped at the power
      *                             mode's voices) for 8 s; duty default 100
      *   TEST MOTOR <pad> [duty%]  one pad's motor for 1 s
-     *   TEST OFF                  both off, normal rendering back */
-    /* INPUT WHEEL|ENC TURN <n>, INPUT WHEEL|ENC DOWN|UP|CLICK, INPUT POT
-     * <0-1000>: the encoder, the wheel and the volume knob played from the
-     * computer (controls.h, tools/controls/). */
+     *   TEST AMP ON|AUTO          First Edition: the DAC and amp held on
+     *                             in silence (noise tests), or with sound
+     *   TEST OFF                  all off, normal rendering back */
+    /* INPUT ENC TURN <n>, INPUT ENC DOWN|UP|CLICK, INPUT POT <0-1000>: the
+     * encoder and the volume knob played from the computer (controls.h,
+     * tools/controls/). */
     if (strcmp(cmd, "INPUT") == 0) {
-        static const char *const k_names[TILES_CONTROL_COUNT] = {"WHEEL", "ENC"};
+        static const char *const k_names[TILES_CONTROL_COUNT] = {"ENC"};
         char *name = strtok(NULL, " ");
         char *action = strtok(NULL, " ");
         char *amount = strtok(NULL, " ");
@@ -1884,7 +2019,7 @@ static void handle_line(char *line) {
             control = strcmp(name, k_names[k]) == 0 ? k : control;
         }
         if (control < 0 || action == NULL) {
-            reply_err("usage-INPUT-WHEEL|ENC-TURN-n|DOWN|UP|CLICK|POT-0-1000");
+            reply_err("usage-INPUT-ENC-TURN-n|DOWN|UP|CLICK|POT-0-1000");
             return;
         }
         if (strcmp(action, "TURN") == 0 && amount != NULL) {
@@ -1896,7 +2031,7 @@ static void handle_line(char *line) {
             tiles_controls_press((uint8_t)control, true);
             tiles_controls_press((uint8_t)control, false);
         } else {
-            reply_err("usage-INPUT-WHEEL|ENC-TURN-n|DOWN|UP|CLICK|POT-0-1000");
+            reply_err("usage-INPUT-ENC-TURN-n|DOWN|UP|CLICK|POT-0-1000");
             return;
         }
         reply_ok();
@@ -1941,9 +2076,15 @@ static void handle_line(char *line) {
             reply_ok();
             return;
         }
+        if (what != NULL && strcmp(what, "AMP") == 0 && arg != NULL) {
+            tiles_i2s_out_force_on(strcmp(arg, "ON") == 0);
+            reply_ok();
+            return;
+        }
         if (what != NULL && strcmp(what, "OFF") == 0) {
             tiles_haptics_test_stop();
             tiles_lighting_set_test_white(0u);
+            tiles_i2s_out_force_on(false);
             reply_ok();
             return;
         }
@@ -1952,7 +2093,7 @@ static void handle_line(char *line) {
             if (tiles_op_mode_test_set_mode(arg)) {
                 reply_ok();
             } else {
-                reply_err("mode-melodic|duet|sequencer|bass|ableton|drums|volca|prism|bounce|ripples|sand|orbits|cradle|deck");
+                reply_err("mode-melodic|duet|sequencer|bass|ableton|drums|volca|prism|bounce|ripples|sand|orbits|cradle|deck|arp");
             }
             return;
         }
@@ -1965,7 +2106,7 @@ static void handle_line(char *line) {
             if (tiles_deck_mode_test(arg, args, state, sizeof(state))) {
                 reply(state);
             } else {
-                reply_err("usage-TEST-DECK-STEP-track-row-step|PLAY-track-row|REC-[track-row]|NOTE-pitch-vel|STOP|METRONOME|STATE");
+                reply_err("usage-TEST-DECK-STEP-track-row-step|PLAY-track-row|REC-[track-row]|CLEAR-track-row|LEVEL-track-pct|HITS-n|NOTE-pitch-vel|STOP|METRONOME|STATE");
             }
             return;
         }
@@ -2027,7 +2168,7 @@ static void handle_line(char *line) {
                 pump_out();
             }
             if (bootsel) {
-                reset_usb_boot(0, 0);
+                rom_reset_usb_boot_extra(-1, 0u, false); /* without its disk: usb_device.c */
             }
             watchdog_reboot(0, 0, 1u);
             while (true) {
@@ -2089,6 +2230,7 @@ static void handle_line(char *line) {
 }
 
 void tiles_usb_vendor_init(void) {
+    paint_stack0();
     s_listing = LISTING_NONE;
     s_tag[0] = '\0';
     s_rx_len = 0u;

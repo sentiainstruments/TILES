@@ -10,12 +10,15 @@
 #include "fx_memory.h"
 #include "i2s_out.h"
 #include "midi_out.h"
+#include "note_map.h"
 #include "drum_synth.h"
 #include "sampler.h"
 #include "usb_device.h"
 #include "board_pins.h"
 
 #include "hardware/clocks.h"
+#include "hardware/irq.h"
+#include "hardware/structs/timer.h"
 #include "hardware/structs/usb.h"
 #include "pico/multicore.h"
 #include "pico/time.h"
@@ -40,6 +43,7 @@
 #define CLICK_WORD 0xFDu /* the metronome; bit 8: beat 1 */
 #define LEVEL_WORD 0xFEu /* a track's level: track 3 bits, level x 1000 in 16 */
 #define MACRO_WORD 0xF5u /* a track's Macro 2: track 3 bits, (value + 1) x 1000 in 16 */
+#define WAKE_WORD 0xF3u  /* a pad touched: the First Edition's amp comes on before its note */
 /* Wavetable building on core 0, per main-loop pass (~0.3 s a bank). */
 #define BUILD_BUDGET_US 400u
 /* Drum slot 1 is the kick: it keys the pump. */
@@ -58,13 +62,20 @@ static uint32_t s_drum_words[DRUM_RING_WORDS];
  * the First Edition, USB on Rev A0 (its only output; the First Edition's
  * USB stays at full level for recording). */
 static volatile float s_out_gain = 1.0f;
-static volatile uint8_t s_drum_instrument = TILES_DRUMS_SAMPLER; /* core 0 sets it, core 1 reads it */
+/* Core 0 sets it, core 1 reads it. The sampler has a kit built in
+ * (sample_store.h), so a new unit starts there. */
+static volatile uint8_t s_drum_instrument = TILES_DRUMS_SAMPLER;
 #if !TILES_BOARD_FIRST_EDITION
 static float s_usb_gain_now = 1.0f; /* core 1: where the USB copy's ramp is */
 #endif
 #if TILES_BOARD_FIRST_EDITION
 static bool s_i2s_ok;
 static uint32_t s_usb_dropped; /* blocks the USB copy had no room for */
+#define OUT_BLOCK_US (TILES_I2S_OUT_BLOCK_FRAMES * 1000u / FRAMES_PER_MS)
+/* Blocks that took longer than they last (heard only if all those ready run
+ * out), and the longest. */
+static volatile uint32_t s_out_slow, s_out_slowest_us;
+static volatile uint32_t s_out_between_us; /* the longest from one block to the next: USB, notes starting */
 #endif
 static tiles_spsc_t s_drum_ring; /* core 0 -> core 1: slot | velocity << 8 */
 static bool s_started;
@@ -155,6 +166,27 @@ static uint32_t __not_in_flash_func(engine_now_us)(void) {
     return time_us_32();
 }
 
+/* Core 0 helps with string notes in its lowest interrupt: TIMER1's, which
+ * nothing else uses, raised from this core by hand. */
+static void __not_in_flash_func(ask_core0)(void) {
+    timer1_hw->intf = 1u;
+}
+
+/* What a job takes of core 0's stack at most (~800 bytes), with room. With
+ * less left under what it interrupted, core 1 does the job itself. */
+#define HELP_STACK 1200u
+extern uint32_t __scratch_y_end__; /* the stack's last word */
+
+static void __not_in_flash_func(help_isr)(void) {
+    timer1_hw->intf = 0u;
+    __dsb(); /* off before the look: a later ask rings again */
+    uint32_t sp;
+    __asm__ volatile("mov %0, sp" : "=r"(sp));
+    if (sp > (uint32_t)(uintptr_t)&__scratch_y_end__ + HELP_STACK) {
+        tiles_audio_engine_help();
+    }
+}
+
 static void core1_main(void) {
     paint_stack();
     /* Flash writes on core 0 pause this core (storage_flash.h). */
@@ -171,10 +203,14 @@ static void core1_main(void) {
 #endif
     s_usb_up = true;
     int32_t block[2u * RENDER_FRAMES];
+    bool wake = false; /* a note, hit or click since the last half: the amp's cue */
     uint32_t window_start = time_us_32();
     uint32_t busy_us = 0;
     for (;;) {
         g_tiles_core1_beat++;
+#if TILES_BOARD_FIRST_EDITION
+        uint32_t pass_us = time_us_32();
+#endif
 #if TILES_DSP_BENCH
         if (s_bench_request) {
             s_bench_request = false;
@@ -190,8 +226,11 @@ static void core1_main(void) {
             run_usb_task();
         }
         tiles_fx_memory_service();
+        /* One note a pass, and none while the engine is at the last: a
+         * chord's starts at once would hold up the sound. */
         uint32_t word;
-        while (tiles_spsc_pop(&s_midi_ring, &word, 1u) == 1u) {
+        bool struck = false;
+        while (!struck && !tiles_audio_engine_busy() && tiles_spsc_pop(&s_midi_ring, &word, 1u) == 1u) {
             switch (word & 0xFFu) {
             case SOUND_WORD:
                 tiles_audio_engine_sound_use((uint8_t)(word >> 8));
@@ -205,6 +244,10 @@ static void core1_main(void) {
                 break;
             case CLICK_WORD:
                 tiles_audio_engine_click((word >> 8) & 1u);
+                wake = true;
+                break;
+            case WAKE_WORD:
+                wake = true;
                 break;
             case LEVEL_WORD:
                 tiles_audio_engine_set_level((uint8_t)((word >> 8) & 7u), (float)(word >> 16) * 0.001f);
@@ -214,11 +257,14 @@ static void core1_main(void) {
                 break;
             default:
                 tiles_audio_engine_midi((uint8_t)word, (uint8_t)(word >> 8), (uint8_t)(word >> 16));
+                struck = (word & 0xF0u) == 0x90u && (word & 0x7F0000u) != 0u;
+                wake |= struck;
                 break;
             }
         }
         tiles_audio_engine_set_tempo(s_tempo_bpm);
         while (tiles_spsc_pop(&s_drum_ring, &word, 1u) == 1u) {
+            wake = true;
             if ((uint8_t)word == KICK_SLOT) {
                 tiles_fx_pump_kick();
             }
@@ -232,12 +278,20 @@ static void core1_main(void) {
 #if TILES_BOARD_FIRST_EDITION
         /* The stereo out's clock paces the sound; USB gets a copy while a
          * host listens (its packets of 47-49 absorb the two clocks' drift). */
-        int32_t *half = s_i2s_ok ? tiles_i2s_out_due() : NULL;
-        if (half != NULL) {
+        int32_t *out = s_i2s_ok ? tiles_i2s_out_due() : NULL;
+        if (out != NULL) {
+            /* While the amp wakes, the sound waits (zeros, not rendered). */
+            bool hold = tiles_i2s_out_hold(wake, s_voices != 0u);
+            wake = false;
             uint32_t t0 = time_us_32();
-            for (uint32_t at = 0; at < TILES_I2S_OUT_HALF_FRAMES; at += RENDER_FRAMES) {
-                int32_t *b = &half[2u * at];
-                tiles_audio_engine_render(b, RENDER_FRAMES);
+            s_out_between_us = t0 - pass_us > s_out_between_us ? t0 - pass_us : s_out_between_us;
+            for (uint32_t at = 0; at < TILES_I2S_OUT_BLOCK_FRAMES; at += RENDER_FRAMES) {
+                int32_t *b = &out[2u * at];
+                if (hold) {
+                    memset(b, 0, 2u * RENDER_FRAMES * sizeof(int32_t));
+                } else {
+                    tiles_audio_engine_render(b, RENDER_FRAMES);
+                }
                 if (streaming) {
                     if (tiles_spsc_space(&s_audio_ring) >= 2u * RENDER_FRAMES) {
                         (void)tiles_spsc_push(&s_audio_ring, (const uint32_t *)b, 2u * RENDER_FRAMES);
@@ -250,10 +304,13 @@ static void core1_main(void) {
                     run_usb_task();
                 }
             }
-            tiles_i2s_out_done(half, s_out_gain);
-            busy_us += time_us_32() - t0;
+            tiles_i2s_out_done(out, s_out_gain);
+            uint32_t took = time_us_32() - t0;
+            busy_us += took;
+            s_out_slow += took > OUT_BLOCK_US ? 1u : 0u;
+            s_out_slowest_us = took > s_out_slowest_us ? took : s_out_slowest_us;
         } else if (s_i2s_ok) {
-            /* the stereo out paces the sound: wait for its next half */
+            /* the stereo out paces the sound: wait for its next block */
         } else
 #endif
         if (streaming) {
@@ -291,7 +348,7 @@ static void core1_main(void) {
         /* Not sleep_us(): its alarm is core 0's interrupt, its code in flash. */
         uint32_t wait = streaming ? 50u : s_usb_on_core1 ? 200u : 1000u;
 #if TILES_BOARD_FIRST_EDITION
-        wait = s_i2s_ok ? 50u : wait; /* a half lasts 1.33 ms: refilled well within it */
+        wait = !s_i2s_ok ? wait : tiles_i2s_out_due() != NULL ? 0u : 50u; /* behind: catches up at once */
 #endif
         while (time_us_32() - now < wait) {
             tight_loop_contents();
@@ -299,7 +356,7 @@ static void core1_main(void) {
     }
 }
 
-void tiles_usb_audio_start(void) {
+TILES_AUDIO_COLD void tiles_usb_audio_start(void) {
     if (s_started) {
         return;
     }
@@ -315,6 +372,10 @@ void tiles_usb_audio_start(void) {
 #else
     s_usb_on_core1 = true;
 #endif
+    irq_set_exclusive_handler(TIMER1_IRQ_0, help_isr);
+    irq_set_priority(TIMER1_IRQ_0, PICO_LOWEST_IRQ_PRIORITY);
+    irq_set_enabled(TIMER1_IRQ_0, true);
+    tiles_audio_engine_set_helper(ask_core0);
     if (s_usb_on_core1) {
         tiles_usb_task_on_core1();
     } else {
@@ -366,11 +427,11 @@ static void switch_to_loaded(uint8_t track) {
     }
 }
 
-bool tiles_usb_audio_set_patch(uint8_t track, uint8_t slot) {
+TILES_AUDIO_COLD bool tiles_usb_audio_set_patch(uint8_t track, uint8_t slot, bool in_set) {
     if (!s_started) {
         return false;
     }
-    switch (tiles_audio_engine_sound_load(track, slot)) {
+    switch (in_set ? tiles_audio_engine_sound_load_set(track, slot) : tiles_audio_engine_sound_load(track, slot)) {
     case TILES_SOUND_READY:
         switch_to_loaded(track);
         return true;
@@ -402,6 +463,7 @@ bool tiles_usb_audio_set_fm_voice(uint8_t track, const uint8_t voice[155], const
 }
 
 void tiles_usb_audio_service(void) {
+    tiles_fx_set_scale(tiles_note_map_pitch_classes()); /* the in-key resonators follow the scale and key */
     if (!s_started) {
         return;
     }
@@ -424,7 +486,7 @@ void tiles_usb_audio_click(bool accent) {
     }
 }
 
-bool tiles_usb_audio_set_level(uint8_t track, float level) {
+TILES_AUDIO_COLD bool tiles_usb_audio_set_level(uint8_t track, float level) {
     if (!s_started || track > TILES_AUDIO_TRACKS) {
         return false;
     }
@@ -433,7 +495,7 @@ bool tiles_usb_audio_set_level(uint8_t track, float level) {
     return tiles_spsc_push(&s_midi_ring, &word, 1u);
 }
 
-/* Core 0's, on a wheel detent: in flash. */
+/* Core 0's: in flash. */
 TILES_AUDIO_COLD bool tiles_usb_audio_set_macro(uint8_t track, float value) {
     if (!s_started || track >= TILES_AUDIO_TRACKS) {
         return false;
@@ -451,7 +513,7 @@ void tiles_usb_audio_set_tempo(float beats_per_minute) {
     s_tempo_bpm = beats_per_minute;
 }
 
-bool tiles_usb_audio_set_fx(uint8_t target, uint8_t param, float value) {
+TILES_AUDIO_COLD bool tiles_usb_audio_set_fx(uint8_t target, uint8_t param, float value) {
     if (!s_started || target > TILES_FX_TARGET_BUS || param > 31u) {
         return false;
     }
@@ -476,6 +538,13 @@ void tiles_usb_audio_follow_clock(bool running, uint32_t song_pulse) {
     }
 }
 
+TILES_AUDIO_COLD void tiles_usb_audio_wake(void) {
+    uint32_t word = WAKE_WORD;
+    if (s_started) {
+        (void)tiles_spsc_push(&s_midi_ring, &word, 1u);
+    }
+}
+
 bool tiles_usb_audio_started(void) {
     return s_started;
 }
@@ -493,16 +562,38 @@ void tiles_usb_audio_set_output_level(float knob) {
     knob = knob < 0.0f ? 0.0f : knob > 1.0f ? 1.0f : knob;
     float gain = knob * knob * knob; /* a log-like taper from a linear knob: half way is -18 dB */
 #if TILES_BOARD_FIRST_EDITION
-    gain *= 0.5f; /* -6 dB at the top until the headphone output is measured (first-edition.md) */
+    /* -3 dB at the top: the master's -1 dBFS peaks reach ~1.3 Vrms, near
+     * the PAM8908's ~1.4 Vrms into 32 ohm (datasheet; unmeasured here). */
+    gain *= 0.7079f;
 #endif
     s_out_gain = gain;
+}
+
+void tiles_usb_audio_out_slow(uint32_t *blocks, uint32_t *longest_us, uint32_t *between_us, uint32_t *low) {
+#if TILES_BOARD_FIRST_EDITION
+    *blocks = s_out_slow;
+    *longest_us = s_out_slowest_us;
+    *between_us = s_out_between_us;
+    *low = tiles_i2s_out_low();
+    s_out_slowest_us = s_out_between_us = 0u; /* since last asked */
+#else
+    *blocks = *longest_us = *between_us = *low = 0u;
+#endif
 }
 
 uint32_t tiles_usb_audio_out_underruns(void) {
     return tiles_i2s_out_underruns();
 }
 
-tiles_usb_audio_info_t tiles_usb_audio_get_info(void) {
+bool tiles_usb_audio_out_running(void) {
+#if TILES_BOARD_FIRST_EDITION
+    return s_i2s_ok;
+#else
+    return false;
+#endif
+}
+
+TILES_AUDIO_COLD tiles_usb_audio_info_t tiles_usb_audio_get_info(void) {
     tiles_usb_audio_info_t info = {
         .streaming = s_streaming,
         .packets = s_packets,

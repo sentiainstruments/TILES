@@ -120,7 +120,6 @@ void tiles_fm_voice_start(tiles_fm_voice_t *v, const tiles_fm_patch_t *patch, co
 /* lift: 0..1, or SYNTH_LIFT_NONE: the release's time scaled by it. */
 void tiles_fm_voice_release(tiles_fm_voice_t *v, float lift);
 /* Ends quickly (a voice given away): ~5 ms. */
-void tiles_fm_voice_kill(tiles_fm_voice_t *v);
 bool tiles_fm_voice_active(const tiles_fm_voice_t *v);
 /* The loudest carrier's gain now, 0..~2 (what the stealing order compares). */
 float tiles_fm_voice_level(const tiles_fm_voice_t *v);

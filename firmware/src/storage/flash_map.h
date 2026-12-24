@@ -1,7 +1,7 @@
 #pragma once
 
 /* Every flash region, in one place, at the end of flash (the image is
- * ~340 KB; storage_flash.c refuses to write if it grows into them).
+ * ~1.2 MB, ~510 KB of it the built-in drum kit; storage_flash.c refuses to write if it grows into them).
  * picotool only writes the image, so saved data survives updates.
  *   top -1 sector   sequencer pattern bank      op_mode.c
  *       -4          free (Song's store until it was removed, 2026-11-23)

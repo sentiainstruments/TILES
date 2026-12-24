@@ -13,8 +13,8 @@
 #define TILES_AUDIO_RATE_HZ 48000u
 #define TILES_AUDIO_TRACKS 4u
 #define TILES_AUDIO_TRACK_DRUMS TILES_AUDIO_TRACKS /* the kit: no voices here yet */
-#define TILES_AUDIO_VOICES 20u      /* slots; the budget lets ~15 of the cheapest sound, the rest fade */
-#define TILES_AUDIO_TRACK_VOICES 8u /* one track's most */
+#define TILES_AUDIO_VOICES 20u      /* slots: five a track; the budget decides how many sound, stealing the oldest */
+#define TILES_AUDIO_TRACK_VOICES 6u /* one track's most: a chord leaves the others room */
 #define TILES_AUDIO_DRUM_VOICES 5u  /* drum samples ringing at once (the sampler) */
 
 /* The guardrails (docs/architecture/audio-engine.md, "Guardrails"): every
@@ -43,6 +43,16 @@
  * clk_mhz sets the budget; now_us (NULL: none) times each track's voices
  * live, to learn their cost and run the load guard. */
 void tiles_audio_engine_init(uint8_t bend_range_semitones, uint32_t clk_mhz, uint32_t (*now_us)(void));
+/* Another core's help with the dearest notes: `ring` asks it to call
+ * tiles_audio_engine_help() soon (NULL: none). Late or never, the notes are
+ * rendered here: the sound is the same. */
+void tiles_audio_engine_set_helper(void (*ring)(void));
+void tiles_audio_engine_help(void);
+/* Hand it no MIDI just now: a note is being started, or the ones cut for
+ * the last few still fade (a few ms). */
+bool tiles_audio_engine_busy(void);
+/* How much of what was offered it took lately, 0..1. */
+float tiles_audio_engine_helped(void);
 
 /* One channel message (status 0x80-0xEF). Note on/off (a note-off's
  * release velocity: the lift), poly and channel pressure, pitch bend,
@@ -78,6 +88,8 @@ uint32_t tiles_audio_engine_track_cost(uint8_t track);
 
 /* Voices the load guard has ended since boot. */
 uint32_t tiles_audio_engine_shed_count(void);
+/* Notes that gave way to a new one. */
+uint32_t tiles_audio_engine_cut_count(void);
 /* Notes that started with fewer unison copies to fit the budget, since init. */
 uint32_t tiles_audio_engine_thinned_count(void);
 
@@ -87,6 +99,7 @@ uint32_t tiles_audio_engine_thinned_count(void);
 typedef struct {
     float peak;
     uint32_t knee, clips;
+    uint32_t rescues; /* blocks silenced for a bad number (NaN, runaway): 0 unless something is broken */
 } tiles_audio_master_t;
 tiles_audio_master_t tiles_audio_engine_master(void);
 
@@ -108,6 +121,10 @@ typedef enum {
     TILES_SOUND_FULL,        /* its bank has no room: the other tracks' sounds hold every slot */
 } tiles_sound_load_t;
 tiles_sound_load_t tiles_audio_engine_sound_load(uint8_t track, uint8_t slot);
+/* One of a set's tracks: where sound_load() would wait or be FULL it
+ * switches now, silent until its banks are built, its old ones freed (the
+ * set's other tracks switch too; a set fits the slots, test_sets.c). */
+tiles_sound_load_t tiles_audio_engine_sound_load_set(uint8_t track, uint8_t slot);
 bool tiles_audio_engine_fm_load(uint8_t track, const uint8_t voice[155], const char *name);
 /* The track's sound as it is, but reading wavetable `bank` (a preset's
  * byte 14: wavetable.h), loaded the same way, for trying wavetables on: in
@@ -144,6 +161,10 @@ void tiles_audio_engine_set_tempo(float beats_per_minute);
  * channels and the chord channel both; TILES_AUDIO_TRACKS: each its own
  * (2 and 3). Any core. */
 void tiles_audio_engine_set_live_track(uint8_t track);
+/* The track the physics modes and Bouncing notes play (3 until set): the one
+ * they were last shown on, so they keep its sound in the background. Any
+ * core. */
+void tiles_audio_engine_set_world_track(uint8_t track);
 
 /* The metronome: a short click after the effects, beat 1 (`accent`) higher
  * and louder. Core 1. */
@@ -153,10 +174,10 @@ void tiles_audio_engine_click(bool accent);
  * 0-3 or TILES_AUDIO_TRACK_DRUMS; ramped over a block. Core 1. */
 void tiles_audio_engine_set_level(uint8_t track, float level);
 
-/* A track's Macro 2 (the wheel), -1..1, back to 0 with each new sound:
- * a bowed sound's bow place (toward the bridge as it rises). Set on core
- * 1; read and asked about (macro_used: the track's sound has one, else
- * the wheel is its level) from any core. */
+/* A track's Macro 2 (no control moves it yet), -1..1, back to 0 with each
+ * new sound: a bowed sound's bow place (toward the bridge as it rises).
+ * Set on core 1; read and asked about (macro_used: the track's sound has
+ * one) from any core. */
 void tiles_audio_engine_set_macro(uint8_t track, float value);
 float tiles_audio_engine_macro(uint8_t track);
 bool tiles_audio_engine_macro_used(uint8_t track);
@@ -173,6 +194,7 @@ enum {
     TILES_FX_TRACK_DARK,
     TILES_FX_TRACK_CRUSH,
     TILES_FX_TRACK_PUMP,
+    TILES_FX_TRACK_RESONATOR, /* the in-key resonators' send */
     TILES_FX_TRACK_PARAMS,
 };
 enum {
@@ -187,9 +209,11 @@ enum {
     TILES_FX_BUS_CHORUS_RATE,
     TILES_FX_BUS_CHORUS_DEPTH,
     TILES_FX_BUS_PUMP_RELEASE,
+    TILES_FX_BUS_RESONATOR_DECAY,
     TILES_FX_BUS_PARAMS,
 };
-#define TILES_FX_TARGET_BUS TILES_AUDIO_TRACKS /* the target for the shared ones */
+#define TILES_FX_TARGETS (TILES_AUDIO_TRACKS + 1u) /* the tracks, then the drums (TILES_AUDIO_TRACK_DRUMS) */
+#define TILES_FX_TARGET_BUS TILES_FX_TARGETS       /* the target for the shared ones */
 void tiles_audio_engine_set_fx(uint8_t target, uint8_t param, float value);
 float tiles_audio_engine_fx(uint8_t target, uint8_t param);
 
@@ -200,6 +224,9 @@ uint32_t tiles_audio_engine_fx_cost(void);
  * `frames` (a granular one after 0.5 s untimed, its cloud full), away from
  * the playing voices; `cycles` reads a cycle counter. 0 if its wavetable
  * bank has no room. bench_ready() builds that bank first (up to ~0.15 s,
- * so outside a timed or interrupt-free stretch); false if it can't. */
-bool tiles_audio_engine_bench_ready(uint8_t slot);
-uint32_t tiles_audio_engine_bench(uint8_t slot, uint32_t frames, uint32_t (*cycles)(void));
+ * so outside a timed or interrupt-free stretch); false if it can't. The
+ * sound and its voice live in `area`, the caller's (bench_bytes() of it,
+ * 8-byte aligned: SYNTH BENCH borrows the effects' memory). */
+uint32_t tiles_audio_engine_bench_bytes(void);
+bool tiles_audio_engine_bench_ready(uint8_t slot, void *area);
+uint32_t tiles_audio_engine_bench(uint8_t slot, uint32_t frames, uint32_t (*cycles)(void), void *area);

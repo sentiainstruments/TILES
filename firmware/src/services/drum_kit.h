@@ -15,10 +15,10 @@
 void tiles_drum_kit_select(uint8_t drum);
 uint8_t tiles_drum_kit_selected(void);
 
-/* The encoder: the selected drum's tune, a semitone a detent. */
+/* The encoder with a drum held: its tune, a semitone a detent. */
 void tiles_drum_kit_turn_tune(int16_t detents);
-/* The wheel: its decay, a sixth of an octave of time a detent (the
- * sampler's only shortens a sample: 0 is as recorded). */
+/* Its decay, a sixth of an octave of time a detent (the sampler's only
+ * shortens a sample: 0 is as recorded); no control turns it yet. */
 void tiles_drum_kit_turn_decay(int16_t detents);
 
 /* instrument: TILES_DRUMS_SAMPLER or TILES_DRUMS_MACHINE (usb_audio.h). */

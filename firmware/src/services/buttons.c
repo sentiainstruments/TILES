@@ -27,8 +27,8 @@ typedef struct {
 /* first-edition.md, "Physical controls": the sixth is the encoder's push,
  * its light the shift pixel (shift_light.c). */
 static const button_route_t s_button_routes[NUM_BUTTONS] = {
-    {TILES_KEYS_BIT_MINUS, TILES_I2C1_ADDR_HAPTIC_PCA9685_1, 1u},
-    {TILES_KEYS_BIT_PLUS, TILES_I2C1_ADDR_HAPTIC_PCA9685_1, 0u},
+    {TILES_KEYS_BIT_MINUS, TILES_I2C1_ADDR_HAPTIC_PCA9685_1, 0u},
+    {TILES_KEYS_BIT_PLUS, TILES_I2C1_ADDR_HAPTIC_PCA9685_1, 1u},
     {TILES_KEYS_BIT_TRIANGLE, TILES_I2C1_ADDR_HAPTIC_PCA9685_2, 2u},
     {TILES_KEYS_BIT_DIAMOND, TILES_I2C1_ADDR_HAPTIC_PCA9685_2, 3u},
     {TILES_KEYS_BIT_SENTIA, TILES_I2C1_ADDR_HAPTIC_PCA9685_2, 4u},
@@ -37,8 +37,9 @@ static const button_route_t s_button_routes[NUM_BUTTONS] = {
 static tiles_tca9555_t s_keys;
 static uint8_t s_keys_pins = 0xFFu; /* port 0 as last read: all up */
 static uint32_t s_keys_read_fails;
-static bool s_wheel_raw, s_wheel_down, s_jack_raw, s_jack;
-static uint32_t s_wheel_change_ms, s_jack_change_ms;
+static bool s_keys_started;
+static bool s_jack_raw, s_jack;
+static uint32_t s_jack_change_ms;
 #define JACK_DEBOUNCE_MS 50u
 #else
 /* The handoff's buttons table. */
@@ -91,7 +92,7 @@ tiles_pca9685_t *tiles_buttons_pca9685_for_addr(uint8_t addr) {
 static int16_t s_led_code[NUM_BUTTONS];
 
 /* The level each LED was last asked for (0..1, before the intensity), by
- * whichever owner drew it, and the LED intensity (Feel menu row 4) applied
+ * whichever owner drew it, and the LED intensity (Settings, Feel) applied
  * on top: changing the intensity redraws every LED from these, without
  * waiting for owners that only draw on change. */
 static float s_led_requested[NUM_BUTTONS];
@@ -259,6 +260,7 @@ bool tiles_buttons_init(void) {
 #if TILES_BOARD_FIRST_EDITION
     ok = tiles_tca9555_init(&s_keys, i2c1, TILES_I2C1_ADDR_KEYS_TCA9555) && ok;
     s_keys_pins = 0xFFu;
+    s_keys_started = false;
     (void)tiles_tca9555_read_port0(&s_keys, &s_keys_pins);
 #endif
     forget_led_codes();
@@ -277,23 +279,26 @@ bool tiles_buttons_init(void) {
     return ok;
 }
 
+void tiles_buttons_read_ahead(void) {
+#if TILES_BOARD_FIRST_EDITION
+    if (!s_keys_started) {
+        tiles_tca9555_port0_start(&s_keys);
+        s_keys_started = true;
+    }
+#endif
+}
+
 void tiles_buttons_scan(void) {
     uint32_t now_ms = to_ms_since_boot(get_absolute_time());
 #if TILES_BOARD_FIRST_EDITION
-    /* One read a pass (~70 us at 400 kHz); a failed one keeps the last. */
+    /* One read a pass; a failed one keeps the last. */
     uint8_t pins;
-    if (tiles_tca9555_read_port0(&s_keys, &pins)) {
+    tiles_buttons_read_ahead(); /* unless it's started */
+    s_keys_started = false;
+    if (tiles_tca9555_port0_finish(&s_keys, &pins)) {
         s_keys_pins = pins;
     } else {
         s_keys_read_fails++;
-    }
-    bool wheel = (s_keys_pins & (1u << TILES_KEYS_BIT_WHEEL)) == 0u;
-    if (wheel != s_wheel_raw) {
-        s_wheel_raw = wheel;
-        s_wheel_change_ms = now_ms;
-    } else if (wheel != s_wheel_down && now_ms - s_wheel_change_ms >= DEBOUNCE_MS) {
-        s_wheel_down = wheel;
-        tiles_controls_press(TILES_CONTROL_WHEEL, wheel);
     }
     bool jack = (s_keys_pins & (1u << TILES_KEYS_BIT_JACK)) != 0u;
     if (jack != s_jack_raw) {
@@ -327,6 +332,7 @@ bool tiles_button_raw_pressed(uint8_t button_id) {
     }
 #if TILES_BOARD_FIRST_EDITION
     uint8_t pins;
+    s_keys_started = false;
     if (tiles_tca9555_read_port0(&s_keys, &pins)) {
         s_keys_pins = pins;
     }

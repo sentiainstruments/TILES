@@ -26,12 +26,28 @@ UF2="${1:-$(dirname "$0")/../firmware/build/src/sentia_tiles_firmware.uf2}"
 SER_ARGS=()
 [ -n "${TILES_SERIAL:-}" ] && SER_ARGS=(--ser "$TILES_SERIAL")
 
+# macOS: the bootloader's disk (firmware before 2026-12-23, or BOOTSEL held)
+# is unmounted as it appears, or the restart brings "Disk Not Ejected Properly".
+unmount_boot_disk() {
+    while sleep 0.3; do
+        mount | sed -n 's|^\(/dev/disk[0-9s]*\) on /Volumes/RP2350.*|\1|p' | while read -r dev; do
+            diskutil unmount "$dev" >/dev/null 2>&1 || true
+        done
+    done
+}
+if [ "$(uname)" = Darwin ]; then
+    unmount_boot_disk &
+    BOOT_DISK_PID=$!
+    trap 'kill "$BOOT_DISK_PID" 2>/dev/null || true' EXIT
+fi
+
 # Must match firmware/src/midi/product_identity.h (current first, then legacy).
 IDS=("0x1209 0x0001" "0x2e8a 0x100a")
 
 if picotool info ${SER_ARGS[@]+"${SER_ARGS[@]}"} >/dev/null 2>&1; then
     echo "Board already in BOOTSEL -- flashing it."
-    exec picotool load ${SER_ARGS[@]+"${SER_ARGS[@]}"} -x -v --ignore-partitions "$UF2"
+    picotool load ${SER_ARGS[@]+"${SER_ARGS[@]}"} -x -v --ignore-partitions "$UF2"
+    exit
 fi
 
 # Several running boards: picotool -f can only reboot a lone one (its --ser
@@ -42,12 +58,15 @@ if [ -n "${TILES_SERIAL:-}" ]; then
     PY="${TILES_PYTHON:-$HOME/.venvs/tiles-tools/bin/python}"
     if [ -x "$PY" ] && "$PY" "$(dirname "$0")/tiles_control.py" reboot bootsel >/dev/null 2>&1; then
         echo "Sent board $TILES_SERIAL to BOOTSEL -- flashing it."
-        # Up to 20 s: a board behind a hub can take over 10 s to show up.
-        for _ in $(seq 1 40); do
+        # Up to 60 s: a hub can take over 10 s, and a Mac may first ask to
+        # allow the accessory (once per board).
+        for i in $(seq 1 120); do
             picotool info --ser "$TILES_SERIAL" >/dev/null 2>&1 && break
+            [ "$i" = 8 ] && echo "Waiting for it. If the Mac asks to allow an accessory, click Allow."
             sleep 0.5
         done
-        exec picotool load --ser "$TILES_SERIAL" -x -v --ignore-partitions "$UF2"
+        picotool load --ser "$TILES_SERIAL" -x -v --ignore-partitions "$UF2"
+        exit
     fi
     # Not running (or not plugged in): never fall through to picotool -f,
     # which would send whichever other TILES is running to BOOTSEL. Only
@@ -55,7 +74,8 @@ if [ -n "${TILES_SERIAL:-}" ]; then
     for _ in $(seq 1 20); do
         if picotool info --ser "$TILES_SERIAL" >/dev/null 2>&1; then
             echo "Board $TILES_SERIAL is in BOOTSEL -- flashing it."
-            exec picotool load --ser "$TILES_SERIAL" -x -v --ignore-partitions "$UF2"
+            picotool load --ser "$TILES_SERIAL" -x -v --ignore-partitions "$UF2"
+            exit
         fi
         sleep 0.5
     done
@@ -73,10 +93,12 @@ done
 
 # picotool -f stops waiting after ~9 s; a board behind a hub can reach
 # BOOTSEL later than that.
-for _ in $(seq 1 40); do
+echo "Waiting for it. If the Mac asks to allow an accessory, click Allow."
+for _ in $(seq 1 100); do
     if picotool info ${SER_ARGS[@]+"${SER_ARGS[@]}"} >/dev/null 2>&1; then
         echo "Board reached BOOTSEL late -- flashing it."
-        exec picotool load ${SER_ARGS[@]+"${SER_ARGS[@]}"} -x -v --ignore-partitions "$UF2"
+        picotool load ${SER_ARGS[@]+"${SER_ARGS[@]}"} -x -v --ignore-partitions "$UF2"
+        exit
     fi
     sleep 0.5
 done

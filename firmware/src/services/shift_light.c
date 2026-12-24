@@ -8,6 +8,7 @@
 #include "device_mode.h"
 #include "lighting.h"
 #include "midi_clock.h"
+#include "op_mode.h"
 #include "standby.h"
 
 #include <math.h>
@@ -36,7 +37,8 @@ static bool s_owning_circle;
 
 static bool on_beat(uint32_t now_ms) {
     if (tiles_midi_clock_is_running()) {
-        return tiles_midi_clock_song_pulse() % 24u < BEAT_PULSES;
+        uint32_t song = tiles_midi_clock_song_pulse();
+        return (tiles_device_mode_is_standalone() ? tiles_deck_mode_since_beat(song) : song % 24u) < BEAT_PULSES;
     }
     uint32_t beat = (uint32_t)tiles_midi_clock_get_ms_per_beat();
     return beat > 0u && now_ms % beat < FLASH_MS;
@@ -55,7 +57,8 @@ void tiles_shift_light_update(uint32_t now_ms) {
     } else if (recording) {
         c = waiting ? k_orange : k_red;
         level = beat ? 1.0f : BETWEEN;
-    } else if (tiles_midi_clock_is_running() || (standalone && tiles_deck_mode_playing())) {
+    } else if (tiles_midi_clock_is_running() || (standalone && tiles_deck_mode_playing()) ||
+               tiles_op_mode_tempo_showing(now_ms)) {
         c = k_green;
         level = beat ? 1.0f : BETWEEN;
     } else if (tiles_standby_is_active() || tiles_standby_is_deep_sleep()) {

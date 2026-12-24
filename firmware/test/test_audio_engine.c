@@ -3,8 +3,11 @@
  * (audio/audio_ring.h), on the computer. The synth itself: test_synth.c;
  * the effects: test_fx.c. */
 
+#define _DEFAULT_SOURCE /* fork, pipe */
 #include "audio_engine.h"
 #include "audio_ring.h"
+#include "drum_synth.h"
+#include "factory_slots.h"
 #include "fm_voice.h"
 #include "presets.h"
 
@@ -13,6 +16,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/wait.h>
+#include <unistd.h>
 
 static int s_failures;
 
@@ -189,8 +194,45 @@ static void test_tracks(void) {
     CHECK(tiles_audio_engine_track(DRUMS, &lane) == TILES_AUDIO_TRACK_DRUMS, "drums not on the drum track");
 }
 
+/* A drum hit: its sound, and what is left half a second after it ended. */
+static void drum_hit(float *hit, float *tail) {
+    tiles_drum_synth_hit(1u, 120u); /* the snare */
+    render(SECOND / 10u);
+    *hit = (float)rms(SECOND / 10u);
+    render(SECOND / 2u);
+    render(SECOND / 4u);
+    *tail = (float)rms(SECOND / 4u);
+    for (uint32_t i = 0; i < 12u; i++) { /* the reverb out */
+        render(SECOND / 2u);
+    }
+}
+
+/* The drums' own effects: dry until set, then heard, and no other track's. */
+static void test_drum_effects(void) {
+    float dry, dry_tail, wet, wet_tail, driven, x;
+    reset();
+    drum_hit(&dry, &dry_tail);
+    tiles_audio_engine_set_fx(1u, TILES_FX_TRACK_REVERB, 1.0f);
+    drum_hit(&wet, &wet_tail);
+    CHECK(fabsf(wet - dry) < 0.05f * dry && wet_tail < 1.5f * dry_tail, "a track's reverb took the drums: %f %f", (double)wet,
+          (double)wet_tail);
+    tiles_audio_engine_set_fx(TILES_AUDIO_TRACK_DRUMS, TILES_FX_TRACK_REVERB, 1.0f);
+    drum_hit(&wet, &wet_tail);
+    CHECK(wet > 0.8f * dry && wet_tail > 10.0f * dry_tail, "drums' reverb: hit %f tail %f, dry %f %f", (double)wet,
+          (double)wet_tail, (double)dry, (double)dry_tail);
+    tiles_audio_engine_set_fx(TILES_AUDIO_TRACK_DRUMS, TILES_FX_TRACK_REVERB, 0.0f);
+    tiles_audio_engine_set_fx(TILES_AUDIO_TRACK_DRUMS, TILES_FX_TRACK_DRIVE, 1.0f);
+    render(SECOND);
+    drum_hit(&driven, &x);
+    CHECK(driven > 0.3f * dry && fabsf(driven - dry) > 0.05f * dry && x < 10.0f * dry_tail, "drums' drive: %f, dry %f", (double)driven,
+          (double)dry);
+    tiles_audio_engine_set_fx(TILES_FX_TARGET_BUS, TILES_FX_BUS_FEEDBACK, 0.38f);
+    CHECK(tiles_audio_engine_fx(TILES_AUDIO_TRACK_DRUMS, TILES_FX_TRACK_DELAY) == 0.0f, "the shared settings reach the drums");
+    CHECK(tiles_audio_engine_master().rescues == 0u, "rescues");
+}
+
 static void test_voices(void) {
-    /* A track holds 8 at most. */
+    /* A track holds TILES_AUDIO_TRACK_VOICES at most. */
     reset();
     for (uint8_t i = 0; i < 10u; i++) {
         tiles_audio_engine_midi(ON(MELODIC), (uint8_t)(48u + i), 100);
@@ -205,14 +247,15 @@ static void test_voices(void) {
         tiles_audio_engine_midi(ON(MELODIC), (uint8_t)(70u + i), 100);
     }
     tiles_audio_engine_midi(ON(MELODIC), 80, 100);
-    CHECK(tiles_audio_engine_track_voices(1u) == 8u, "track 2 holds %u", tiles_audio_engine_track_voices(1u));
+    CHECK(tiles_audio_engine_track_voices(1u) == TILES_AUDIO_TRACK_VOICES, "track 2 holds %u",
+          tiles_audio_engine_track_voices(1u));
     for (uint8_t i = 0; i < 4u; i++) {
         tiles_audio_engine_midi(OFF(MELODIC), (uint8_t)(70u + i), 0);
     }
     tiles_audio_engine_midi(OFF(MELODIC), 80, 0);
     render(SECOND / 2u);
-    CHECK(tiles_audio_engine_track_voices(1u) == 3u, "lane 2 kept %u notes, want 3",
-          tiles_audio_engine_track_voices(1u));
+    CHECK(tiles_audio_engine_track_voices(1u) == TILES_AUDIO_TRACK_VOICES - 5u, "lane 2 kept %u notes, want %u",
+          tiles_audio_engine_track_voices(1u), TILES_AUDIO_TRACK_VOICES - 5u);
 
     /* A lane note never takes a played one: skipped. */
     reset();
@@ -246,7 +289,8 @@ static void test_voices(void) {
           "a full pool didn't give lane 1's note (tracks %u %u %u %u)", tiles_audio_engine_track_voices(0u),
           tiles_audio_engine_track_voices(1u), tiles_audio_engine_track_voices(2u),
           tiles_audio_engine_track_voices(3u));
-    /* With no sequencer notes left, the busiest track gives its oldest. */
+    /* A sequencer track keeps its last note (a chord never silences the
+     * bass); then the busiest track gives its oldest. */
     reset();
     costs(120u);
     for (uint8_t i = 0; i < 6u; i++) {
@@ -259,9 +303,9 @@ static void test_voices(void) {
     tiles_audio_engine_midi(ON(LANE1), 41, 100);
     tiles_audio_engine_midi(ON(MELODIC), 70, 100);
     tiles_audio_engine_midi(ON(MELODIC), 71, 100);
-    CHECK(tiles_audio_engine_track_voices(0u) == 0u, "lane 1 kept %u notes", tiles_audio_engine_track_voices(0u));
+    CHECK(tiles_audio_engine_track_voices(0u) == 1u, "lane 1 kept %u notes, want its last", tiles_audio_engine_track_voices(0u));
     tiles_audio_engine_midi(ON(MELODIC), 72, 100);
-    CHECK(tiles_audio_engine_track_voices(3u) == 5u && tiles_audio_engine_track_voices(2u) == 4u &&
+    CHECK(tiles_audio_engine_track_voices(3u) == 4u && tiles_audio_engine_track_voices(2u) == 4u &&
               tiles_audio_engine_track_voices(1u) == 3u,
           "the busiest track didn't give its oldest");
     tiles_audio_engine_midi(ON(LANE2), 50, 100);
@@ -298,6 +342,7 @@ static void test_voices(void) {
     reset();
     tiles_audio_engine_midi(ON(DRUMS), 36, 100);
     CHECK(tiles_audio_engine_active_voices() == 0u, "a drum hit took a voice");
+    test_drum_effects();
 
     reset();
     tiles_audio_engine_midi(0x91, 60, 100);
@@ -385,13 +430,14 @@ static void test_bank_voice(void) {
     tiles_audio_engine_sound_use(1u);
     CHECK(strcmp(tiles_audio_engine_track_name(1u), "SECOND") == 0, "the second voice isn't the track's");
     render(SECOND / 10u);
-    tiles_audio_engine_set_patch(1u, 0u);
-    CHECK(tiles_audio_engine_patch(1u) == 0u, "back to a factory sound failed");
-    CHECK(tiles_audio_engine_sound_load(1u, 6u), "pluck refused");
-    CHECK(!tiles_audio_engine_sound_load(1u, 7u), "a second sound taken before the switch");
-    CHECK(tiles_audio_engine_patch(1u) == 0u, "the track switched before sound_use");
+    const uint8_t acid = slot_of("acid"), pluck = slot_of("pluck");
+    tiles_audio_engine_set_patch(1u, acid);
+    CHECK(tiles_audio_engine_patch(1u) == acid, "back to a factory sound failed");
+    CHECK(tiles_audio_engine_sound_load(1u, pluck), "pluck refused");
+    CHECK(!tiles_audio_engine_sound_load(1u, slot_of("rumble")), "a second sound taken before the switch");
+    CHECK(tiles_audio_engine_patch(1u) == acid, "the track switched before sound_use");
     tiles_audio_engine_sound_use(1u);
-    CHECK(tiles_audio_engine_patch(1u) == 6u && strcmp(tiles_audio_engine_track_name(1u), "pluck") == 0,
+    CHECK(tiles_audio_engine_patch(1u) == pluck && strcmp(tiles_audio_engine_track_name(1u), "pluck") == 0,
           "track 2 is '%s'", tiles_audio_engine_track_name(1u));
     CHECK(!tiles_audio_engine_sound_load(1u, TILES_PRESET_SLOTS), "a slot past the last loaded");
 }
@@ -402,7 +448,7 @@ static void test_bank_voice(void) {
  * brings the stored sound back. */
 static void test_try_wavetable(void) {
     reset();
-    tiles_audio_engine_set_patch(1u, 6u); /* pluck: a wavetable sound */
+    tiles_audio_engine_set_patch(1u, slot_of("pluck"));
     int own = tiles_audio_engine_track_wavetable(1u);
     CHECK(own >= 0, "pluck reads no wavetable");
     CHECK(tiles_audio_engine_sound_wavetable(1u, (uint8_t)own) == TILES_SOUND_CURRENT, "its own wavetable isn't current");
@@ -435,47 +481,139 @@ static void test_try_wavetable(void) {
     CHECK(tiles_audio_engine_sound_wavetable(1u, TILES_WT_BANK_SWEEP) == TILES_SOUND_FULL,
           "a fourth wavetable found room (tracks read %d %d %d %d)", tiles_audio_engine_track_wavetable(0u),
           tiles_audio_engine_track_wavetable(1u), tiles_audio_engine_track_wavetable(2u), tiles_audio_engine_track_wavetable(3u));
-    tiles_audio_engine_set_patch(1u, 20u); /* chime: FM */
+    tiles_audio_engine_set_patch(1u, slot_of("punch")); /* FM */
     CHECK(tiles_audio_engine_track_wavetable(1u) == -1 &&
               tiles_audio_engine_sound_wavetable(1u, TILES_WT_BANK_GLASS) == TILES_SOUND_REFUSED,
           "an FM sound took a wavetable");
-    tiles_audio_engine_set_patch(1u, 6u);
-    CHECK(tiles_audio_engine_patch(1u) == 6u && tiles_audio_engine_track_wavetable(1u) == own, "the stored pluck isn't back");
+    tiles_audio_engine_set_patch(1u, slot_of("pluck"));
+    CHECK(tiles_audio_engine_patch(1u) == slot_of("pluck") && tiles_audio_engine_track_wavetable(1u) == own, "the stored pluck isn't back");
 }
 
-/* A wide unison note that doesn't fit starts thinner before anything is
- * taken: three supersaw voices at 400 fill 1,200 of 1,447; the fourth
- * fits with 3 copies (60 %), the fifth doesn't and takes a voice. */
+/* Wide unison notes leave room for the ones to come: of a four-note chord
+ * of three-saw notes at 380 each (budget 1,447) the first are whole and the
+ * last starts thinner, so all four sound. */
 static void test_thinning(void) {
     reset();
-    uint8_t slot = 0xFFu;
-    for (uint8_t p = 0; p < TILES_PRESET_SLOTS; p++) {
-        char name[TILES_PRESET_NAME_MAX + 1u];
-        tiles_preset_name(p, name);
-        if (strcmp(name, "super") == 0) {
-            slot = p;
-        }
-    }
-    CHECK(slot != 0xFFu, "no factory sound named super");
-    tiles_audio_engine_set_patch(1u, slot);
-    costs(400u);
+    tiles_audio_engine_set_patch(1u, slot_of("future"));
+    costs(380u);
     uint32_t thinned = tiles_audio_engine_thinned_count();
-    for (uint8_t i = 0; i < 4u; i++) {
+    tiles_audio_engine_midi(ON(MELODIC), 48, 100);
+    CHECK(tiles_audio_engine_thinned_count() == thinned, "the first note thinned with the budget free");
+    for (uint8_t i = 1; i < 4u; i++) {
         tiles_audio_engine_midi(ON(MELODIC), (uint8_t)(48u + 4u * i), 100);
     }
     CHECK(tiles_audio_engine_track_voices(1u) == 4u, "4 supersaw notes: %u sound", tiles_audio_engine_track_voices(1u));
-    CHECK(tiles_audio_engine_thinned_count() == thinned + 1u, "%u notes thinned, want 1",
-          tiles_audio_engine_thinned_count() - thinned);
+    CHECK(tiles_audio_engine_thinned_count() > thinned, "no note of the chord thinned");
+    printf("  thinning: a supersaw chord of 4 sounds whole, %u of it thinner\n",
+           tiles_audio_engine_thinned_count() - thinned);
+}
+
+/* The live track changes under held keys (the encoder, while playing): each
+ * note ends where it began, on mono sounds too, and nothing comes back. */
+static void test_live_track_change(void) {
+    tiles_audio_engine_init(12u, 307u, NULL);
+    tiles_audio_engine_set_patch(0u, slot_of("gum"));  /* legato */
+    tiles_audio_engine_set_patch(1u, slot_of("plum")); /* legato */
+    tiles_audio_engine_set_live_track(0u);
+    tiles_audio_engine_midi(0x91, 40, 100);
     render(SECOND / 10u);
-    tiles_audio_engine_midi(ON(MELODIC), 72, 100);
+    tiles_audio_engine_set_live_track(1u);
+    tiles_audio_engine_midi(0x92, 47, 100);
     render(SECOND / 10u);
-    CHECK(tiles_audio_engine_track_voices(1u) == 4u, "a fifth note: %u sound, want 4 (one taken)",
-          tiles_audio_engine_track_voices(1u));
-    CHECK(tiles_audio_engine_thinned_count() == thinned + 1u, "the fifth thinned too");
-    printf("  thinning: a fourth supersaw note fits with 3 copies, a fifth takes a voice\n");
+    tiles_audio_engine_midi(0x81, 40, 0); /* held on track 1, let go on track 2 */
+    tiles_audio_engine_midi(0x82, 47, 0);
+    render(SECOND);
+    render(SECOND);
+    CHECK(tiles_audio_engine_active_voices() == 0u, "a note held through a track change still sounds");
+    tiles_audio_engine_set_live_track(0u);
+    tiles_audio_engine_midi(0x93, 45, 100);
+    render(SECOND / 10u);
+    tiles_audio_engine_midi(0x83, 45, 0);
+    render(SECOND);
+    render(SECOND);
+    CHECK(tiles_audio_engine_active_voices() == 0u, "the note let go earlier came back");
+    /* The worlds' channel plays the track it's given, whatever is live. */
+    bool lane;
+    tiles_audio_engine_set_world_track(1u);
+    CHECK(tiles_audio_engine_track(10u, &lane) == 1u && !lane, "the worlds' notes on another track");
+    tiles_audio_engine_set_world_track(3u);
+    tiles_audio_engine_set_live_track(TILES_AUDIO_TRACKS);
+}
+
+/* String notes the other core helps with: the same sound, bit for bit,
+ * whichever core renders them. */
+static uint32_t s_asked, s_every;
+static void ring(void) {
+    if (tiles_audio_engine_busy() || (s_every != 0u && s_asked++ % s_every == 0u)) {
+        tiles_audio_engine_help();
+    }
+}
+
+static uint32_t chord_hash(void (*helper)(void), uint32_t every, int notes, float *helped) {
+    reset();
+    tiles_audio_engine_set_patch(1u, slot_of("drone"));
+    costs(100u); /* room for all of them either way */
+    tiles_audio_engine_set_helper(helper);
+    s_every = every;
+    s_asked = 0u;
+    uint32_t hash = 2166136261u;
+    for (int i = 0; i < notes; i++) {
+        tiles_audio_engine_midi((uint8_t)(0x90u | MELODIC), (uint8_t)(48 + 5 * i), 100);
+    }
+    for (int b = 0; b < 100; b++) {
+        if (b == 60) {
+            for (int i = 0; i < notes; i++) {
+                tiles_audio_engine_midi((uint8_t)(0x80u | MELODIC), (uint8_t)(48 + 5 * i), 64);
+            }
+        }
+        render(480u);
+        for (uint32_t k = 0; k < 960u; k++) {
+            hash = (hash ^ (uint32_t)s_buf[k]) * 16777619u;
+        }
+    }
+    *helped = tiles_audio_engine_helped();
+    tiles_audio_engine_set_helper(NULL);
+    return hash;
+}
+
+/* Each in a process of its own: the notes' chance starts the same. */
+static uint32_t chord_alone(void (*helper)(void), uint32_t every, int notes, float *helped) {
+    struct {
+        uint32_t hash;
+        float helped;
+    } got = {0u, -1.0f};
+    int ends[2];
+    if (pipe(ends) != 0) {
+        return 0u;
+    }
+    fflush(stdout);
+    pid_t child = fork();
+    if (child == 0) {
+        got.hash = chord_hash(helper, every, notes, &got.helped);
+        _exit(write(ends[1], &got, sizeof(got)) == (ssize_t)sizeof(got) ? 0 : 1);
+    }
+    close(ends[1]);
+    CHECK(read(ends[0], &got, sizeof(got)) == (ssize_t)sizeof(got), "no answer from the other run");
+    close(ends[0]);
+    waitpid(child, NULL, 0);
+    *helped = got.helped;
+    return got.hash;
+}
+
+static void test_help(void) {
+    for (int notes = 1; notes <= 5; notes++) {
+        float never, always, half;
+        uint32_t a = chord_alone(ring, 0u, notes, &never);
+        uint32_t b = chord_alone(ring, 1u, notes, &always), c = chord_alone(ring, 2u, notes, &half);
+        CHECK(a == b && b == c, "%d string notes sound different with help", notes);
+        CHECK(notes == 1 || (always > 0.95f && never < 0.05f), "helped %.2f, %.2f when never", (double)always, (double)never);
+    }
+    float helped;
+    CHECK(chord_alone(ring, 0u, 2, &helped) != chord_alone(ring, 0u, 3, &helped), "the test can't tell two chords apart");
 }
 
 int main(void) {
+    test_live_track_change();
     test_bank_voice();
     test_try_wavetable();
     test_thinning();
@@ -488,6 +626,7 @@ int main(void) {
     test_guard();
     test_reserve_follows_effects();
     test_ring();
+    test_help();
     if (s_failures) {
         printf("test_audio_engine: %d failure(s)\n", s_failures);
         return 1;

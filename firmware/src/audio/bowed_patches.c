@@ -20,8 +20,8 @@ const tiles_bowed_params_t g_bowed_params[TILES_BOWED_SOUNDS] = {
     /* A double bass: heavy bow, slow, a long ring, its body's air near 60 Hz. */
     [TILES_BOWED_BASS] = {.material = TILES_BOWED_STRING, .modes = 22, .stiffness = 0.0004f, .position = 0.15f,
                           .position_slide = -0.005f, .position_pressure = -0.021f, .decay_s = 4.5f, .brightness = 0.4f,
-                          .force = 0.20f, .force_pressure = 0.25f, .force_slide = 0.05f, .speed = 0.5f, .speed_pressure = 0.3f, .noise = 0.35f,
-                          .body_hz = 60.0f, .body_res = 0.5f, .body_mix = 1.0f, .pulse = 0.7f, .pulse_pressure = 16.0f, .pulse_slide = 12.0f,
+                          .force = 0.20f, .force_pressure = 0.25f, .force_slide = 0.05f, .speed = 0.5f, .speed_pressure = 0.15f, .noise = 0.35f,
+                          .body_hz = 60.0f, .body_res = 0.5f, .body_mix = 1.0f, .pulse = 0.7f, .pulse_pressure = 10.0f, .pulse_slide = 12.0f,
                           .attack_ms = 90.0f, .release_ms = 260.0f},
     /* A vibraphone bar under a bow: inharmonic, it rings long. */
     [TILES_BOWED_VIBES] = {.material = TILES_BOWED_BAR, .modes = 6, .position = 0.22f, .position_slide = 0.0f,
@@ -34,7 +34,7 @@ const tiles_bowed_params_t g_bowed_params[TILES_BOWED_SOUNDS] = {
                              .position_pressure = 0.0f, .decay_s = 8.0f, .brightness = 0.15f, .force = 0.5f,
                              .force_pressure = 0.3f, .speed = 0.5f, .speed_pressure = 0.3f, .noise = 0.02f,
                              .body_hz = 1500.0f, .body_res = 0.2f, .body_mix = 0.1f, .pulse = 0.05f, .pulse_pressure = 8.0f, .pulse_slide = 8.0f,
-                             .attack_ms = 400.0f, .release_ms = 600.0f},
+                             .attack_ms = 400.0f, .release_ms = 400.0f},
     /* A drone string: a very long ring, bowed slow. */
     [TILES_BOWED_DRONE] = {.material = TILES_BOWED_STRING, .modes = 22, .stiffness = 0.0003f, .position = 0.18f,
                            .position_slide = -0.02f, .position_pressure = -0.025f, .decay_s = 9.0f, .brightness = 0.5f,

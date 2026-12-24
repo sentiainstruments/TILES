@@ -38,7 +38,7 @@ static synth_patch_t patch_of(uint32_t sound) {
     memset(&p, 0, sizeof(p));
     p.engine = SYNTH_ENGINE_BOWED;
     p.bowed = &g_bowed_params[sound];
-    p.level = 1.0f;
+    p.level = 0.25f; /* a string peaks near 2 at 1 (OUT_NORM) */
     p.velocity_level = 0.5f;
     return p;
 }
@@ -50,7 +50,7 @@ static tiles_bowed_voice_t play(const synth_patch_t *p, float note, float pressu
     memset(&v, 0, sizeof(v));
     memset(s_l, 0, sizeof(s_l));
     memset(s_r, 0, sizeof(s_r));
-    synth_input_t in = {note, 0.8f, pressure, slide, 0.0f};
+    synth_input_t in = {note, 0.8f, pressure, slide, 0.0f, 0.0f, 0.0f};
     tiles_bowed_voice_start(&v, p, &in, 7u, false);
     for (uint32_t i = 0; i + BLOCK <= (uint32_t)(total_s * RATE); i += BLOCK) {
         if (i == (uint32_t)(bow_s * RATE)) {
@@ -252,7 +252,7 @@ static void test_pizzicato(void) {
         float ring[2];
         for (uint32_t quick = 0; quick < 2u; quick++) {
             memset(s_l, 0, sizeof(s_l));
-            synth_input_t in = {notes[k], 1.0f, 0.2f, 0.0f, 0.0f};
+            synth_input_t in = {notes[k], 1.0f, 0.2f, 0.0f, 0.0f, 0.0f, 0.0f};
             tiles_bowed_voice_start(&v, &p, &in, 5u, false);
             g_bowed_probe_slips = 0;
             run(&v, &in, 0u, RATE / 20u); /* 50 ms */
@@ -266,7 +266,7 @@ static void test_pizzicato(void) {
               (double)ring[1]);
         CHECK(ring[1] > 4.0f * ring[0], "string %u: a slow lift damps no sooner (%.3f, quick %.3f)", strings[k],
               (double)ring[0], (double)ring[1]);
-        synth_input_t in = {notes[k] + 7.0f, 1.0f, 0.4f, 0.0f, 0.0f};
+        synth_input_t in = {notes[k] + 7.0f, 1.0f, 0.4f, 0.0f, 0.0f, 0.0f, 0.0f};
         tiles_bowed_voice_start(&v, &p, &in, 9u, false);
         (void)slips_a_period(&v, &in);
         float per = slips_a_period(&v, &in);
@@ -278,7 +278,7 @@ static void test_pizzicato(void) {
 static void test_bow_change(void) {
     synth_patch_t p = patch_of(TILES_BOWED_VIOLIN);
     static tiles_bowed_voice_t v;
-    synth_input_t in = {67.0f, 0.6f, 0.5f, 0.0f, 0.0f};
+    synth_input_t in = {67.0f, 0.6f, 0.5f, 0.0f, 0.0f, 0.0f, 0.0f};
     tiles_bowed_voice_start(&v, &p, &in, 3u, false);
     float l[BLOCK], r[BLOCK];
     uint32_t changes = 0;
@@ -308,7 +308,7 @@ static void test_wheel(void) {
         float f0 = 440.0f * powf(2.0f, (k[s].note - 69.0f) / 12.0f), bright[2] = {0.0f, 0.0f};
         for (int m = -10; m <= 10; m += 5) {
             static tiles_bowed_voice_t v;
-            synth_input_t in = {k[s].note, 0.6f, 0.4f, 0.0f, 0.1f * (float)m};
+            synth_input_t in = {k[s].note, 0.6f, 0.4f, 0.0f, 0.1f * (float)m, 0.0f, 0.0f};
             memset(s_l, 0, sizeof(s_l));
             tiles_bowed_voice_start(&v, &p, &in, 13u, false);
             run(&v, &in, 0u, 2u * RATE);
@@ -334,7 +334,7 @@ static void test_record(void) {
     CHECK(tiles_preset_decode(rec, &back), "a bowed record doesn't decode");
     CHECK(back.patch.engine == SYNTH_ENGINE_BOWED && back.patch.bowed == &back.bowed, "decoded as another engine");
     CHECK(memcmp(&back.bowed, &g_bowed_params[TILES_BOWED_VIBES], sizeof(back.bowed)) == 0, "the bow's settings changed");
-    rec[260] = TILES_BOWED_MATERIALS; /* no such material */
+    rec[188] = TILES_BOWED_MATERIALS; /* no such material (version 2: the engine block at 188) */
     CHECK(!tiles_preset_decode(rec, NULL), "a broken bowed record decoded");
 }
 

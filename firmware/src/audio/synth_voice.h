@@ -19,12 +19,54 @@
 
 enum { SYNTH_FILTER_LP12 = 0, SYNTH_FILTER_BP12, SYNTH_FILTER_HP12, SYNTH_FILTER_LADDER24 };
 enum { SYNTH_POLY = 0, SYNTH_MONO, SYNTH_LEGATO };
-enum { SYNTH_ENGINE_WAVETABLE = 0, SYNTH_ENGINE_FM, SYNTH_ENGINE_GRAIN, SYNTH_ENGINE_BOWED };
+enum { SYNTH_ENGINE_WAVETABLE = 0, SYNTH_ENGINE_FM, SYNTH_ENGINE_GRAIN, SYNTH_ENGINE_BOWED, SYNTH_ENGINE_BUBBLE };
 /* The sub's wave: CLASSIC frames 0 and 4. */
 enum { SYNTH_SUB_SINE = 0, SYNTH_SUB_SQUARE };
 
 struct tiles_grain_params; /* grain_voice.h */
 struct tiles_bowed_params; /* bowed_voice.h */
+struct tiles_bubble_params; /* bubble_voice.h */
+
+/* The routing (edited in the companion app, played here): a source times
+ * `amount` (thousandths of the destination's unit) added to a destination,
+ * every control step. The wavetable engine takes every pair; the other
+ * engines the sources without an LFO or envelope, onto pitch, level, morph
+ * and the layer's balance (audio_engine.c). */
+enum {
+    SYNTH_SRC_NONE = 0,
+    SYNTH_SRC_VELOCITY, /* 0..1 */
+    SYNTH_SRC_PRESSURE, /* 0..1, after the strike */
+    SYNTH_SRC_TILT,     /* 0..1: the tilt that isn't bend (slide, CC74) */
+    SYNTH_SRC_BEND,     /* -1..1 of the bend range */
+    SYNTH_SRC_LFO1,     /* -1..1 */
+    SYNTH_SRC_LFO2,
+    SYNTH_SRC_MOD_ENV,  /* 0..1 */
+    SYNTH_SRC_AMP_ENV,
+    SYNTH_SRC_MOTION,   /* 0..1: the track's motion (a physics mode's, CC 1) */
+    SYNTH_SRC_RANDOM,   /* -1..1, drawn at each note */
+    SYNTH_SRC_KEY,      /* octaves from middle C */
+    SYNTH_SRC_COUNT,
+};
+enum {
+    SYNTH_DST_NONE = 0,
+    SYNTH_DST_PITCH,     /* semitones */
+    SYNTH_DST_LEVEL,     /* x (1 + this), from silence to louder */
+    SYNTH_DST_MORPH,     /* the engine's morph (its macro: wave place, FM brightness, grain place, bow place, bubble size) */
+    SYNTH_DST_LAYER,     /* the note's balance between the sound and its layer */
+    SYNTH_DST_CUTOFF,    /* octaves */
+    SYNTH_DST_RESONANCE, /* 0..1 */
+    SYNTH_DST_WAVE,      /* A's place, table widths */
+    SYNTH_DST_WAVE_B,    /* B's place */
+    SYNTH_DST_MIX,       /* B's share */
+    SYNTH_DST_DRIVE,     /* 0..8 */
+    SYNTH_DST_FOLD,      /* 0..1 */
+    SYNTH_DST_COUNT,
+};
+#define SYNTH_ROUTES 8u
+typedef struct {
+    uint8_t src, dst;
+    int16_t amount;
+} synth_route_t;
 
 /* LFO rate: free in Hz, or synced to the tempo as beats per cycle. */
 typedef struct {
@@ -40,7 +82,7 @@ typedef struct {
  * (SYNTH_ENGINE_GRAIN) adds its grain settings and reads `wave` as the
  * grains' place (grain_voice.h); a bowed one (SYNTH_ENGINE_BOWED) plays its
  * bowed settings with the level, velocity, glide and fx from here. */
-typedef struct {
+typedef struct synth_patch {
     const char *name;
     uint8_t engine;
     const tiles_fm_patch_t *fm;
@@ -92,25 +134,76 @@ typedef struct {
      * wave above): added at full pressure to the resonance, the drive
      * and the fold. Granular sounds take the resonance. */
     float pressure_res, pressure_drive, pressure_fold;
+    /* More jobs for pressure: the LFO's rate (octaves; a synced one steps
+     * through the note values), a chop at LFO 2's rate (0..1), the held
+     * note's level (over 0: what died away comes back, 1 in full; under 0:
+     * it waits for pressure, -1 silent without), and the track's reverb
+     * and delay sends (x 1 + this). */
+    float pressure_rate, pressure_gate, pressure_hold, pressure_space;
+    /* A second wavetable sound under every note of a poly one: 0 none,
+     * 1-96 a preset slot's, then TILES's own (presets.h). `under` is its
+     * RAM copy, set when the sound is loaded. */
+    uint8_t layer;
+    const struct synth_patch *under;
+    /* Oscillator B: a second wavetable mixed with the first (A) before the
+     * shaping and the filter. `mix` 0 plays A alone (B costs nothing), 1 B
+     * alone; pressure and slide move it. B takes `b_follow` of A's wave
+     * movement (1 the same, -1 the opposite), shares A's width and phase
+     * reset, and has up to SYNTH_B_UNISON_MAX copies of the voice's 7.
+     * With one copy each, the width sets A left and B right. */
+    uint8_t b_bank;
+    uint8_t b_unison;
+    float mix, mix_pressure, mix_slide;
+    float b_wave, b_follow;
+    float b_semis, b_cents; /* B's pitch against the note */
+    float b_detune_cents;   /* its outer copies, +- */
+    /* A hybrid: a note's balance between this sound and its layer (any
+     * engine), layer_balance + layer_pressure x pressure, -1..1: under 0
+     * the layer fades, over 0 this sound does (both whole at 0). The tilt
+     * that isn't bend moves the layer's morph by layer_tilt. */
+    float layer_balance, layer_pressure, layer_tilt;
+    const struct tiles_bubble_params *bubble; /* SYNTH_ENGINE_BUBBLE: its bubbles (bubble_voice.h) */
+    synth_route_t routes[SYNTH_ROUTES];
+    uint8_t tag; /* its group in the sound list (presets.h, TILES_TAG_*) */
 } synth_patch_t;
+
+#define SYNTH_B_UNISON_MAX 3u
+
+/* B plays (its mix can rise above 0). */
+static inline bool synth_patch_has_b(const synth_patch_t *p) {
+    return p->mix > 0.0f || p->mix_pressure > 0.0f || p->mix_slide > 0.0f;
+}
 
 /* Per-note inputs, updated by the engine from MIDI. */
 typedef struct {
     float note;      /* MIDI note + bend, semitones */
     float velocity;  /* 0..1 */
-    float pressure;  /* 0..1 */
+    float pressure;  /* 0..1: after the strike (synth_press_t) */
     float slide;     /* 0..1 (CC74) */
-    float macro;     /* the track's Macro 2, -1..1 (0: as made); a bowed sound's bow place */
+    float macro;     /* the engine's morph, -1..1 (0: as made): Macro 2, the tilt for a layer */
+    float bend;      /* -1..1 of the range */
+    float motion;    /* 0..1: the track's (CC 1) */
 } synth_input_t;
+
+/* Where an oscillator reads its bank: the mip level for the pitch, and
+ * the level it left, faded out over a few steps (a hop without a step). */
+typedef struct {
+    uint32_t table_offset;
+    uint32_t xf_offset;
+    uint8_t fshift; /* phase >> fshift = table index << 14 | fraction */
+    uint8_t xf_fshift, xf_left;
+} synth_wt_read_t;
 
 typedef struct {
     const synth_patch_t *patch;
+    /* A's copies first, then B's. */
     uint32_t phase[SYNTH_UNISON_MAX];
     uint32_t inc[SYNTH_UNISON_MAX]; /* at `semis` */
     float ratio[SYNTH_UNISON_MAX];
     float gain_l[SYNTH_UNISON_MAX], gain_r[SYNTH_UNISON_MAX];
-    uint32_t table_offset;  /* the mip level for `semis`, in a bank's data */
-    uint32_t fshift;        /* phase >> fshift = table index << 14 | fraction */
+    synth_wt_read_t rd[2];  /* A, B */
+    uint8_t b_copies;       /* 0: no B */
+    float b_wave_pos;       /* B's last frame position */
     float semis;            /* the pitch the increments are for */
     synth_env_t amp, mod;
     synth_svf_t svf;        /* coefficients, and the left channel's state */
@@ -136,13 +229,14 @@ typedef struct {
     uint32_t rng;
     uint32_t sub_phase, sub_inc;
     uint32_t sub_offset, sub_fshift; /* its mip level for the pitch */
-    bool cubic;             /* its copy is a 4x one: unison reads it with a spline (wavetable.h) */
     uint8_t copies_cap;     /* set before a start: at most this many copies (0: the sound's) */
     uint8_t copies;         /* the copies it plays */
     float lfo2_phase, lfo2_held, lfo2_step;
     /* The drive's and folder's last input, per channel (synth_sat_adaa()). */
     float sat_x[2], fold_x[2];
     float drive_now, fold_now; /* the shapers' amounts this step */
+    uint16_t route_dsts;    /* a bit for each destination its sound's routes reach */
+    float random;           /* -1..1 for the routes, drawn at its start */
     float strike;           /* the strike's brightness left, octaves (synth_strike_oct()) */
     float hand;             /* the player's own vibrato (synth_hand_follow()) */
 } synth_voice_t;
@@ -160,7 +254,6 @@ void synth_voice_start(synth_voice_t *v, const synth_patch_t *patch, const synth
                        bool legato);
 /* lift: 0..1, or SYNTH_LIFT_NONE. */
 void synth_voice_release(synth_voice_t *v, float lift);
-void synth_voice_kill(synth_voice_t *v);
 
 static inline bool synth_voice_active(const synth_voice_t *v) {
     return v->amp.stage != SYNTH_ENV_IDLE;

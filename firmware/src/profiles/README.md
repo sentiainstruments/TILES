@@ -91,7 +91,7 @@ ripples, sand, orbits, cradle, sequencer, drums, deck.
   after a crash restart in a mode overriding the scale, the note map still
   holds that mode's scale and it's taken for the global one.
 - The play state saves the global scale and key (`tiles_ov_stashed()`).
-- 288 rows: the table holds up to `TILES_SETTINGS_MAX` (400).
+- 296 rows: the table holds up to `TILES_SETTINGS_MAX` (400).
 - INFO `overrides=melodic:scale,lighting` (the groups the mode in use
   overrides right now) or `none`.
 

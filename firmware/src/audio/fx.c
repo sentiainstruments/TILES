@@ -22,16 +22,21 @@
  * -13 dB); skipped while a send and its history are silent. */
 #define FS2 (SYNTH_RATE * 0.5f)
 
-/* Delay memory holds 16-bit samples of the signal x 8192: +-4 of headroom,
- * a -78 dB floor (Mutable Instruments' reverbs store 12 bits). */
-#define Q 8192.0f
-#define INV_Q (1.0f / 8192.0f)
+/* Delay memory holds IEEE half floats of the signal x 1024: their rounding
+ * is a fixed share of the sound (-66 dB), so it fades with a tail and
+ * leaves no floor. 16-bit integers hissed at full volume (-87 dB at
+ * x 16384, their most without clipping). x 1024: subnormal below -144 dB,
+ * overflow past 64; inputs are held to +-2 (the loops gain at most ~20x
+ * a steady input; four loud sounds' chords at full pressure reach 1.8). */
+#define Q 1024.0f
+#define INV_Q (1.0f / 1024.0f)
+#define IN_MAX 2048.0f
 
 /* ---- Rings: every line of one effect in one circular buffer, one write
  * pointer moving down it; a line is a region at a fixed offset from it. */
 
 typedef struct {
-    int16_t *buf;
+    uint16_t *buf;
     uint32_t size, wp;
 } ring_t;
 
@@ -39,34 +44,81 @@ INLINE uint32_t wrapi(uint32_t i, uint32_t size) {
     return i >= size ? i - size : i;
 }
 
-/* The plate and the delay work in their rings' own units (x Q): a read
- * is a load and a conversion, a write saturates with SSAT. */
-#if defined(__ARM_FEATURE_SAT)
-#include <arm_acle.h>
-INLINE int16_t q16(float x) {
-    return (int16_t)__ssat((int32_t)x, 16);
+/* Half-float bits to and from float: one VCVTB on the board (round to
+ * nearest); the same rounding in C on the computer. */
+#if defined(PICO_ON_DEVICE) && PICO_ON_DEVICE
+INLINE uint16_t h16(float x) {
+    float r;
+    __asm__("vcvtb.f16.f32 %0, %1" : "=t"(r) : "t"(x));
+    uint32_t u;
+    __builtin_memcpy(&u, &r, 4u);
+    return (uint16_t)u;
+}
+
+INLINE float f32h(uint16_t h) {
+    uint32_t u = h;
+    float in, r;
+    __builtin_memcpy(&in, &u, 4u);
+    __asm__("vcvtb.f32.f16 %0, %1" : "=t"(r) : "t"(in));
+    return r;
 }
 #else
-INLINE int16_t q16(float x) {
-    int32_t v = (int32_t)x;
-    return (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v);
+INLINE uint16_t h16(float x) {
+    uint32_t f;
+    memcpy(&f, &x, 4u);
+    uint32_t sign = (f >> 16) & 0x8000u, m = f & 0x7FFFFFu;
+    int32_t e = (int32_t)((f >> 23) & 0xFFu) - 112;
+    uint32_t h, rem, mid;
+    if (e <= 0) { /* subnormal (or zero) */
+        if (e < -10) {
+            return (uint16_t)sign;
+        }
+        uint32_t shift = (uint32_t)(14 - e);
+        m |= 0x800000u;
+        h = m >> shift;
+        rem = m & ((1u << shift) - 1u);
+        mid = 1u << (shift - 1u);
+    } else {
+        h = ((uint32_t)e << 10) | (m >> 13);
+        rem = m & 0x1FFFu;
+        mid = 0x1000u;
+    }
+    h += rem > mid || (rem == mid && (h & 1u));
+    return (uint16_t)(sign | h);
+}
+
+INLINE float f32h(uint16_t h) {
+    uint32_t e = (h >> 10) & 0x1Fu, m = h & 0x3FFu, f;
+    float x;
+    if (e == 0u) {
+        x = (float)m * (1.0f / 16777216.0f);
+        return (h & 0x8000u) != 0u ? -x : x;
+    }
+    f = ((uint32_t)(h & 0x8000u) << 16) | ((e + 112u) << 23) | (m << 13);
+    memcpy(&x, &f, 4u);
+    return x;
 }
 #endif
 
+/* The plate and the delay work in their rings' own units (x Q). */
+INLINE uint16_t q16(float x) {
+    return h16(x);
+}
+
+INLINE float in_q(float x) {
+    return __builtin_fminf(__builtin_fmaxf(x * Q, -IN_MAX), IN_MAX);
+}
+
 /* The plate's power-of-two rings. */
-INLINE int32_t rmi(const int16_t *buf, uint32_t mask, uint32_t wp, uint32_t off) {
-    return buf[(wp + off) & mask];
+INLINE float rm(const uint16_t *buf, uint32_t mask, uint32_t wp, uint32_t off) {
+    return f32h(buf[(wp + off) & mask]);
 }
 
-INLINE float rm(const int16_t *buf, uint32_t mask, uint32_t wp, uint32_t off) {
-    return (float)rmi(buf, mask, wp, off);
-}
-
-INLINE void wm(int16_t *buf, uint32_t mask, uint32_t wp, uint32_t off, float x) {
+INLINE void wm(uint16_t *buf, uint32_t mask, uint32_t wp, uint32_t off, float x) {
     buf[(wp + off) & mask] = q16(x);
 }
 
-INLINE float rm_frac(const int16_t *buf, uint32_t mask, uint32_t wp, float off) {
+INLINE float rm_frac(const uint16_t *buf, uint32_t mask, uint32_t wp, float off) {
     uint32_t i = (uint32_t)off;
     float f = off - (float)i;
     float a = rm(buf, mask, wp, i), b = rm(buf, mask, wp, i + 1u);
@@ -74,7 +126,7 @@ INLINE float rm_frac(const int16_t *buf, uint32_t mask, uint32_t wp, float off) 
 }
 
 /* Schroeder allpass, (z^-d - g) / (1 - g z^-d): writes at w, reads at r = w + d. */
-INLINE float apm(int16_t *buf, uint32_t mask, uint32_t wp, uint32_t w, uint32_t r, float g, float x) {
+INLINE float apm(uint16_t *buf, uint32_t mask, uint32_t wp, uint32_t w, uint32_t r, float g, float x) {
     float z = rm(buf, mask, wp, r);
     float v = x + g * z;
     wm(buf, mask, wp, w, v);
@@ -117,7 +169,7 @@ static const uint32_t DEL2R = AP2R + DAT(2656) + 2u;
 static const uint32_t TANK_END = DEL2R + DAT(3163) + 2u;
 
 typedef struct {
-    int16_t *front, *tank;
+    uint16_t *front, *tank;
     uint32_t wp;    /* both rings' write point, running down */
     uint32_t pre_d; /* predelay, samples (0: none) */
     float bw, damp[2], end[2];
@@ -181,6 +233,7 @@ static uint32_t s_hb_quiet[3];
 
 /* The pump: seconds since the last duck. */
 static float s_pump_t = 100.0f;
+static float s_pump_from; /* the dip that duck started on */
 static float s_dip_from, s_dip_to;
 static float s_beat_s = 0.5f;
 
@@ -196,6 +249,7 @@ const tiles_fx_bus_t g_tiles_fx_bus_default = {
     .chorus_rate = 0.5f,
     .chorus_depth = 0.6f,
     .pump_release = 0.7f,
+    .resonator_decay = 0.45f,
 };
 
 TILES_AUDIO_COLD static void apply_bus(void) {
@@ -215,7 +269,7 @@ TILES_AUDIO_COLD void tiles_fx_init(void *memory) {
         s_ready = true;
     }
     memset(memory, 0, TILES_FX_MEMORY_BYTES);
-    int16_t *m16 = (int16_t *)memory;
+    uint16_t *m16 = (uint16_t *)memory;
     memset(&s_rv, 0, sizeof(s_rv));
     s_rv.tank = m16;
     s_rv.front = m16 + REVERB_TANK;
@@ -240,7 +294,7 @@ TILES_AUDIO_COLD void tiles_fx_init(void *memory) {
 _Static_assert((REVERB_TANK + REVERB_FRONT + DELAY_RING) * 2u + CHORUS_LEN * 4u <= TILES_FX_MEMORY_BYTES, "fx memory");
 _Static_assert(DAT(908) == 732u && DAT(3163) == 2551u, "the plate's lengths");
 /* FRONT_END and TANK_END fit their rings: test_fx.c. */
-uint32_t tiles_fx_reverb_extent(bool tank) {
+TILES_AUDIO_COLD uint32_t tiles_fx_reverb_extent(bool tank) {
     return tank ? TANK_END : FRONT_END;
 }
 
@@ -250,7 +304,7 @@ TILES_AUDIO_COLD void tiles_fx_set_bus(const tiles_fx_bus_t *bus) {
     apply_bus();
 }
 
-const tiles_fx_bus_t *tiles_fx_bus(void) {
+TILES_AUDIO_COLD const tiles_fx_bus_t *tiles_fx_bus(void) {
     if (!s_ready) {
         s_bus = g_tiles_fx_bus_default;
         s_ready = true;
@@ -272,16 +326,16 @@ TILES_AUDIO_COLD int16_t *tiles_fx_delay_lend(uint32_t *samples) {
     }
     s_delay_lent = true;
     *samples = s_dl.ring.size;
-    return s_dl.ring.buf;
+    return (int16_t *)s_dl.ring.buf; /* the tape's 16-bit samples, while lent */
 }
 
 TILES_AUDIO_COLD void tiles_fx_delay_return(void) {
     if (!s_delay_lent || s_bypass) {
         return;
     }
-    int16_t *buf = s_dl.ring.buf;
+    uint16_t *buf = s_dl.ring.buf;
     uint32_t size = s_dl.ring.size;
-    memset(buf, 0, size * sizeof(int16_t));
+    memset(buf, 0, size * sizeof(uint16_t));
     memset(&s_dl, 0, sizeof(s_dl));
     s_dl.ring = (ring_t){buf, size, 0u};
     s_dl.time = -1.0f;
@@ -294,22 +348,25 @@ bool tiles_fx_delay_lent(void) {
 
 /* ---- The pump ---------------------------------------------------------- */
 
-#define PUMP_ATTACK_S 0.0015f
+#define PUMP_ATTACK_S 0.006f
 
 void tiles_fx_pump_kick(void) {
     s_pump_t = 0.0f;
+    s_pump_from = s_dip_to;
 }
 
 void tiles_fx_pump_beat(void) {
     if (s_pump_t > 0.5f * s_beat_s) {
-        s_pump_t = 0.0f;
+        tiles_fx_pump_kick();
     }
 }
 
-/* Down within 1.5 ms (no click), back up along a smooth S over the release. */
+/* Down along a smooth S from wherever it is (a corner or a jump clicks on a
+ * held bass), back up along another over the release. */
 static float pump_dip(float t, float release) {
     if (t < PUMP_ATTACK_S) {
-        return t * (1.0f / PUMP_ATTACK_S);
+        float a = t * (1.0f / PUMP_ATTACK_S);
+        return s_pump_from + (1.0f - s_pump_from) * a * a * (3.0f - 2.0f * a);
     }
     float x = (t - PUMP_ATTACK_S) / release;
     if (x >= 1.0f) {
@@ -346,12 +403,18 @@ void tiles_fx_insert(tiles_fx_insert_t *s, const tiles_fx_amounts_t *fx, float *
         float makeup = 1.0f / __builtin_sqrtf(g);
         float fc = 18000.0f * synth_exp2(-3.6f * synth_clamp(fx->dark, 0.0f, 1.0f)); /* 18 kHz .. 1.5 kHz */
         float a = 1.0f - synth_exp2(-fc * (2.0f * SYNTH_PI / FS) * 1.442695f);
+        /* Silence in, silence out: the bias's own level out before the DC
+         * blocker, or the first note after a sound change starts with a pop. */
+        float rest = bias, still = synth_sat_adaa(bias, &rest);
+        s->x_prev[0] += bias - s->bias;
+        s->x_prev[1] += bias - s->bias;
+        s->bias = bias;
         float tl = s->tone[0], tr = s->tone[1];
         float dxl = s->dc_x[0], dyl = s->dc_y[0], dxr = s->dc_x[1], dyr = s->dc_y[1];
         for (uint32_t i = 0; i < n; i++) {
-            float yl = drive_sample(s, 0u, l[i] * g + bias);
-            float yr = drive_sample(s, 1u, r[i] * g + bias);
-            float ol = yl - dxl + 0.9987f * dyl; /* DC block, ~10 Hz: the bias out */
+            float yl = drive_sample(s, 0u, l[i] * g + bias) - still;
+            float yr = drive_sample(s, 1u, r[i] * g + bias) - still;
+            float ol = yl - dxl + 0.9987f * dyl; /* DC block, ~10 Hz */
             float or_ = yr - dxr + 0.9987f * dyr;
             dxl = yl;
             dyl = ol;
@@ -368,6 +431,10 @@ void tiles_fx_insert(tiles_fx_insert_t *s, const tiles_fx_amounts_t *fx, float *
         s->dc_y[0] = dyl;
         s->dc_x[1] = dxr;
         s->dc_y[1] = dyr;
+    } else { /* off, it follows the sound: turned on, it goes on from there */
+        s->x_prev[0] = s->dc_x[0] = s->dc_y[0] = s->tone[0] = l[n - 1u];
+        s->x_prev[1] = s->dc_x[1] = s->dc_y[1] = s->tone[1] = r[n - 1u];
+        s->bias = 0.0f;
     }
     if (fx->crush > 0.0f) {
         /* The first half only takes bits away (16 to 8: grit, nothing folded
@@ -502,7 +569,7 @@ static void delay_run(const float *in, float *l, float *r, float *to_reverb, uin
     const float hp_a = 1.0f - 0.98442f * 0.98442f;                       /* ~120 Hz */
     const float send = synth_clamp(s_bus.delay_to_reverb, 0.0f, 1.0f);
     const uint32_t base_r = DELAY_MAX + 4u;
-    int16_t *const buf = d->ring.buf;
+    uint16_t *const buf = d->ring.buf;
     const uint32_t size = d->ring.size;
     uint32_t wp = d->ring.wp;
     float lp0 = d->lp[0], lp1 = d->lp[1], lo0 = d->lo[0], lo1 = d->lo[1];
@@ -510,20 +577,20 @@ static void delay_run(const float *in, float *l, float *r, float *to_reverb, uin
     float peak = 0.0f;
     const float t_step = (t_to - t_from) / (float)n;
     float t = t_from + wow;
-    /* In the ring's units (x Q); SSAT bounds the loop (feedback is at most
-     * 0.95 and the filters never gain). */
+    /* In the ring's units (x Q); feedback is at most 0.95 and the filters
+     * never gain. */
     for (uint32_t s = 0; s < n; s++, t += t_step) {
         uint32_t i = (uint32_t)t;
         float f = t - (float)i;
         uint32_t a = wp + i, b = a + base_r;
-        float la = buf[wrapi(a, size)], lb = buf[wrapi(a + 1u, size)];
-        float ra = buf[wrapi(b, size)], rb = buf[wrapi(b + 1u, size)];
+        float la = f32h(buf[wrapi(a, size)]), lb = f32h(buf[wrapi(a + 1u, size)]);
+        float ra = f32h(buf[wrapi(b, size)]), rb = f32h(buf[wrapi(b + 1u, size)]);
         float ol = la + f * (lb - la), or_ = ra + f * (rb - ra);
         lp0 += lp_a * (or_ - lp0); /* the left line hears the right's echo */
         lo0 += hp_a * (lp0 - lo0);
         lp1 += lp_a * (ol - lp1);
         lo1 += hp_a * (lp1 - lo1);
-        buf[wp] = q16(in[s] * Q + fb * (lp0 - lo0));
+        buf[wp] = q16(in_q(in[s]) + fb * (lp0 - lo0));
         buf[wrapi(wp + base_r, size)] = q16(fb * (lp1 - lo1));
         ol *= INV_Q;
         or_ *= INV_Q;
@@ -545,14 +612,14 @@ static void delay_run(const float *in, float *l, float *r, float *to_reverb, uin
 #define TM (REVERB_TANK - 1u)
 
 /* Scheduled early, the ring addresses went to the stack (247 -> 217 cycles). */
-TILES_AUDIO_NO_SCHED1 static void reverb_run(const float *in, float *l, float *r, uint32_t n) {
+TILES_AUDIO_ONE_COPY TILES_AUDIO_NO_SCHED1 static void reverb_run(const float *in, float *l, float *r, uint32_t n) {
     reverb_t *rv = &s_rv;
     if (!awake(&rv->quiet, in, n)) {
         return;
     }
     rv->lfo_phase += 0.8f * (float)n * (1.0f / FS2);
     rv->lfo_phase -= (float)(int32_t)rv->lfo_phase;
-    int16_t *const fr = rv->front, *const tk = rv->tank;
+    uint16_t *const fr = rv->front, *const tk = rv->tank;
     uint32_t wp = rv->wp;
     /* The tank's two modulated allpasses, in quadrature, 0 .. 2 x excursion. */
     const float ap1l_r = (float)(AP1L + DAT(672)) + rv->exc * (1.0f + synth_sin_turns(rv->lfo_phase));
@@ -564,7 +631,7 @@ TILES_AUDIO_NO_SCHED1 static void reverb_run(const float *in, float *l, float *r
     float bw = rv->bw, damp0 = rv->damp[0], damp1 = rv->damp[1], end0 = rv->end[0], end1 = rv->end[1];
     float peak = 0.0f;
     for (uint32_t s = 0; s < n; s++) {
-        float x = in[s] * Q;
+        float x = in_q(in[s]);
         if (pre) {
             wm(fr, FM, wp, PRE, x);
             x = rm(fr, FM, wp, pre_r);
@@ -595,17 +662,16 @@ TILES_AUDIO_NO_SCHED1 static void reverb_run(const float *in, float *l, float *r
         wm(tk, TM, wp, DEL2R, y);
         end1 = rm(tk, TM, wp, DEL2R + DAT(3163));
 
-        /* His table 2: seven taps a side, mirrored; summed as integers
-         * (exact), one conversion a side. */
-        int32_t sl = rmi(tk, TM, wp, DEL1R + DAT(266)) + rmi(tk, TM, wp, DEL1R + DAT(2974)) -
-                     rmi(tk, TM, wp, AP2R + DAT(1913)) + rmi(tk, TM, wp, DEL2R + DAT(1996)) -
-                     rmi(tk, TM, wp, DEL1L + DAT(1990)) - rmi(tk, TM, wp, AP2L + DAT(187)) -
-                     rmi(tk, TM, wp, DEL2L + DAT(1066));
-        int32_t sr = rmi(tk, TM, wp, DEL1L + DAT(353)) + rmi(tk, TM, wp, DEL1L + DAT(3627)) -
-                     rmi(tk, TM, wp, AP2L + DAT(1228)) + rmi(tk, TM, wp, DEL2L + DAT(2673)) -
-                     rmi(tk, TM, wp, DEL1R + DAT(2111)) - rmi(tk, TM, wp, AP2R + DAT(335)) -
-                     rmi(tk, TM, wp, DEL2R + DAT(121));
-        float ol = out_gain * (float)sl, or_ = out_gain * (float)sr;
+        /* His table 2: seven taps a side, mirrored. */
+        float sl = rm(tk, TM, wp, DEL1R + DAT(266)) + rm(tk, TM, wp, DEL1R + DAT(2974)) -
+                   rm(tk, TM, wp, AP2R + DAT(1913)) + rm(tk, TM, wp, DEL2R + DAT(1996)) -
+                   rm(tk, TM, wp, DEL1L + DAT(1990)) - rm(tk, TM, wp, AP2L + DAT(187)) -
+                   rm(tk, TM, wp, DEL2L + DAT(1066));
+        float sr = rm(tk, TM, wp, DEL1L + DAT(353)) + rm(tk, TM, wp, DEL1L + DAT(3627)) -
+                   rm(tk, TM, wp, AP2L + DAT(1228)) + rm(tk, TM, wp, DEL2L + DAT(2673)) -
+                   rm(tk, TM, wp, DEL1R + DAT(2111)) - rm(tk, TM, wp, AP2R + DAT(335)) -
+                   rm(tk, TM, wp, DEL2R + DAT(121));
+        float ol = out_gain * sl, or_ = out_gain * sr;
         l[s] += ol;
         r[s] += or_;
         peak = synth_clamp(__builtin_fabsf(ol) + __builtin_fabsf(or_), peak, 1e9f);
@@ -668,6 +734,118 @@ TILES_AUDIO_ONE_COPY static void up(const float *in, uint32_t n, float *out, flo
         out[2u * m + 1u] += x[1];
     }
     memcpy(h, &c[n], HB_UP_HIST * sizeof(float));
+}
+
+/* ---- The in-key resonators ------------------------------------------------- */
+
+/* A rotating phasor a note (z = z * p + g x, its real part out: stable at
+ * any ring), run at 24 kHz (the notes are under 600 Hz), its output
+ * interpolated back up; silent sends cost nothing once the ring has died. */
+#define RES_MAX 14u
+#define RES_LOW_NOTE 48 /* C3 */
+#define RES_SPAN 26     /* notes from it */
+#define RES_GAIN 0.5f
+typedef struct {
+    float pr, pi, g; /* the pole and the input's gain */
+    float zr, zi;
+} res_t;
+static res_t s_res[RES_MAX];
+static uint32_t s_res_count;
+static volatile uint32_t s_scale_want = 0x5ADu; /* C minor until TILES says */
+static uint32_t s_scale_tuned = UINT32_MAX;
+static float s_res_decay_tuned = -1.0f;
+static float s_res_last;   /* the last 24 kHz output, for the interpolation */
+static float s_res_last_r;
+static float s_res_ring;   /* how loud the bank still rings */
+
+void tiles_fx_set_scale(uint16_t pitch_classes) {
+    s_scale_want = pitch_classes & 0xFFFu;
+}
+
+/* The bank on the scale's notes, rings kept (a key change glides). */
+TILES_AUDIO_COLD static void res_tune(uint32_t mask, float decay) {
+    float t60 = 0.6f + 5.4f * synth_clamp(decay, 0.0f, 1.0f);
+    float r = expf(-6.9078f / (t60 * (FS * 0.5f)));
+    uint32_t n = 0;
+    for (int32_t note = RES_LOW_NOTE; note < RES_LOW_NOTE + RES_SPAN && n < RES_MAX; note++) {
+        if (((mask >> (uint32_t)(note % 12)) & 1u) == 0u) {
+            continue;
+        }
+        float w = 2.0f * SYNTH_PI * 440.0f * synth_exp2(((float)note - 69.0f) * (1.0f / 12.0f)) / (FS * 0.5f);
+        res_t *q = &s_res[n++];
+        q->pr = r * cosf(w);
+        q->pi = r * sinf(w);
+        q->g = (1.0f - r) * RES_GAIN;
+    }
+    for (uint32_t i = n; i < RES_MAX; i++) {
+        s_res[i].zr = s_res[i].zi = 0.0f;
+    }
+    s_res_count = n;
+}
+
+void tiles_fx_resonator(const float *in, float *l, float *r, uint32_t n) {
+    if (s_bypass || (n & 1u) != 0u) {
+        return;
+    }
+    uint32_t want = s_scale_want;
+    float decay = s_ready ? s_bus.resonator_decay : g_tiles_fx_bus_default.resonator_decay;
+    if (want != s_scale_tuned || decay != s_res_decay_tuned) {
+        res_tune(want, decay);
+        s_scale_tuned = want;
+        s_res_decay_tuned = decay;
+    }
+    if (s_res_ring < 1e-6f && silent(in, n)) {
+        return;
+    }
+    float half[TILES_FX_BLOCK_MAX / 2u];
+    float out_l[TILES_FX_BLOCK_MAX / 2u] = {0}, out_r[TILES_FX_BLOCK_MAX / 2u] = {0};
+    _Pragma("GCC unroll 1")
+    for (uint32_t i = 0; i < n / 2u; i++) {
+        half[i] = 0.5f * (in[2u * i] + in[2u * i + 1u]);
+    }
+    float ring = 0.0f;
+    for (uint32_t k = 0; k < s_res_count; k++) {
+        res_t *q = &s_res[k];
+        float zr = q->zr, zi = q->zi;
+        const float pr = q->pr, pi = q->pi, g = q->g;
+        float *out = (k & 1u) != 0u ? out_r : out_l;
+        _Pragma("GCC unroll 2")
+        for (uint32_t i = 0; i < n / 2u; i++) {
+            float nr = pr * zr - pi * zi + g * half[i];
+            zi = pr * zi + pi * zr;
+            zr = nr;
+            out[i] += zr;
+        }
+        q->zr = zr;
+        q->zi = zi;
+        ring += __builtin_fabsf(zr) + __builtin_fabsf(zi);
+    }
+    s_res_ring = ring;
+    /* Back to 48 kHz: each new output and the halfway point before it; the
+     * two sides lean into each other a little. */
+    float pl = s_res_last, pr_ = s_res_last_r;
+    _Pragma("GCC unroll 1")
+    for (uint32_t i = 0; i < n / 2u; i++) {
+        float yl = 0.8f * out_l[i] + 0.2f * out_r[i], yr = 0.8f * out_r[i] + 0.2f * out_l[i];
+        l[2u * i] += 0.5f * (pl + yl);
+        r[2u * i] += 0.5f * (pr_ + yr);
+        l[2u * i + 1u] += yl;
+        r[2u * i + 1u] += yr;
+        pl = yl;
+        pr_ = yr;
+    }
+    s_res_last = pl;
+    s_res_last_r = pr_;
+}
+
+TILES_AUDIO_COLD void tiles_fx_rescue(void) {
+    s_res_last = s_res_last_r = s_res_ring = 0.0f;
+    for (uint32_t i = 0; i < RES_MAX; i++) {
+        s_res[i].zr = s_res[i].zi = 0.0f;
+    }
+    if (!s_bypass && s_rv.tank != NULL) { /* bypassed: the memory is the pad capture's */
+        tiles_fx_init(s_rv.tank);         /* the tank's first in it */
+    }
 }
 
 void tiles_fx_busses(const float *chorus_in, const float *delay_in, const float *reverb_in, float *l, float *r,

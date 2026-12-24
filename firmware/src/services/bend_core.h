@@ -59,6 +59,10 @@ typedef struct {
     float wire_range_semitones; /* the range declared with RPN 0 */
     const tiles_bend_tuning_t *tuning; /* NULL: TILES_BEND_TUNING_DEFAULT */
     const tiles_curve_t *curve;        /* the bend's response; NULL: linear */
+    bool slide;                        /* COSINE/PATH: bend from the side tilt; a tilt away slides */
+    const tiles_curve_t *slide_curve;  /* NULL: linear */
+    float slide_max_deviation;         /* full slide; 0 = as max_cosine_deviation */
+    float slide_away_gain;             /* the tilt away counts this many times; 0 = 1 */
 } tiles_bend_config_t;
 
 /* One pad's press path: how X and Y move with Z on a straight press,
@@ -98,6 +102,8 @@ typedef struct {
     bool wiggle_active;
     uint32_t wiggle_start_ms;
     uint16_t last_bend; /* the last output, held through a release */
+    float slide;        /* cfg.slide: the tilt away from the player, 0 (rest, or towards) .. 1 */
+    bool slide_active;  /* past the deadzone, either way: the baseline holds still */
 } tiles_bend_t;
 
 /* At note-on: seeds every stage from this sample, so nothing ramps from 0.

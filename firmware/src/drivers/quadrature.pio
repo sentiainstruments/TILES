@@ -1,14 +1,15 @@
 ; Watches two adjacent pins (a quadrature encoder's phases, A the lower
 ; GPIO) and pushes their 2-bit state each time it changes; the CPU decodes
-; the steps (drivers/quadrature.c). X holds the last state pushed.
+; the steps (drivers/quadrature.c). X holds the last state pushed. It
+; starts at the wrap target; a push falls through to it.
 
 .program tiles_quadrature
+changed:
+    mov x, y
+    push noblock
 .wrap_target
     mov isr, null
     in pins, 2
     mov y, isr
     jmp x!=y changed
 .wrap
-changed:
-    mov x, y
-    push noblock

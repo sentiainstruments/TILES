@@ -18,11 +18,17 @@ sensor (TMAG5273) under a magnet on the key.
 - **Touch** gates note timing: a note starts on touch + a real press and
   ends when touch ends. A light tap never plays.
 - **Tilt** (X/Y) gives per-note pitch bend, from the field's direction
-  cosine so that pressing harder doesn't bend. Sign from X, magnitude
-  from X and Y. A vibrato detector adds to it. Pitch bend boots off;
-  square turns it on.
-- **Not mapped:** Y tilt to CC74/slide (the board map's suggested
-  default), and per-pad calibration curves. One depth full-scale applies
+  cosine so that pressing harder doesn't bend. X (left, right) bends; Y
+  away from the player is slide, CC74, a wheel that springs back to 0 (Y
+  towards does nothing). Each has its full tilt
+  (`expression.pitch_bend_sensitivity`, `expression.tilt_sensitivity`,
+  both 0.065); the tilt away counts `expression.tilt_away_gain` times (1).
+  A vibrato detector adds to the bend. Pitch bend is on at
+  every start; square turns it off.
+- **Pressure** by MIDI and CV follows the whole press
+  (`expression.pressure_mode` = `full_press`) or, on `aftertouch`, starts
+  at 0 with the note and follows what the hand adds.
+- **Not mapped:** per-pad calibration curves. One depth full-scale applies
   to every pad (`expression.aftertouch_sensitivity`), set from strong
   strikes on a few pads.
 
@@ -164,7 +170,6 @@ Owned by `services/hall.c`:
 
 - Per-pad Hall calibration curves, and a guided calibration flow in the
   companion app.
-- Y tilt to CC74/slide.
 - Pedal polarity/connection auto-sense.
 - A manually selected higher USB power budget.
 - Measured motor current and haptic duty: `services/haptics.c`'s kick

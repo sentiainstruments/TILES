@@ -1,6 +1,7 @@
 #include "sample_stream.h"
 
 #include "flash_map.h"
+#include "i2s_out.h"
 #include "sample_store.h"
 #include "wt_store.h"
 #include "sampler.h"
@@ -12,6 +13,8 @@
 #include "pico/time.h"
 
 #include <string.h>
+
+extern const uint8_t tiles_factory_kit[]; /* factory_kit.S */
 
 /* A chunk takes tens of microseconds; this is far past that. */
 #define QUIESCE_TIMEOUT_US 2000u
@@ -44,8 +47,10 @@ static bool __not_in_flash_func(fetch_start)(uint32_t flash_offset, uint32_t *ds
 
 static const tiles_sampler_fetch_t FETCH = {fetch_busy, fetch_start};
 
-/* Core 0, core 1 paused: let the chunk in flight land, then stop. */
+/* Core 0, core 1 paused: silence the stereo out, let the chunk in flight
+ * land, then stop. */
 static void before_flash_write(void) {
+    tiles_i2s_out_silence();
     s_paused = true;
     uint32_t t0 = time_us_32();
     while (dma_channel_is_busy((uint)s_dma) && time_us_32() - t0 < QUIESCE_TIMEOUT_US) {
@@ -88,6 +93,7 @@ void tiles_sample_stream_init(void) {
         tiles_flash_set_write_hooks(before_flash_write, after_flash_write);
     }
     tiles_sampler_init(storage ? &FETCH : NULL);
+    tiles_sample_store_set_factory(tiles_factory_kit, (uint32_t)(uintptr_t)tiles_factory_kit - XIP_BASE);
     tiles_sample_store_init(storage ? &OPS : NULL, TILES_FLASH_SAMPLE_OFFSET);
     tiles_wt_store_init(tiles_storage_wt_region_safe() ? &WT_OPS : NULL);
 }

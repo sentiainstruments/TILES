@@ -33,6 +33,17 @@
 #define TILES_TUNE_DEFAULT_VELOCITY_CURVE 1.0f
 #define TILES_TUNE_DEFAULT_MIN_VELOCITY 8u
 
+/* ---- Drum pads (drum_strike.h) ----
+ * How long after the strike depth a hit is measured: unit 2's hard hits
+ * read 240, 320 and 1088 at the crossing, all past 900 within 14 ms.
+ * The full-hit depth is a share of full pressure's, so calibrating that
+ * scales both. First guesses, but for the numbers above. */
+#define TILES_TUNE_DEFAULT_DRUM_WINDOW_MS 6u
+#define TILES_TUNE_DEFAULT_DRUM_FULL 0.7f
+/* Ready again once the key is back up to this share of the hit's depth. */
+#define TILES_TUNE_DEFAULT_DRUM_REARM 0.5f
+#define TILES_TUNE_DEFAULT_DRUM_MIN_VELOCITY 30u
+
 /* ---- Pressure and release ---- */
 /* EMA on the depth that feeds pressure: continuous, not sensor noise,
  * without noticeable lag. Not applied to velocity. First guess. */
@@ -86,6 +97,10 @@ typedef struct {
     float depth_weight;
     float velocity_curve;
     uint32_t min_velocity;
+    uint32_t drum_window_ms;
+    float drum_full;
+    float drum_rearm;
+    uint32_t drum_min_velocity;
     float pressure_smoothing;
     float release_smoothing;
     float release_rate_min;

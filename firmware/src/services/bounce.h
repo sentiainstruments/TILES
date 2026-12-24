@@ -34,7 +34,8 @@ void tiles_bounce_mode_advance(tiles_midi_clock_state_t clock, bool shown);
 
 /* Every scan while the mode is shown. */
 void tiles_bounce_mode_handle_input(uint32_t now_ms);
-void tiles_bounce_mode_render(uint32_t now_ms, float beat_flash, float diamond_led, bool clock_running);
+void tiles_bounce_mode_render(uint32_t now_ms, float beat_flash, float diamond_led, bool clock_running,
+                              const float glow[3], bool tint);
 
 /* Transport, for op_mode.c's "-"/"+". start(true): every ball lands now (beat
  * one) and bounces from there; start(false): carry on. */

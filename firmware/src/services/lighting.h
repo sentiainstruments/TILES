@@ -27,7 +27,7 @@ typedef enum {
     TILES_LOOK_ECHO_FLASH_MS,             /* echo onset flash; 0 = none */
     TILES_LOOK_PRESSURE_HUE_DEGREES,      /* hue turn at full pressure, degrees; 0 = off */
     TILES_LOOK_BEND_DIM_PERCENT,          /* brightness taken off at full bend; 0 = off */
-    TILES_LOOK_LED_INTENSITY_PERCENT,     /* pads, underglow, buttons; % of the ceiling; 0 = off (Feel menu row 4) */
+    TILES_LOOK_LED_INTENSITY_PERCENT,     /* pads, underglow, buttons; % of the ceiling; 0 = off (Settings, Feel) */
     TILES_LOOK_COUNT
 } tiles_look_param_t;
 
@@ -74,9 +74,9 @@ void tiles_lighting_set_standby_active(bool active);
  * version over it. op_mode.c sets it every scan. */
 void tiles_lighting_set_grid_effects(bool on);
 
-/* The underglow's colour outside standby: the active mode's colour (op_mode.c
- * sets it on every mode change). Modes that draw through standby set their
- * own, the same colour. */
+/* The underglow's colour outside standby (op_mode.c sets it: the mode's, or
+ * in standalone's layouts the track's); nothing is sent while it stays the
+ * same. Modes that draw through standby set the same colour themselves. */
 void tiles_lighting_set_mode_underglow(float r, float g, float b);
 
 /* The First Edition's shift light, the chain's fifth pixel (8-bit, as
@@ -117,9 +117,11 @@ void tiles_lighting_set_standby_frame(const float rgb[][3], uint8_t max_writes);
 void tiles_lighting_set_standby_underglow_rgb(uint8_t pixel_index, float r, float g, float b);
 
 /* Underglow as light from under the pads (moving modes): each LED takes
- * the brightest nearby light over a dim floor, fading over ~120 ms, sent
- * at most every 16 ms. `rgb[0]` = pad 1. Every scan, in standby. */
-void tiles_lighting_set_standby_underglow_from_pads(const float rgb[][3], float base_r, float base_g, float base_b);
+ * the brightest nearby light over a dim floor of `base`, fading over
+ * ~120 ms, sent at most every 16 ms. `tint`: only how bright the pads are
+ * counts, all of it in `base`'s colour. `rgb[0]` = pad 1. Every scan, in
+ * standby. */
+void tiles_lighting_set_standby_underglow_from_pads(const float rgb[][3], const float base[3], bool tint);
 
 /* Show takeover (show_link.c): while active the pads show the show's
  * colours and the underglow its strobe, over every mode, menu and standby
@@ -133,9 +135,6 @@ void tiles_lighting_set_show_underglow_rgb(float r, float g, float b); /* all fo
  * show. Off: the pads come back as they were. */
 void tiles_lighting_set_preview_active(bool active);
 void tiles_lighting_set_preview_pad_rgb(uint8_t logical_pad, float r, float g, float b);
-
-/* Select's cursor: the underglow blinks, whoever draws it. */
-void tiles_lighting_set_underglow_blink(bool on);
 
 /* Bench test (TEST LEDS): everything white at percent of full scale, not
  * the ceiling, for measuring current. 0 ends it. */

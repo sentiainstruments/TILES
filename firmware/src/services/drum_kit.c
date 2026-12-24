@@ -6,6 +6,10 @@
 
 #include <math.h>
 
+/* The saved byte for the drum machine. Not 1: firmware from when it was the
+ * default saved that without anyone picking it. */
+#define SAVED_MACHINE 2u
+
 static uint8_t s_selected;
 static int8_t s_tune[2][TILES_DRUM_KIT_DRUMS], s_decay[2][TILES_DRUM_KIT_DRUMS];
 
@@ -60,7 +64,7 @@ int8_t tiles_drum_kit_decay(uint8_t instrument, uint8_t drum) {
 }
 
 void tiles_drum_kit_save_bytes(uint8_t out[TILES_DRUM_KIT_BYTES]) {
-    out[0] = tiles_usb_audio_drum_instrument();
+    out[0] = tiles_usb_audio_drum_instrument() == TILES_DRUMS_MACHINE ? SAVED_MACHINE : 0u;
     uint8_t *at = &out[1];
     for (uint8_t in = 0; in < 2u; in++) {
         for (uint8_t d = 0; d < TILES_DRUM_KIT_DRUMS; d++) {
@@ -71,7 +75,7 @@ void tiles_drum_kit_save_bytes(uint8_t out[TILES_DRUM_KIT_BYTES]) {
 }
 
 void tiles_drum_kit_load_bytes(const uint8_t in_bytes[TILES_DRUM_KIT_BYTES]) {
-    tiles_usb_audio_set_drum_instrument(in_bytes[0]); /* anything but the machine reads as the sampler */
+    tiles_usb_audio_set_drum_instrument(in_bytes[0] == SAVED_MACHINE ? TILES_DRUMS_MACHINE : TILES_DRUMS_SAMPLER);
     const uint8_t *at = &in_bytes[1];
     for (uint8_t in = 0; in < 2u; in++) {
         for (uint8_t d = 0; d < TILES_DRUM_KIT_DRUMS; d++) {

@@ -112,7 +112,7 @@ static double alias_db(float note, double hz) {
     memset(&v, 0, sizeof(v));
     memset(l, 0, sizeof(l));
     memset(r, 0, sizeof(r));
-    synth_input_t in = {note, 1.0f, 0.0f, 0.0f, 0.0f};
+    synth_input_t in = {note, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
     synth_voice_start(&v, &saw, &in, 1u, false);
     synth_voice_render(&v, &s_ctx, &in, l, r, 7200u);
     const float *x = l + 2400; /* past the attack and the filter settling */
@@ -280,7 +280,10 @@ static void test_patches(void) {
             continue; /* plays a drum slot: test_grain.c loads one */
         }
         tiles_audio_engine_init(48u, 150u, NULL);
-        tiles_audio_engine_set_patch(1u, p);
+        /* The other tracks on a classic sound: every bank slot this one's. */
+        for (uint8_t t = 0; t < 4u; t++) {
+            tiles_audio_engine_set_patch(t, t == 1u ? p : 1u);
+        }
         /* A chord on three MPE channels (track 2), pressure and slide rising. */
         for (uint8_t i = 0; i < 3u; i++) {
             tiles_audio_engine_midi((uint8_t)(0x91u + i), (uint8_t)(48u + 4u * i), 100);
@@ -303,7 +306,8 @@ static void test_patches(void) {
         for (uint8_t i = 0; i < 3u; i++) {
             tiles_audio_engine_midi((uint8_t)(0x81u + i), (uint8_t)(48u + 4u * i), 0);
         }
-        for (uint32_t step = 0; step < 6u; step++) {
+        /* Tails fade to -100 dB before the effects sleep: 6.6 s at most. */
+        for (uint32_t step = 0; step < 8u; step++) {
             tiles_audio_engine_render(s_out, 48000u);
         }
         const char *name = snd.name;
@@ -330,7 +334,7 @@ static uint8_t patch_named(const char *name) {
 static void test_expression(void) {
     /* Pressure opens the sound. */
     tiles_audio_engine_init(48u, 150u, NULL);
-    tiles_audio_engine_set_patch(1u, patch_named("haze"));
+    tiles_audio_engine_set_patch(1u, patch_named("pluck"));
     tiles_audio_engine_midi(0x91u, 60u, 100u);
     tiles_audio_engine_render(s_out, 48000u);
     tiles_audio_engine_render(s_out, 9600u);
@@ -379,7 +383,7 @@ static synth_patch_t plain(void) {
 
 static void voice_run(const synth_patch_t *p, float note, uint32_t n) {
     static synth_voice_t v;
-    synth_input_t in = {note, 0.8f, s_press, 0.0f, 0.0f};
+    synth_input_t in = {note, 0.8f, s_press, 0.0f, 0.0f, 0.0f, 0.0f};
     memset(&v, 0, sizeof(v));
     synth_voice_start(&v, p, &in, 99u, false);
     memset(s_xl, 0, n * sizeof(float));
@@ -460,6 +464,82 @@ static void test_extras(void) {
         CHECK(f0 > 3.0 * off, "7 saws (%s): fundamental band %.6f, a semitone up %.6f", wide ? "wide" : "mono", f0, off);
     }
     printf("  extras: sub at half the pitch, noise, tremolo, 7 saws wide and mono\n");
+}
+
+/* Oscillator B: its pitch, the mix and what moves it, its copies. */
+static void test_osc_b(void) {
+    /* Sines: A at A4, B an octave up. */
+    synth_patch_t p = plain();
+    voice_run(&p, 69.0f, 24000u);
+    double a_alone = goertzel(&s_xl[4800], 19200u, 440.0);
+    p.b_bank = TILES_WT_BANK_CLASSIC;
+    p.b_semis = 12.0f;
+    p.mix = 1.0f;
+    voice_run(&p, 69.0f, 24000u);
+    double a = goertzel(&s_xl[4800], 19200u, 440.0), b = goertzel(&s_xl[4800], 19200u, 880.0);
+    CHECK(a < 0.01 * a_alone && b > 0.8 * a_alone && b < 1.25 * a_alone, "B alone: 440 %.4f, 880 %.4f (A alone %.4f)",
+          a, b, a_alone);
+
+    p.mix = 0.5f;
+    voice_run(&p, 69.0f, 24000u);
+    a = goertzel(&s_xl[4800], 19200u, 440.0);
+    b = goertzel(&s_xl[4800], 19200u, 880.0);
+    CHECK(fabs(db(a / b)) < 0.5 && a > 0.6 * a_alone && a < 0.9 * a_alone, "mix 0.5: 440 %.4f, 880 %.4f", a, b);
+
+    /* Pressure brings B in from nothing; untouched, A plays alone. */
+    p.mix = 0.0f;
+    p.mix_pressure = 1.0f;
+    s_press = 0.0f;
+    voice_run(&p, 69.0f, 24000u);
+    a = goertzel(&s_xl[4800], 19200u, 440.0);
+    b = goertzel(&s_xl[4800], 19200u, 880.0);
+    CHECK(b < 0.01 * a && fabs(db(a / a_alone)) < 0.1, "mix by pressure, none: 440 %.4f, 880 %.4f", a, b);
+    s_press = 1.0f;
+    voice_run(&p, 69.0f, 24000u);
+    a = goertzel(&s_xl[4800], 19200u, 440.0);
+    b = goertzel(&s_xl[4800], 19200u, 880.0);
+    s_press = 0.0f;
+    CHECK(a < 0.01 * b && b > 0.8 * a_alone, "mix by pressure, full: 440 %.4f, 880 %.4f", a, b);
+
+    /* B follows A's wave: a saw's place moved by pressure reaches B (its
+     * second harmonic, A's pitch, from nothing). */
+    p = plain();
+    p.b_bank = TILES_WT_BANK_CLASSIC;
+    p.mix = 1.0f;
+    p.wave_pressure = 2.0f / 7.0f; /* sine to saw */
+    p.b_follow = 1.0f;
+    voice_run(&p, 57.0f, 24000u);
+    double still = goertzel(&s_xl[4800], 19200u, 440.0);
+    s_press = 1.0f;
+    voice_run(&p, 57.0f, 24000u);
+    double moved = goertzel(&s_xl[4800], 19200u, 440.0);
+    s_press = 0.0f;
+    CHECK(moved > 20.0 * still, "B follows A's wave: 2nd harmonic %.5f -> %.5f", still, moved);
+
+    /* Three wide copies of B over a 5-copy A, a fifth up, another bank:
+     * stereo, in range, both pitches there. */
+    p = plain();
+    p.unison = 5;
+    p.detune_cents = 15.0f;
+    p.width = 1.0f;
+    p.wave = 2.0f / 7.0f;
+    p.b_bank = TILES_WT_BANK_GLASS;
+    p.b_unison = 3;
+    p.b_detune_cents = 10.0f;
+    p.b_semis = 7.0f;
+    p.mix = 0.5f;
+    voice_run(&p, 57.0f, 24000u);
+    float peak = 0.0f;
+    bool finite = true, wide = false;
+    for (uint32_t i = 0; i < 24000u; i++) {
+        finite = finite && isfinite(s_xl[i]) && isfinite(s_xr[i]);
+        peak = fabsf(s_xl[i]) > peak ? fabsf(s_xl[i]) : peak;
+        wide = wide || fabsf(s_xl[i] - s_xr[i]) > 0.01f;
+    }
+    double root = goertzel(&s_xl[4800], 19200u, 220.0), fifth = goertzel(&s_xl[4800], 19200u, 220.0 * 1.4983);
+    CHECK(finite && wide && peak > 0.05f && peak < 2.0f, "5 + 3 copies: peak %.3f, wide %d", (double)peak, wide);
+    CHECK(root > 0.002 && fifth > 0.002, "5 + 3 copies: root %.4f, fifth %.4f", root, fifth);
+    printf("  oscillator B: its pitch, the mix and pressure on it, following A, wide copies\n");
 }
 
 /* The envelope on the shapers and resonance, and the high-pass. */
@@ -561,6 +641,7 @@ static void test_shaping(void) {
 int main(void) {
     build_banks();
     test_extras();
+    test_osc_b();
     test_shaping();
     test_levels();
     test_aliasing();

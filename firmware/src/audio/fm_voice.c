@@ -353,7 +353,7 @@ static float op_pitch(const uint8_t *op, float note_oct) {
     return oct;
 }
 
-void tiles_fm_voice_start(tiles_fm_voice_t *v, const tiles_fm_patch_t *patch, const tiles_fm_input_t *in,
+TILES_AUDIO_COLD void tiles_fm_voice_start(tiles_fm_voice_t *v, const tiles_fm_patch_t *patch, const tiles_fm_input_t *in,
                           float glide_ms, bool legato) {
     bool was = v->sounding && v->patch == patch;
     legato = legato && was;
@@ -384,7 +384,7 @@ void tiles_fm_voice_start(tiles_fm_voice_t *v, const tiles_fm_patch_t *patch, co
         int32_t out = scale_level(op[16]) + key_level_scaling(midi, op);
         out = (out > 127 ? 127 : out) << 5;
         int32_t vel = k_velocity[velocity >> 1] - 239;
-        out += ((op[15] * vel + 7) >> 3) << 4;
+        out += ((op[15] * vel + 7) >> 3) * 16;
         o->outlevel = out < 0 ? 0 : out;
         int32_t x = midi / 3 - 7;
         x = x < 0 ? 0 : x > 31 ? 31 : x;
@@ -406,7 +406,7 @@ void tiles_fm_voice_start(tiles_fm_voice_t *v, const tiles_fm_patch_t *patch, co
             }
             o->env.down = true;
             env_stage(&o->env, op, o->outlevel, o->rate_scaling, 0u);
-            if (d[TILES_DX7_OSC_SYNC] != 0u || !was) {
+            if (!was) { /* a sounding voice keeps its phase: a reset would click */
                 o->phase = 0u;
             }
         }
@@ -431,7 +431,7 @@ void tiles_fm_voice_start(tiles_fm_voice_t *v, const tiles_fm_patch_t *patch, co
     v->sounding = true;
 }
 
-void tiles_fm_voice_release(tiles_fm_voice_t *v, float lift) {
+TILES_AUDIO_COLD void tiles_fm_voice_release(tiles_fm_voice_t *v, float lift) {
     const uint8_t *d = v->patch->dx7;
     float tail = synth_lift_tail(lift);
     for (uint32_t k = 0; k < 6u; k++) {
@@ -448,22 +448,11 @@ void tiles_fm_voice_release(tiles_fm_voice_t *v, float lift) {
     }
 }
 
-void tiles_fm_voice_kill(tiles_fm_voice_t *v) {
-    for (uint32_t k = 0; k < 6u; k++) {
-        tiles_fm_env_t *e = &v->op[k].env;
-        e->down = false;
-        e->ix = 3u;
-        e->target = 16 << 16;
-        e->rising = false;
-        e->inc = (int32_t)((float)(7 << 17) * (RATE_44K1 * (float)BLOCK_MAX)); /* the fastest: ~5 ms */
-    }
-}
-
 bool tiles_fm_voice_active(const tiles_fm_voice_t *v) {
     return v->sounding;
 }
 
-float tiles_fm_voice_level(const tiles_fm_voice_t *v) {
+TILES_AUDIO_COLD float tiles_fm_voice_level(const tiles_fm_voice_t *v) {
     if (!v->sounding) {
         return 0.0f;
     }

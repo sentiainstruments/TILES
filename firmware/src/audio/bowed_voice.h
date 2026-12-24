@@ -4,7 +4,7 @@
  * resonators (each mode a decaying rotation), played by a bow through a
  * friction curve, so it sticks and slips as a real bow does. Pressure is
  * the bow (its speed and its weight), slide its rasp and tone, bend the
- * pitch, the track's Macro 2 (the wheel) the bow's place; a hard strike
+ * pitch, the track's Macro 2 the bow's place; a hard strike
  * plucks it as the bow comes down, a quick lift lets it ring. What's heard
  * is the bridge (every mode's speed) and a little of the bow's own pulse
  * (the brightness a low note's few modes can't reach); the body's
@@ -59,7 +59,7 @@ typedef struct {
     float pressure_s, slide_s;
     float kappa;          /* 1 / the modes' shapes squared, summed at the bow */
     float sum_phi;        /* the modes' shapes summed: a push's share at the bridge */
-    float push;           /* the bow's push last sample, given at the next */
+    float push[4];        /* the bow's pushes over the last pass, given at the next */
     float hp_x, hp_y;     /* the pulse's DC blocker */
     float vib_phase, age; /* the vibrato's turn; seconds since the bow came on (negative: a pluck before it) */
     float hand;           /* the player's own vibrato (synth_hand_follow()) */
@@ -79,7 +79,6 @@ void tiles_bowed_voice_start(tiles_bowed_voice_t *v, const synth_patch_t *patch,
 /* lift: 0..1, or SYNTH_LIFT_NONE. A quick lift takes the bow off and lets
  * the string ring; a slow one stops the bow on it. */
 void tiles_bowed_voice_release(tiles_bowed_voice_t *v, float lift);
-void tiles_bowed_voice_kill(tiles_bowed_voice_t *v);
 
 static inline bool tiles_bowed_voice_active(const tiles_bowed_voice_t *v) {
     return v->sounding;
@@ -114,8 +113,11 @@ typedef struct {
     float x1, x2;
     float lb, la1, la2;   /* the bridge: b0 = b2 = lb, b1 = 2 lb */
     float lx[2][2], ly[2][2];
+    float dc_x, dc_y;     /* the DC blocker's last input and output */
 } tiles_bowed_body_t;
 
+/* The notes' sum in l (they're mono), the two sides out in l and r; n even,
+ * at most 16. b NULL: the body as it was (its sound has gone, it rings on). */
 void tiles_bowed_body_render(tiles_bowed_body_t *body, const tiles_bowed_params_t *b, float *l, float *r, uint32_t n);
 
 /* The bowed factory sounds' settings (audio/bowed_patches.c). */

@@ -45,8 +45,9 @@ uint8_t tiles_usb_audio_drum_instrument(void);
  * whose wavetable bank isn't in RAM switches once it is built (~0.3 s,
  * tiles_audio_engine_sound_load()). False outside standalone mode, for an
  * empty slot, while the track's last change is still to be switched to,
- * or when the other tracks' sounds hold every wavetable slot. */
-bool tiles_usb_audio_set_patch(uint8_t track, uint8_t slot);
+ * or when the other tracks' sounds hold every wavetable slot (unless
+ * `in_set`: tiles_audio_engine_sound_load_set()). */
+bool tiles_usb_audio_set_patch(uint8_t track, uint8_t slot, bool in_set);
 /* The track's sound reading wavetable `bank` instead, the same way, in
  * RAM only (tiles_audio_engine_sound_wavetable()); REFUSED outside
  * standalone mode too. */
@@ -100,7 +101,7 @@ typedef struct {
     uint32_t fx_cost;     /* the effects' cycles per sample */
     bool fx_lent;         /* their memory lent to the pad capture: quiet */
     uint8_t load_peak_pct; /* the busiest second since boot */
-    uint32_t stack_free;  /* core 1's stack never reached, bytes (of 4,096) */
+    uint32_t stack_free;  /* core 1's stack never reached, bytes (of PICO_CORE1_STACK_SIZE) */
     tiles_audio_master_t master; /* the mix before its soft clip, since boot */
 } tiles_usb_audio_info_t;
 
@@ -112,10 +113,18 @@ tiles_usb_audio_info_t tiles_usb_audio_get_info(void);
 bool tiles_usb_audio_is_quiet(void);
 
 /* The volume knob's position, 0-1 (core 0): what you hear's level, the
- * jack on the First Edition (from -6 dB at the top), USB on Rev A0. */
+ * jack on the First Edition (from -3 dB at the top), USB on Rev A0. */
 void tiles_usb_audio_set_output_level(float knob);
+/* Core 0: a pad is touched, its note on the way: the First Edition's DAC
+ * and amp come on now, so the note doesn't wait for them. */
+void tiles_usb_audio_wake(void);
 /* The First Edition's stereo out: times core 1 was late for it (0 on Rev A0). */
 uint32_t tiles_usb_audio_out_underruns(void);
+/* Blocks that took core 1 longer than they last; since last asked, the
+ * longest, the longest between two (us), and the fewest ready ahead. */
+void tiles_usb_audio_out_slow(uint32_t *blocks, uint32_t *longest_us, uint32_t *between_us, uint32_t *low);
+/* The First Edition's stereo out started (its PIO and DMA); false on Rev A0. */
+bool tiles_usb_audio_out_running(void);
 
 #if TILES_DSP_BENCH
 #include "dsp_bench.h"

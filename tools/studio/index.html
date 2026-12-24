@@ -519,7 +519,7 @@ function drawMeters() {
   });
   // Vibrato energy of the board's mode against its floor and full.
   const lane = MODES.find(m => m.name === boardMode()) || MODES[2];
-  const floor = tv('vibrato.floor', 8), fullV = tv('vibrato.full', 16), top = Math.max(fullV * 1.6, 30);
+  const floor = tv('vibrato.floor', 6.5), fullV = tv('vibrato.full', 13), top = Math.max(fullV * 1.6, 30);
   const cy = rowH * 3 + rowH / 2, vx = v => left + (right - left) * clamp(v / top, 0, 1);
   label(g, 'vibrato', 0, cy - 2, C.light);
   label(g, 'energy', 0, cy + 13);
@@ -664,7 +664,7 @@ function renderLastNote() {
     ['Pressure', `up to ${n.max_pressure} (depth ${n.max_depth})`],
     ['Release', n.release_velocity != null ? `velocity ${n.release_velocity}` : 'held'],
     ['Bend peak', MODES.map(m => `${m.name} ${Math.abs(n.bend_peak[m.name]).toFixed(2)}`).join(' · ') + ' st'],
-    ['Vibrato peak', `${num(n.vibrato_peak[boardMode()], 1)} (floor ${num(tv('vibrato.floor', 8), 1)})`],
+    ['Vibrato peak', `${num(n.vibrato_peak[boardMode()], 1)} (floor ${num(tv('vibrato.floor', 6.5), 1)})`],
   ];
   $('last-note').innerHTML = `<dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
 }
@@ -802,6 +802,8 @@ const MACROS = {
   'strike.followthrough_ms': ['tune.h', 'TILES_TUNE_DEFAULT_FOLLOWTHROUGH_MS', 'u'], 'strike.settle_rise': ['tune.h', 'TILES_TUNE_DEFAULT_SETTLE_RISE', 'f'],
   'velocity.time_fast_ms': ['tune.h', 'TILES_TUNE_DEFAULT_TIME_FAST_MS', 'u'], 'velocity.time_slow_ms': ['tune.h', 'TILES_TUNE_DEFAULT_TIME_SLOW_MS', 'u'],
   'velocity.depth_weight': ['tune.h', 'TILES_TUNE_DEFAULT_DEPTH_WEIGHT', 'f'], 'velocity.curve': ['tune.h', 'TILES_TUNE_DEFAULT_VELOCITY_CURVE', 'f'],
+  'drum.window_ms': ['tune.h', 'TILES_TUNE_DEFAULT_DRUM_WINDOW_MS', 'u'], 'drum.full': ['tune.h', 'TILES_TUNE_DEFAULT_DRUM_FULL', 'f'],
+  'drum.rearm': ['tune.h', 'TILES_TUNE_DEFAULT_DRUM_REARM', 'f'], 'drum.min_velocity': ['tune.h', 'TILES_TUNE_DEFAULT_DRUM_MIN_VELOCITY', 'u'],
   'velocity.min': ['tune.h', 'TILES_TUNE_DEFAULT_MIN_VELOCITY', 'u'], 'pressure.smoothing': ['tune.h', 'TILES_TUNE_DEFAULT_PRESSURE_SMOOTHING', 'f'],
   'release.smoothing': ['tune.h', 'TILES_TUNE_DEFAULT_RELEASE_SMOOTHING', 'f'], 'release.rate_min': ['tune.h', 'TILES_TUNE_DEFAULT_RELEASE_RATE_MIN', 'f'],
   'release.rate_max': ['tune.h', 'TILES_TUNE_DEFAULT_RELEASE_RATE_MAX', 'f'], 'key.up_depth': ['tune.h', 'TILES_TUNE_DEFAULT_KEY_UP_DEPTH', 'u'],

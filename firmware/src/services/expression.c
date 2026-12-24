@@ -1,5 +1,6 @@
 #include "expression.h"
 
+#include "arp.h"
 #include "board_pins.h"
 
 #include "hall.h"
@@ -17,6 +18,7 @@
 #include "light_effects.h"
 #include "pedal.h"
 #include "bend_core.h"
+#include "press_after.h"
 #include "response_curve.h"
 #include "diagnostics/capture.h"
 #include "strike_settle.h"
@@ -55,7 +57,7 @@ static bool s_harmonics_enabled = true;
 #define MIN_VELOCITY (tiles_tune()->min_velocity)
 
 /* Depth for full pressure (127): unit 2's average strong strike (4 pads
- * sampled). Changed at runtime by the Feel menu's aftertouch row. */
+ * sampled). Changed at runtime by Settings' pressure row. */
 static uint16_t s_depth_to_aftertouch_full_scale = 1450u;
 
 #define AFTERTOUCH_SMOOTHING_ALPHA (tiles_tune()->pressure_smoothing)
@@ -114,10 +116,13 @@ static uint8_t release_velocity_from_fall_rate(float fall_rate) {
 /* ---- Pitch bend from tilt: bend_core.h ------------------------------------ */
 #define PITCH_BEND_CENTER TILES_BEND_CENTER
 
-/* Cosine delta for full bend; smaller = more sensitive (Feel menu). 0.065
+/* Cosine delta for full bend; smaller = more sensitive (Settings, Feel). 0.065
  * from captured comfortable tilts (median 0.053, max 0.085). Predates the
  * depth compensation: may need a fresh capture. */
 static float s_pitch_bend_max_cosine_deviation = 0.065f;
+/* The same for a full slide, from the tilt along the key. */
+static float s_tilt_max_cosine_deviation = 0.065f;
+static float s_tilt_away_gain = 1.0f;
 
 /* tiles_bend_mode_t (bend_core.h), default PATH. */
 static uint8_t s_pitch_bend_mode = TILES_BEND_MODE_PATH;
@@ -169,7 +174,8 @@ typedef struct {
     /* Note cached at note-on and used for pressure and note-off, so a scale,
      * key or octave change mid-hold can't turn off a different note. */
     uint8_t active_note;
-    uint8_t last_sent_aftertouch; /* 0xFF forces the first send */
+    uint8_t last_sent_aftertouch; /* the whole press */
+    uint8_t last_out_pressure;    /* what MIDI and CV got */
 
     /* Touch dropout bridging (TOUCH_DROPOUT_GRACE_MS): updated whenever the
      * raw reading is touched. last_touched_valid guards the time before the
@@ -197,6 +203,9 @@ typedef struct {
     bool pitch_bend_active;
     tiles_bend_t bend;
     uint16_t pitch_bend_last_sent;
+    /* Slide (CC74) from the tilt along the key, latched like the bend. */
+    bool slide_active;
+    uint8_t slide_last_sent;
     /* The bend's centre for this note: 8192, or above it for a quarter tone
      * (bend_center_for()). */
     uint16_t bend_center;
@@ -214,8 +223,8 @@ typedef struct {
 
 static pad_expr_t s_pads[TILES_NUM_PADS];
 
-/* The player's pitch bend on/off preference; each note latches it in
- * pitch_bend_active. */
+/* The player's pitch bend on/off (square), on at every boot; each note
+ * latches it in pitch_bend_active. */
 static bool s_pitch_bend_enabled;
 
 
@@ -228,6 +237,7 @@ static uint32_t s_next_mpe_claim_seq = 1u;
  * Default on. With MPE off, the most compatible plain-MIDI layout (see
  * tiles_expression_set_mpe_enabled()). */
 static bool s_mpe_enabled = true;
+static bool s_slide_enabled = true;
 /* Stamps each slot's release_seq as it's freed. */
 static uint32_t s_next_mpe_release_seq = 1u;
 
@@ -270,7 +280,9 @@ static void release_held_note(pad_expr_t *s) {
         return;
     }
     s->held = false;
-    tiles_midi_note_off(s->held_channel, s->held_note, s->held_release_velocity);
+    if (tiles_arp_note_off((uint8_t)(s - s_pads + 1))) {
+        tiles_midi_note_off(s->held_channel, s->held_note, s->held_release_velocity);
+    }
     if (s->held_channel != TILES_MIDI_MPE_MASTER_CHANNEL) {
         uint8_t idx = (uint8_t)(s->held_channel - TILES_MIDI_MPE_FIRST_MEMBER_CHANNEL);
         if (idx < TILES_MIDI_SHARED_POOL_SIZE) {
@@ -673,7 +685,7 @@ void tiles_expression_init(void) {
     s_mpe_enabled = true;
     s_non_mpe_owner_pad = 0u;
     s_prev_holding_notes = false; /* held_* were zeroed above */
-    s_pitch_bend_enabled = false;
+    s_pitch_bend_enabled = true;
     for (uint8_t i = 0; i < HARMONIC_MAX_VOICES; i++) {
         s_harmonic_voices[i] = (harmonic_voice_t){0};
     }
@@ -716,6 +728,14 @@ bool tiles_expression_is_pitch_bend_enabled(void) {
     return s_pitch_bend_enabled;
 }
 
+void tiles_expression_set_slide_enabled(bool enabled) {
+    s_slide_enabled = enabled;
+}
+
+bool tiles_expression_is_slide_enabled(void) {
+    return s_slide_enabled;
+}
+
 float tiles_expression_get_pad_bend_amount(uint8_t logical_pad) {
     if (logical_pad < 1u || logical_pad > TILES_NUM_PADS) {
         return 0.0f;
@@ -737,6 +757,50 @@ void tiles_expression_set_pitch_bend_sensitivity(float max_cosine_deviation) {
 
 float tiles_expression_get_pitch_bend_sensitivity(void) {
     return s_pitch_bend_max_cosine_deviation;
+}
+
+void tiles_expression_set_tilt_sensitivity(float max_cosine_deviation) {
+    s_tilt_max_cosine_deviation = max_cosine_deviation;
+}
+
+float tiles_expression_get_tilt_sensitivity(void) {
+    return s_tilt_max_cosine_deviation;
+}
+
+void tiles_expression_set_tilt_away_gain(float gain) {
+    s_tilt_away_gain = gain;
+}
+
+float tiles_expression_get_tilt_away_gain(void) {
+    return s_tilt_away_gain;
+}
+
+const char *const TILES_PRESSURE_MODE_NAMES[TILES_PRESSURE_MODE_COUNT] = {"full_press", "aftertouch"};
+static uint8_t s_pressure_mode = TILES_PRESSURE_FULL_PRESS;
+static tiles_press_after_t s_press_after[TILES_NUM_PADS];
+
+void tiles_expression_set_pressure_mode(uint8_t mode) {
+    s_pressure_mode = mode < TILES_PRESSURE_MODE_COUNT ? mode : (uint8_t)TILES_PRESSURE_FULL_PRESS;
+}
+
+uint8_t tiles_expression_get_pressure_mode(void) {
+    return s_pressure_mode;
+}
+
+void tiles_expression_pressure_start(uint8_t logical_pad, uint32_t now_ms) {
+    if (logical_pad >= 1u && logical_pad <= TILES_NUM_PADS) {
+        tiles_press_after_start(&s_press_after[logical_pad - 1u], now_ms);
+    }
+}
+
+float tiles_expression_pressure_depth(uint8_t logical_pad, float depth, uint32_t now_ms) {
+    if (logical_pad < 1u || logical_pad > TILES_NUM_PADS) {
+        return depth;
+    }
+    /* Followed in both modes, so a change under a held note starts right. */
+    float added = tiles_press_after_step(&s_press_after[logical_pad - 1u], depth,
+                                         (float)s_depth_to_aftertouch_full_scale, now_ms);
+    return s_pressure_mode == TILES_PRESSURE_AFTERTOUCH ? added : depth;
 }
 
 void tiles_expression_set_pitch_bend_mode(uint8_t mode) {
@@ -872,6 +936,19 @@ uint8_t tiles_expression_velocity_from_strike(uint32_t strike_time_ms, float pea
     return velocity_from_strike(strike_time_ms, peak_depth);
 }
 
+float tiles_expression_drum_full_depth(void) {
+    float full = tiles_tune()->drum_full * (float)s_depth_to_aftertouch_full_scale;
+    float least = MIN_STRIKE_DEPTH_DELTA + 100.0f; /* light pressure settings still leave a range */
+    return full > least ? full : least;
+}
+
+uint8_t tiles_expression_drum_velocity(float peak_depth) {
+    float x = (peak_depth - MIN_STRIKE_DEPTH_DELTA) / (tiles_expression_drum_full_depth() - MIN_STRIKE_DEPTH_DELTA);
+    x = tiles_curve_apply(&s_curves[TILES_CURVE_VELOCITY], x < 0.0f ? 0.0f : x > 1.0f ? 1.0f : x);
+    float least = (float)tiles_tune()->drum_min_velocity;
+    return (uint8_t)(least + (127.0f - least) * x + 0.5f);
+}
+
 static uint8_t aftertouch_from_depth(uint16_t depth) {
     const tiles_curve_t *c = &s_curves[TILES_CURVE_AFTERTOUCH];
     if (!tiles_curve_is_linear(c)) {
@@ -898,7 +975,9 @@ static uint16_t bend_center_for(uint8_t pad) {
  * is enabled now. The baseline is taken later (bend_core.c). */
 static void init_pitch_bend_for_pad(pad_expr_t *s, uint8_t pad, uint32_t now_ms) {
     s->pitch_bend_active = s_pitch_bend_enabled;
-    if (!s->pitch_bend_active) {
+    s->slide_active = s_slide_enabled;
+    s->slide_last_sent = 0u;
+    if (!s->pitch_bend_active && !s->slide_active) {
         return;
     }
     tiles_hall_sample_t hs = tiles_hall_get_sample(pad);
@@ -934,26 +1013,31 @@ static uint8_t find_most_recent_held_pad(uint8_t exclude_pad) {
  * bring it back. player_release: the finger let go (release velocity).
  * may_hold: HOLD style may keep the note until release_held_note(). */
 static void end_held_note(pad_expr_t *s, uint8_t pad, bool player_release, bool may_hold) {
-    tiles_cv_gate_note_off(s->active_note);
+    bool hold = may_hold && tiles_pedal_is_holding_notes();
+    bool sounds = hold || tiles_arp_note_off(pad); /* held by the pedal, the arp goes on playing it */
+    if (sounds) {
+        tiles_cv_gate_note_off(s->active_note);
+    }
     tiles_haptics_stop(pad);
     tiles_fx_release(pad, to_ms_since_boot(get_absolute_time()));
     s->pitch_bend_active = false;
-    if (s->midi_channel != TILES_MIDI_MPE_MASTER_CHANNEL && s->last_sent_aftertouch != 0u) {
+    if (s->midi_channel != TILES_MIDI_MPE_MASTER_CHANNEL &&
+        (s->last_sent_aftertouch != 0u || s->last_out_pressure != 0u)) {
         /* MPE: pressure 0 right before Note-Off, even if the Note-Off waits for
          * the pedal. Not on channel 1 with MPE off (its pressure belongs to the
          * pad still being played). */
         tiles_midi_send_channel_pressure(s->midi_channel, 0u);
         s->last_sent_aftertouch = 0u;
+        s->last_out_pressure = 0u;
     }
     uint8_t release_velocity = player_release ? release_velocity_from_fall_rate(s->depth_fall_rate) : 0u;
     tiles_capture_note_off(pad, release_velocity);
-    bool hold = may_hold && tiles_pedal_is_holding_notes();
     if (hold) {
         s->held = true;
         s->held_channel = s->midi_channel;
         s->held_note = s->active_note;
         s->held_release_velocity = release_velocity;
-    } else {
+    } else if (sounds) {
         tiles_midi_note_off(s->midi_channel, s->active_note, release_velocity);
     }
     if (s->midi_channel == TILES_MIDI_MPE_MASTER_CHANNEL) {
@@ -1196,13 +1280,20 @@ void tiles_expression_scan(void) {
                     tiles_midi_send_pitch_bend(s->midi_channel, s->bend_center); /* a quarter tone up */
                     s->pitch_bend_last_sent = s->bend_center;
                 }
-                tiles_midi_note_on(s->midi_channel, s->active_note, velocity);
+                bool now = tiles_arp_note_on(pad, s->midi_channel, s->active_note, velocity);
+                if (now) {
+                    tiles_midi_note_on(s->midi_channel, s->active_note, velocity);
+                }
                 tiles_midi_out_batch_end();
-                tiles_cv_gate_note_on(s->active_note, velocity);
+                if (now) {
+                    tiles_cv_gate_note_on(s->active_note, velocity);
+                }
                 tiles_fx_hit(pad, velocity, now_ms); /* light effects */
                 /* Same velocity for the haptic kick and the MIDI note. */
                 tiles_haptics_trigger_kick(pad, velocity);
                 s->last_sent_aftertouch = 0u; /* the setup just set it */
+                s->last_out_pressure = 0u;
+                tiles_expression_pressure_start(pad, now_ms);
                 /* Seed the pressure smoother with the real depth, not 0. */
                 s->smoothed_depth = (float)tiles_hall_get_depth(pad);
                 /* Seed the release-rate tracker so the first scan after note-on computes
@@ -1258,32 +1349,46 @@ void tiles_expression_scan(void) {
         s->last_depth_sample_ms = now_ms;
 
         uint8_t at = aftertouch_from_depth((uint16_t)s->smoothed_depth);
-        tiles_capture_pressure(pad, s->smoothed_depth, at);
-        if (at != s->last_sent_aftertouch) {
+        uint8_t out = aftertouch_from_depth((uint16_t)tiles_expression_pressure_depth(pad, s->smoothed_depth, now_ms));
+        tiles_capture_pressure(pad, s->smoothed_depth, out);
+        if (at != s->last_sent_aftertouch || out != s->last_out_pressure) {
             s->last_sent_aftertouch = at;
+            s->last_out_pressure = out;
             /* MPE off: only the owner pad sends pressure on the shared channel (else
              * pads would fight over it). No resync on owner change: a briefly stale
              * pressure is cosmetic, unlike a wrong pitch bend. */
             if (s_mpe_enabled || s_non_mpe_owner_pad == pad) {
-                tiles_midi_send_channel_pressure(s->midi_channel, at);
+                tiles_midi_send_pressure(s->midi_channel, at, out);
             }
-            tiles_cv_gate_channel_pressure(s->active_note, at);
+            tiles_cv_gate_channel_pressure(s->active_note, out);
             tiles_haptics_set_sustain_level(pad, at);
         }
 
-        /* Pitch bend, per pad. With MPE off every pad still computes its bend
-         * (keeping each pad's filters warm), but only the owner's is sent. */
-        if (s->pitch_bend_active) {
+        /* Pitch bend and slide, per pad. With MPE off every pad still computes
+         * them (keeping each pad's filters warm), but only the owner's are sent. */
+        if (s->pitch_bend_active || s->slide_active) {
             tiles_hall_sample_t hs = tiles_hall_get_sample(pad);
             const tiles_bend_config_t bend_cfg = {s_pitch_bend_max_cosine_deviation,
                                                   (float)TILES_MIDI_MPE_PITCH_BEND_RANGE_SEMITONES,
-                                                  &tiles_tune()->bend, &s_curves[TILES_CURVE_BEND]};
+                                                  &tiles_tune()->bend,
+                                                  &s_curves[TILES_CURVE_BEND],
+                                                  s->slide_active,
+                                                  &s_curves[TILES_CURVE_TILT],
+                                                  s_tilt_max_cosine_deviation,
+                                                  s_tilt_away_gain};
             uint16_t bend = 0u;
             if (hs.valid) {
                 bool produced =
                     tiles_bend_step(&s->bend, &bend_cfg, hs.x, hs.y, hs.z, s->smoothed_depth, now_ms, &bend);
                 tiles_capture_bend_stepped(pad, produced, bend);
-                if (produced && bend != s->pitch_bend_last_sent) {
+                uint8_t slide = (uint8_t)(s->bend.slide * 127.0f + 0.5f);
+                if (produced && s->slide_active && slide != s->slide_last_sent) {
+                    s->slide_last_sent = slide;
+                    if (s_mpe_enabled || s_non_mpe_owner_pad == pad) {
+                        tiles_midi_send_cc(s->midi_channel, 74u, slide);
+                    }
+                }
+                if (produced && s->pitch_bend_active && bend != s->pitch_bend_last_sent) {
                     /* This pad's current bend, for resyncing channel 1 (MPE off). */
                     s->pitch_bend_last_sent = bend;
                     if (s_mpe_enabled || s_non_mpe_owner_pad == pad) {

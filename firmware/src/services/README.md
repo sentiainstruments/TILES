@@ -26,10 +26,11 @@ before re-tuning a constant or reviving an approach that was dropped.
 
 | Module | Role |
 |---|---|
-| `expression` | Touch + Hall fusion: strike detection, velocity, pressure, release velocity, melodic harmonics, MPE channel allocation; feeds `bend_core`. Holds the five response curves (`expression.curve.*`: velocity, aftertouch, pitch bend, release, and the vertical tilt kept for when it's built), the Deck's pads use the velocity one too. |
+| `expression` | Touch + Hall fusion: strike detection, velocity, pressure, release velocity, melodic harmonics, MPE channel allocation; feeds `bend_core`. Holds the five response curves (`expression.curve.*`: velocity, aftertouch, pitch bend, release, and slide: the tilt along the key), the Deck's pads use the velocity one too. |
+| `press_after` | Pressure counted from where the strike settled, for `expression.pressure_mode` = `aftertouch`: 0 as the note sounds, then only what the hand adds; easing off and leaning in swells again. MIDI and CV follow it (Melodic, Bass, Arp, Duet's chords, Prism); TILES's own sounds and the motors keep the whole press. `full_press`, the default: everything follows the whole press. |
 | `response_curve` | The app's two-point curve: the output at 1/3 and 2/3 of the input, the ends fixed, a monotone cubic Hermite between (the companion app's `ResponseCurveEditor`, the same maths). The straight line leaves every caller's old maths exact. Pure; tested against the app's drawing (`test_response_curve.c`). |
 | `tune` | The feel constants (sensor averaging, the automatic per-pad depth gain, strike, velocity, pressure, key and touch timing, bend, vibrato, press path learner) as one live table every mode reads. `TUNE` over USB changes them until power-off; the calibration studio (`tools/studio/`) drives it. Defaults and why: `tune.h`, and `bend_core.c` for bend. |
-| `bend_core` | Per-note pitch bend from sideways tilt, with its smoothing, baseline, deadzone and vibrato, in three modes (`expression.pitch_bend_mode`: `legacy`, `cosine`, `path`, the default), and each pad's press path learned from its strikes. No hardware; tested, and recorded captures replay through it in all three modes. |
+| `bend_core` | Per-note pitch bend from sideways tilt (and slide from the tilt away), with its smoothing, baseline, deadzone and vibrato, in three modes (`expression.pitch_bend_mode`: `legacy`, `cosine`, `path`, the default), and each pad's press path learned from its strikes. No hardware; tested, and recorded captures replay through it in all three modes. |
 | `note_map` | Pad → note: scales (picker order), key, octave, bass guitar frets, chord strip + melody grid. |
 | `mpe_alloc` | Pure MPE channel choice / steal order (MMA RP-053 3.2). Tested. |
 | `midi_channels` | The 16-channel map: fixed parts (drums 10, game 11, chord 12, sequencer 13-16), pool 2-9 shared by a claiming part (none now) and the live MPE zone. Tested. |
@@ -41,22 +42,24 @@ before re-tuning a constant or reviving an approach that was dropped.
 
 | Module | Role |
 |---|---|
-| `op_mode` | The mode menu (one column per family, each with its own colours; each mode's underglow its colour) and the modes: melodic, Duet (chord + melody), sequencer, bass guitar, Ableton, plus the switch into drums / Volca (`drum_seq`), Prism (`harmony`), Bouncing notes (`bounce`) and the physics modes (`physics`). Scale picker, pattern bank, captures, Live transport. Modes and keys: below. |
+| `op_mode` | The mode menu (from pad 1 on, each mode in its own colour; each mode's underglow its colour, or in standalone the selected track's) and the modes: melodic, Duet (chord + melody), sequencer, bass guitar, Ableton, plus the switch into drums / Volca (`drum_seq`), Prism (`harmony`), Bouncing notes (`bounce`) and the physics modes (`physics`). Pattern bank, captures, Live transport. Modes and keys: below. |
 | `physics`, `physics_core` | The physics modes: Ripples (stones that drop every bar, rings playing on the sixteenths), Sand (a melody poured in sand: pile height = pitch, a triplet playhead), Orbits (planets round a sun in whole-beat periods), Newton's cradle (knocks on the beat for ever). One set of moves (what you place loops and stays lit, strike it again to remove it; circle + hold clears; square = the mode's other physics), the shared tempo pulled onto the clock's grid, MIDI channel 11. The simulations are `physics_core` (no hardware; tested). |
 | `bounce`, `bounce_core` | Bouncing notes: 12 lanes (6 shown, circle + "-"/"+" scroll), a ball bouncing in each from a height of 1-4 pads, playing the lane's scale note when it lands; on the shared clock, MIDI channel 11. The physics is `bounce_core` (no hardware; tested). |
-| `harmony`, `harmony_core` | Prism mode: a chord machine; a chord type and extensions on the right shape the root played on the left. Chromatic roots (columns 1-3); voicing (column 4), quality (column 5) and extensions (column 6), pressed by depth and latched onto the sounding chord; root bass; pedal strum; key lock from the scale picker (roots outside it dark and silent, chords unchanged). The chord maths is `harmony_core` (no hardware; tested). |
-| `light_effects` | The light effects while playing (the Feel menu's Light effects menu): each note lights its pad and the pads around it, mechanical-keyboard style, drawn by `lighting` over the normal look. No hardware; tested. |
+| `harmony`, `harmony_core` | Prism mode: a chord machine; a chord type and extensions on the right shape the root played on the left. Chromatic roots (columns 1-3); voicing (column 4), quality (column 5) and extensions (column 6), pressed by depth and latched onto the sounding chord; root bass; pedal strum; key lock from the scale (roots outside it dark and silent, chords unchanged). The chord maths is `harmony_core` (no hardware; tested). |
+| `light_effects` | The light effects while playing (Settings, Light): each note lights its pad and the pads around it, mechanical-keyboard style, drawn by `lighting` over the normal look. No hardware; tested. |
 | `rest_guard` | A pad's rest position: slow drift, a re-zero when an untouched key reads pressed for 0.6 s, and silence for a pad touched while its rest was taken until it's seen at rest. No hardware; tested. |
+| `drum_strike` | A drum pad's hits, for both drum sequencers (`drum_seq`, `deck`): the depth reached a fixed time after the strike depth is the velocity, and the key half way back up makes the pad ready again. Live tuning `drum.*`; `TEST DECK HITS <n>` shows the last hits as read. No hardware; tested. |
 | `strike_settle` | When a struck pad's note can go: as soon as its velocity is known (the key stopped going down, or the depth score is full), at most the 20 ms follow-through after the strike depth. Used by `expression` and `harmony`. No hardware; tested. |
 | `play_state` | Mode, scale, key, octave and the drum kit saved to flash (through `storage/log_store`, never erasing while the clock runs) and restored at power-up. Tested natively. |
 | `drum_kit` | The drum track's kit: the selected drum and each drum's tune and decay, per instrument (sampler, drum machine), sent to the engines (`tiles_sampler_shape()`, `tiles_drum_synth_shape()`) and saved by `play_state`. Tested natively (`test_play_state.c`). |
 | `drum_seq` | Drum mode (and Volca mode: the same, each drum a C on its own MIDI channel 1-16, purple): 16 or 32 steps (two pages, diamond flips) on columns 1-4, 8 drums on columns 5-6 (tap selects, push plays, circle + push rolls), banks of 8 in Drum Rack order, MIDI channel 10, saved through `storage/log_store`. The first bank's 8 drums also play the sampler's 8 slots in TILES's own sound (`../audio/README.md`). The step engine, layout and save format are `drum_pattern` (no hardware; tested). |
 | `octave_control` | "-"/"+" octave shift and transpose mode. |
-| `expression_control` | Square: pitch bend toggle, expression menu; circle + square: MPE on/off. |
-| `lighting` | Pad LEDs and underglow; power-derived brightness ceiling; idle colors by note role; indicator priority on the underglow; on touched pads, every mode: hue turns toward Sentia blue with pressure, brightness swells down with bend; LED intensity (Feel menu row 4) scales pads, underglow and button LEDs. |
+| `arp`, `arp_core` | The Arp layout: the pads held play one at a time, lowest up and round again, an eighth apart, on the song's grid or at the tempo from the first press. `expression` hands it note-ons and note-offs; bend and pressure stay the pad's own. The order and the steps are `arp_core` (no hardware; tested). |
+| `expression_control` | Square: pitch bend toggle (on at every start), the Settings menu (below); circle + square: MPE on/off. |
+| `lighting` | Pad LEDs and underglow; power-derived brightness ceiling; idle colors by note role; indicator priority on the underglow; on touched pads, every mode: hue turns toward Sentia blue with pressure, brightness swells down with bend; LED intensity (Settings, Feel) scales pads, underglow and button LEDs. |
 | `standby` | Screensaver animations and deep sleep; circle holds. |
 | `sound_menu` | Standalone mode's sound and effects menus on the diamond (see "Sound menus"). |
-| `menu_order` | Where each mode sits on the mode menu, each sound on the sound menu's pages and each drum on the drum pads: orders the companion app changes (`MENU` over USB), saved in the content store, so none is tied to a pad. A mode keeps its name, a sound its preset slot, a drum its number (sampler slot, drum machine model, Drum Rack note); only the place moves. The drum order serves both drum pad areas, each read in reading order: drum mode's two columns on the right and the Deck's rows 3-4, columns 1-4. Tested on the computer (`test/test_menu_order.c`). |
+| `menu_order` | Where each mode sits on the mode menu, each sound on the sound menu's pages and each drum on the drum pads: orders the companion app changes (`MENU` over USB), saved in the content store, so none is tied to a pad. A mode keeps its name, a sound its preset slot, a drum its number (sampler slot, drum machine model, Drum Rack note); only the place moves. The drum order serves both drum pad areas, drum mode's and the drum track's: two columns on the right, in reading order. Tested on the computer (`test/test_menu_order.c`). |
 | `deck`, `deck_core` | Standalone's home, the Deck: a tape recorder of four synth tracks and a drum track (see "The Deck"). The tapes, their playback (launches on the bar, the steps' stop and play on thirty-seconds) and the takes are `deck_core` (no hardware; tested); the board side, screens, keys, saving, is `deck`. |
 | `show_link` | Show takeover: a computer's light show (Show Control) streams the music as SysEx and, while it does, owns every LED (see "Show link"). |
 | `boot_sequence` | Power-on animation (+ a Hall baseline recapture); its last pulse shows the device mode, and triangle during it switches it. |
@@ -67,25 +70,38 @@ before re-tuning a constant or reviving an approach that was dropped.
 
 ## Modes and keys
 
-Triangle opens the mode menu: one column per family, the first of each on
-row 1, each mode in its menu colour (`MENU_SLOTS` in `op_mode.c`). That's
-the order TILES ships with: the companion app can put any mode on any pad,
-or take it off the menu (`menu_order`, `MENU MODES`); melodic always stays,
-the way back. The table is the default.
+Triangle opens the mode menu: the modes from pad 1 on, row by row, each in
+its menu colour (`MENU_SLOTS` in `op_mode.c`). The first nine are in both
+device modes, on the same pads in both; the rest are controller mode's.
+That's the order TILES ships with: the companion app can put any mode on any
+pad, or take it off the menu (`menu_order`, `MENU MODES`); melodic always
+stays, the way back. The table is the default; Show desk (violet, below) is
+not on it.
 
-| Column | Modes |
+| Pad | Mode |
 |---|---|
-| 1 | Melodic (magenta, default; its underglow is the device mode's colour), Duet (pink: chords on columns 1-2, melody on 3-6), Bass guitar (lilac: rows = strings, columns = frets, "-"/"+" shift the frets) |
-| 2 | Controller mode: Sequencer (scarlet), Drums (orange steps, amber drum pads: 16/32 steps on channel 10, Drum Rack order). Standalone: the Deck (white, `deck`) |
-| 3 | Prism (blue: chord machine, `harmony`) |
-| 4 | Ableton (teal: Session View clip grid), Volca (cyan: a drum per channel); controller mode only |
-| 5 | Bouncing notes (lime, `bounce`), Newton's cradle (steel), Sand (sand) |
-| 6 | Ripples (water: soft crests with a fading wake; the stone, each ripple's root, ultramarine and breathing with the bar), Orbits (night sky) |
+| 1 | Melodic (magenta, default; in controller mode its underglow is that mode's colour) |
+| 2 | Duet (pink: chords on columns 1-2, melody on 3-6) |
+| 3 | Bass guitar (lilac: rows = strings, columns = frets, "-"/"+" shift the frets) |
+| 4 | Prism (blue: chord machine, `harmony`) |
+| 5 | Bouncing notes (lime, `bounce`) |
+| 6 | Newton's cradle (steel) |
+| 7 | Sand (sand) |
+| 8 | Ripples (water: soft crests with a fading wake; the stone, each ripple's root, ultramarine and breathing with the bar) |
+| 9 | Orbits (night sky) |
+| 10 | Arp (green roots, aqua fifths: melodic's grid, the pads held played in turn, `arp`) |
+| 11 | Controller mode only, as the rest: Sequencer (scarlet) |
+| 12 | Drums (orange steps, amber drum pads: 16/32 steps on channel 10, Drum Rack order) |
+| 13 | Volca (cyan: a drum per channel) |
+| 14 | Ableton (teal: Session View clip grid) |
+
+Standalone's drum track shows a menu of its own under triangle: the drum
+layouts from pad 1 (`DRUM_SLOTS` in `op_mode.c`), the drum sequencer for now.
 
 Every mode but melodic can be taken off the menu (settings `modes.*`);
 removing the one in use returns to melodic. The current mode pulses white.
 A pick takes effect when the finger lifts, so it can't play a note in the
-new mode. Melodic, bass guitar and chord play through `expression`; the
+new mode. Melodic, Arp, bass guitar and chord play through `expression`; the
 sequencer, Ableton and drums draw the whole grid themselves. Song mode
 (a 24-slot looper, beta) was removed on 2026-11-23: the Deck takes its job
 (`docs/architecture/standalone-recorder.md`); a saved Song mode comes up as
@@ -94,11 +110,21 @@ melodic, and its setting `modes.song` stays, inert.
 | Keys | Does |
 |---|---|
 | triangle | mode menu (toggle) |
-| circle + triangle | scale picker (drums: the other step page); cancels a step edit or capture |
-| diamond | Live transport: click = play/stop, hold 2 s = record. Standalone mode: the sound menu instead (below). Sequencer: pattern bank |
-| circle + diamond | capture (sequencer); stop all clips in Ableton; end a Live recording. Standalone mode outside the sequencer: the effects menu |
-| "-" / "+" | sequencer and drums: stop/start the viewed lane ("-" twice rewinds; "+" restarts the clock when none comes in); circle first = length (drums: previous/next 8 drums). Bass guitar: frets. Ableton: pan the 5-track window |
-| circle | tap tempo when no external clock; flashes the beat |
+| circle + triangle | Settings on its scales (drums: the other step page); cancels a step edit or capture |
+| square, held 0.4 s | Settings |
+| diamond | Live transport: click = play (nothing while Live plays), hold 2 s = record. Standalone mode: the sound menu instead, held 0.4 s the effects menu (below). Sequencer: pattern bank |
+| circle + diamond | Live transport: stop; ends a Live recording started from Ableton mode. Sequencer: capture. Standalone mode: nothing |
+| "-" / "+" | octave. Sequencer, drums, Bouncing notes: stop/start what's shown ("-" twice rewinds; "+" starts the clock when none comes in, at 120 BPM without a tapped tempo); circle first = length (drums: previous/next 8 drums; Bouncing notes: a lane). The physics modes: stop/start. Bass guitar: frets. Ableton: pan the 5-track window |
+| circle | tap tempo when no external clock, in every controller mode but Show desk: four taps. With nothing playing it only sets the tempo |
+| the encoder's turn (First Edition) | controller mode: the tempo, 1 BPM a detent, when no external clock; with shift, nothing. Standalone: `standalone-recorder.md` |
+
+| Key lights | Say |
+|---|---|
+| triangle | on: the mode menu is open. A slow pulse: something plays that this mode doesn't show. Drums: the other step page |
+| diamond | on: the clock runs. A double blink: record armed. Sequencer: on in the pattern bank, a pulse while capturing |
+| square | bend on, or the mode's other physics |
+| circle | the beat |
+| "-" / "+" | the octave, one to three pulses. With a transport: "-" stopped, "+" playing. Bass guitar and Ableton: "+" while the frets or the window are past the first |
 
 **Sequencer.** 4 lanes at once, each on its own channel (`midi_channels.h`),
 each playing one of 6 patterns from the pattern bank (row = lane, column =
@@ -161,12 +187,13 @@ crash reboot (`__uninitialized_ram`, `tiles_op_mode_init()`).
 
 ## Controller and standalone mode
 
-| | Controller (default) | Standalone |
+| | Controller (Rev A0 starts here) | Standalone (the First Edition starts here) |
 |---|---|---|
 | For | playing a computer or synth over MIDI/MPE | TILES's own sound (synths, drum sampler) |
 | USB | MIDI, settings, console | the same plus a stereo 48 kHz audio input |
 | Core 1 | off | the sound, and USB (`../audio/README.md`) |
-| Colour (boot pulse, melodic underglow) | deep blue | Sentia magenta |
+| Colour (boot pulse) | deep blue, melodic's underglow too | Sentia magenta |
+| Underglow in a layout | the mode's colour | the selected track's: rose, blue, green, yellow |
 
 Tap or hold triangle during the boot animation to switch; the pulse turns
 the new mode's colour at once. While playing, hold triangle alone for 10 s:
@@ -187,96 +214,116 @@ steps, its notes keeping their offset, length and velocity.
 
 | Where | Does |
 |---|---|
-| Home | columns 1-4 the synth tracks, 5 the drums, 6 the scenes; rows are slots 1-4 ("-"/"+": 5-8). Tap a tape: it starts or stops at the next bar (nothing playing: the clock starts with it). Hold 1/2 s: its steps. A touch selects the slot. Scene pad: that row on every track; circle + scene: everything stops. Circle + a tape, then another pad: copy. Circle + hold 2 s: delete. |
-| Steps | columns 1-4 the page's 16 steps (tap: on with the brush, or off), 5-6 the 8 pages (tap: show it; hold 2 s: on or off). "-"/"+" step the pages. **Hold a step** 1/3 s: the grid latches into its layout (melodic's grid, lit as melodic lights it: the colour scheme, the roots; the drum pads for the drums; the step's notes white) and stays when the step lets go. Tap a pad: hear it. Hold a note or a chord (1/4 s, up to 4 notes) and let go: they're the step's (velocity: the deepest press), back to the steps. Tap the held step again: back, unchanged. While the step is still held, press it deeper for its velocity; the encoder moves its notes in the scale. |
-| Drum pads | rows 3-4, columns 1-4: the 8 drums, in the instrument's colour (sampler orange, drum machine amber). A touch selects a drum (blue), before any hit; the wheel is its decay, the encoder its tune (`drum_kit`). |
-| Anywhere in standalone | circle + "+": record into the selected (or open) tape: a bar of count-in clicks when stopped, else from the next bar; again: the take ends at that bar. A synth track's take opens its layout (the last of melodic, Duet, bass guitar, Prism played); the drum track's the Deck's drum pads (rows 3-4, columns 1-4). Circle + "-": undo the last take. |
+| Home | columns 1-4 the synth tracks, 5 the drums, 6 the scenes; rows are slots 1-4 (no control reaches 5-8 yet). Tap a tape: it starts or stops at the next bar (nothing playing: the clock starts with it). Hold 1/2 s: its steps. A press selects the slot, and so does the encoder, starting nothing. Scene pad: that row on every track. Circle + a tape, then another pad: copy. Circle + hold 2 s: delete. |
+| Steps | columns 1-4 the page's 16 steps , 5-6 the 8 pages (tap: show it; hold 2 s: on or off). **An empty step**, pressed, opens its note picker; one with notes is cleared by a tap and opens it held 1/3 s, its notes sounding. The picker is the tape's layout (melodic's grid, lit as melodic lights it; the step's notes white). A press there (past half travel, never a touch) picks the note, heard, and letting go goes back to the steps; pressed together, up to 4 notes are a chord (velocity: the deepest press). The step's own pad again: back, unchanged; still held, pressed deeper: its velocity. The encoder moves the step's notes in the scale, heard. `steps.hear_pitch` off: picked in silence. |
+| Drums | the drum track's sequencer, in its layout and in its steps alike: columns 5-6 the 8 drums (a touch selects one, blue, before any hit; a push plays it, into a take too; with a finger on it the encoder is its tune, `drum_kit`; its decay has no control yet), columns 1-4 the selected drum's 16 steps (a touch: on or off). Circle held: the 8 pages in the drums' place (tap: show it; hold 2 s: on or off). Steps in the instrument's colour (sampler orange, drum machine amber), the drums in the other shade. |
+| Anywhere in standalone | circle + diamond: record into the selected (or open) tape: `record.count_in` bars of clicks when stopped, else from the next bar, the metronome on through the take (`record.metronome`); again: the take ends at that bar. `record.time_signature` is the bar: a page plays that many of its 16 steps, the rest dark. A take opens its track in its own layout; the drum track's is its sequencer. Only what the take's track plays goes into it, the physics modes' and Bouncing notes' notes included, and the encoder keeps to that track until it ends. Circle + "-": undo the last of these: a take, a tape deleted or copied over, a set of sounds. |
 
 **Controls and navigation in standalone** (owner, 2026-11-29; the design:
 `../../../docs/architecture/standalone-recorder.md`, "Controls and
 navigation"; `op_mode.c`'s navigation, `controls.h`, `shift_light.h`): it
-boots into Play (melodic). Triangle's click is Home, again back; held, the
-layout menu (each track remembers its layout; column 2's rows 2 and 3 are
-the drum track's two instruments, the sampler and the drum machine: either
-selects the drum track and shows its drum pads). Shift + encoder browses
+boots into Play (melodic). Triangle's click is Home (from a tape's steps
+too), and from Home the selected track in its layout; held, the layout
+menu (each track remembers its layout; the drum track's menu has the drum
+layouts only). Shift + encoder browses
 Play, Home, Mix, Sound, Effects, Clock: each detent previews the next (a
 screen a column, Play on the left; its colour sweeps across in the turn's
 direction and leaves its column lit), letting go of shift lands there.
-The wheel is Change (Macro 2, the selected track's level, or with a
-bowed sound its bow's place, away from you toward the bridge; on Clock 0.1
-BPM) or, clicked, Select (home's rows, a tape's pages, else the track);
-what Select moves blinks, 400 ms on and off: Home's scene column, the
-page, Mix's column, elsewhere the underglow. Shift + wheel the tempo. The
-encoder is Macro 3 (the track's reverb and delay sends; on Clock 1 BPM; a
-held step's pitch). The drum track's two (owner, 2026-12-01): the selected
-drum's decay on the wheel (a sixth of an octave of time a detent, away
-from you longer; the sampler's only shortens, down from as recorded) and
-its tune on the encoder (a semitone a detent), ±12 each; on Mix the wheel
-stays the column's level. Shift + "+"/"-" record and undo; in a tape's steps
-"-" stops at once and keeps the place ("-" twice: back to the
-start), "+" plays from it on the next thirty-second (playing: from the
-start again); launches from Home still wait for the bar. Mix: a pad sets its column's level in
+The encoder picks the track, 1-4 then the drums, on every screen (owner,
+2026-12-22), and starts nothing: in Play the track comes up in its layout,
+Home and Mix light its column, the effects menu shows it, and the other
+screens flash a card with the tracks on their columns. Three exceptions:
+in the sound menu it is the sound (owner, 2026-12-23; the highlight moves a
+detent at a time, the sound loads and plays once it rests); on Clock the
+tempo, 1 BPM; in a step's picker or with a drum held, the pitch (a
+drum: a semitone a detent, ±12). Its click (short, nothing done under the push)
+confirms (owner, 2026-12-23): the sound menus close, Home and Mix go and
+play the track; a push held with a turn, a key or a pad is shift. A key
+held through a change ends on the track it began on. The side wheel isn't fitted and does nothing
+(owner, 2026-12-22; what that leaves without a control: the design,
+"Without the side wheel"). Shift + diamond records and shift + "-" undoes, the sound
+menus included. Alone, "-" stops at once and keeps the place ("-" twice: back to
+the start), "+" plays from it on the next thirty-second (playing: from the
+start again): one tape in its steps, the drums' on the drum track, the
+whole song on Home, Mix, Effects and Clock (owner, 2026-12-22), the balls and the
+physics modes with it. "+" brings back what "-" stopped, or else the
+selected row. "+" is lit while it plays, "-" dim while it's stopped.
+Launches from Home still wait for the bar. Mix: a pad sets its column's level in
 quarters, shift + a column mutes. Clock: a tap-tempo pad and the
 metronome's; the tempo scrolls by in the pixel font on arriving and once
 it settles after a turn or taps (while the encoder turns, its tens and
-units stand still; the wheel's, its units and tenths, the tenths white). The shift light: white shift, orange count-in, red
+units stand still). The shift light: white shift, orange count-in, red
 recording, green playing (on the beat), magenta asleep. Rev A0 takes the
-wheel, encoder and volume from `../../../tools/controls/`; circle is the
+encoder and volume from `../../../tools/controls/`; circle is the
 push and shows the light. INFO `nav=` says the screen, `track=` the selected track, `preview=` the
 screen a held shift would land on.
 
-Layouts play the selected slot's synth track (the engine's live track);
-the notes held together are that tape's brush, what a new step plays. A
+Every layout plays the selected slot's synth track (the engine's live
+track; a physics mode or Bouncing notes left running keeps the track it
+was last shown on); the notes held together are that tape's brush (`TEST DECK STEP` writes it). A
 page that's off keeps its notes and drops out of the loop; writing on it
 switches it on. A new tape grows a page a bar as a take rolls. Each
 track's tapes save to flash two seconds after a change, once the clock
 is stopped and nothing sounds (an erase stalls the sound); the brush
-alone doesn't count as a change. The underglow is red while recording,
-blinking while it waits. Shift is circle or the encoder's push, held;
+alone doesn't count as a change. In a layout the underglow is the selected
+track's colour (in the physics modes and Bouncing notes, as bright as what
+moves above it), red while a take records, blinking while it waits. Shift is circle or the encoder's push, held;
 circle's click stays tap tempo.
+
+## Settings
+
+Square held 0.4 s, on any screen but the layout menu, in both device
+modes (`expression_control.h`). "-"/"+" turn its four pages, the page's
+number on the top row for half a second. A press past half travel picks
+and the menu stays open; triangle or square closes it, and what was
+under it comes back.
+
+| Page | Colour | On the pads |
+|---|---|---|
+| Feel | a row each: magenta, blue, orange, white | haptics, bend, pressure, LED level, each a bar up to its level; a new haptics level knocks, a new LED level shows for a second |
+| Scale | magenta | the scales, in `note_map` order |
+| Notes | cyan | melodic's note layouts; a resting finger previews |
+| Light | amber | the light effects; a resting finger previews |
 
 ## Sound menus
 
 Standalone mode, every mode but the sequencer (whose diamond stays the
 pattern bank and capture): diamond opens the
-**sound menu**, circle + diamond the **effects menu**; the same keys close
-them, the other key switches. They set one of TILES's four synth tracks,
-first the one the mode plays (melodic, bass guitar, Ableton: 2;
-Duet, Prism: 3; bouncing notes and the physics modes: 4; drums: 1);
-circle + "-"/"+" step through the tracks (in the effects menu "-"/"+"
-alone), the underglow in the track's sequencer lane colour. No DAW
+**sound menu**, held 0.4 s the **effects menu**; a click closes either. They set the selected track; the encoder
+changes it, the underglow in the
+track's colour as on Home. The drum track's sounds are its two
+instruments, the first two pads (the sampler orange, the drum machine
+amber, heard on the kick; a new unit starts on the sampler, whose empty
+slots play the built-in kit), and they share the track's effects. No DAW
 transport here.
 
 - **Sounds:** the 96 preset slots (`../audio/presets.h`), 24 a page, in
   the order the companion app sets (`menu_order`, `MENU SOUNDS`); a sound
-  keeps its home page's colour and its role's preview note wherever it
-  sits. By default slot by slot,
-  row by row, a role a row, top to bottom: basses, plucks and leads,
-  pads, bells and keys. Page 1: acid, reese, wobble, sub, solid, rumble /
-  pluck, lead, stab, hoover, tine, super / haze, air, choir, cloud, dust,
-  scatter / glass, pure, chime, shimmer, throb. Page 2: yoi, growl,
-  riddim, pound, deep, punch / future, organ, dub, rave, screech, brass /
-  drift, warm, tunnel, whisper, riser, halo / mallet, metal, bleep, drops,
-  ember, keys. Page 3 (dubstep, bass music): neuro, tear, wub, rip,
-  snarl, drop / laser, horn, chop, siren, zap, smash / doom, fall,
-  impact, void, ghost, swell / glint, spark, musicbox, steel, arp, glow.
-  Page 4 (heavy techno): thump, gravel, burn, grind, roll, brawl / slam,
-  alarm, scream, clang, gate, ping / dread, hiss, ritual, fog, cathedral,
-  tide / tick, anvil, glitch, gong, zip, blast. FM: solid, tine, chime, punch, brass, mallet; granular:
-  cloud, dust, scatter, shimmer, whisper (scatter plays drum slot 8, or
-  the last slot loaded; the delay rests while it is chosen). "-"/"+"
-  step through the pages holding a sound (on Rev A0, until the First
-  Edition's wheel), the top row showing the page's number (a pad a page)
-  for half a second; each page has its own colours, a shade a row:
-  magenta, blue, green, red. The menu opens on the page of the track's
+  keeps its group's colour and preview note wherever it sits. By default slot by slot: eight groups one after another, bass, keys,
+  plucks, leads, strings, pads, textures, bubbles, each its own colour
+  (`../../../docs/architecture/factory-presets.md`, "The groups").
+  "-"/"+" step through the pages holding a sound, the top row showing the
+  page's number (a pad a page) for half a second. The menu opens on the page of the track's
   sound. A slot written from the computer shows
   its own sound; an empty one stays dark. The track's sound bright, the
   rest dim; a press past half travel picks and plays a short preview on
-  the track (a sound whose wavetable is being built previews once it
-  plays, ~0.2 s). A new sound brings its own effect amounts.
+  the track, and on the sound already picked it confirms: the menu closes
+  once every finger is off, as with the encoder's click (a sound whose wavetable is being built previews once it
+  plays, ~0.2 s). A new sound brings its own effect amounts. **Shift + a
+  pad** of the first four columns (owner, 2026-12-14) loads a set, the
+  page's four a column each, onto the four tracks (bass on track 1 ... air
+  on 4), and previews the four together; an empty pad leaves its track's sound. A set's sounds
+  wait for one another's wavetables (up to 3 s) and go on loading if the
+  menu closes. Circle + "-" puts back the sounds from before it with
+  their effects, on every track still playing the set; sets tried one
+  after another go back to before the first. A sound no preset slot holds
+  can't come back.
 - **Effects:** a column each: reverb, delay, chorus, drive, crush, pump.
   Bottom row off, then a third, two thirds, full at the top, lit as a
-  meter; a press sets that level, pressing deeper adds up to a third more.
+  meter; a press sets that level, pressing deeper adds up to a third more
+  (the off pad let go is exactly off). The drum track has them too (owner,
+  2026-12-23), dry until set, but no pump: the kick that ducks it is one of
+  its own drums, so that column is dark.
 - Planned: the First Edition's encoders (two, maybe three) assignable to
   any of these parameters while playing
   (`../../../docs/architecture/synth-engines.md`).
@@ -295,6 +342,7 @@ value 7-bit:
 | Mode | `7D 02 01 on anim aR aG aB bR bG bB` | takeover on (1) or off (0); animation (below); the main and second colour |
 | Look | `7D 02 03 glow len bright tail bed gain speed meter cR cG cB` | underglow: 0 white, 1 main, 2 second, 3 off; strobe length (20-400 ms); pad brightness (15-100%); tail, the pads' decays (0.25-4x, 64 = 1x); bed under the hits (0-3x); meter reach (0.5-2x, 64 = 1x); speed of ripple, rain and chase (0.4-2.5x, 64 = 1x); meter in the colours (1) or white/yellow/red (0); the accent colour |
 | Frame | `7D 02 02 kick accent level b1 b2 b3 b4 b5 b6` | sent ~30 times a second and at once on a kick: kick strength (0 none), snare/hat accent (0 none), loudness, six bands low to high (one per pad column) |
+| Desk | `7D 02 04 on gR gG gB` + 24 × `r g b` | the show desk (below): on (1) or off; the underglow; each pad's colour, row by row from the top. Sent ~15 times a second while it's on |
 
 While it's on and a message came within 2 s, the underglow strobes on
 each kick (white falling toward the main colour, or in a colour) and the
@@ -311,13 +359,33 @@ was. From the app's "on" until its "off" (or 30 min without a message)
 standby and deep sleep wait, the pauses between songs included. Pads still play notes
 underneath. The decays are first guesses.
 
+## Show desk
+
+Show desk is a mode (controller mode; owner, 2026-12-10), off the menu
+TILES ships with: `python3 tools/tiles_control.py menu modes 15 show`.
+Picked, and while Show Control's desk messages come (within 2 s), TILES'
+pads are its control surface: they talk to the app instead of playing, and
+each shows the colour the app sends. Without the app they breathe a dim
+violet. The keys keep their jobs everywhere (triangle: the mode menu, the
+way out). Show Control only drives unit 4 this way (`TilesDesk.swift`).
+
+Out, on channel 16 and the USB main port only (`tiles_midi_send_main_only`:
+not DIN, the sound engine or the parts port, where channels 10-16 would
+otherwise go): pads 1-24 as notes 0-23 (row by row from the top), the note
+sent once the strike's peak is in (6 ms after crossing the strike depth)
+with its velocity; while held, the pad's pressure as CC (its note number),
+at most every 20 ms and only on a change of 3.
+
 ## Status
 
 - CV/gate and the DAC80502 driver are not yet verified on hardware.
 - Per-pad Hall calibration curves, and Hall-depth wake from standby,
   are not built (see `../diagnostics/README.md`).
-- **Next for expression:** first make pitch bend solid (bend logic in its
-  own host-tested module, replaying recorded sensor captures). Only then
-  add MPE slide (CC74) on the forward/back tilt axis: it follows the tilt
-  while held and springs back to centre (64) when eased off; a setting,
-  off by default; bend becomes left/right only.
+- **Slide** (CC74) from the tilt away is built (2026-12-21,
+  `bend_core`, docs/architecture/synth-engines.md "Slide from the key"): 0
+  at rest, up as the key leans away and back to 0 with it, nothing towards
+  the player, bend left/right only; always on. Its full tilt is
+  `expression.tilt_sensitivity`, apart from the bend's, and
+  `expression.tilt_away_gain` (1) makes the tilt away count for more: hands
+  lean that way less. Measured on FE-01
+  (2026-12-23, `../diagnostics/README.md`).

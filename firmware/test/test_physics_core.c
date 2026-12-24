@@ -589,7 +589,60 @@ static void test_cradle(void) {
     assert(tiles_cradle_erase(&c, 23u) && !tiles_cradle_active(&c));
 }
 
+/* A world stopped alone stands still, then carries on whole beats later. */
+static void test_time(void) {
+    tiles_phys_time_t w = {0};
+    double t = 10.3;
+    assert(tiles_phys_time(&w, t) == t);
+    tiles_phys_time_stop(&w, t);
+    tiles_phys_time_stop(&w, t + 1.0); /* a second stop changes nothing */
+    assert(tiles_phys_time(&w, t + 2.4) == t);
+    tiles_phys_time_play(&w, t + 2.4);
+    assert(w.offset == 3.0);
+    assert(tiles_phys_time(&w, t + 2.4) == t); /* waits for its place in the beat */
+    assert(fabs(tiles_phys_time(&w, t + 3.25) - (t + 0.25)) < 1e-9);
+    tiles_phys_time_play(&w, t + 9.9); /* already playing */
+    assert(w.offset == 3.0);
+    /* Stopped again while it still waits: the same place. */
+    tiles_phys_time_stop(&w, t + 5.0);
+    tiles_phys_time_play(&w, t + 5.5);
+    tiles_phys_time_stop(&w, t + 5.6);
+    assert(fabs(tiles_phys_time(&w, t + 8.0) - (t + 2.0)) < 1e-9);
+    /* Stop and play at once: no time lost. */
+    tiles_phys_time_t q = {0};
+    tiles_phys_time_stop(&q, 4.0);
+    tiles_phys_time_play(&q, 4.0);
+    assert(q.offset == 0.0);
+
+    /* Ripples through a stop: silent, then the loop goes on on the grid. */
+    tiles_phys_out_t out;
+    memset(&w, 0, sizeof(w));
+    t = 20.0;
+    tiles_ripples_clear(&r, 3u, t);
+    tiles_phys_out_clear(&out);
+    assert(tiles_ripples_strike(&r, 14u, 0.3f, t, &out));
+    tiles_ripples_release(&r, 14u);
+    int notes = 0, stopped_notes = 0;
+    for (int i = 0; i < 40 * 256; i++) {
+        t += DT;
+        if (i == 5 * 256 + 77) {
+            tiles_phys_time_stop(&w, t);
+        } else if (i == 13 * 256 + 5) {
+            tiles_phys_time_play(&w, t);
+        }
+        tiles_phys_out_clear(&out);
+        tiles_ripples_step(&r, tiles_phys_time(&w, t), &out);
+        if (notes_on(&out, 14u)) {
+            notes++;
+            stopped_notes += w.stopped ? 1 : 0;
+            assert(just_after_grid(t, 4.0));
+        }
+    }
+    assert(notes >= 6 && stopped_notes == 0);
+}
+
 int main(void) {
+    test_time();
     test_ripples();
     test_ripples_look();
     test_sand();

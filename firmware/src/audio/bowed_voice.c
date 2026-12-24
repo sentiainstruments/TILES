@@ -11,7 +11,8 @@
 #define STRING_TOP_HZ 7000.0f /* a string's past its 8th: 18 dB under the bridge's roll-off above, where the pulse stands in */
 #define SILENT 1e-5f         /* the smoothed output a lifted bow's string ends at */
 #define RETUNE_SEMIS 0.01f   /* a pitch move that sets the modes again (a cent: vibrato retunes every few blocks) */
-#define OUT_NORM 0.2f        /* the bridge to full scale: a string at full pressure peaks near 0.5 (by render) */
+#define OUT_NORM 0.8f        /* the bridge to the other engines' level: a string at full pressure peaks near 2 (by render) */
+#define BODY_DC_R 0.99869f /* the bowed tracks' DC blocker: 10 Hz */
 #define PULSE_NORM 0.5f
 #define PULSE_HARMONIC 8.0f /* the pulse from this harmonic up (by the expression rule on the host) */
 #define BOW_SCALE 0.2f       /* the bow's top speed in the modes' units (first guess) */
@@ -81,8 +82,8 @@
 #define STROKE_VAR 0.35f
 #define CHANGE_S 0.08f
 #define CHANGE_MS 30.0f
-/* The wheel (Macro 2): a string's bow toward PLACE_NEAR (away from you:
- * near the bridge, glassy) or up to PLACE_FAR farther (toward you: over
+/* Macro 2: a string's bow toward PLACE_NEAR (up:
+ * near the bridge, glassy) or up to PLACE_FAR farther (down: over
  * the fingerboard, warm), its tone MACRO_TONE octaves open or closed;
  * beyond, it slips more than once a period (synth-engines.md, "Bowed").
  * A bar's or glass's place halves or doubles. */
@@ -94,6 +95,15 @@
 /* The wander's spread (one standard deviation): vibrato rate and depth,
  * the bow's weight and speed (fractions), the pitch (semitones). */
 static const float k_drift[5] = {0.05f, 0.12f, 0.03f, 0.03f, 0.015f};
+
+/* Small rather than fast (RAM): once a block, or around the modes' loop. */
+#if defined(__clang__)
+#define SMALL __attribute__((noinline))
+#define TIGHT
+#else
+#define SMALL __attribute__((noinline, optimize("Os")))
+#define TIGHT __attribute__((optimize("O2", "no-unroll-loops", "no-peel-loops", "no-split-loops", "no-unswitch-loops")))
+#endif
 
 static const tiles_bowed_params_t *params_of(const synth_patch_t *p) {
     return p->bowed;
@@ -118,7 +128,7 @@ static float ratio_of(const tiles_bowed_params_t *b, uint32_t k) {
  * library's sine and cosine (the fast ones are too coarse at low notes),
  * a string's next ones by rotating on (a stiff string's stretch by the fast
  * sine: a small angle), a bar's and a glass's each its own. */
-static void TILES_AUDIO_HOT(retune)(tiles_bowed_voice_t *v, const tiles_bowed_params_t *b, float semis) {
+static SMALL void retune(tiles_bowed_voice_t *v, const tiles_bowed_params_t *b, float semis) {
     float f0 = 440.0f * synth_exp2((semis - 69.0f) * (1.0f / 12.0f));
     float w0 = 6.2831853f * f0 / RATE;
     float c1 = cosf(w0), s1 = sinf(w0);
@@ -157,7 +167,7 @@ static void TILES_AUDIO_HOT(retune)(tiles_bowed_voice_t *v, const tiles_bowed_pa
     v->semis = semis;
 }
 
-/* Where the bow touches: the sound's place, moved by the wheel, slide
+/* Where the bow touches: the sound's place, moved by Macro 2, slide
  * and pressure. */
 static float place_of(const tiles_bowed_params_t *b, float slide, float pressure, float macro) {
     float m = synth_clamp(macro, -1.0f, 1.0f), x = b->position;
@@ -172,7 +182,7 @@ static float place_of(const tiles_bowed_params_t *b, float slide, float pressure
 
 /* The bow at x: how much a push there moves the string under it (kappa:
  * the push that moves it by one), and how much it moves the bridge. */
-static void TILES_AUDIO_HOT(place_bow)(tiles_bowed_voice_t *v, float x) {
+static SMALL void place_bow(tiles_bowed_voice_t *v, float x) {
     v->x = x;
     float c2 = 2.0f * synth_sin_turns(0.5f * x + 0.25f);
     float prev = 0.0f, phi = synth_sin_turns(0.5f * x), sum = 0.0f;
@@ -271,10 +281,6 @@ TILES_AUDIO_COLD void tiles_bowed_voice_release(tiles_bowed_voice_t *v, float li
     v->ring = t60;
 }
 
-void tiles_bowed_voice_kill(tiles_bowed_voice_t *v) {
-    v->sounding = false;
-}
-
 /* The bow's push on the string for a sample: what keeps the string moving
  * with the bow (sticking) while that stays under the static friction's
  * limit; past it the string slips, dragged by the sliding friction, which
@@ -293,12 +299,6 @@ typedef struct {
     float k_bow, limit, rosin, jitter, pulse, hp_a, tone_g, gain, phi1, c2;
 } block_t;
 
-/* Once a block: small rather than fast (RAM). */
-#if defined(__clang__)
-#define SMALL __attribute__((noinline))
-#else
-#define SMALL __attribute__((noinline, optimize("Os")))
-#endif
 
 static SMALL void control(tiles_bowed_voice_t *v, const tiles_bowed_params_t *b, const synth_input_t *in, uint32_t n,
                           block_t *k) {
@@ -431,9 +431,99 @@ static SMALL void damp(tiles_bowed_voice_t *v, uint32_t n) {
         v->zr[k] *= d;
         v->zi[k] *= d;
     }
+    for (uint32_t j = 0; j < 3u; j++) {
+        v->push[j] *= d; /* on the string already, all but the last */
+    }
 }
 
-void TILES_AUDIO_HOT(tiles_bowed_voice_render)(tiles_bowed_voice_t *v, const synth_input_t *in, float *l, float *r,
+/* The modes go STEP samples a pass. The bow's pushes inside a pass aren't
+ * known until friction has them, so the modes run without them and each
+ * push's answer at the bow and the bridge (the same for every pass: a sum
+ * over the modes) is added after; the next pass takes them into the modes.
+ * The same sums as a sample at a time, in ~2/3 of the cycles. */
+#define STEP 4u
+
+typedef struct {
+    float r4[TILES_BOWED_MODES], i4[TILES_BOWED_MODES]; /* a mode's turn and decay over a pass */
+    float d2[TILES_BOWED_MODES];                        /* its decay a sample, squared */
+    float bow[STEP], bridge[STEP];                      /* a push's answer 1, 2, 3 samples on ([0] unused) */
+} pass_t;
+
+static TIGHT void prepare(const tiles_bowed_voice_t *v, const block_t *c, pass_t *q) {
+    float prev = 0.0f, phi = c->phi1;
+    float b1 = 0.0f, b2 = 0.0f, b3 = 0.0f, h1 = 0.0f, h2 = 0.0f, h3 = 0.0f;
+    for (uint32_t k = 0; k < v->modes; k++) {
+        float cr = v->cr[k], ci = v->ci[k];
+        float r2 = cr * cr - ci * ci, i2 = 2.0f * cr * ci, r3 = r2 * cr - i2 * ci;
+        q->r4[k] = r2 * r2 - i2 * i2;
+        q->i4[k] = 2.0f * r2 * i2;
+        q->d2[k] = cr * cr + ci * ci;
+        float p1 = phi * cr, p2 = phi * r2, p3 = phi * r3;
+        h1 += p1;
+        h2 += p2;
+        h3 += p3;
+        b1 += phi * p1;
+        b2 += phi * p2;
+        b3 += phi * p3;
+        float next = c->c2 * phi - prev;
+        prev = phi;
+        phi = next;
+    }
+    q->bow[1] = b1;
+    q->bow[2] = b2;
+    q->bow[3] = b3;
+    q->bridge[1] = h1;
+    q->bridge[2] = h2;
+    q->bridge[3] = h3;
+}
+
+/* One pass: every mode takes the last pass's pushes at its shape under the
+ * bow, turns and decays, and adds to the string's speed there (`at_bow`)
+ * and at the bridge. */
+static void TILES_AUDIO_HOT(turn_modes)(tiles_bowed_voice_t *v, const block_t *c, const pass_t *q, float *at_bow,
+                                        float *at_bridge) {
+    const float p0 = v->push[0], p1 = v->push[1], p2 = v->push[2], p3 = v->push[3], c2 = c->c2;
+    float prev = 0.0f, phi = c->phi1;
+    float v0 = 0.0f, v1 = 0.0f, v2 = 0.0f, v3 = 0.0f, h0 = 0.0f, h1 = 0.0f, h2 = 0.0f, h3 = 0.0f;
+    float *zrs = v->zr, *zis = v->zi;
+    const float *crs = v->cr, *cis = v->ci, *r4 = q->r4, *i4 = q->i4, *d2s = q->d2;
+    for (uint32_t k = v->modes; k != 0u; k--) {
+        float cr = *crs++, ci = *cis++, d2 = *d2s++, two = cr + cr;
+        /* p0 c^3 + p1 c^2 + p2 c + p3, by Goertzel's recurrence */
+        float g1 = p1 + two * p0;
+        float g2 = p2 + two * g1 - d2 * p0;
+        float wr = *zrs + phi * (p3 + cr * g2 - d2 * g1);
+        float wi = *zis + phi * (ci * g2);
+        float x0 = cr * wr - ci * wi;
+        float x1 = two * x0 - d2 * wr;
+        float x2 = two * x1 - d2 * x0;
+        float r = *r4++, i = *i4++;
+        float x3 = r * wr - i * wi;
+        *zis++ = i * wr + r * wi;
+        *zrs++ = x3;
+        h0 += x0;
+        h1 += x1;
+        h2 += x2;
+        h3 += x3;
+        v0 += phi * x0;
+        v1 += phi * x1;
+        v2 += phi * x2;
+        v3 += phi * x3;
+        float next = c2 * phi - prev;
+        prev = phi;
+        phi = next;
+    }
+    at_bow[0] = v0;
+    at_bow[1] = v1;
+    at_bow[2] = v2;
+    at_bow[3] = v3;
+    at_bridge[0] = h0;
+    at_bridge[1] = h1;
+    at_bridge[2] = h2;
+    at_bridge[3] = h3;
+}
+
+TIGHT void TILES_AUDIO_HOT(tiles_bowed_voice_render)(tiles_bowed_voice_t *v, const synth_input_t *in, float *l, float *r,
                                                  uint32_t n) {
     const tiles_bowed_params_t *b = v->patch != NULL ? params_of(v->patch) : NULL;
     if (!v->sounding || b == NULL) {
@@ -442,70 +532,74 @@ void TILES_AUDIO_HOT(tiles_bowed_voice_render)(tiles_bowed_voice_t *v, const syn
     }
     block_t c;
     control(v, b, in, n, &c);
-    const float v0 = SLIDE_V0 * BOW_SCALE;
-    uint32_t modes = v->modes;
-    float energy = v->energy;
-    for (uint32_t i = 0; i < n; i++) {
-        if (!v->bowing) {
-            /* off the string: waiting after a pluck, or lifted */
-        } else if (v->ramp > 0.0f) {
-            v->bow += v->ramp; /* a steady acceleration, as a bow starts */
-            if (v->bow >= v->bow_to) {
-                v->bow = v->bow_to;
-                v->ramp = 0.0f;
-            }
-        } else {
-            v->bow += c.k_bow * (v->bow_to - v->bow);
-        }
-        /* Every mode takes the last push at its shape under the bow, turns
-         * and decays, and adds to the string's speed there (free of this
-         * sample's push) and at the bridge. */
-        float push = v->push, prev = 0.0f, phi = c.phi1, vfree = 0.0f, bridge = 0.0f;
-        for (uint32_t k = 0; k < modes; k++) {
-            float r0 = v->zr[k] + phi * push;
-            float zr = v->cr[k] * r0 - v->ci[k] * v->zi[k];
-            float zi = v->ci[k] * r0 + v->cr[k] * v->zi[k];
-            v->zr[k] = zr;
-            v->zi[k] = zi;
-            vfree += phi * zr;
-            bridge += zr;
-            float next = c.c2 * phi - prev;
-            prev = phi;
-            phi = next;
-        }
-        float f = 0.0f, rasp = 0.0f;
-        if (v->bowing) {
-            float dv = v->bow * BOW_SCALE * (1.0f + c.jitter * synth_rand_bipolar(&v->rng)) - vfree; /* the hair's unevenness: starts a still string */
-            f = friction(dv, v->kappa, c.limit, v0);
+    pass_t q;
+    prepare(v, &c, &q);
+    const float v0 = SLIDE_V0 * BOW_SCALE, kappa = v->kappa, sum_phi = v->sum_phi;
+    const float bow_to = v->bow_to;
+    const bool bowing = v->bowing;
+    float energy = v->energy, bow = v->bow, ramp = v->ramp, hp_x = v->hp_x, hp_y = v->hp_y;
+    float tone0 = v->tone[0], tone1 = v->tone[1];
+    uint32_t rng = v->rng;
+    for (uint32_t i = 0; i + STEP <= n; i += STEP) {
+        float at_bow[STEP], at_bridge[STEP], push[STEP];
+        turn_modes(v, &c, &q, at_bow, at_bridge);
+        for (uint32_t j = 0; j < STEP; j++) {
+            float vfree = at_bow[j], bridge = at_bridge[j], f = 0.0f, rasp = 0.0f;
+            if (bowing) { /* else off the string: waiting after a pluck, or lifted */
+                for (uint32_t m = 0; m < j; m++) {
+                    vfree += push[m] * q.bow[j - m];
+                    bridge += push[m] * q.bridge[j - m];
+                }
+                if (ramp > 0.0f) {
+                    bow += ramp; /* a steady acceleration, as a bow starts */
+                    if (bow >= bow_to) {
+                        bow = bow_to;
+                        ramp = 0.0f;
+                    }
+                } else {
+                    bow += c.k_bow * (bow_to - bow);
+                }
+                float dv = bow * BOW_SCALE * (1.0f + c.jitter * synth_rand_bipolar(&rng)) - vfree; /* the hair's unevenness: starts a still string */
+                f = friction(dv, kappa, c.limit, v0);
+                bool slips = __builtin_fabsf(kappa * dv) > c.limit;
 #ifdef TILES_BOWED_PROBE
-            {
-                extern uint32_t g_bowed_probe_slips;
-                extern bool g_bowed_probe_was;
-                bool slip = __builtin_fabsf(v->kappa * dv) > c.limit;
-                g_bowed_probe_slips += slip && !g_bowed_probe_was;
-                g_bowed_probe_was = slip;
-            }
+                {
+                    extern uint32_t g_bowed_probe_slips;
+                    extern bool g_bowed_probe_was;
+                    g_bowed_probe_slips += slips && !g_bowed_probe_was;
+                    g_bowed_probe_was = slips;
+                }
 #endif
-            if (__builtin_fabsf(v->kappa * dv) > c.limit) {
-                rasp = c.rosin * synth_rand_bipolar(&v->rng); /* the rosin rasps only while the string slips */
+                if (slips) {
+                    rasp = c.rosin * synth_rand_bipolar(&rng); /* the rosin rasps only while the string slips */
+                }
             }
+            push[j] = f; /* the rasp is heard, not fed back: it would shake the string out of one slip a period */
+            f += rasp;
+            bridge += f * sum_phi; /* this sample's push, in each mode from the next sample on */
+            /* The bow's pulse above the top mode (a one-pole high-pass). */
+            hp_y = c.hp_a * (hp_y + f - hp_x);
+            hp_x = f;
+            float out = bridge + c.pulse * hp_y * 40.0f;
+            tone0 += c.tone_g * (out - tone0);
+            tone1 += c.tone_g * (tone0 - tone1);
+            out = tone1 * c.gain;
+            l[i + j] += out;
+            r[i + j] += out;
+            energy += 0.0005f * (__builtin_fabsf(out) - energy);
         }
-        v->push = f; /* the rasp is heard, not fed back: it would shake the string out of one slip a period */
-        f += rasp;
-        bridge += f * v->sum_phi; /* this sample's push, in each mode from the next sample on */
-        /* The bow's pulse above the top mode (a one-pole high-pass). */
-        float hp = c.hp_a * (v->hp_y + f - v->hp_x);
-        v->hp_x = f;
-        v->hp_y = hp;
-        float out = bridge + c.pulse * hp * 40.0f;
-        v->tone[0] += c.tone_g * (out - v->tone[0]);
-        v->tone[1] += c.tone_g * (v->tone[0] - v->tone[1]);
-        out = v->tone[1] * c.gain;
-        l[i] += out;
-        r[i] += out;
-        energy += 0.0005f * (__builtin_fabsf(out) - energy);
+        for (uint32_t j = 0; j < STEP; j++) {
+            v->push[j] = push[j];
+        }
     }
     v->energy = energy;
+    v->bow = bow;
+    v->ramp = ramp;
+    v->hp_x = hp_x;
+    v->hp_y = hp_y;
+    v->tone[0] = tone0;
+    v->tone[1] = tone1;
+    v->rng = rng;
     if (v->released) {
         damp(v, n);
     }
@@ -516,7 +610,7 @@ void TILES_AUDIO_HOT(tiles_bowed_voice_render)(tiles_bowed_voice_t *v, const syn
 
 float tiles_bowed_cost(const tiles_bowed_params_t *b) {
     uint32_t modes = b->modes >= 1u && b->modes <= TILES_BOWED_MODES ? b->modes : TILES_BOWED_MODES;
-    return 185.0f + 27.0f * (float)modes; /* unit 4's synth bench: 774 for 22 modes, 344 for 6; learned live */
+    return 230.0f + 21.0f * (float)modes; /* the First Edition playing: ~690 for 22 modes; learned live */
 }
 
 /* A violin's body over its lowest resonance (A0, the air): its CBR, the
@@ -579,56 +673,98 @@ static TILES_AUDIO_COLD void body_set(tiles_bowed_body_t *body, const tiles_bowe
     body->bridge = true;
 }
 
-/* Section k on x (whose last two inputs are x1, x2). */
-static inline float tick(tiles_bowed_body_t *body, uint32_t k, float x, float x2) {
-    float y = body->b[k] * (x - x2) - body->a1[k] * body->y1[k] - body->a2[k] * body->y2[k];
-    body->y2[k] = body->y1[k];
-    body->y1[k] = y;
-    return y;
+#define BODY_FRAMES 16u
+
+/* Section k on d (the input less itself two samples before) added to y,
+ * and section m to z. Two at a time and a block at a time, all in registers. */
+static TIGHT void TILES_AUDIO_HOT(two_sections)(tiles_bowed_body_t *body, uint32_t k, uint32_t m, const float *d, float *y,
+                                                float *z, uint32_t n) {
+    const float ab = body->b[k], a1 = body->a1[k], a2 = body->a2[k];
+    const float bb = body->b[m], b1 = body->a1[m], b2 = body->a2[m];
+    float ay1 = body->y1[k], ay2 = body->y2[k], by1 = body->y1[m], by2 = body->y2[m];
+    for (uint32_t i = 0; i + 2u <= n; i += 2u) { /* the two states swap roles: no moves */
+        float d0 = d[i], d1 = d[i + 1u];
+        ay2 = ab * d0 - a1 * ay1 - a2 * ay2;
+        by2 = bb * d0 - b1 * by1 - b2 * by2;
+        y[i] += ay2;
+        z[i] += by2;
+        ay1 = ab * d1 - a1 * ay2 - a2 * ay1;
+        by1 = bb * d1 - b1 * by2 - b2 * by1;
+        y[i + 1u] += ay1;
+        z[i + 1u] += by1;
+    }
+    body->y1[k] = ay1;
+    body->y2[k] = ay2;
+    body->y1[m] = by1;
+    body->y2[m] = by2;
 }
 
+/* The bridge hill's low-pass, a side. */
+static TIGHT void TILES_AUDIO_HOT(bridge_side)(tiles_bowed_body_t *body, uint32_t c, float *y, uint32_t n) {
+    const float lb = body->lb, la1 = body->la1, la2 = body->la2;
+    float x1 = body->lx[c][0], x2 = body->lx[c][1], y1 = body->ly[c][0], y2 = body->ly[c][1];
+    for (uint32_t i = 0; i < n; i++) {
+        float x = y[i], o = lb * (x + 2.0f * x1 + x2) - la1 * y1 - la2 * y2;
+        x2 = x1;
+        x1 = x;
+        y2 = y1;
+        y1 = o;
+        y[i] = o;
+    }
+    body->lx[c][0] = x1;
+    body->lx[c][1] = x2;
+    body->ly[c][0] = y1;
+    body->ly[c][1] = y2;
+}
+
+/* The bowed notes are mono: l is the sum, and r gets the other side. */
 void TILES_AUDIO_HOT(tiles_bowed_body_render)(tiles_bowed_body_t *body, const tiles_bowed_params_t *b, float *l, float *r,
                                                uint32_t n) {
-    if (b == NULL) {
+    if (b == NULL && body->low == 0u) {
         return;
     }
-    if (body->hz != b->body_hz || body->res != b->body_res || body->mix != b->body_mix || body->material != b->material ||
-        body->low == 0u) {
+    if (b != NULL && (body->hz != b->body_hz || body->res != b->body_res || body->mix != b->body_mix ||
+                      body->material != b->material || body->low == 0u)) {
         body_set(body, b);
     }
+    /* The bow drags one way: its push, heard at the bridge, carries DC (a
+     * bar's up to 20 % of its level, a string's 5 %). A 10 Hz high-pass. */
+    float x1 = body->dc_x, y1 = body->dc_y;
+    for (uint32_t i = 0; i < n; i++) {
+        float x = l[i];
+        y1 = x - x1 + BODY_DC_R * y1;
+        x1 = x;
+        l[i] = r[i] = y1;
+    }
+    body->dc_x = x1;
+    body->dc_y = y1;
     if (body->mix <= 0.0f) {
         return;
     }
     /* The peaks over a dry path that drops as the body takes over: its valleys. */
-    float dry = 1.0f - 0.5f * synth_clamp(body->mix, 0.0f, 1.0f);
-    uint32_t low = body->low, high = body->high;
-    float x1 = body->x1, x2 = body->x2;
+    float dry = 1.0f - 0.5f * synth_clamp(body->mix, 0.0f, 1.0f), d[BODY_FRAMES];
+    x1 = body->x1;
+    float x2 = body->x2;
     for (uint32_t i = 0; i < n; i++) {
-        float x = 0.5f * (l[i] + r[i]), shared = dry * x, side[2] = {0.0f, 0.0f};
-        for (uint32_t k = 0; k < low; k++) {
-            shared += tick(body, k, x, x2);
-        }
-        for (uint32_t k = 0; k < high; k++) {
-            side[0] += tick(body, low + k, x, x2);
-            side[1] += tick(body, low + high + k, x, x2);
-        }
+        float x = l[i];
+        d[i] = x - x2;
+        l[i] = dry * x;
         x2 = x1;
         x1 = x;
-        float out[2] = {shared + side[0], shared + side[1]};
-        if (body->bridge) {
-            for (uint32_t c = 0; c < 2u; c++) {
-                float y = body->lb * (out[c] + 2.0f * body->lx[c][0] + body->lx[c][1]) - body->la1 * body->ly[c][0] -
-                          body->la2 * body->ly[c][1];
-                body->lx[c][1] = body->lx[c][0];
-                body->lx[c][0] = out[c];
-                body->ly[c][1] = body->ly[c][0];
-                body->ly[c][0] = y;
-                out[c] = y;
-            }
-        }
-        l[i] = out[0];
-        r[i] = out[1];
     }
     body->x1 = x1;
     body->x2 = x2;
+    for (uint32_t k = 0; k < body->low; k += 2u) { /* a bar's one goes with a silent one */
+        two_sections(body, k, k + 1u, d, l, l, n);
+    }
+    for (uint32_t i = 0; i < n; i++) {
+        r[i] = l[i];
+    }
+    for (uint32_t k = 0; k < body->high; k++) {
+        two_sections(body, body->low + k, body->low + body->high + k, d, l, r, n);
+    }
+    if (body->bridge) {
+        bridge_side(body, 0u, l, n);
+        bridge_side(body, 1u, r, n);
+    }
 }

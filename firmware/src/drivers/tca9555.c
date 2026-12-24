@@ -13,6 +13,14 @@ bool tiles_tca9555_init(tiles_tca9555_t *dev, i2c_inst_t *bus, uint8_t addr) {
 }
 
 bool tiles_tca9555_read_port0(const tiles_tca9555_t *dev, uint8_t *pins) {
-    uint8_t reg = REG_INPUT_0;
-    return tiles_i2c_write(dev->bus, dev->addr, &reg, 1, true) && tiles_i2c_read(dev->bus, dev->addr, pins, 1, false);
+    tiles_tca9555_port0_start(dev);
+    return tiles_tca9555_port0_finish(dev, pins);
+}
+
+void tiles_tca9555_port0_start(const tiles_tca9555_t *dev) {
+    tiles_i2c_read_reg_start(dev->bus, dev->addr, REG_INPUT_0, 1);
+}
+
+bool tiles_tca9555_port0_finish(const tiles_tca9555_t *dev, uint8_t *pins) {
+    return tiles_i2c_read_reg_finish(dev->bus, pins, 1);
 }

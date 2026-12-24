@@ -25,6 +25,10 @@
 #define SWITCH_FLASH_HOLD_MS 300u
 #define SWITCH_FLASH_FRAME_MS 30u
 
+/* Before a mode is ever chosen: the First Edition has its own jack, so it
+ * starts as an instrument; Rev A0 has none. */
+#define DEFAULT_MODE (TILES_BOARD_FIRST_EDITION ? TILES_DEVICE_STANDALONE : TILES_DEVICE_CONTROLLER)
+
 static uint32_t __uninitialized_ram(s_quick_restart_word);
 
 static tiles_device_mode_t s_running;
@@ -43,7 +47,7 @@ static uint32_t s_triangle_down_ms;
 void tiles_device_mode_boot(void) {
     s_quick_restart = s_quick_restart_word == QUICK_RESTART_MAGIC;
     s_quick_restart_word = 0u;
-    uint32_t saved = TILES_DEVICE_CONTROLLER;
+    uint32_t saved = DEFAULT_MODE;
     if (tiles_storage_settings_region_safe()) {
         (void)tiles_settings_persist_peek(tiles_storage_settings_ops(), TILES_DEVICE_MODE_SETTING_ID, &saved);
     }
@@ -79,10 +83,10 @@ tiles_device_mode_t tiles_device_mode_boot_choice(void) {
     return s_boot_choice;
 }
 
-/* Before the settings load, the default (controller): what the registry
- * captures as the default, so standalone is always saved when chosen. */
+/* Before the settings load, the default: what the registry captures as the
+ * default, so the other mode is always saved when chosen. */
 uint32_t tiles_device_mode_setting_get(void) {
-    return s_loaded ? s_setting : (uint32_t)TILES_DEVICE_CONTROLLER;
+    return s_loaded ? s_setting : (uint32_t)DEFAULT_MODE;
 }
 
 static void request(uint32_t value, uint32_t delay_ms) {

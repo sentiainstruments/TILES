@@ -195,6 +195,35 @@ static void render_transpose_frame(uint32_t now_ms) {
     }
 }
 
+/* The pulses move at ~30 Hz: each step is an I2C write (~0.1 ms), which a
+ * pass-by-pass pulse paid nearly every pass. */
+#define OCTAVE_LED_STEP_MS 33u
+
+/* What "-"/"+"'s LEDs show: the octave, or transpose's pulse. */
+static void led_levels(uint32_t now_ms, float *minus_level, float *plus_level) {
+    now_ms = now_ms / OCTAVE_LED_STEP_MS * OCTAVE_LED_STEP_MS;
+    *minus_level = 0.0f;
+    *plus_level = 0.0f;
+    if (s_transpose_mode) {
+        /* Same now_ms, so both LEDs pulse in phase. */
+        *minus_level = *plus_level = magnitude1_level(now_ms);
+        return;
+    }
+    /* The melody's octave, or the chords' while circle is held in chord
+     * mode. */
+    bool chords = tiles_note_map_is_chord_mode_active() && tiles_button_is_pressed(TILES_CIRCLE_BUTTON_ID);
+    int8_t shift = chords ? tiles_note_map_get_chord_octave_shift() : tiles_note_map_get_octave_shift();
+    if (shift != 0) {
+        uint8_t magnitude = (uint8_t)(shift < 0 ? -shift : shift);
+        float level = level_for_magnitude(magnitude, now_ms);
+        if (shift < 0) {
+            *minus_level = level;
+        } else {
+            *plus_level = level;
+        }
+    }
+}
+
 void tiles_octave_control_scan(void) {
     bool minus_pressed = tiles_button_is_pressed(BUTTON_ID_MINUS);
     bool plus_pressed = tiles_button_is_pressed(BUTTON_ID_PLUS);
@@ -202,7 +231,7 @@ void tiles_octave_control_scan(void) {
     if (tiles_game_mode_is_active() || tiles_standby_owns_octave_buttons() ||
         tiles_expression_control_owns_pad_grid() || tiles_op_mode_owns_octave_buttons()) {
         /* Another module owns "-"/"+" (game mode, the manual screensaver's
-         * scrolling, the expression menu, or op_mode's menus/sequencer/bass guitar
+         * scrolling, the Settings menu, or op_mode's menus/sequencer/bass guitar
          * fret shift; see the header). Keep edge tracking current and do nothing
          * else, so those presses don't also step the octave or key. */
         s_prev_minus_pressed = minus_pressed;
@@ -270,38 +299,10 @@ void tiles_octave_control_scan(void) {
     s_prev_plus_pressed = plus_pressed;
 
     float minus_level, plus_level;
-    tiles_octave_control_led_levels(now_ms, &minus_level, &plus_level);
+    led_levels(now_ms, &minus_level, &plus_level);
     tiles_buttons_set_override_led(BUTTON_ID_MINUS, minus_level);
     tiles_buttons_set_override_led(BUTTON_ID_PLUS, plus_level);
     if (s_transpose_mode) {
         render_transpose_frame(now_ms);
-    }
-}
-
-/* The pulses move at ~30 Hz: each step is an I2C write (~0.1 ms), which a
- * pass-by-pass pulse paid nearly every pass. */
-#define OCTAVE_LED_STEP_MS 33u
-
-void tiles_octave_control_led_levels(uint32_t now_ms, float *minus_level, float *plus_level) {
-    now_ms = now_ms / OCTAVE_LED_STEP_MS * OCTAVE_LED_STEP_MS;
-    *minus_level = 0.0f;
-    *plus_level = 0.0f;
-    if (s_transpose_mode) {
-        /* Same now_ms, so both LEDs pulse in phase. */
-        *minus_level = *plus_level = magnitude1_level(now_ms);
-        return;
-    }
-    /* The melody's octave, or the chords' while circle is held in chord
-     * mode. */
-    bool chords = tiles_note_map_is_chord_mode_active() && tiles_button_is_pressed(TILES_CIRCLE_BUTTON_ID);
-    int8_t shift = chords ? tiles_note_map_get_chord_octave_shift() : tiles_note_map_get_octave_shift();
-    if (shift != 0) {
-        uint8_t magnitude = (uint8_t)(shift < 0 ? -shift : shift);
-        float level = level_for_magnitude(magnitude, now_ms);
-        if (shift < 0) {
-            *minus_level = level;
-        } else {
-            *plus_level = level;
-        }
     }
 }

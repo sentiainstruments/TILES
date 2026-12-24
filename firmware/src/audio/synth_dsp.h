@@ -11,12 +11,18 @@
 #include <stdint.h>
 
 #define SYNTH_RATE 48000.0f
-#define SYNTH_CTRL 8u /* samples per control step: 6 kHz */
+#define SYNTH_CTRL 16u /* samples per control step: 3 kHz */
 #define SYNTH_PI 3.14159265358979f
 
 /* fmaxf/fminf: one branch-free instruction each on the RP2350 (VMAXNM). */
 static inline float synth_clamp(float x, float lo, float hi) {
     return __builtin_fminf(__builtin_fmaxf(x, lo), hi);
+}
+
+/* A stereo block's levels added up are a sound's: false for one holding a
+ * NaN, an infinity or a runaway. */
+static inline bool synth_level_ok(float sum) {
+    return sum < 1e4f;
 }
 
 /* tan(pi * f), f in cycles per sample (clamped below Nyquist): Lambert's
@@ -290,12 +296,6 @@ static inline void synth_env_release(synth_env_t *e) {
     }
 }
 
-/* Ends quickly (a voice given away): 5 ms to silence. */
-static inline void synth_env_kill(synth_env_t *e) {
-    e->r_coef = synth_env_coef(5.0f, -6.9078f);
-    e->stage = SYNTH_ENV_RELEASE;
-}
-
 /* One control step; returns the new value. */
 static inline float synth_env_step(synth_env_t *e) {
     switch (e->stage) {
@@ -358,6 +358,49 @@ static inline float synth_strike_oct(float velocity) {
 }
 static inline float synth_strike_attack(float velocity) {
     return synth_exp2(-SYNTH_STRIKE_ATTACK * (2.0f * velocity - 1.0f));
+}
+
+/* Pressure after the strike. A struck pad's pressure starts well up (a
+ * firm strike's at 60-75 % within 100 ms, test/captures), so a sound
+ * hears what the hand adds from where the strike settled (`rest`). That
+ * place only follows down: easing off and leaning in swells again. */
+#define SYNTH_PRESS_STRIKE_S 0.09f
+#define SYNTH_PRESS_DEAD 0.03f
+#define SYNTH_PRESS_REST_MAX 0.75f /* a full strike held hard still presses */
+#define SYNTH_PRESS_RISE_S 0.012f
+#define SYNTH_PRESS_FALL_S 0.045f  /* slower than a lifting finger: the tail keeps the swell */
+typedef struct {
+    float press; /* 0..1, what the sound hears */
+    float rest, age_s;
+} synth_press_t;
+
+/* A new strike; `press` fades on (a legato step) unless cleared. */
+static inline void synth_press_start(synth_press_t *t) {
+    t->rest = 0.0f;
+    t->age_s = 0.0f;
+}
+
+static inline void synth_press_step(synth_press_t *t, float raw, float dt_s) {
+    float want = 0.0f;
+    if (t->age_s < SYNTH_PRESS_STRIKE_S) {
+        t->age_s += dt_s;
+        t->rest = synth_clamp(raw, 0.0f, SYNTH_PRESS_REST_MAX);
+    } else {
+        t->rest = raw < t->rest ? raw : t->rest;
+        want = synth_clamp((raw - t->rest - SYNTH_PRESS_DEAD) / (1.0f - t->rest - SYNTH_PRESS_DEAD), 0.0f, 1.0f);
+    }
+    float tau = want > t->press ? SYNTH_PRESS_RISE_S : SYNTH_PRESS_FALL_S;
+    t->press += (want - t->press) * (dt_s / (dt_s + tau));
+}
+
+/* Pressure on an LFO's rate, `oct` octaves up: a synced one steps through
+ * the straight and triplet notes, a free one glides. */
+static inline float synth_press_rate(float oct, bool synced) {
+    if (!synced) {
+        return synth_exp2(oct);
+    }
+    float whole = floorf(oct);
+    return synth_exp2(whole) * (oct - whole >= 0.5f ? 1.5f : 1.0f);
 }
 
 /* Vibrato widens with pressure, as a player's does when playing louder. */

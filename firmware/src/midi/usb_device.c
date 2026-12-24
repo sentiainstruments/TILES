@@ -1,5 +1,6 @@
 #include "usb_device.h"
 
+#include "boot/picoboot_constants.h"
 #include "hardware/watchdog.h"
 #include "pico/bootrom.h"
 #include "pico/stdio.h"
@@ -24,6 +25,9 @@ void __real_watchdog_reboot(uint32_t pc, uint32_t sp, uint32_t delay_ms);
 
 void __attribute__((noreturn)) __wrap_rom_reset_usb_boot_extra(int gpio, uint32_t disable_interface_mask,
                                                                bool active_low) {
+    /* No bootloader disk: picotool doesn't use it, and a computer complains
+     * that it wasn't ejected. Holding BOOTSEL still shows it. */
+    disable_interface_mask |= BOOTSEL_FLAG_DISABLE_MSD_INTERFACE;
     if (get_core_num() == 0u) {
         __real_rom_reset_usb_boot_extra(gpio, disable_interface_mask, active_low);
     }

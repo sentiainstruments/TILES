@@ -79,8 +79,8 @@ U16 is **TCA9555**, with A0 high, A1/A2 low. The input register for Port 0 is `0
 
 | Port 0 bit | Net | Control | Function LED PWM |
 |---:|---|---|---|
-| 0 | `BTN_MINUS_LED` | SW2 Minus | `0x40` ch 1 |
-| 1 | `BTN_PLUS_LED` | SW1 Plus | `0x40` ch 0 |
+| 0 | `BTN_MINUS_LED` | SW2, the right key: **Plus** | `0x40` ch 1 |
+| 1 | `BTN_PLUS_LED` | SW1, the left key: **Minus** | `0x40` ch 0 |
 | 2 | `BTN_TRIANGLE_LED` | SW3 Triangle | `0x41` ch 2 |
 | 3 | `BTN_ROMBUS_LED` | SW4 Diamond | `0x41` ch 3 |
 | 4 | `BTN_SENTIA_LED` | SW5 Sentia | `0x41` ch 4 |
@@ -88,7 +88,7 @@ U16 is **TCA9555**, with A0 high, A1/A2 low. The input register for Port 0 is `0
 | 6 | `BTN_WHEEL` | Side wheel push | — |
 | 7 | `AUDIO_DTCT` | Audio jack switched contact | — |
 
-Buttons/clicks are active low; verify actual insertion sense for the jack before defining its public state. Function LED outputs are active low; the former circle LED circuit on `0x41` ch 5 is unused. The five illuminated function switches are TPB01-140L50 (C2761317).
+The nets of bits 0 and 1 are named the other way round from the keys' jobs: the firmware goes by the job (owner, on TILES-FE-01, 2026-12-23). Buttons/clicks are active low; verify actual insertion sense for the jack before defining its public state. Function LED outputs are active low; the former circle LED circuit on `0x41` ch 5 is unused. The five illuminated function switches are TPB01-140L50 (C2761317).
 
 | Control | Released part | Electrical and mechanical behavior |
 |---|---|---|

@@ -15,6 +15,7 @@
  * own copy. */
 typedef struct {
     float reverb, delay, chorus; /* sends */
+    float resonator;             /* send to the in-key resonators */
     float drive;                 /* overdrive */
     float dark;                  /* overdrive's tone: 0 open, 1 dark */
     float crush;                 /* bit-crush: fewer bits, then past half a lower rate too */
@@ -34,6 +35,7 @@ typedef struct {
     float chorus_rate;        /* 0..1 */
     float chorus_depth;       /* 0..1 */
     float pump_release;       /* beats the pump takes to recover */
+    float resonator_decay;    /* 0..1: the in-key resonators ring 0.6 to 6 s */
 } tiles_fx_bus_t;
 
 extern const tiles_fx_bus_t g_tiles_fx_bus_default;
@@ -41,6 +43,8 @@ extern const tiles_fx_bus_t g_tiles_fx_bus_default;
 /* Takes the delay memory (TILES_FX_MEMORY_BYTES, fx_memory.h), clears it,
  * and ends any bypass. Settings are kept. */
 void tiles_fx_init(void *memory);
+/* The shared effects from silence, after a bad number got into them. */
+void tiles_fx_rescue(void);
 void tiles_fx_set_bus(const tiles_fx_bus_t *bus);
 const tiles_fx_bus_t *tiles_fx_bus(void);
 
@@ -61,7 +65,8 @@ bool tiles_fx_delay_lent(void);
 
 /* A track's insert state. */
 typedef struct {
-    float x_prev[2]; /* the overdrive's last input (synth_sat_adaa()) */
+    float x_prev[2]; /* the overdrive's last input (synth_sat_adaa()), its bias in */
+    float bias;
     float dc_x[2], dc_y[2];     /* its DC blocker */
     float tone[2];              /* its tone low-pass */
     float hold[2], crush_phase; /* bit-crush */
@@ -81,6 +86,13 @@ void tiles_fx_pump_kick(void);
 void tiles_fx_pump_beat(void);
 
 /* The shared effects: mono sends in, their returns added into l and r. */
+/* The in-key resonators: a bank tuned to the scale's notes from C3 (up to
+ * 14, two octaves of a 7-note scale), fed by the tracks' sends, ringing in
+ * sympathy as a sitar's or a piano's open strings do; added into l, r.
+ * The scale is a 12-bit pitch-class mask (bit 0 C), from any core. */
+void tiles_fx_set_scale(uint16_t pitch_classes);
+void tiles_fx_resonator(const float *in, float *l, float *r, uint32_t n);
+
 void tiles_fx_busses(const float *chorus_in, const float *delay_in, const float *reverb_in, float *l, float *r,
                      uint32_t n, float beats_per_second);
 

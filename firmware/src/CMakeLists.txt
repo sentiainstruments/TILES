@@ -55,10 +55,14 @@ add_executable(sentia_tiles_firmware
     services/harmony_core.c
     services/bounce.c
     services/bounce_core.c
+    services/arp.c
+    services/arp_core.c
     services/physics.c
     services/physics_core.c
     services/bend_core.c
+    services/press_after.c
     services/tune.c
+    services/drum_strike.c
     services/strike_settle.c
     services/rest_guard.c
     services/seq_pattern.c
@@ -93,6 +97,8 @@ add_executable(sentia_tiles_firmware
     audio/grain_voice.c
     audio/bowed_patches.c
     audio/bowed_voice.c
+    audio/bubble_patches.c
+    audio/bubble_voice.c
     audio/presets.c
     audio/sample_slot.c
     audio/sample_store.c
@@ -101,6 +107,7 @@ add_executable(sentia_tiles_firmware
     audio/sample_stream.c
     audio/sampler.c
     audio/drum_synth.c
+    audio/factory_kit.S
     audio/fx.c
     audio/fx_memory.c
     audio/master.c
@@ -110,6 +117,8 @@ add_executable(sentia_tiles_firmware
     audio/wavetable.c
     audio/wavetable_banks.c
 )
+
+set_source_files_properties(audio/factory_kit.S PROPERTIES OBJECT_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/audio/factory_kit.bin)
 
 pico_generate_pio_header(sentia_tiles_firmware ${CMAKE_CURRENT_SOURCE_DIR}/drivers/sk6805.pio)
 pico_generate_pio_header(sentia_tiles_firmware ${CMAKE_CURRENT_SOURCE_DIR}/midi/din_midi_tx.pio)
@@ -172,8 +181,11 @@ pico_enable_stdio_uart(sentia_tiles_firmware 0)
 target_compile_definitions(sentia_tiles_firmware PRIVATE PICO_STDIO_USB_STDOUT_TIMEOUT_US=5000)
 
 # Core 1 runs the audio engine (audio/usb_audio.c); 4 KB rather than the
-# SDK's 2 KB leaves room for the engine and pico_time's sleep.
+# SDK's 2 KB leaves room for the engine and pico_time's sleep (it reaches
+# ~2.7 KB with hybrids, bowed bodies and drums: INFO audio.stack_free).
 target_compile_definitions(sentia_tiles_firmware PRIVATE PICO_CORE1_STACK_SIZE=0x1000)
+# The firmware allocates nothing; the SDK's 2 KB for it is audio code's.
+target_compile_definitions(sentia_tiles_firmware PRIVATE PICO_HEAP_SIZE=0x400)
 # panic() records its message and restarts (diagnostics/fault.h).
 target_compile_definitions(sentia_tiles_firmware PRIVATE PICO_PANIC_FUNCTION=tiles_panic)
 
@@ -206,15 +218,17 @@ endif()
 
 pico_add_extra_outputs(sentia_tiles_firmware)
 
-# The system clock: 230.4 MHz on every unit (owner, 2026-11-17; qualified
-# on unit 2 with margin to 288 MHz: docs/architecture/synth-engines.md,
-# "Next"); 150 MHz is the RP2350's rating, 268.8 / 288 margin steps. Each
-# step's PLL and core voltage; above 160 MHz the flash runs at a third of
-# the clock, sampled 3 half-cycles late: about the timing 150 MHz gives
-# (75 MHz, 6.7 ns). A build folder keeps the value it was configured with:
-# reconfigure with -DTILES_CLK_KHZ=230400 (or start it fresh) after this
+# The system clock: 307.2 MHz on every unit (owner, 2026-12-21: the voices
+# for four tracks; run on TILES-FE-01 only: docs/hardware/first-edition-units.md);
+# 230.4 MHz is qualified on unit 2 with margin to 288 MHz; 150 MHz is the
+# RP2350's rating. Each step's PLL and core voltage. Above 160 MHz the flash
+# runs at a third of the clock (a quarter at 307.2), sampled 3 (4)
+# half-cycles late: 76.8 MHz and 6.5 ns at both 230.4 and 307.2, about the
+# timing 150 MHz gives. Only 153.6, 230.4 and 307.2 divide the DAC's bit
+# clock exactly. A build folder keeps the value it was configured with:
+# reconfigure with -DTILES_CLK_KHZ=307200 (or start it fresh) after this
 # default changed.
-set(TILES_CLK_KHZ 230400 CACHE STRING "System clock in kHz: 230400 (default), 150000, 153600, 268800 or 288000")
+set(TILES_CLK_KHZ 307200 CACHE STRING "System clock in kHz: 307200 (default), 150000, 153600, 230400, 268800 or 288000")
 set(TILES_VREG "" CACHE STRING "Core voltage as a VREG_VOLTAGE_ suffix (1_15, 1_20); empty: the step's own")
 if(NOT TILES_CLK_KHZ EQUAL 150000)
     if(TILES_CLK_KHZ EQUAL 153600)
@@ -237,6 +251,11 @@ if(NOT TILES_CLK_KHZ EQUAL 150000)
         set(tiles_pd1 3)
         set(tiles_pd2 1)
         set(tiles_vreg 1_20)
+    elseif(TILES_CLK_KHZ EQUAL 307200)
+        set(tiles_vco 1536000000)
+        set(tiles_pd1 5)
+        set(tiles_pd2 1)
+        set(tiles_vreg 1_25)
     else()
         message(FATAL_ERROR "TILES_CLK_KHZ=${TILES_CLK_KHZ}: not one of the steps")
     endif()
@@ -252,7 +271,11 @@ if(NOT TILES_CLK_KHZ EQUAL 150000)
         SYS_CLK_VREG_VOLTAGE_AUTO_ADJUST=1
         SYS_CLK_VREG_VOLTAGE_MIN=VREG_VOLTAGE_${tiles_vreg}
         TILES_VREG_VOLTAGE=VREG_VOLTAGE_${tiles_vreg})
-    if(TILES_CLK_KHZ GREATER 160000)
+    if(TILES_CLK_KHZ GREATER 300000)
+        pico_define_boot_stage2(tiles_boot2 ${PICO_DEFAULT_BOOT_STAGE2_FILE})
+        target_compile_definitions(tiles_boot2 PRIVATE PICO_FLASH_SPI_CLKDIV=4 PICO_FLASH_SPI_RXDELAY=4)
+        pico_set_boot_stage2(sentia_tiles_firmware tiles_boot2)
+    elseif(TILES_CLK_KHZ GREATER 160000)
         pico_define_boot_stage2(tiles_boot2 ${PICO_DEFAULT_BOOT_STAGE2_FILE})
         target_compile_definitions(tiles_boot2 PRIVATE PICO_FLASH_SPI_CLKDIV=3 PICO_FLASH_SPI_RXDELAY=3)
         pico_set_boot_stage2(sentia_tiles_firmware tiles_boot2)
@@ -284,5 +307,5 @@ set_source_files_properties(${TILES_USB_SIZE_SOURCES} TARGET_DIRECTORY sentia_ti
 # Core 1's audio code: on the Cortex-M33 a fused multiply-add takes 3
 # cycles against 2 for a multiply then an add (measured: the ladder 81 -> 67
 # cycles a sample), so GCC mustn't fuse them.
-set_source_files_properties(audio/synth_voice.c audio/fm_voice.c audio/grain_voice.c audio/bowed_voice.c audio/audio_engine.c
+set_source_files_properties(audio/synth_voice.c audio/fm_voice.c audio/grain_voice.c audio/bowed_voice.c audio/bubble_voice.c audio/audio_engine.c
     audio/sampler.c audio/drum_synth.c audio/fx.c audio/master.c PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")

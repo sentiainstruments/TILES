@@ -106,6 +106,19 @@ bool tiles_tmag5273_read_z(const tiles_tmag5273_t *dev, int16_t *z) {
     return true;
 }
 
+void tiles_tmag5273_read_z_start(const tiles_tmag5273_t *dev) {
+    tiles_i2c_read_reg_start(dev->bus, dev->addr, REG_Z_MSB_RESULT, 2);
+}
+
+bool tiles_tmag5273_read_z_finish(const tiles_tmag5273_t *dev, int16_t *z) {
+    uint8_t buf[2];
+    if (!tiles_i2c_read_reg_finish(dev->bus, buf, sizeof(buf))) {
+        return false;
+    }
+    *z = (int16_t)(((uint16_t)buf[0] << 8) | buf[1]);
+    return true;
+}
+
 bool tiles_tmag5273_config_ok(const tiles_tmag5273_t *dev) {
     uint8_t value;
     return read_regs(dev->bus, dev->addr, REG_DEVICE_CONFIG_2, &value, 1) && value == DEVICE_CONFIG_2_VALUE;

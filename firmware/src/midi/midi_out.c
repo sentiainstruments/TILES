@@ -201,18 +201,25 @@ static void send3(uint8_t status, uint8_t data1, uint8_t data2) {
     usb_write(cable_for_channel_message(status), "send3", msg, sizeof(msg));
 }
 
+void tiles_midi_send_main_only(uint8_t status, uint8_t data1, uint8_t data2) {
+    uint8_t msg[3] = {status, data1, data2};
+    usb_write(TILES_USB_MIDI_CABLE_MAIN, "main", msg, sizeof(msg));
+}
+
 static tiles_midi_live_note_hook_t s_live_hook;
 
 void tiles_midi_out_set_live_note_hook(tiles_midi_live_note_hook_t hook) {
     s_live_hook = hook;
 }
 
-/* Channel 12 (status nibble 11): Duet's chords and Prism, played live. */
+/* Channel 11 (status nibble 10): the physics modes, Bouncing notes and the
+ * games; channel 12: Duet's chords and Prism. All sound live. */
+#define LIVE_WORLD_CHANNEL 10u
 #define LIVE_CHORD_CHANNEL 11u
 
 static void live_note(bool on, uint8_t channel, uint8_t note, uint8_t velocity) {
     if (s_live_hook != NULL && s_parts_depth == 0u && s_drums_depth == 0u &&
-        (channel < TILES_MIDI_FIRST_PART_CHANNEL || channel == LIVE_CHORD_CHANNEL)) {
+        (channel < TILES_MIDI_FIRST_PART_CHANNEL || channel == LIVE_WORLD_CHANNEL || channel == LIVE_CHORD_CHANNEL)) {
         s_live_hook(on, channel, note, velocity);
     }
 }
@@ -233,30 +240,59 @@ void tiles_midi_note_off(uint8_t channel, uint8_t note, uint8_t release_velocity
 #define LAST_PRESSURE_UNKNOWN 0xFFu
 #define PITCH_BEND_CENTER_14BIT 8192u
 static uint16_t s_last_bend[16];
-static uint8_t s_last_pressure[16];
+static uint8_t s_last_pressure[16];     /* USB and DIN */
+static uint8_t s_last_own_pressure[16]; /* TILES's own sound */
+static uint8_t s_last_slide[16]; /* CC74; only ever reset after a tilt sent it */
 
 static void forget_channel_state(void) {
     for (uint8_t i = 0; i < 16u; i++) {
         s_last_bend[i] = LAST_BEND_UNKNOWN;
         s_last_pressure[i] = LAST_PRESSURE_UNKNOWN;
+        s_last_own_pressure[i] = LAST_PRESSURE_UNKNOWN;
     }
 }
 
 void tiles_midi_send_channel_pressure(uint8_t channel, uint8_t pressure) {
     s_last_pressure[channel & 0x0Fu] = pressure;
+    s_last_own_pressure[channel & 0x0Fu] = pressure;
     send2((uint8_t)(0xD0u | channel), pressure);
+}
+
+static bool pressure_changed(uint8_t *last, uint8_t now) {
+    if (now == *last || (now == 0u && *last == LAST_PRESSURE_UNKNOWN)) {
+        return false;
+    }
+    *last = now;
+    return true;
+}
+
+void tiles_midi_send_pressure(uint8_t channel, uint8_t own_sound, uint8_t out) {
+    uint8_t msg[2] = {(uint8_t)(0xD0u | channel), out};
+    if (pressure_changed(&s_last_own_pressure[channel & 0x0Fu], own_sound)) {
+        to_audio(msg[0], own_sound, 0u);
+    }
+    if (pressure_changed(&s_last_pressure[channel & 0x0Fu], out)) {
+        tiles_din_midi_send(msg, sizeof(msg));
+        usb_write(cable_for_channel_message(msg[0]), "pressure", msg, sizeof(msg));
+    }
 }
 
 void tiles_midi_send_note_setup(uint8_t channel) {
     if (s_last_bend[channel & 0x0Fu] != PITCH_BEND_CENTER_14BIT) {
         tiles_midi_send_pitch_bend(channel, PITCH_BEND_CENTER_14BIT);
     }
-    if (s_last_pressure[channel & 0x0Fu] != 0u) {
+    if (s_last_pressure[channel & 0x0Fu] != 0u || s_last_own_pressure[channel & 0x0Fu] != 0u) {
         tiles_midi_send_channel_pressure(channel, 0u);
+    }
+    if (s_last_slide[channel & 0x0Fu] != 0u) {
+        tiles_midi_send_cc(channel, 74u, 0u);
     }
 }
 
 void tiles_midi_send_cc(uint8_t channel, uint8_t controller, uint8_t value) {
+    if (controller == 74u) {
+        s_last_slide[channel & 0x0Fu] = value;
+    }
     send3((uint8_t)(0xB0u | channel), controller, value);
 }
 

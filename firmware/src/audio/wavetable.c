@@ -11,13 +11,12 @@ uint8_t g_wt_level_bits[TILES_WT_LEVELS];
 uint16_t g_wt_level_offset[TILES_WT_LEVELS];
 float g_wt_level_max_f[TILES_WT_LEVELS];
 
-/* A copy's length: linear interpolation images each harmonic h at L - h,
- * down by sinc^2(1 - h/L): 8x the harmonics (-34 dB below the top one),
- * 16x for the short copies whose top harmonics are loud (-47 dB), 64 at
- * least. The long copies are 4x, read with a cubic B-spline (images fall
- * as sinc^4: the top harmonic's -38 dB, a half-way one's -68), so the
- * lowest notes keep 256 harmonics in about the RAM 128 took. Every saw
- * alias stays under -60 dB.
+/* A copy's length. A single copy is read with a cubic B-spline, unison's
+ * with a quadratic (synth_voice.c), whose images of each harmonic h at
+ * L - h fall as sinc^4 and sinc^3 of (1 - h/L): the long copies 4x the
+ * harmonics, so the lowest notes keep 256 harmonics in about the RAM 128
+ * took; the shorter 8x (the top harmonic's image -68 and -51 dB), 16x for
+ * those whose top harmonics are loud, 64 points at least.
  * The top harmonic of a note at f may pass Nyquist up to 28 kHz
  * (f * H <= 0.58): what folds back lands above 20 kHz, unheard, and an
  * octave mip-map keeps more of its top. */
@@ -107,7 +106,7 @@ static uint32_t synth_level(const tiles_wt_spectrum_t *s, uint32_t level, float 
     for (uint32_t h = 1; h <= harmonics; h++) {
         /* a sin(w + p) = Im(a e^{ip} e^{iw}), held over the B-spline's
          * sinc^4 droop (synth_voice.c read_copy3(): a single copy's read;
-         * unison's cheaper reads come out at most 0.9 dB bright up top) */
+         * unison's quadratic comes out at most 0.9 dB bright up top) */
         float a = s->amp[h - 1];
         {
             float x = PI_F * (float)h / (float)len, sinc = sinf(x) / x;

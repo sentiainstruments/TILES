@@ -14,14 +14,16 @@ _Static_assert((TILES_SAMPLER_RING_BYTES & (TILES_SAMPLER_RING_BYTES - 1u)) == 0
  * seeing ready (acquire). gen changes with every change of contents. */
 typedef struct {
     bool ready;
-    uint32_t gen;
+    bool factory; /* the built-in kit's */
     uint8_t channels;
+    uint32_t gen;
     uint32_t bytes;
     uint32_t flash_offset;
 } slot_t;
 
 typedef struct {
     bool active;
+    bool fading; /* its drum was hit again, on another voice */
     uint8_t slot;
     uint8_t channels;
     uint32_t gen;
@@ -33,11 +35,17 @@ typedef struct {
     float gl, gr;
     float rate, frac; /* frames a frame played (the tune), and between two */
     float env, env_k; /* the decay's fade */
+    float last_l, last_r; /* its last frame out */
+    float rest_l, rest_r; /* what a new hit or its own end cut off, dying away in ~1 ms */
     uint32_t age;
     uint32_t ring[TILES_SAMPLER_RING_BYTES / 4u];
 } voice_t;
 
 #define SILENT 0.0005f /* -66 dB: a faded voice ends */
+#define REST_K 0.98f   /* 50 samples */
+/* A drum hit again rings out under the new hit with this time constant: cut
+ * shorter, a low one clicks. */
+#define FADE_MS 3.0f
 
 static slot_t s_slot[TILES_SAMPLE_SLOT_COUNT];
 static uint32_t s_head[TILES_SAMPLE_SLOT_COUNT][TILES_SAMPLER_HEAD_BYTES / 4u];
@@ -91,7 +99,7 @@ static void copy_mix(uint32_t src_bytes) {
     s_copy.fetched += src_bytes;
 }
 
-void tiles_sampler_init(const tiles_sampler_fetch_t *fetch) {
+TILES_AUDIO_COLD void tiles_sampler_init(const tiles_sampler_fetch_t *fetch) {
     memset(s_slot, 0, sizeof(s_slot));
     memset(s_voice, 0, sizeof(s_voice));
     memset(&s_inflight, 0, sizeof(s_inflight));
@@ -120,13 +128,14 @@ void tiles_sampler_slot_clear(uint8_t slot) {
     __atomic_add_fetch(&s_slot[slot].gen, 1u, __ATOMIC_RELEASE);
 }
 
-void tiles_sampler_slot_set(uint8_t slot, uint8_t channels, uint32_t frames, uint32_t flash_offset,
-                            const uint8_t *head) {
+TILES_AUDIO_COLD void tiles_sampler_slot_set(uint8_t slot, uint8_t channels, uint32_t frames, uint32_t flash_offset,
+                            const uint8_t *head, bool factory) {
     if (slot >= TILES_SAMPLE_SLOT_COUNT || (channels != 1u && channels != 2u)) {
         return;
     }
     tiles_sampler_slot_clear(slot);
     slot_t *s = &s_slot[slot];
+    s->factory = factory;
     s->channels = channels;
     s->bytes = frames * channels * 2u;
     s->flash_offset = flash_offset;
@@ -197,7 +206,7 @@ static void TILES_AUDIO_HOT(service_fetch)(void) {
     }
 }
 
-void tiles_sampler_hit(uint8_t slot, uint8_t velocity) {
+TILES_AUDIO_COLD void tiles_sampler_hit(uint8_t slot, uint8_t velocity) {
     if (slot >= TILES_SAMPLE_SLOT_COUNT || velocity == 0u) {
         return;
     }
@@ -205,27 +214,38 @@ void tiles_sampler_hit(uint8_t slot, uint8_t velocity) {
     if (!__atomic_load_n(&s->ready, __ATOMIC_ACQUIRE)) {
         return;
     }
-    voice_t *v = NULL, *free_voice = NULL, *oldest = NULL;
+    voice_t *v = NULL, *free_voice = NULL, *oldest = NULL, *faded = NULL;
     for (uint32_t i = 0; i < TILES_SAMPLER_VOICES; i++) {
         voice_t *c = &s_voice[i];
         if (!c->active) {
             if (free_voice == NULL) {
                 free_voice = c;
             }
+        } else if (c->fading) {
+            faded = faded == NULL || c->age < faded->age ? c : faded;
         } else if (c->slot == slot) {
             v = c;
         } else if (oldest == NULL || c->age < oldest->age) {
             oldest = c;
         }
     }
-    if (v == NULL) {
-        v = free_voice != NULL ? free_voice : oldest;
+    voice_t *spare = free_voice != NULL ? free_voice : faded;
+    if (v != NULL && spare != NULL) {
+        v->fading = true;
+        v->env_k *= expf(-1000.0f / (FADE_MS * (float)TILES_AUDIO_RATE_HZ));
+        v = spare;
+    } else if (v == NULL) {
+        v = spare != NULL ? spare : oldest;
     }
     /* A chunk still landing in this voice's ring would overwrite the head. */
     if (s_inflight.active && !s_inflight.copy && &s_voice[s_inflight.voice] == v) {
         while (s_fetch->busy()) {
         }
         s_inflight.active = false;
+    }
+    if (v->active) { /* still sounding: no step where the new hit takes over */
+        v->rest_l += v->last_l;
+        v->rest_r += v->last_r;
     }
     v->slot = slot;
     v->channels = s->channels;
@@ -235,10 +255,12 @@ void tiles_sampler_hit(uint8_t slot, uint8_t velocity) {
     v->flash_offset = s->flash_offset;
     v->fetched = v->bytes < TILES_SAMPLER_HEAD_BYTES ? v->bytes : TILES_SAMPLER_HEAD_BYTES;
     v->consumed = 0;
+    v->last_l = v->last_r = 0.0f;
     memcpy(v->ring, s_head[slot], TILES_SAMPLER_HEAD_BYTES);
     float g = (float)velocity / 127.0f;
     g *= g;                                      /* a soft hit is clearly quieter */
-    float pan = v->channels == 1u ? 0.70710678f : 1.0f; /* mono: centred, equal power */
+    /* Mono: centred, equal power (the built-in kit is mixed for full level). */
+    float pan = v->channels == 1u && !s->factory ? 0.70710678f : 1.0f;
     v->gl = g * pan * (1.0f / 32768.0f);
     v->gr = v->gl;
     v->rate = s_pitch[slot];
@@ -254,8 +276,26 @@ void tiles_sampler_hit(uint8_t slot, uint8_t velocity) {
         v->env_k = 1.0f;
     }
     v->age = ++s_age;
+    v->fading = false;
     v->active = true;
     service_fetch();
+}
+
+static void ended(voice_t *v) {
+    v->active = false;
+    v->rest_l += v->last_l;
+    v->rest_r += v->last_r;
+    v->last_l = v->last_r = 0.0f;
+}
+
+static __attribute__((noinline)) void rest_out(voice_t *v, float *l, float *r, uint32_t n) {
+    for (uint32_t i = 0; i < n; i++) {
+        l[i] += v->rest_l *= REST_K;
+        r[i] += v->rest_r *= REST_K;
+    }
+    if (__builtin_fabsf(v->rest_l) + __builtin_fabsf(v->rest_r) < 1e-5f) {
+        v->rest_l = v->rest_r = 0.0f;
+    }
 }
 
 /* A tuned or faded voice: between two frames at its rate, under its fade.
@@ -282,8 +322,8 @@ static void TILES_AUDIO_HOT(render_shaped)(voice_t *v, float *l, float *r, uint3
             float r0 = (float)ring[(a + 1u) & mask], r1 = next ? (float)ring[(a + 3u) & mask] : 0.0f;
             yr = r0 + (r1 - r0) * frac;
         }
-        l[i] += yl * v->gl * env;
-        r[i] += yr * v->gr * env;
+        l[i] += v->last_l = yl * v->gl * env;
+        r[i] += v->last_r = yr * v->gr * env;
         env *= v->env_k;
         frac += v->rate;
         uint32_t step = (uint32_t)frac;
@@ -294,7 +334,7 @@ static void TILES_AUDIO_HOT(render_shaped)(voice_t *v, float *l, float *r, uint3
     v->env = env;
     v->consumed += (p < left ? p : left) * frame_bytes;
     if (v->consumed >= v->bytes || env < SILENT) {
-        v->active = false;
+        ended(v);
     }
 }
 
@@ -302,12 +342,15 @@ void TILES_AUDIO_HOT(tiles_sampler_render)(float *l, float *r, uint32_t n) {
     service_fetch();
     for (uint32_t vi = 0; vi < TILES_SAMPLER_VOICES; vi++) {
         voice_t *v = &s_voice[vi];
+        if (v->rest_l != 0.0f || v->rest_r != 0.0f) {
+            rest_out(v, l, r, n);
+        }
         if (!v->active) {
             continue;
         }
         slot_t *s = &s_slot[v->slot];
         if (!__atomic_load_n(&s->ready, __ATOMIC_ACQUIRE) || __atomic_load_n(&s->gen, __ATOMIC_ACQUIRE) != v->gen) {
-            v->active = false; /* reloaded or deleted under it */
+            ended(v); /* reloaded or deleted under it */
             continue;
         }
         if (v->rate != 1.0f || v->env_k != 1.0f) {
@@ -340,8 +383,12 @@ void TILES_AUDIO_HOT(tiles_sampler_render)(float *l, float *r, uint32_t n) {
             }
         }
         v->consumed += k * frame_bytes;
+        if (k > 0u) {
+            v->last_l = (float)ring[(idx - v->channels) & mask] * v->gl;
+            v->last_r = (float)ring[(idx - 1u) & mask] * v->gr;
+        }
         if (v->consumed >= v->bytes) {
-            v->active = false;
+            ended(v);
         }
     }
     service_fetch();
@@ -350,7 +397,7 @@ void TILES_AUDIO_HOT(tiles_sampler_render)(float *l, float *r, uint32_t n) {
 uint8_t tiles_sampler_voices(void) {
     uint8_t count = 0;
     for (uint32_t i = 0; i < TILES_SAMPLER_VOICES; i++) {
-        count += s_voice[i].active ? 1u : 0u;
+        count += s_voice[i].active && !s_voice[i].fading ? 1u : 0u;
     }
     return count;
 }
@@ -370,7 +417,7 @@ void tiles_sampler_copy_stop(void) {
     s_copy.frames = 0u;
 }
 
-void tiles_sampler_copy_start(uint8_t slot, int16_t *dst, uint32_t room) {
+TILES_AUDIO_COLD void tiles_sampler_copy_start(uint8_t slot, int16_t *dst, uint32_t room) {
     tiles_sampler_copy_stop();
     if (slot >= TILES_SAMPLE_SLOT_COUNT || dst == NULL) {
         return;
@@ -416,12 +463,16 @@ float tiles_sampler_copy_rms(void) {
     return frames > 0u ? sqrtf((float)s_copy.energy / (float)frames) * (1.0f / 32768.0f) : 0.0f;
 }
 
+static bool loaded(uint8_t slot) {
+    return __atomic_load_n(&s_slot[slot].ready, __ATOMIC_ACQUIRE) && !s_slot[slot].factory;
+}
+
 int32_t tiles_sampler_loaded_slot(uint8_t slot) {
-    if (slot < TILES_SAMPLE_SLOT_COUNT && __atomic_load_n(&s_slot[slot].ready, __ATOMIC_ACQUIRE)) {
+    if (slot < TILES_SAMPLE_SLOT_COUNT && loaded(slot)) {
         return slot;
     }
     for (int32_t i = (int32_t)TILES_SAMPLE_SLOT_COUNT - 1; i >= 0; i--) {
-        if (__atomic_load_n(&s_slot[i].ready, __ATOMIC_ACQUIRE)) {
+        if (loaded((uint8_t)i)) {
             return i;
         }
     }

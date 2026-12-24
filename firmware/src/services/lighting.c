@@ -1,5 +1,6 @@
 #include "lighting.h"
 
+#include "arp.h"
 #include "board_layout.h"
 #include "board_pins.h"
 #include "buttons.h"
@@ -145,21 +146,32 @@ uint32_t tiles_lighting_get_pad_color(uint8_t logical_pad) {
     return s_pad_color[logical_pad - 1u];
 }
 
+/* The Arp layout's own scheme, at the default scheme's levels: green
+ * roots, aqua fifths. First guess at the hues. */
+static const uint32_t k_arp_scheme[TILES_SCHEME_COUNT] = {
+    [TILES_SCHEME_ROOT] = 0x006614u,
+    [TILES_SCHEME_THIRD] = TILES_LIGHTING_COLOR_NONE,
+    [TILES_SCHEME_FIFTH] = 0x003E66u,
+    [TILES_SCHEME_NOTE] = TILES_LIGHTING_SCHEME_NOTE,
+    [TILES_SCHEME_ACCIDENTAL] = TILES_LIGHTING_SCHEME_ACCIDENTAL,
+};
+
 /* The scheme colour for a melodic pad, by role priority; NONE skips a role. */
 static uint32_t scheme_color_for_pad(uint8_t logical_pad) {
-    if (s_scheme[TILES_SCHEME_ROOT] != TILES_LIGHTING_COLOR_NONE && tiles_note_map_is_root_pad(logical_pad)) {
-        return s_scheme[TILES_SCHEME_ROOT]; /* first: a root can be a sharp in some keys, and root wins */
+    const uint32_t *scheme = tiles_arp_is_on() ? k_arp_scheme : s_scheme;
+    if (scheme[TILES_SCHEME_ROOT] != TILES_LIGHTING_COLOR_NONE && tiles_note_map_is_root_pad(logical_pad)) {
+        return scheme[TILES_SCHEME_ROOT]; /* first: a root can be a sharp in some keys, and root wins */
     }
-    if (s_scheme[TILES_SCHEME_FIFTH] != TILES_LIGHTING_COLOR_NONE && tiles_note_map_is_fifth_pad(logical_pad)) {
-        return s_scheme[TILES_SCHEME_FIFTH];
+    if (scheme[TILES_SCHEME_FIFTH] != TILES_LIGHTING_COLOR_NONE && tiles_note_map_is_fifth_pad(logical_pad)) {
+        return scheme[TILES_SCHEME_FIFTH];
     }
-    if (s_scheme[TILES_SCHEME_THIRD] != TILES_LIGHTING_COLOR_NONE && tiles_note_map_is_third_pad(logical_pad)) {
-        return s_scheme[TILES_SCHEME_THIRD];
+    if (scheme[TILES_SCHEME_THIRD] != TILES_LIGHTING_COLOR_NONE && tiles_note_map_is_third_pad(logical_pad)) {
+        return scheme[TILES_SCHEME_THIRD];
     }
-    if (s_scheme[TILES_SCHEME_ACCIDENTAL] != TILES_LIGHTING_COLOR_NONE && !tiles_note_map_is_natural_pad(logical_pad)) {
-        return s_scheme[TILES_SCHEME_ACCIDENTAL];
+    if (scheme[TILES_SCHEME_ACCIDENTAL] != TILES_LIGHTING_COLOR_NONE && !tiles_note_map_is_natural_pad(logical_pad)) {
+        return scheme[TILES_SCHEME_ACCIDENTAL];
     }
-    return s_scheme[TILES_SCHEME_NOTE] != TILES_LIGHTING_COLOR_NONE ? s_scheme[TILES_SCHEME_NOTE] : 0x000000u;
+    return scheme[TILES_SCHEME_NOTE] != TILES_LIGHTING_COLOR_NONE ? scheme[TILES_SCHEME_NOTE] : 0x000000u;
 }
 
 void tiles_lighting_melodic_rest_rgb(uint8_t logical_pad, float rgb[3]) {
@@ -203,10 +215,11 @@ void tiles_lighting_set_look(tiles_look_param_t param, uint16_t value) {
     }
 }
 
-/* LED intensity (Feel row 4), 1 while the Feel menu is open. Pads, normal
- * underglow and key LEDs; not the underglow indicators. */
+/* LED intensity (Settings' Feel page), 1 while Settings is open, but for the
+ * moment it shows a new level. Pads, normal underglow and key LEDs; not the
+ * underglow indicators. */
 static float led_intensity(void) {
-    if (tiles_expression_control_owns_pad_grid()) {
+    if (tiles_expression_control_owns_pad_grid() && !tiles_expression_control_shows_led_level()) {
         return 1.0f;
     }
     return look_fraction(TILES_LOOK_LED_INTENSITY_PERCENT);
@@ -271,9 +284,6 @@ static tiles_rgb01_t s_show_underglow;
 /* The screens' preview (op_mode.c's ring): drawn in the show's buffers,
  * under it (the show takes them over and clears them). */
 static bool s_preview_active;
-/* Select's cursor: the underglow on, then off, this long each. */
-#define UNDERGLOW_BLINK_MS 400u
-static bool s_underglow_blink, s_underglow_blink_off;
 /* Whether a crash/debug/pattern/capture override owned the underglow last
  * frame (restore on release; see tiles_lighting_service()). */
 static bool s_underglow_override_was_active;
@@ -493,8 +503,8 @@ static tiles_rgb01_t pad_idle_rgb(uint8_t logical_pad) {
     }
 
     /* Custom pad colours (advanced), melodic mode only: the map is drawn for
-     * melodic mode's layout, so chord mode's melody grid keeps the scheme. */
-    if (s_custom_pads_enabled && !tiles_note_map_is_chord_mode_active()) {
+     * melodic mode's layout; Duet's melody grid and Arp keep their scheme. */
+    if (s_custom_pads_enabled && !tiles_note_map_is_chord_mode_active() && !tiles_arp_is_on()) {
         uint32_t own = tiles_lighting_get_pad_color(logical_pad);
         if (own != TILES_LIGHTING_COLOR_NONE) {
             return rgb01_from_color(own);
@@ -518,13 +528,19 @@ static tiles_rgb01_t pad_look_rgb(uint8_t pad_index) {
     if (s_standby_active) {
         return standby_pad_rgb(pad_index, to_ms_since_boot(get_absolute_time()));
     }
+    uint8_t logical_pad = (uint8_t)(pad_index + 1u);
     if (s_pad_press[pad_index] > 0.0f) {
         /* Touched pad: floored at the idle level, never dark. */
         float baseline = look_fraction(TILES_LOOK_IDLE_BASELINE_PERCENT);
         float level = baseline + (1.0f - baseline) * clamp01(s_pad_press[pad_index]);
+        if (tiles_arp_is_on() && tiles_arp_sounding_pad() != logical_pad) { /* held, not its turn */
+            return (tiles_rgb01_t){level * TILES_ARP_COLOR_R, level * TILES_ARP_COLOR_G, level * TILES_ARP_COLOR_B};
+        }
         return (tiles_rgb01_t){level, level, level};
     }
-    uint8_t logical_pad = (uint8_t)(pad_index + 1u);
+    if (tiles_arp_sounding_pad() == logical_pad) {
+        return (tiles_rgb01_t){1.0f, 1.0f, 1.0f}; /* held by the pedal alone */
+    }
 
     /* Melodic echo: incoming notes light pale green, flashing in from white.
      * After the live-touch check. */
@@ -865,7 +881,7 @@ static void write_underglow(void) {
     uint32_t pixels[TILES_NUM_UNDERGLOW_CHAIN_PIXELS];
     for (uint8_t i = 0; i < TILES_LIGHTING_NUM_UNDERGLOW_PIXELS; i++) {
         const tiles_rgb01_t *c = s_show_active ? &s_show_underglow : &s_underglow_rgb[i];
-        float k = s_underglow_blink_off && !s_show_active ? 0.0f : led_intensity();
+        float k = led_intensity();
         pixels[i] = tiles_sk6805_pack_rgb(underglow_channel_level(c->r * k), underglow_channel_level(c->g * k),
                                            underglow_channel_level(c->b * k));
     }
@@ -1044,16 +1060,24 @@ void tiles_lighting_service(void) {
     tiles_buttons_set_led_intensity(led_intensity());
 
     uint32_t now_ms = to_ms_since_boot(get_absolute_time());
-    bool blink_off = s_underglow_blink && (now_ms / UNDERGLOW_BLINK_MS) % 2u != 0u;
-    if (blink_off != s_underglow_blink_off) {
-        s_underglow_blink_off = blink_off;
-        if (!underglow_override_active) {
-            write_underglow();
-        }
-    }
 
     if (s_preview_active) {
         (void)service_show_frame();
+        return;
+    }
+
+    /* The arpeggiator's step at once: the pad it left, the pad it plays. */
+    static uint8_t s_arp_shown;
+    uint8_t arp_pad = s_standby_active ? 0u : tiles_arp_sounding_pad();
+    if (arp_pad != s_arp_shown) {
+        uint8_t left = s_arp_shown;
+        s_arp_shown = arp_pad;
+        if (left != 0u) {
+            write_pad((uint8_t)(left - 1u));
+        }
+        if (arp_pad != 0u) {
+            write_pad((uint8_t)(arp_pad - 1u));
+        }
         return;
     }
 
@@ -1077,7 +1101,11 @@ void tiles_lighting_service(void) {
 }
 
 void tiles_lighting_set_mode_underglow(float r, float g, float b) {
-    s_mode_underglow = (tiles_rgb01_t){clamp01(r), clamp01(g), clamp01(b)};
+    tiles_rgb01_t c = {clamp01(r), clamp01(g), clamp01(b)};
+    if (c.r == s_mode_underglow.r && c.g == s_mode_underglow.g && c.b == s_mode_underglow.b) {
+        return;
+    }
+    s_mode_underglow = c;
     if (s_standby_active) {
         return; /* the standby owner draws the underglow; restored on release */
     }
@@ -1153,10 +1181,6 @@ void tiles_lighting_set_preview_pad_rgb(uint8_t logical_pad, float r, float g, f
     }
 }
 
-void tiles_lighting_set_underglow_blink(bool on) {
-    s_underglow_blink = on; /* the next service pass starts or ends it */
-}
-
 void tiles_lighting_set_show_pad_rgb(uint8_t logical_pad, float r, float g, float b) {
     if (!s_show_active || logical_pad < 1u || logical_pad > TILES_NUM_PADS) {
         return;
@@ -1224,7 +1248,7 @@ static float s_glow[TILES_LIGHTING_NUM_UNDERGLOW_PIXELS][3];
 static uint32_t s_glow_ms;
 static uint32_t s_glow_sent_ms;
 
-void tiles_lighting_set_standby_underglow_from_pads(const float rgb[][3], float base_r, float base_g, float base_b) {
+void tiles_lighting_set_standby_underglow_from_pads(const float rgb[][3], const float base[3], bool tint) {
     if (!s_standby_active) {
         return;
     }
@@ -1243,12 +1267,12 @@ void tiles_lighting_set_standby_underglow_from_pads(const float rgb[][3], float 
     uint32_t now_ms = to_ms_since_boot(get_absolute_time());
     float fall = 1.0f - expf(-(float)(now_ms - s_glow_ms) / GLOW_RELEASE_MS);
     s_glow_ms = now_ms;
-    const float base[3] = {base_r, base_g, base_b};
     for (uint8_t i = 0; i < TILES_LIGHTING_NUM_UNDERGLOW_PIXELS; i++) {
         for (uint8_t ch = 0; ch < 3u; ch++) {
             float want = GLOW_FLOOR * clamp01(base[ch]);
             for (uint8_t p = 0; p < TILES_NUM_PADS; p++) {
-                want = fmaxf(want, clamp01(rgb[p][ch]) * s_glow_weight[i][p]);
+                float light = tint ? fmaxf(rgb[p][0], fmaxf(rgb[p][1], rgb[p][2])) * base[ch] : rgb[p][ch];
+                want = fmaxf(want, clamp01(light) * s_glow_weight[i][p]);
             }
             float *g = &s_glow[i][ch];
             *g = want > *g ? want : *g + (want - *g) * fall; /* up at once, down slowly */

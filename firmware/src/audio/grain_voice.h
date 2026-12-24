@@ -75,7 +75,6 @@ void tiles_grain_voice_start(tiles_grain_voice_t *v, const synth_patch_t *patch,
                              uint32_t seed, bool sounding, bool legato);
 /* lift: 0..1, or SYNTH_LIFT_NONE. */
 void tiles_grain_voice_release(tiles_grain_voice_t *v, float lift);
-void tiles_grain_voice_kill(tiles_grain_voice_t *v);
 
 static inline bool tiles_grain_voice_active(const tiles_grain_voice_t *v) {
     return v->amp.stage != SYNTH_ENV_IDLE;
@@ -104,6 +103,7 @@ enum {
     TILES_GRAIN_WHISPER,
     TILES_GRAIN_FROST,
     TILES_GRAIN_WASH,
+    TILES_GRAIN_FLAKES,
     TILES_GRAIN_FACTORY_COUNT
 };
 extern const tiles_grain_params_t g_grain_factory[TILES_GRAIN_FACTORY_COUNT];

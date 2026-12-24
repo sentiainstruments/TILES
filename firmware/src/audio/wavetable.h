@@ -14,7 +14,7 @@
 #define TILES_WT_FRAMES 8u
 #define TILES_WT_LEVELS 9u /* 256, 128 ... 1 harmonics */
 #define TILES_WT_TOP_HARMONICS 256u
-#define TILES_WT_CUBIC_LEVELS 3u /* the copies read with cubic interpolation */
+#define TILES_WT_CUBIC_LEVELS 3u /* the 4x copies (the rest 8x or more; grains read those linearly) */
 /* Every level of one frame, guard points included: one before a copy's
  * start, two after it (tiles_wt_level_offset() is its first sample). */
 #define TILES_WT_FRAME_SAMPLES 2651u

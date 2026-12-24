@@ -48,9 +48,9 @@ void tiles_midi_out_batch_end(void);
  * (JUCE receivers reset to 48 on it). Only expression.c calls this. */
 void tiles_midi_mpe_init(uint8_t member_channel_count);
 
-/* MPE per-note setup, right before a Note-On: centre bend and zero
- * pressure on `channel`, skipping what's already there. Not at Note-Off:
- * the tail rings as played. */
+/* MPE per-note setup, right before a Note-On: centre bend, zero pressure
+ * and (if a tilt moved it) zero slide on `channel`, skipping what's already
+ * there. Not at Note-Off: the tail rings as played. */
 void tiles_midi_send_note_setup(uint8_t channel);
 
 /* Note on/off on a channel. `release_velocity`: only expression.c's
@@ -59,8 +59,8 @@ void tiles_midi_note_on(uint8_t channel, uint8_t note, uint8_t velocity);
 void tiles_midi_note_off(uint8_t channel, uint8_t note, uint8_t release_velocity);
 
 /* Told of every note played live (outside parts_begin/end, drums_begin/end,
- * on the MPE channels 1-9 or the chord channel 12): the Deck's brushes and
- * takes (services/deck.c). NULL: none. */
+ * on the MPE channels 1-9, the worlds' and games' 11 or the chord channel
+ * 12): the Deck's brushes and takes (services/deck.c). NULL: none. */
 typedef void (*tiles_midi_live_note_hook_t)(bool on, uint8_t channel, uint8_t note, uint8_t velocity);
 void tiles_midi_out_set_live_note_hook(tiles_midi_live_note_hook_t hook);
 
@@ -68,6 +68,14 @@ void tiles_midi_out_set_live_note_hook(tiles_midi_live_note_hook_t hook);
  * Pressure (0xA0), which MPE receivers ignore; under MPE a channel is a
  * note. Two data bytes, no note number. */
 void tiles_midi_send_channel_pressure(uint8_t channel, uint8_t pressure);
+
+/* The same with one value for TILES's own sound and another for USB and DIN,
+ * each sent only when it changed. */
+void tiles_midi_send_pressure(uint8_t channel, uint8_t own_sound, uint8_t out);
+
+/* A channel message on the USB main port only (not DIN, the sound engine or
+ * the parts port): the show desk's notes and pressure, for Show Control. */
+void tiles_midi_send_main_only(uint8_t status, uint8_t data1, uint8_t data2);
 
 /* Control Change (0xB0|ch, controller, value) on one channel, USB and DIN. */
 void tiles_midi_send_cc(uint8_t channel, uint8_t controller, uint8_t value);

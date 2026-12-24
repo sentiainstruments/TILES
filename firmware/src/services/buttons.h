@@ -2,8 +2,8 @@
 
 /* Function keys (debounced 10 ms) and their LEDs, lit while held unless
  * standby or an override takes them: GPIO on Rev A0, the TCA9555 on the
- * First Edition (which also brings the wheel's click and the jack sense;
- * its sixth key is the encoder's push, unlit). Owns both PCA9685s: haptics.c gets
+ * First Edition (which also brings the jack sense; its sixth key is the
+ * encoder's push, unlit). Owns both PCA9685s: haptics.c gets
  * them via tiles_buttons_pca9685_for_addr() (re-initializing would glitch
  * running motors). */
 
@@ -20,6 +20,10 @@ bool tiles_buttons_init(void);
 /* Reads all 6 buttons with debounce and updates each default-mode LED.
  * Call every main-loop pass. */
 void tiles_buttons_scan(void);
+
+/* First Edition: starts the next scan's key read, so its wait overlaps
+ * other work. Rev A0's keys are GPIOs: nothing to start. */
+void tiles_buttons_read_ahead(void);
 
 /* Debounced state for button 1-6 (SW1-SW6: "-", "+", triangle, diamond,
  * square, circle). False if out of range. */
@@ -65,7 +69,7 @@ void tiles_buttons_set_override_led(uint8_t button_id, float level_0_to_1);
  * _2, else NULL. Never call tiles_pca9685_init() on it (see above). */
 tiles_pca9685_t *tiles_buttons_pca9685_for_addr(uint8_t addr);
 
-/* LED intensity (Feel menu row 4, services/lighting.c) for every button
+/* LED intensity (Settings, Feel; services/lighting.c) for every button
  * LED, 0 (off) to 1 (as drawn). Redraws them all when it changes. */
 void tiles_buttons_set_led_intensity(float intensity_0_to_1);
 

@@ -14,7 +14,7 @@ Decided with Mats2000 on 2026-11-14.
 | Sound direction | The inspiration's world: Oklou's glossy trance arps and airy pads, late-90s/2000s trance and Eurodance supersaws, 90s breakbeat and rave (hoovers, Reese, acid, stabs), bass music (wobbles, growls). **Glossy by default, grit per patch**: clean and tightly tuned (arps and unison stay crisp), space from the effects; a patch adds drive, drift or crush. |
 | Code | **Our own code** after published techniques (below). Nothing copied from other projects, so nothing to ship with the firmware; sources are credited here only. |
 | First engine | Wavetable (built). |
-| Quality vs voices | **Balanced** at 150 MHz: filter coefficients at 6 kHz, linear table reads, ~12 voices + 5 drums + reverb and delay as the target. |
+| Quality vs voices | **Balanced** at 150 MHz: filter coefficients at 6 kHz, B-spline table reads (cubic for one copy, quadratic for unison), ~12 voices + 5 drums + reverb and delay as the target. |
 | Expression | Pressure opens the filter and sweeps the wavetable, with a little level; slide (CC74) moves the timbre; bend is pitch. |
 | Unison | Up to 3 copies a voice. |
 | Voice modes | Per patch: poly, mono, legato (glide only on overlapping notes, as on the classic acid box). |
@@ -102,16 +102,21 @@ their returns, the drums and the master's soft clip follow.
 | Ensemble | Three taps 120 degrees apart, each moved by a slow (0.3-1.2 Hz) and a fast (4.5-7.5 Hz) LFO, as the string ensembles' bucket-brigade lines; L/R correlation -0.18. | 103 |
 | Overdrive (insert) | Up to +28 dB into synth_sat's polynomial with first-order antiderivative anti-aliasing (Parker, Zavalishin, Le Bivic 2016): aliases of a hard-driven 4.7 kHz sine -26 dB against -12.5 dB plain; a bias for even harmonics, removed after; a tone low-pass 18 kHz-1.5 kHz; level matched. | 122 a driven track |
 | Bit-crush (insert) | 16 down to 5 bits and 48 kHz down to 2.1 kHz together, sample and hold. | 29 |
-| Pump | Ducks the tracks that ask (depth per sound) on every kick (drum slot 1), and on every beat of a running clock unless a kick just did; down in 1.5 ms, back along a smooth S over 0.7 beat. | 6 |
+| Pump | Ducks the tracks that ask (depth per sound) on every kick (drum slot 1), and on every beat of a running clock unless a kick just did; down in 6 ms from wherever it is, back along a smooth S over 0.7 beat. | 6 |
 
 How they were made cheap enough: 16-bit storage in the lines' own units
-(no scaling per access, SSAT on writes); the plate's lines in two
+(no scaling per access), as IEEE half floats (2026-12-16; one VCVTB each
+way): their rounding is a share of the sound, -66 dB, so it fades with a
+tail. 16-bit integers left a fixed floor that hissed at full volume on the
+First Edition's jack (-81 dBFS at x 8192, -87 at x 16384, their most
+without clipping); with half floats the hiss under a note measures -103
+dBFS on the board. Inputs are held to +-2 (x 1024 in the lines: subnormal
+below -144 dB, overflow past 64). The plate's lines in two
 power-of-two rings (4 K and 16 K at 24 kHz, Mutable Instruments' FxEngine approach)
 so a wrap is one AND, with every offset a constant; the delay's ramps as
 running sums (a per-sample division hid in one). The plate stays at its
 seven taps a side: they are what makes it wide and dense, and nearly all
-of its cost is its 42 memory accesses a sample. Its taps are summed as
-integers (exact, one conversion a side) and the compiler's early
+of its cost is its 42 memory accesses a sample. The compiler's early
 scheduling is off for it: that pass worked out ~30 ring addresses ahead
 and kept them on the stack (2026-11-29, 247 -> 206).
 
@@ -302,6 +307,25 @@ A single copy reads every copy, short ones too, with the cubic B-spline
 linear reads of the short copies come out at most 0.45 dB bright up
 top). Notes A4-C7 on every bank: the bright ones' worst off-harmonic
 energy -41..-58 dB -> -63..-77 dB (neuro -43 -> -67, glass -46 -> -67).
+
+Unison reads the short copies with the quadratic B-spline too
+(2026-12-17): their linear reads let images through at C5-C8, a saw's
+three copies (no detune, the worst case) -55 dB at C8, the hard bank's
+-43; now -78 and -70, and -67..-87 dB from C3 to C8 on every bank tried
+(single copies -68..-91). Cubic on every copy reached -79..-88 but cost
+the computer's render 24-46 % more for unison; the quadratic +7-10 %
+for two or three copies at C4, up to +21 % at C6, and seven copies none
+(one unison loop instead of two: 1.8 KB of RAM back). On the chip
+(TILES-FE-01, a four-note chord, cycles a voice-sample): high notes now
+cost what low ones always did (pluck C6 247 -> 297, wonk 386 -> 434; C3
+unchanged, 298 and 440), so the dearest case, which sets how many voices
+fit, is the same.
+
+A sounding note that moves to another copy (a bend, vibrato near a
+boundary, a pitch envelope's rise) crossfades from the one it left over
+16 samples (2026-12-17): the copies differ by a bright wave's top octave,
+measured up to 12 % of a saw's peak at the hop, a step heard as a pop.
+Only the hop's two control steps read both copies.
 
 ## Voices that differ a little (2026-11-28)
 
@@ -564,6 +588,13 @@ pressure, tilt and the macros (`synth_dsp.h`, "Expression"; held by
   lift) sets the tail: a slow lift x0.5, a medium one as the sound was
   made, a quick one x2; a bowed string's quick lift takes the bow off. A
   note-off with none (sequencers, tapes) is as made.
+- **Pressure after the strike** (2026-12-14, `synth_press_t`): for the
+  first 90 ms a sound hears none; then what the hand adds over where the
+  strike settled, scaled to what is left (at least a quarter of the range).
+  That place only follows down, so easing off and leaning in swells again.
+  It rises in 12 ms and falls in 45, and a note let go keeps what it had,
+  so a tail doesn't drop. A bow takes half of it from the whole pressure:
+  it needs weight from the first touch. The MIDI TILES sends is unchanged.
 - **Vibrato widens with pressure** (x1 untouched to x1.5 at full; at x0.7
   untouched the violin's centroid fell under the expression rule:
   vibrato through its body's sharp low peaks), and **gives way to the
@@ -571,6 +602,178 @@ pressure, tilt and the macros (`synth_dsp.h`, "Expression"; held by
   vibrato fades out, gone at ~2 semitones a second (~10 cents at 5 Hz).
 - **Tilt** bends the pitch; the forward/back slide (CC74) waits until bend
   is solid (`firmware/src/services/README.md`).
+
+## More jobs for pressure, and layers (2026-12-14)
+
+- **Jobs** (`synth_patch_t`; the record's last four bytes): the LFO's rate
+  (a synced one steps 1, 1.5, 2, 3, 4 times), a chop at LFO 2's rate, the
+  held note's level (bring back what died away, or wait for pressure), the
+  track's reverb and delay sends.
+- **A layer:** a second wavetable sound under every note of a poly one
+  (`patch.layer`, the record's byte 191): a preset slot's, or one of
+  TILES's own (`g_factory_layers`). Two voices that start, end and give way
+  together; its RAM is the space a wavetable sound leaves unused in
+  `tiles_sound_t`. It needs its wavetable in one of the four slots: when
+  they run out, layers give theirs up before any sound is refused.
+- **Cost** (unit 4, `synth bench`): silk 301, bubble 214, stutter 363, growl
+  425, a layer ~150-210 more. To fit four tracks at once: a voice quieter
+  than -90 dB makes no samples (a pluck that died away, a layer waiting for
+  pressure); pitch and cutoff are worked out again only past a tenth of a
+  cent; a note that doesn't fit plays with one copy and no layer before it
+  is refused. A four-note chord on silk and on stutter, growl, and bubble
+  over them: 76 % peak, no underrun, every note heard.
+
+## Room for every note (2026-12-14)
+
+Four tracks share the voices' budget. The estimates a sound starts from
+are fitted to SYNTH BENCH on unit 4 (12 cycles off on average; before, a
+third too low, so on the board sets lost up to four notes of nine that
+sounded on the computer). Wide voices stop early (over 3 copies at 70 % of
+the budget, 2-3 at 88 %), later notes play thinner, and a note never takes
+another track's last held sequencer note: a chord doesn't silence the
+bass. All sixteen factory sets on unit 4: 7 to 9 of nine notes (all nine on
+page 1), 64-85 % peak, no underrun.
+
+## Two wavetables: oscillator B (2026-12-21)
+
+A wavetable sound can run a second wavetable, B, beside the first (A),
+mixed before the drive, fold and filter, as on the big software
+wavetable synths (`synth_patch_t` `b_*`, `mix*`; the record's FM block,
+byte 260, which a wavetable sound leaves unused).
+
+- **What B has:** its own bank and place, its pitch against the note
+  (semitones and cents), 1-3 copies (A's and B's share the voice's 7) with
+  their own detune, and `b_follow`: how much of A's wave movement it takes
+  (1 the same, -1 the other way). It shares A's width and phase reset.
+- **The mix:** B's share 0-1, each oscillator by power (1 - m^2 and
+  1 - (1 - m)^2); pressure and slide move it. At 0 with nothing moving it B
+  isn't made at all: a sound without B plays bit for bit as before (every
+  factory sound rendered before and after).
+- **One copy each, set apart:** the width puts A left and B right, a wide
+  pad without unison copies.
+- **On the chip:** one copy each runs in one loop (`osc_two()`), more
+  through the gains with the mix folded in; a level hop fading takes the
+  slower path (`mix_in()`). SYNTH BENCH on TILES-FE-01: B ~93 cycles a
+  voice mono, ~136 stereo.
+- **Banks:** B's bank takes a slot like A's. A single sound picked when the
+  other tracks hold every slot drops its own B (A plays alone) before it
+  is refused, as layers do. A set (shift + a pad, `tiles_audio_engine_sound_load_set()`)
+  never waits or is refused: each track switches at once, silent until its
+  banks are built (~0.1-0.3 s), its old banks freed for the others; two
+  tracks waiting, each old sound holding the room the other needs, waited
+  for ever.
+- **The factory sounds** (every row of each page's first set but pure):
+  bass and lead layer B (an octave, a vowel, a square under a saw), mostly
+  brought in by pressure; chords and air keep their unison with B a few
+  cents off or an octave up.
+
+## Four tracks at 307.2 MHz (2026-12-21)
+
+The owner's brief: four tracks and drums, effects and sound untouched,
+hybrids of any engines, about five notes a track, one pool of voices the
+tracks share, the oldest note giving way first.
+
+- **Clock 307.2 MHz** at 1.25 V (`firmware/src/CMakeLists.txt`): the only
+  step above 230.4 that divides the DAC's bit clock exactly. The flash
+  runs at a quarter, sampled 4 half-cycles late: 76.8 MHz and 6.5 ns, as at
+  230.4. The I2S program takes 5 PIO cycles a bit (whole dividers 10, 15,
+  20 at 153.6, 230.4, 307.2). TILES-FE-01 ran it (2026-12-21,
+  `docs/hardware/first-edition-units.md`): no fault, flash read back
+  identical, 0 underruns over a 30 min soak; the stereo out not yet
+  listened to.
+- **Control steps of 16 samples** (3 kHz): ~45 cycles less a voice on
+  TILES-FE-01; every factory sound's spectrogram the same (median 0.03 dB;
+  the ones that differ only take another random path).
+- **Voices:** 20 slots (24 didn't fit the RAM); a track at most 6 notes (a layered note is one); a
+  note takes a releasing tail first, then the oldest sequencer note, then
+  the oldest played note on the busiest track, never a track's last held
+  note. The budget (85 % of core 1 after the effects' and drums' reserve:
+  ~4,390 cycles a sample) decides how many sound.
+- **Hybrids:** any sound takes a layer of any engine (`patch.layer`, a
+  preset slot): FM under a wavetable, strings under FM, granular under
+  either; mono and legato sounds too, the layer gliding with its note.
+  Each sound carries its layer's engine settings (`tiles_sound_t`); a
+  bowed layer gets the track's body, the rest stay dry of it.
+- **What fits:** each first set with every row's B, all nine notes struck
+  (bass 1, chords 4, lead 1, air 3): 68-87 % of the budget. Every track
+  playing the same number of notes at once: 2-4 each for the factory sets
+  (five each would take 104-203 %); past that the oldest notes give way.
+- RAM: once-a-note code (FM and drum starts, voice start and stealing)
+  runs from flash; ~2.9 KB free (the 2 KB heap included) with everything
+  below.
+
+## The signature: hybrids that morph, routes, bubbles, in-key strings (2026-12-21)
+
+The owner's brief: distinct, still playable in pop, techno and EDM, tricks
+up its sleeve; press to morph, the unused tilt the second engine's morph,
+real bubbles, physics as modulation; a routing matrix edited in the
+companion app, never on TILES.
+
+- **Press to morph** (`layer_balance`, `layer_pressure`): a sound and its
+  layer share the note by a balance b, -1 (the sound) to +1 (the layer);
+  the sound plays at 1 - b^2 above 0, the layer at 1 - b^2 below. b is the
+  balance plus the lean past the strike (`press.press`, the same for both
+  voices) times `layer_pressure`, plus LAYER routes. The strike's own
+  pressure doesn't move it: a bowed layer stays silent until leaned on.
+- **Tilt moves the second engine** (`layer_tilt`): slide (CC74) adds to the
+  layer's morph. Morph is each engine's one big move: a wavetable's place
+  (+0.5), FM's brightness (with slide), grains' place (+0.5), the bow's
+  place, bubbles' size and pitch.
+- **Routes** (`synth_route_t`, 8 a sound): from velocity, pressure, tilt,
+  bend, LFO 1-2, the mod envelope, the amp envelope, motion, a random
+  value a note, the key; to pitch, level, morph, the layer's balance,
+  cutoff, resonance, wave, B's wave, the mix, drive, fold. Amounts in
+  thousandths of the destination's unit. The wavetable engine takes them
+  all; the others pitch, morph, level and the layer. Set in the companion
+  app (the record), never on TILES.
+- **Motion** (MOTION): CC 1 on a track's channel. The physics modes and
+  Bounce send theirs: every note they play adds its velocity to an energy
+  that decays over 0.7 s, sent as CC 1 at most every 20 ms
+  (`services/physics.c`). Rain on water opens a pad.
+- **Bubbles** (engine 4, `bubble_voice.c`; after van den Doel, "Physically
+  based models for liquid sounds", 2005): a bubble is a sine whose pitch
+  rises as it decays; up to 6 a note. The strike sets the first ones (more
+  for a hard one, rising faster, brighter, and a splash of small ones an
+  octave and more up); pressure sets the stream's rate, which grows
+  denser more than louder (the overlap's fourth root); tilt glides the
+  ringing ones up to a fifth and makes new ones smaller and brighter.
+  `scale_lock` lands stray bubbles on octaves and fifths. Seven kinds
+  (`bubble_patches.c`): pop, fizz, drop, boil, glass, lava, seltzer.
+- **In-key strings** (`fx.resonator`, a send a track; `resonator_decay` on
+  the bus, 0.6-6 s): 14 resonators tuned to the scale's notes from C3
+  (26 notes), at 24 kHz, alternating left and right. Any note played rings
+  the key's strings and never a wrong note; the scale comes from the note
+  map every pass (`tiles_note_map_pitch_classes()`).
+- **The record, version 2** (508 bytes): the engine's block at 188 (164
+  bytes: grain, FM, bowed, B or bubble), then version 2's own: tag, layer,
+  the resonator send, the balance, lean and tilt (signed bytes) at 352,
+  the 8 routes at 360 (4 bytes each), 392-423 spare. Version 1 records
+  still load (their layer at 191, FM and B at 260; their tilt 1).
+  `shared/` gets the contract in its own pull request.
+- **Cost** (SYNTH BENCH, TILES-FE-01): a bubble voice ~50 cycles and ~60 a
+  bubble (pop 174, seltzer 319); the estimate counts the strike's, a splash
+  and the stream over a bubble's life, at most 6. Bowed hybrids cost the
+  most (drone ~880). On the board, each new sound over three
+  playing tracks, everything leaned and tilted: 0 underruns, at most 84 %;
+  only tide (a bubble layer under a 4-note chord) loses
+  2 notes there. The resonator isn't benched on its own yet.
+
+## Slide from the key (2026-12-21)
+
+Tilting a key away from the player is slide (CC74, `bend_core.c`), a wheel
+that springs back: 0 at rest, up to 127 at a full tilt, nothing for a tilt
+towards the player; past the bend's deadzone and over its own range
+(`expression.tilt_sensitivity`), through the `expression.curve.tilt` curve. Bend then reads the side tilt only. On
+by default (`tiles_expression_set_slide_enabled()`),
+in the COSINE and PATH bend modes (LEGACY reads a straight press as a full
+slide). Bend needn't be on: slide runs either way. Before a note, its
+channel's slide goes back to 0 if a tilt moved it (`tiles_midi_send_note_setup()`).
+
+The recorded captures (straight presses, strikes, side leans, vibrato)
+replay with no slide at all in PATH and COSINE. On FE-01 (2026-12-23) Y is
+that axis: tilts away and towards read there, at about 0.7 of a side tilt,
+and neither way reaches the other's deadzone
+(`firmware/src/diagnostics/README.md`).
 
 ## Bowed (built 2026-12-08)
 
@@ -704,7 +907,7 @@ stick-slip friction of the physics papers).
   at full speed, +-35%: ~5 s at a typical speed), then the bow turns: its
   speed runs through zero to the other way over ~30 ms, the string freed
   for that moment and caught again, as a real change sounds.
-- **The wheel** (Macro 2, 2026-12-09) moves a string's bow toward 0.12 of
+- **Macro 2** (2026-12-09; no control moves it since 2026-12-22) moves a string's bow toward 0.12 of
   the length (away from you: near the bridge, glassy) or up to 15%
   farther (toward you: over the fingerboard, warm) and its tone filter 1.5
   octaves open or closed; a bar's or glass's place halves or doubles.
@@ -733,6 +936,13 @@ stick-slip friction of the physics papers).
   work (2026-12-09). The six sounds' settings stay in flash (a
   track plays its RAM copy). Built with `-ffp-contract=off` like the
   others.
+- **Four samples a pass** (2026-12-24, TILES-FE-01): the modes turn four
+  samples at once, the bow's pushes inside a pass added from their answer
+  (the same sums): a string ~690 cycles a voice-sample with its body,
+  ~800 before. The body runs a block and two filters at a time, unchanged
+  to -116 dB. Against the engine before, 60 notes of every material:
+  level within 0.12 dB, half of them the same to 0.001 dB in every third
+  of an octave.
 - **Cost, unit 4** (`synth bench`, 2026-12-09, 230.4 MHz): a string 774
   cycles a voice-sample (22 modes; 735 before the expression work; the
   heaviest other sound, wonk 656), a bar or glass 344 (6 modes); the body ~100 more a track while it plays
@@ -741,8 +951,8 @@ stick-slip friction of the physics papers).
   the voices' 2,880 cycles, about three bowed strings at once with little
   else; a fourth sheds. A string's modes stop past 7 kHz once it has 8 (18
   dB under the bridge's roll-off; the pulse stands in), so a violin above
-  ~E4 costs less. The engine's guess is 185 + 27 a mode (the bench's
-  fit), learned live. Tried and dropped: each mode's four numbers
+  ~E4 costs less. The engine's guess is 230 + 21 a mode (below),
+  learned live. Tried and dropped: each mode's four numbers
   together in memory (763: slower).
 
 Next: measure it on a board (`synth bench`), listen, tune the six sounds.
@@ -884,11 +1094,12 @@ the program read back every 30 s): 230.4 MHz at 1.15 V 10 min, 268.8 and
 no restart, no read-back error, nothing shed, no underrun; up to 20
 voices at 96-98 % peak load (6 at 150 MHz), 28-33 C. **Every unit runs
 230.4 MHz from now on** (the owner, 2026-11-17: no further per-unit test);
-it is the build's default.
+it was the build's default until 2026-12-21: now 307.2 MHz ("Four tracks
+at 307.2 MHz").
 
 1. **Try the sound and effects menus on the board** (built 2026-11-15,
-   `firmware/src/services/sound_menu.c`): diamond = sounds, circle +
-   diamond = effects, in standalone mode outside the sequencer.
+   `firmware/src/services/sound_menu.c`): diamond = sounds, held =
+   effects, in standalone mode outside the sequencer.
 2. **Assignable encoders** (First Edition hardware: two, maybe three,
    `docs/hardware/tiles-v1.md`): any parameter while playing in
    standalone mode, by relative steps (no jump when one is reassigned).

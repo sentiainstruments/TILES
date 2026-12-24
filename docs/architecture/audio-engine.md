@@ -43,10 +43,10 @@ Everything ends in `master.c`: glue compression (2:1, 6 dB soft knee,
 high-pass keeps the kick from pumping the mix), +2 dB of makeup, a
 gentle cubic saturation for colour (~0.3 % on a loud single sound, 1-3 %
 on a full mix's peaks; no anti-aliasing average: that would take 2 dB at
-10 kHz off the whole mix) and a 1 ms look-ahead limiter at -1 dBFS, the
+10 kHz off the whole mix) and a 0.5 ms look-ahead limiter at -1 dBFS, the
 usual true-peak margin: the output never passes it, and a plain clamp
 behind it never engages. It replaced a soft clip that coloured
-everything above -20 dBFS (~1 % at -6). Everything is 1 ms later.
+everything above -20 dBFS (~1 % at -6). Everything is 0.5 ms later.
 
 The levels follow the usual practice for an instrument's output: the
 dynamics stay open and a limiter is a safety net, not the sound
@@ -110,6 +110,13 @@ never breaks up.
    never takes a played one; if it can't fit it is skipped and takes
    nothing. A heavy FM note may take two wavetable voices' room. A taken
    voice fades over 5 ms.
+   **Nothing starts, stops or jumps in one sample** (2026-12-23): every
+   voice of every engine comes in over 2 ms (up to 5 on low notes) and goes
+   over 5; a note struck again starts in a fresh voice while the old one
+   fades (slow and gliding sounds carry on in place); with every slot
+   sounding, a note waits the few milliseconds a fade takes. Levels, mutes
+   and effect amounts glide, and a track's effects and a string's body ring
+   on after its last voice.
 5. **The live guard holds 90 %.** The voices' load, smoothed over ~8
    16-frame blocks (2.7 ms, so a USB interrupt in one block isn't an
    overload), over it three blocks running ends the quietest voice over
@@ -119,9 +126,22 @@ never breaks up.
    engine's cost follows, so fewer voices are let in after. A block a
    flash write paused is neither counted nor learned from. `audio.shed`
    and `audio.cost` in INFO show it working.
+   **Core 0 helps** (2026-12-24), in its lowest interrupt (TIMER1's, raised
+   by core 1): it prepares each new note (0.3-0.4 ms of code from flash,
+   its voices off until done) and renders string notes, all but the first:
+   two, a third when nearly full, up to four while cut ones fade. A job it
+   hasn't taken core 1 does itself, so nothing waits and the sound is the
+   same bit for bit (`test_help()`); with little stack left under what it
+   interrupted it takes none. Core 1 starts one note a pass, and none while
+   the cut ones' fades take over a fifth of the core. Core 0's loop goes
+   from ~0.8 to ~1.3 ms under two chord tracks.
 6. **Saves never break the sound.** No erase while the clock runs or the
    sound rings; pages go out at least 8 ms apart, so at 90 % core 1
    refills its 3 ms of audio between them.
+7. **A bad number can't stick.** Each track, and the mix, is checked every
+   block: a NaN, an infinity or a runaway is silenced and what made it
+   starts over (`audio.rescues`), before the master could hold it at full
+   level (`test/test_rescue.c`).
 
 Built in `firmware/src/audio/audio_engine.c` (with the test voice),
 tested in `test/test_audio_engine.c`.
@@ -248,8 +268,9 @@ this is less than their sum)
 
 ## Effects
 
-One shared bus after the voices, with a send level per sound (drums
-lighter on reverb).
+One shared bus after the voices, with a send level per sound, and the drum
+track's own (dry until set on TILES). Reverb, delay and chorus run once
+however many tracks use them; only drive, crush and pump cost per track.
 
 | Effect | RAM |
 |---|---|
@@ -294,6 +315,11 @@ samples cost ~2x and slow core 0, see Measured cost). The flash-write
 helper stops that DMA first. Next: per-slot level, tune (interpolation
 only when tuned), pan, start, length and reverse, as playback settings
 that never change the stored audio.
+
+**An empty slot plays the built-in kit's drum** (2026-12-23): a drum & bass
+kit of 8 (~510 KB), part of the application image and made by
+`tools/drum_kit/`. A sample loaded into a slot takes that drum's place;
+deleting it brings the drum back.
 
 **Built (firmware side, 2026-11-12):** `firmware/src/audio/` (sampler,
 sample_slot, sample_store, sample_stream), loading over the settings

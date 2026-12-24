@@ -13,6 +13,7 @@
 #include "tusb.h"
 
 #include "board/board_init.h"
+#include "board/board_pins.h"
 #include "board/unit_id.h"
 #include "diagnostics/boot_stage.h"
 #include "diagnostics/fault.h"
@@ -86,6 +87,25 @@ static void timing_tick(void) {
 #define TILES_VREG_VOLTAGE VREG_VOLTAGE_DEFAULT
 #endif
 
+
+#if TILES_BOARD_FIRST_EDITION
+/* A touched pad's note is on the way: the amp wakes now (it sleeps after a
+ * second of silence), so the note doesn't wait 3 ms for it. */
+static void wake_amp_on_touch(void) {
+    static uint32_t s_last_ms;
+    uint32_t now = to_ms_since_boot(get_absolute_time());
+    if (now - s_last_ms < 200u) {
+        return;
+    }
+    for (uint8_t pad = 1u; pad <= TILES_NUM_PADS; pad++) {
+        if (tiles_touch_is_touched(pad)) {
+            tiles_usb_audio_wake();
+            s_last_ms = now;
+            return;
+        }
+    }
+}
+#endif
 int main(void) {
     /* The build's own core voltage: the SDK only raises it at boot, and a
      * reset keeps the last one (a 288 MHz test left 1.20 V under 230.4). */
@@ -200,7 +220,7 @@ int main(void) {
     tiles_boot_stage("octave");
     tiles_octave_control_init();
 
-    /* Square: pitch bend toggle and the expression menu (claims its LED;
+    /* Square: pitch bend toggle and the Settings menu (claims its LED;
      * needs buttons init). */
     tiles_boot_stage("expression_control");
     tiles_expression_control_init();
@@ -214,8 +234,8 @@ int main(void) {
     /* Pedal: sustain by default (setting pedal.mode). */
     tiles_boot_stage("pedal");
     tiles_pedal_init();
-    /* The First Edition's encoder, wheel and volume knob: after the pedal,
-     * which starts the ADC they share. */
+    /* The First Edition's encoder and volume knob: after the pedal, which
+     * starts the ADC they share. */
     tiles_controls_init();
 
     /* CV/gate: off unless external power AND explicitly enabled. After power
@@ -392,6 +412,7 @@ int main(void) {
         tiles_usb_audio_follow_clock(tiles_midi_clock_is_running(), tiles_midi_clock_song_pulse());
         tiles_usb_audio_service();
         tiles_loop_stats_part(TILES_LOOP_USB, time_us_32());
+        tiles_touch_read_ahead(); /* the second while the keys do */
 
         /* Power first among the services: lighting, haptics and CV read it this
          * pass. */
@@ -436,6 +457,9 @@ int main(void) {
         tiles_loop_stats_part(TILES_LOOP_KEYS, time_us_32());
         tiles_debug_trace('u');
         tiles_touch_scan();
+#if TILES_BOARD_FIRST_EDITION
+        wake_amp_on_touch();
+#endif
         timing_tick();
         tiles_loop_stats_part(TILES_LOOP_TOUCH, time_us_32());
         tiles_debug_trace('d');
@@ -448,17 +472,18 @@ int main(void) {
          * a SET is seen the same pass. */
         tiles_settings_scan();
         /* After buttons and touch, before expression (which reads whether the
-         * expression menu owns the grid). */
+         * Settings menu owns the grid). */
         tiles_debug_trace('E');
         tiles_expression_control_scan();
         /* After buttons and touch. */
         tiles_debug_trace('G');
         tiles_game_mode_scan();
         tiles_loop_stats_part(TILES_LOOP_SHELL, time_us_32());
+        tiles_hall_read_ahead();
         /* After buttons, touch and the clock. */
         tiles_debug_trace('S');
         tiles_op_mode_scan();
-        /* Standby, skipped while game mode, transpose, the expression menu or an
+        /* Standby, skipped while game mode, transpose, the Settings menu or an
          * op_mode menu/grid mode owns the display, so its idle timer can't take
          * over the LEDs under them. */
         if (!tiles_game_mode_is_active() && !tiles_octave_control_is_transpose_active() &&
@@ -476,6 +501,7 @@ int main(void) {
         tiles_loop_stats_part(TILES_LOOP_LIGHTS, time_us_32());
         tiles_debug_trace('H');
         tiles_hall_scan();
+        tiles_touch_read_ahead(); /* the first controller, for the next pass: it answers from here to the keys */
         timing_tick();
         tiles_loop_stats_part(TILES_LOOP_HALL, time_us_32());
         /* Non-blocking. */
@@ -488,6 +514,7 @@ int main(void) {
         /* After expression, which triggers/updates/stops the envelopes. */
         tiles_debug_trace('K');
         tiles_haptics_scan();
+        tiles_buttons_read_ahead(); /* the same for the keys */
         timing_tick();
         /* End of pass in the debug trace; push it to the host. No-ops unless
          * debug mode is on. */

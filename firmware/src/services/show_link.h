@@ -15,5 +15,8 @@ bool tiles_show_link_active(void);
 /* A show is in progress: the app said "on" and has sent something within
  * 30 min. Keeps TILES out of standby through pauses. */
 bool tiles_show_link_session(void);
+/* The show desk has the pads (Show desk picked, the app's desk message within
+ * 2 s): no notes play (services/README.md, "Show desk"). */
+bool tiles_show_link_desk_active(void);
 
 #endif

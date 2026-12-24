@@ -13,6 +13,11 @@
 
 #include "slot_store.h"
 
+/* The built-in kit, which a slot plays while no sample is loaded in it
+ * (`audio`: factory_kit.bin, at flash_offset). Before init; without it an
+ * empty slot is silent. */
+void tiles_sample_store_set_factory(const uint8_t *audio, uint32_t flash_offset);
+
 /* Finds the slots and hands each to the sampler. ops NULL: no storage.
  * region_flash_offset: where the region starts in flash (for streaming). */
 void tiles_sample_store_init(const tiles_sample_flash_ops_t *ops, uint32_t region_flash_offset);
@@ -26,7 +31,7 @@ void tiles_sample_store_abort(void);
 /* Audio bytes the load under way still expects (0: none under way). */
 uint32_t tiles_sample_store_remaining(void);
 
-/* What a slot holds; false if empty. */
+/* The sample loaded in a slot; false if none (the built-in kit's doesn't count). */
 bool tiles_sample_store_info(uint8_t slot, tiles_sample_info_t *info);
 
 /* Empties a slot by clearing its header (one page program, no erase). */

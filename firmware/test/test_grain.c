@@ -133,7 +133,7 @@ static tiles_grain_params_t plain_grains(void) {
  * the grains sounding at each control step into *mean_grains. */
 static void play(const synth_patch_t *p, float note, float pressure, uint32_t frames, double *mean_grains) {
     static tiles_grain_voice_t v;
-    synth_input_t in = {note, 0.8f, pressure, 0.0f, 0.0f};
+    synth_input_t in = {note, 0.8f, pressure, 0.0f, 0.0f, 0.0f, 0.0f};
     tiles_grain_voice_start(&v, p, &in, 12345u, false, false);
     memset(s_l, 0, frames * sizeof(float));
     memset(s_r, 0, frames * sizeof(float));
@@ -250,7 +250,7 @@ static void test_tape_voice(void) {
     g.size_ms = 400.0f;
     g.density = 60.0f;
     static tiles_grain_voice_t v;
-    synth_input_t in = {69.0f, 0.8f, 0.0f, 0.0f, 0.0f};
+    synth_input_t in = {69.0f, 0.8f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
     tiles_grain_voice_start(&v, &p, &in, 777u, false, false);
     double sum = 0.0;
     bool ok = true;
@@ -320,10 +320,49 @@ static void put_slot(uint8_t slot, uint8_t channels, uint32_t frames, double hz,
             d[i * channels + c] = x;
         }
     }
-    tiles_sampler_slot_set(slot, channels, frames, at, (const uint8_t *)d);
+    tiles_sampler_slot_set(slot, channels, frames, at, (const uint8_t *)d, false);
+}
+
+/* A tape sound in slot 5 (no factory sound is one: it needs a sample),
+ * stored in memory. */
+static uint8_t s_kv_mem[2][TILES_KV_SECTOR_SIZE];
+static bool kv_read(uint8_t sl, uint32_t o, uint8_t *b, uint32_t n) {
+    memcpy(b, &s_kv_mem[sl][o], n);
+    return true;
+}
+static bool kv_erase(uint8_t sl) {
+    memset(s_kv_mem[sl], 0xFF, TILES_KV_SECTOR_SIZE);
+    return true;
+}
+static bool kv_program(uint8_t sl, uint32_t o, const uint8_t *b, uint32_t n) {
+    memcpy(&s_kv_mem[sl][o], b, n);
+    return true;
+}
+
+static void store_scatter(void) {
+    static const tiles_kv_ops_t ops = {kv_read, kv_erase, kv_program};
+    static const tiles_kv_ops_t *const groups[TILES_PRESET_GROUPS] = {&ops};
+    static const synth_patch_t k_scatter = {
+        .name = "scatter",
+        .engine = SYNTH_ENGINE_GRAIN, .grain = &g_grain_factory[TILES_GRAIN_SCATTER],
+        .wave = 0.25f, .wave_slide = 0.6f,
+        .filter = SYNTH_FILTER_LP12, .cutoff_hz = 12000.0f,
+        .pressure_oct = 0.5f,
+        .amp = {80.0f, 1000.0f, 0.9f, 1500.0f, 0.0f}, .mod = {1.0f, 100.0f, 1.0f, 100.0f, 0.0f},
+        .level = 0.8f, .velocity_level = 0.4f, .pressure_level = 0.3f,
+        .fx = {.reverb = 0.4f, .chorus = 0.15f},
+    };
+    static tiles_sound_t sound;
+    static uint8_t record[TILES_PRESET_RECORD_BYTES], staging[4096];
+    memset(s_kv_mem, 0xFF, sizeof(s_kv_mem));
+    tiles_presets_init(groups);
+    tiles_sound_from_patch(&sound, &k_scatter);
+    tiles_preset_encode(&sound, record);
+    CHECK(tiles_preset_put(4u, record, staging) == TILES_PRESET_OK, "scatter not stored");
 }
 
 static void test_engine_tape(void) {
+    store_scatter();
     tiles_sampler_init(&FETCH);
     tiles_audio_engine_init(48u, 150u, NULL);
     uint8_t scatter = patch_named("scatter");
@@ -381,7 +420,7 @@ static void test_factory(void) {
     tiles_sampler_init(&FETCH);
     tiles_audio_engine_init(48u, 150u, NULL);
     put_slot(7u, 1u, SECOND, 330.0, 0u);
-    const char *names[4] = {"cloud", "dust", "shimmer", "scatter"};
+    const char *names[4] = {"cloud", "frost", "shimmer", "scatter"};
     for (uint8_t t = 0; t < 4u; t++) {
         tiles_audio_engine_set_patch(t, patch_named(names[t]));
     }

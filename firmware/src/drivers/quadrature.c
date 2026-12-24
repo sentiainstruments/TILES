@@ -18,9 +18,9 @@ bool tiles_quadrature_init(tiles_quadrature_t *q, uint pin_a, uint8_t quarters_p
     sm_config_set_in_pins(&c, pin_a);
     sm_config_set_in_shift(&c, false, false, 32u);
     sm_config_set_fifo_join(&c, PIO_FIFO_JOIN_RX);
-    sm_config_set_clkdiv(&c, (float)clock_get_hz(clk_sys) / 1000000.0f); /* 1 MHz: a sample a microsecond */
+    sm_config_set_clkdiv(&c, (float)clock_get_hz(clk_sys) / 20000.0f); /* a sample every 0.2 ms: few of a contact's bounces */
     pio_sm_set_consecutive_pindirs(q->pio, q->sm, pin_a, 2u, false);
-    pio_sm_init(q->pio, q->sm, offset, &c);
+    pio_sm_init(q->pio, q->sm, offset + tiles_quadrature_wrap_target, &c);
     /* X starts as the pins are (read as plain inputs: PIO reads them
      * without owning them), so the first change is a real one. */
     uint8_t now = (uint8_t)((gpio_get(pin_a) ? 1u : 0u) | (gpio_get(pin_a + 1u) ? 2u : 0u));

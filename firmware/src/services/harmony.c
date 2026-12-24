@@ -221,6 +221,12 @@ static uint8_t newest_held(uint8_t col) {
     return best;
 }
 
+static uint8_t pressure_from_depth(uint32_t depth) {
+    uint32_t full = tiles_expression_get_aftertouch_sensitivity();
+    uint32_t scaled = full != 0u ? depth * 127u / full : 0u;
+    return (uint8_t)(scaled > 127u ? 127u : scaled);
+}
+
 static void chord_strike(uint8_t pad, uint8_t root_pc, uint8_t velocity) {
     chord_off();
     /* A new note: the last note's quality and extensions let go. It takes
@@ -251,6 +257,7 @@ static void chord_strike(uint8_t pad, uint8_t root_pc, uint8_t velocity) {
     s_sounding_root_pc = root_pc;
     s_sounding_velocity = velocity;
     s_last_pressure = 0u;
+    tiles_expression_pressure_start(pad, to_ms_since_boot(get_absolute_time()));
     tiles_haptics_trigger_kick(pad, velocity);
 }
 
@@ -497,12 +504,12 @@ void tiles_harmony_handle_input(uint32_t now_ms) {
     /* Pressure on the held root: channel pressure, scaled like aftertouch,
      * and the pad's buzz follows it. */
     if (s_sounding_pad != 0u) {
-        uint32_t full = tiles_expression_get_aftertouch_sensitivity();
-        uint32_t scaled = full != 0u ? (uint32_t)tiles_hall_get_depth(s_sounding_pad) * 127u / full : 0u;
-        uint8_t pressure = (uint8_t)(scaled > 127u ? 127u : scaled);
+        uint32_t depth = tiles_hall_get_depth(s_sounding_pad);
+        uint8_t pressure = pressure_from_depth(depth);
+        uint8_t out = pressure_from_depth((uint32_t)tiles_expression_pressure_depth(s_sounding_pad, (float)depth, now_ms));
+        tiles_midi_send_pressure(HARMONY_CHANNEL, pressure, out);
         if (pressure != s_last_pressure) {
             s_last_pressure = pressure;
-            tiles_midi_send_channel_pressure(HARMONY_CHANNEL, pressure);
             tiles_haptics_set_sustain_level(s_sounding_pad, pressure);
         }
     }
@@ -534,7 +541,7 @@ static void scheme_rgb(tiles_scheme_role_t role, float *r, float *g, float *b) {
     *b = (float)(c & 0xFFu) / 255.0f;
 }
 
-void tiles_harmony_render(uint32_t now_ms, float beat_flash, float diamond_led) {
+void tiles_harmony_render(uint32_t now_ms, float beat_flash, float diamond_led, const float glow[3]) {
     (void)now_ms;
     uint16_t mask = scale_mask();
     uint8_t key_pc = (uint8_t)tiles_note_map_get_key_offset();
@@ -597,6 +604,9 @@ void tiles_harmony_render(uint32_t now_ms, float beat_flash, float diamond_led) 
 
     for (uint8_t col = TILES_GRID_MIN_COL; col <= TILES_GRID_MAX_COL; col++) {
         float level = 0.0f;
+        if (col == TILES_TRIANGLE_BUTTON_COL) {
+            continue; /* op_mode.c's */
+        }
         if (col == TILES_CIRCLE_BUTTON_COL) {
             level = beat_flash;
         } else if (col == TILES_DIAMOND_BUTTON_COL) {
@@ -609,6 +619,6 @@ void tiles_harmony_render(uint32_t now_ms, float beat_flash, float diamond_led) 
         tiles_buttons_set_standby_led(board_button_for_col(col), level);
     }
     for (uint8_t i = 0; i < TILES_NUM_UNDERGLOW_ANCHORS; i++) {
-        tiles_lighting_set_standby_underglow_rgb(i, TILES_HARMONY_COLOR_R, TILES_HARMONY_COLOR_G, TILES_HARMONY_COLOR_B);
+        tiles_lighting_set_standby_underglow_rgb(i, glow[0], glow[1], glow[2]);
     }
 }

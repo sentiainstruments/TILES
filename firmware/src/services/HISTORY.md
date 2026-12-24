@@ -10885,3 +10885,75 @@ that menu opens with 2 seconds of hold not more."
   (sequencer, drums, Volca, Ableton, the Deck). `deck` is a new mode name
   his parser doesn't know yet.
 
+## 2026-12-10: Show desk
+
+Show Control's layout C on TILES unit 4: a desk message (7D 02 04) in the
+show link sets every pad's colour and the underglow; while it comes, the
+pads and keys send notes on channel 16 instead of playing, each held pad's
+pressure as a CC. A mode on the menu at column 4, row 3 (controller
+mode), as the owner placed it: always on (no modes.* setting), so only the
+menu item list grew ("show", appended so saved orders keep their ids). The
+companion app's mode lists don't know "show" yet. The incoming SysEx limit
+went from 64 to 96 bytes for the desk's 79. The velocity's 6 ms peak window and the 1200 full depth are
+first guesses for the bench.
+
+The first try took the six keys too and sent the desk on channel 16 through
+the usual path, which puts channels 10-16 on the parts port: Show Control
+listens on the main port and heard nothing. The desk now writes to the main
+port only, and the keys stay TILES' own (owner: no key takeover).
+
+## 2026-12-14: shift + a pad loads a set
+
+The owner asked for one move to load a whole column of the sound menu onto
+the four tracks (shift + any pad in it, a row a track). The first test of
+every set loaded over every other (test_sets.c, the menu's own retry)
+found the engine could wait for ever: a track waiting for its new
+wavetable counted on a slot that another track then claimed by switching
+to a bank already in RAM, and its own old sound held the only slot left.
+`tiles_audio_engine_service()` now switches such a track at once, silent
+until its bank is built, as `place_loaded()` does when only the old bank
+can make room. The same could happen picking sounds one by one quickly.
+
+## 2026-12-14: Club, checked on unit 4 struck together
+
+Every Club set on unit 4, nine notes struck on the same beat (bass first,
+then air first) and all four tracks leaned on: at first set 3 lost alarm's
+note and set 4 riser's third, at 48-63 % real load. The budget keeps room
+for leaning (it took the load from ~40 % to ~80 %), and stab, gate,
+ritual and riser cost more than their sound needed (distortion they
+barely used, a third copy): trimmed, all nine sound, leaned load under
+80 %. The same check found Bubbly's power-up set refusing bubble, a
+one-copy note with a layer: thinning only dropped layers from wide notes,
+so the whole note went. Now a one-copy note drops its layer instead.
+Bubbly set 1 struck bass first, 50 ms a track, still sounds 8 voices of
+its 9 notes and 4 layers (back to back: all 11); left for the owner.
+
+The Bubbly gap wasn't silk's weight (two copies, owner's pick, changed
+nothing): after a hard lean the engine had learned silk's cost at 1,027
+cycles a note (~250 real), from breath layers outliving their notes (a
+layer counts a fifth of a voice), and kept it until silk played again. A
+note start now puts every track with none of its notes sounding back on
+its estimate (in flash: the per-block code is in RAM, ~48 bytes left).
+Bubbly set 1 struck together: all notes both ways; leaned all at once, one
+voice shed (13 voices with the layers, ~80 % load).
+
+## 2026-12-14: Heavy, first pass
+
+A lean job for each sound, as Club. Future went from five copies to three
+(no factory sound has more now; test_thinning moved to a three-saw chord)
+and doom from the ladder to the 12 dB filter, lower: set 1 lost a note
+struck together on unit 4, the budget short by ~230 cycles once the
+effects' room was kept. All four sets: nine notes both ways, leaned load
+at most 82 %.
+
+## 2026-12-14: Dream, first pass
+
+A lean job for each sound. On unit 4 a bowed note costs ~960-1,170
+cycles, four ordinary notes: sets 2-4 (violin, double bass, cello) lost
+one or two notes struck together. Ember and bloom went to one copy, drift
+to two, bloom lost its 140 Hz high-pass and yawn its fold; ember's lean
+no longer moves its filter (four filters recomputed a block doubled its
+load). Every set now starts all nine notes both ways; set 2 (violin and
+whisper's grains, ~480 cycles a grain voice leaned) still sheds one to
+three voices with all four tracks leaned at once. Pure stays as it was:
+the engine tests play it as their plain sound.

@@ -1,11 +1,9 @@
 # Factory presets: the sound design (planning)
 
-Status: **pages 2-4 built, 2026-11-23** (below): every page holds factory sounds (96, every slot; 2026-11-29 batch below). The owner's brief: high-quality sounds
-for techno, hard techno, EDM, dubstep, pads, plucks, melodic and harmonic
-playing, with a sound of our own. The slots, store and browsing are
-decided in `sound-roadmap.md` ("Presets: 96 slots in 4 pages"); this note
-is what goes in them and what the engines need first. Nothing here is
-decided yet unless marked.
+Status: **96 sounds in eight groups, 2026-12-21; eight near-twins gave way
+to eight ethereal pads, 2026-12-23** (below); the 16 sets of
+the 2026-12-14 pages kept as sets. The slots, store and browsing are in
+`sound-roadmap.md` ("Presets: 96 slots in 4 pages").
 
 ## The Sentia sound (proposal)
 
@@ -24,200 +22,198 @@ decided yet unless marked.
   factory name breaks this today and gets a new one in the preset pass:
   *reese* (an artist's alias); *hoover* (a brand) became *swoop*.
 
-## The pages (proposal)
+## The groups (2026-12-21)
 
-The same row is the same role on every page, so the hand learns one map:
-row 1 basses, row 2 chords and stabs, row 3 leads, plucks and arps,
-row 4 pads, textures and effects.
+Owner: group the sounds one after another, a colour a group; the companion
+app can add the player's own groups (tags 16 and up). Each sound carries
+its group (`patch.tag`, saved in the record); the sound menu lights a pad
+in its sound's group colour and previews it on the group's note
+(`factory_presets.c`, `k_tags`). 60 curated sounds, 28 signature
+sounds and 8 ethereal pads (below), in slot order:
 
-| Page | Genre | Row 1 | Row 2 | Row 3 | Row 4 |
+| Group | Pads | Note | Sounds |
+|---|---|---|---|
+| Bass (15) | magenta | E2 | gum plum punch acid rumble pound chug growl wobble neuro reese sub drop bass yawn |
+| Keys and chords (12) | violet | C4 | jelly organ dub stab gate future brass ember **glasstine brassorgan velvet dewkeys** |
+| Plucks and mallets (13) | blue | C4 | pluck stutter glass chime musicbox clang chop ping bleep **harp kalimba blossom marble** |
+| Leads (13) | teal | C5 | bubble flute alarm swoop screech yoi siren laser pure whistle **vowel fiddle sparkle** |
+| Strings (5) | orange | C4 | violin cello **bowpluck glassbow drone** |
+| Pads (16) | periwinkle | A3 | silk choir tunnel doom air drift warble **halo haze chapel snowfall hush inhale flicker starlight feather** |
+| Textures and effects (11) | lime | A3 | shimmer cloud fog ritual riser void blast fall whisper frost **tide** |
+| Bubbles (11) | pink | C5 | **pop fizz droplet boil beads soda lagoon gulp jellyfish seltzer lava** |
+
+## The signature sounds (2026-12-21)
+
+Playable first, a trick each: most are a sound and a second engine under it
+(a hybrid). Leaning past the strike crossfades into the second engine
+(`layer_balance`, `layer_pressure`); tilting the key away moves
+the second engine's morph (`layer_tilt`, slide); a few add routes (velocity,
+a physics mode's motion). Heavy layers (bowed strings) only on sounds
+played a note at a time or few: a hybrid note is two voices.
+
+| Sound | Is | Lean | Tilt / other |
+|---|---|---|---|
+| glasstine | FM tine | turns to glass (wavetable) | glass's morph |
+| brassorgan | organ | saws open into brass | a hard strike grits it (drive) |
+| velvet | soft saw chords | into an FM piano | the piano's brightness |
+| dewkeys | FM piano + bubbles | more bubbles, louder | bubbles glide up |
+| harp | plucked triangle | sustains | strings in key ring after (resonator) |
+| kalimba | FM mallet | its tines hum (glass) | rings in key |
+| blossom | pluck | blooms into an FM bell | the bell's brightness |
+| marble | FM mallet + a drop | more drops | the drop glides up |
+| vowel | sung wavetable lead | breath comes in (grains) | shapes the vowel; hard strike grits |
+| fiddle | synth lead | becomes a violin (bowed) | the bow's place |
+| sparkle | glass lead + fizz | fizzes more | fizz glides up |
+| bowpluck | pluck | the bow takes over (cello) | the bow's place |
+| glassbow | bowed glass | the bow digs in | a hard strike rings a bell in it |
+| drone | bowed drone | the bow digs in | strings in key answer it |
+| halo | glass pad | opens | a physics mode's motion opens it |
+| tide | swell | the water comes in (bubbles) | motion brings the water in |
+| pop ... lava | bubbles (engine 4) | more bubbles | bubbles glide up a fifth, smaller, brighter |
+| soda | pluck | fizzes | the fizz glides |
+| lagoon | glass pad | a slow boil rises | the boil glides |
+| gulp | round sub + a bubble | louder | the bubble glides; a hard strike brighter |
+| jellyfish | glassy bubbles | a bow takes over (glass) | the bow's place |
+
+Glass and grit only on a few (brassorgan, vowel). The in-key strings
+(`fx.resonator`, a send a track) on harp, kalimba, drone, halo, hush and
+others: 14 resonators on the scale's notes, so any note played rings the
+key's strings, never a wrong note.
+
+## The ethereal pads (2026-12-23)
+
+Owner: some sounds were still alike, and there weren't enough ethereal pads
+for chords. Every sound was rendered (held, then leaned on) and compared,
+band by band over time; of the closest pairs the plainer one went: wonk
+(near reese), coo (vowel), cellobell (cello), breath (choir), aurora
+(warble), comet (cloud), raindrop (droplet), and bloom, close to five pads
+at once. In their place, eight pads for chords, each further from every
+other sound than those pairs were:
+
+| Sound | Is | Lean | Tilt |
+|---|---|---|---|
+| haze | a warm, dark wash | the sun comes through | opens |
+| chapel | soft pipes in a very large room | more stops are drawn | more pipes |
+| snowfall | a still, dark chord, flakes of glass over it (grains) | it snows harder | the flakes' glass |
+| hush | a chord made of tuned wind | voices murmur in it (grains) | the wind an octave up |
+| inhale | drawn in like breath to a peak, then let go | it stays open | opens |
+| flicker | glass trembling in time | it trembles faster | the glass's place |
+| starlight | far bells (FM), a warm chord rising behind | the chord swallows the bells | brighter |
+| feather | weightless, no lows at all | it catches the light | opens |
+
+Two sets changed with them: Bubbly 3 is gulp, stutter, sparkle, choir (gulp
+3 dB up for it); Dream 4's chords are feather's.
+
+## The sets (2026-12-14)
+
+The 2026-12-14 pages became 16 sets (`g_factory_sets`): four sounds made to
+play together, one a track. The first set is the tracks' sounds at
+power-up; in the sound menu, shift + a pad of the first four columns loads
+set (page - 1) x 4 + column, a row a track, wherever the sounds sit.
+
+| Sets | Track | Set 1 | Set 2 | Set 3 | Set 4 |
 |---|---|---|---|---|---|
-| 1 | Techno, hard techno | rumble, acid, squelch, offbeat, pound, deep | dub chord, rave stab, hard stab, organ stab, howl, metal | bleep, arp, sync lead, siren, pulse, acid lead | drone, fog, wash, ritual, tunnel, riser |
-| 2 | EDM | house bass, saw bass, pluck bass, sub, bounce, fm bass | supersaw chord, future chord, piano chord, stab, brass, vox chop | supersaw lead, big lead, pluck, bell pluck, arp, glide lead | trance pad, wide pad, air, sweep, riser, impact |
-| 3 | Bass music, dubstep | wobble, growl, yoi, neuro, rift, sub | talk, formant stab, metal stab, horn, chop, tear | screech, laser, fm lead, sync lead, saw lead, siren | dark pad, drone, scatter, dust, noise, downlift |
-| 4 | Pads, keys, melodic, harmonic | sub, round, pluck bass, solid, upright, sine | tine, keys, organ, choir, strings, chord | pluck, harp, glass, chime, kalimba, music box | cloud, shimmer, haze, air, swell, halo |
+| 1-4 Bubbly | bass | gum | plum | gulp | punch |
+| | chords | jelly | glass | stutter | pluck |
+| | lead | bubble | flute | sparkle | musicbox |
+| | air | silk | shimmer | choir | cloud |
+| 5-8 Club | bass | acid | rumble | pound | chug |
+| | chords | organ | dub | stab | gate |
+| | lead | bleep | ping | alarm | swoop |
+| | air | tunnel | fog | ritual | riser |
+| 9-12 Heavy | bass | growl | wobble | neuro | reese |
+| | chords | future | chop | clang | brass |
+| | lead | screech | yoi | siren | laser |
+| | air | doom | void | blast | fall |
+| 13-16 Dream | bass | sub | drop | bass | yawn |
+| | chords | warble | ember | chime | feather |
+| | lead | pure | violin | whistle | cello |
+| | air | air | whisper | drift | frost |
 
-The names are working titles; the sounds get their own words when made.
-Today's 20 factory sounds fill a third of it already.
+Page 1 is finished sound by sound. Page 2, Club, has its first pass
+(2026-12-14, waiting on the owner's ear): a set a style, each sound one job
+leaned on.
 
-## Page 2 (built 2026-11-23)
+| Set | Style | Bass | Chords | Lead | Air |
+|---|---|---|---|---|---|
+| 1 | acid | acid: squelches | organ: the rotor spins up | bleep: rings on, steps down | tunnel: opens |
+| 2 | dub | rumble: swells back | dub: thrown into the delay | ping: rings, brighter | fog: swirls faster |
+| 3 | warehouse | pound: rings on, grits | stab: rings open | alarm: screams | ritual: the voice opens |
+| 4 | rave | chug: the roll doubles | gate: opens bright and wide | swoop: churns | riser: floods the room |
 
-24 sounds on the new wavetable banks and three new FM voices, after the
-owner's brief to follow the archetypes the best-known commercial preset
-libraries are built on (studied: the big wavetable synths' and the
-classic FM synths' factory banks, and techno, EDM and dubstep production
-practice; internal only, nothing copied, the values ours; no product is
-named anywhere a player reads). Same rows as page 1:
+Page 3, Heavy, the same (2026-12-14, waiting on the owner's ear); growl,
+yoi and brass kept their jobs.
 
-| Row | Sounds | The archetype |
-|---|---|---|
-| Basses | yoi, growl, bounce, pound, deep, punch | the vowel "yoi" scoop; the wavetable growl wobbling in eighths; riddim's mid chopped in sixteenth triplets over a whole sub; the hard-techno folded hit; the dub-techno sweep; the plucky FM bass |
-| Plucks, leads | future, organ, dub, sync, screech, brass | future-bass chords (seven saws scooping up, pumped); the house organ; the dub chord into the delay; the rave stab; the gliding growl lead; FM brass |
-| Pads | drift, bow, tunnel, whisper, riser, pulse | the evolving wavetable pad; the warm seven-saw pad, filter opening; the dark techno pad over two bars; vowel grains; the riser (an octave in four seconds, noise rising); soft drawbars |
-| Bells, keys | mallet, metal, bleep, drops, ember, keys | the FM mallet; a metallic bell; the techno bleep; water drops; a folded bell; percussive drawbars |
+| Set | Style | Bass | Chords | Lead | Air |
+|---|---|---|---|---|---|
+| 1 | future | growl: speeds up and bites | future: wubs in triplets | screech: screams | doom: opens and sings |
+| 2 | wobble | wobble: roars open | chop: sings "ee" again | yoi: says "yoi" | void: stirs |
+| 3 | neuro | neuro: stutters | clang: rings like a bell | siren: speeds up | blast: holds |
+| 4 | reese | reese: churns faster, opens | brass: brighter | laser: echoes away | fall: falls into the room |
 
-Levels set by render so each row sits with page 1's (within ~2 dB while
-sounding). Unit 2 (`synth bench`, cycles a voice): future 437, warm 399,
-growl 379, riser 374, yoi 335, drift 327, tunnel 287, rave 246, riddim
-227, halo 214, screech 203, pound 191, dub 188, ember 170, whisper 168,
-brass 162, punch 144, deep 143, keys 130, organ 127, drops 120, metal
-108, mallet 106, bleep 106. The renders are the owner's to judge; the
-names are working titles.
+Page 4, Dream, the same (2026-12-14, waiting on the owner's ear); the
+bowed strings (bow pressure is their job), chime, pure, whisper and frost
+kept theirs.
 
-## Pages 3 and 4 (built 2026-11-23)
+| Set | Style | Bass | Chords | Lead | Air |
+|---|---|---|---|---|---|
+| 1 | haze | sub: warms | warble: the tape warps | pure: turns to glass | air: shimmers |
+| 2 | strings | drop: holds and growls | ember: glows on | violin: the bow digs in | whisper: the voices come closer |
+| 3 | chamber | bass: the bow digs in | chime: brighter | whistle: more breath | drift: drifts faster (struck harder, it opens) |
+| 4 | lullaby | yawn: says "aah" | feather: catches the light | cello: the bow digs in | frost: brightens |
 
-The owner asked for more in the style of the big wavetable synths'
-dubstep presets, and heavy techno. Two banks came first (neuro, hard:
-`synth-engines.md`, "Wavetable library"), then 48 sounds on the same
-rows, levels matched by render to pages 1 and 2.
+A bowed note costs as much as four others (~960-1,170 cycles on unit 4),
+so its sets' other sounds are light: ember and feather one copy, drift two.
 
-| Page | Basses | Plucks, leads | Pads, effects | Bells, percussion |
-|---|---|---|---|---|
-| 3: dubstep, bass music | neuro (sixteenth steps), tear (eighth-triplet gate), wub (the first wobble), rip (scoop and tear), snarl (a growl played by pressure and slide), drop (a falling sine) | laser, horn (vowel brass), chop (vocal chop), siren, zap, whistle | doom, fall (downlifter), impact (boom), void, wind, swell (the build) | glint, spark, musicbox, steel, arp, glow |
-| 4: heavy techno | thump (a tuned kick), gravel (offbeat), chug (gated in sixteenths), grind, roll (ducked), brawl (big beat: phase modulation folded hard, a narrow honk near 1 kHz over a weak low end, crushed; fitted to a reference recording) | slam, alarm (octaves in sixteenths), melt, clang, gate (chopped chord), ping | dread (four-bar drone), yawn, ritual, fog, cathedral, wash | frost, anvil, glitch, gong, zip, blast |
+**What a set must pass** (`test/test_sets.c`): its wavetables, layers' too,
+fit the slots (three besides classic); a bass note, a four-note chord, a
+lead note and a three-note chord held together all sound, bass first or
+air first (every set on unit 4 too, struck together; all four tracks
+leaned on at once, load at most 83 %, no voice lost but one on Bubbly's
+first set and one to three on Dream's second); each role sits at
+its loudness (K-weighted: bass -19, chords -20, lead -21, air -21.5 dB,
+within 2); and loaded over any other set as shift + a pad does, every
+track takes its sound.
 
-A slot written from the computer takes the factory sound's place;
-clearing it brings it back. The heaviest on the engine's cost: blast and
-swell (seven copies), like super.
+**What was cut** in 2026-12-14 (37, near-duplicates by measurement or a role already
+filled; the last table with them is commit ae13610): lead, super, sync (one
+saw lead three times), steel, anvil, glint, spark, zap, zip (metal and blips near
+clang, stab and musicbox), keys (near organ), mallet, throb, dust,
+scatter (silent without the player's sample), pulse, swell, dread,
+cathedral, wash (pads near bloom, air and ritual), wub, rip, snarl, tear,
+gravel, grind, roll, thump, slam, bounce, brawl, melt, glitch, gong,
+impact, vibes, rubbed, drone (bowed, three or four notes of them are over
+the budget; back as a strings sound at 307.2 MHz).
 
-## The 2026-11-29 batch
+## Expression: a job for every movement (2026-12-14)
 
-The owner asked for basses and pads in the wonky, pumped future-bass
-style, the classic rave lead (the two hoover-like sounds made one), and
-no two sounds alike. Drafted on the computer, rendered as phrases at
-140 BPM, then placed by the owner:
+Before: one rule for every sound, "pressed, louder and brighter", tuned
+with pressure rising from zero. Owner: the sounds didn't use the hand. On
+recorded hands (`firmware/test/captures`) a firm strike leaves pressure at
+60-75 % of the full range, and with Feel's old default (full at depth 900)
+at all of it: nothing was left to lean into. Now:
 
-| Slot | Was | Now |
-|---|---|---|
-| p1 pad 5 | solid (FM bass) | *wonk*: detuned saws wobbling in pitch after the attack, gliding, pumped |
-| p1 pad 10 | hoover | *swoop*: pulse-width-swept saws over a square an octave down, five copies in a deep chorus, swooping up an octave into each note |
-| p1 pad 11 | tine (FM piano) | *bloom*: a pumped chord pad, five saws scooping into each chord, a slow pitch wobble |
-| p1 pad 24 | (empty) | *warble*: a pad off a warped tape, wavering pitch, a little hiss |
-| p4 pad 9 | scream (the second hoover) | *melt*: five wide saws bending up into each note, saturated, the lows in a sub |
-| p4 pad 14 | hiss | *yawn*: a talking bass, pressure opening its vowel |
-| p4 pad 19 | tick | *frost*: long glass grains, octaves and fifths above, a third backwards |
-
-Every one keeps the expression rule (`test/test_mpe.c`); levels by
-render with their kind (basses about -18 dBFS loudest 0.1 s, pads about
--24, swoop 2 dB over its row). Unit 4 (`synth bench`, cycles a voice):
-wonk 648 (the heaviest sound: its vibrato retunes every copy each step),
-melt 558, swoop 552, frost 526, bloom 474, yawn 474, warble 394. tine and
-solid's FM voices stay in `fm_patches.c` (tine is a test's voice).
-
-**Alike:** a held note's spectrum shape, envelope, pitch movement and
-stereo, compared over every pair (scratch tool). Two drafts were dropped
-as near-copies (a square drop-bass of *yoi*, a vowel pad of *choir* and
-*ghost*).
-
-**The near-copies made one** (owner: "fuse them"): of each close pair the
-first stays, the other's slot gets a new sound that is near nothing.
-acid takes burn by pressure (Macro 1: drive +1.6 and fold +0.3 at full,
-its own pressure level down to 0.05 so it stays in the rule), slam
-takes smash's extra drive by pressure; neuro stays for riddim, swell
-for warm, drift for tide, choir for ghost, air for halo, slam for rave.
-The new ones, by their rows: *bounce* (p2 pad 3: a short square bass
-that boings up into each note), *sync* (p2 pad 10: a lead sweeping down
-through the voice bank's sync frames), *bow* (p2 pad 14: a nasal saw
-pair through a band-pass, vibrato after), *pulse* (p2 pad 18: a pulse
-pad, its width swept slowly), *whistle* (p3 pad 12: a near-sine with
-breath, gliding), *wind* (p3 pad 17: noise through a wandering band-pass
-tuned to the note), *chug* (p4 pad 3: a folded bass, its filter gated in
-sixteenths; gating its level hid the expression under the edges' splatter),
-*wash* (p4 pad 18: grains of a saw through a resonant filter, swept).
-Unit 4: chug 558, wash 417, slam 361, acid 303, sync 301, bounce 300,
-bow 282, pulse 272, wind 200, whistle 181. The closest pairs now sit at
-the old 1st percentile: steel and anvil, organ and keys, lead and horn,
-glint and slam, super and future.
-
-## Bowed sounds (2026-12-08)
-
-The bowed engine's six sounds (`synth-engines.md`, "Bowed"), each in the
-slot of the sound most like it (owner: look-alikes; glass stays track
-4's default, the rubbed glass takes glow's slot):
-
-| Slot | Was | Now |
-|---|---|---|
-| p2 pad 5 | deep | *bass*: a double bass, heavy slow bow, a long ring |
-| p2 pad 14 | bow | *cello*: a warm string bowed near the middle, a low body |
-| p2 pad 20 | metal | *vibes*: a vibraphone bar under a bow, ringing long |
-| p3 pad 8 | horn | *violin*: brighter, bowed nearer the bridge |
-| p3 pad 17 | wind | *drone*: a string bowed slow, a very long ring |
-| p3 pad 24 | glow | *rubbed*: a glass rim, pure, slow to speak |
-
-All poly, velocity 0.3 of the level; held to the expression rule
-(`test/test_mpe.c`) by the bow: pressure and slide make it heavier, nearer
-the bridge and sharper-edged, and open the string's edge (strings: cutoff
-0.7-1.4 kHz, +2 octaves at full pressure, +1.8 with slide, under the
-bridge's fixed roll-off; vibes and rubbed brighter at rest, +1.2). The
-violin, cello and bass vibrate after a moment (synth-engines.md, "Bowed").
-Levels by render with their rows (loudest 0.1 s). Not yet heard on a
-board.
-
-## Recipes by genre (what makes each work)
-
-Techniques as widely taught in synthesis (and as read in open projects'
-factory banks, to be studied: Surge XT, Vital's community tables, Helm,
-Odin 2, Mutable Instruments' Plaits; internal only, nothing copied: the
-values are ours, as with the engines).
-
-- **Techno:** basses short and dry, a filter envelope doing the work, the
-  low end mono; *rumble* is a long low sine through the plate, darkened
-  and pumped by the kick; dub chords are a detuned saw stack through a
-  band-pass, short, drowned in delay; stabs bright and percussive.
-- **Hard techno:** everything driven: square and saw through overdrive,
-  fold and a little crush; *pound* a distorted bass on every offbeat;
-  hard stabs with a fast pitch drop; acid at high resonance into drive.
-- **EDM:** the supersaw (7 detuned saws, ~20-50 cents, a high-pass under
-  them, wide); future chords pitch-bending into each note, pumped; plucks
-  with a fast filter envelope into a long reverb; leads in unison with
-  glide.
-- **Dubstep, bass music:** the wobble (an LFO on the filter or the wave
-  position, synced at 1/8, 1/16, triplets); growls from FM and a moving
-  formant (vowel) table through drive and fold; *yoi* a vowel sweep; the
-  sub kept clean and separate from the mid bass.
-- **Pads:** slow attack, unison or grains, a slow LFO on the wave, chorus
-  and plate; pressure opening and thickening them (the granular sounds
-  already do).
-- **Plucks, keys, melodic, harmonic:** short envelopes with velocity to
-  the filter; FM for bells and tines; additive (glass) frames for organs;
-  chords that keep their voicing clear.
-
-## What the engines need first
-
-The presets above can't all be made today. In order of what they unlock:
-
-1. **The preset store** (built 2026-11-23): presets live in flash and a
-   track plays a RAM copy; ~5 KB of RAM came back.
-2. **Four macros per engine** (decided direction, `sound-roadmap.md`):
-   what the encoders and the app move, set per preset.
-3. **Wavetable engine additions**, cheap ones first:
-   - noise, a sub, a second LFO, unison up to 7: built 2026-11-23
-     (`synth-engines.md`, "Wavetable extras"; *super* costs 418 cycles);
-   - more wavetables: built 2026-11-23, nine banks (talk, growl, fold,
-     bits, sweep and organ added), built into one of 4 RAM slots when a
-     track's sound needs one (`synth-engines.md`, "Wavetable library").
-4. **The drum synth** (planned): kicks for rumble and hard techno.
-5. **A formant (vowel) filter** for talking and growling basses.
-
-RAM was the limit for 3 and 5: ~55 KB is free with the wavetable
-library's fourth slot (2026-11-23).
-
-## Expression: one rule for every sound (2026-11-24)
-
-Owner: every sound MPE enabled. The same three answers on every sound, so
-a player learns them once:
-
-- **Pressure** (0 to 0.85) brings it forward: +3 to +6.5 dB, aiming +4,
-  and brighter, x1.3 to x2.2 (the spectral centroid), aiming x1.45.
-- **Slide** (CC74, 0 to 1) changes its tone the same way, its level
-  within 2.5 dB. (The pads don't send slide yet; external MPE
-  controllers do.)
-- **Bend** bends the pitch (the engine, every sound).
+- **Pressure is what the hand adds after the strike**
+  (`synth-engines.md`, "Pressure after the strike"); Feel's default is full
+  at depth 1450, the hardest lean. A strike alone changes nothing: a sound
+  starts as it was made.
+- **Leaning in is heard on every sound that lasts**, as more level, another
+  tone or movement, and **each sound has its own job for it**: bubble sings
+  on, growl's wobble steps up to sixteenths, silk's breath opens, stutter
+  chops. New sounds get a job of their own, not a share of everything.
+- **What died away comes back** under a leaning finger (`pressure_hold`):
+  bells and plucks, 26 of which used to ignore a held hand.
+- **Slide** (CC74, 0 to 1) changes a sound's tone, its level within 3 dB.
+  On the pads it is the tilt away.
+- **Bend** bends the pitch.
 - **The strike** (2026-12-09): a hard one (127 against 32) starts brighter
   (x1.08 over the first 150 ms) or sooner (half its loudest 20% sooner);
   pure tones, open-filtered sounds and hits whose envelope sets their tone
   are named in `test_mpe.c`, and a bowed string's hard strike plucks
   (`synth-engines.md`, "Expression every engine shares").
+
+`test/test_mpe.c` holds every factory sound to this with the recorded
+gesture: struck to 65 %, held, then leaned on.
 
 Each sound reaches it through its own controls: the filter
 (`pressure_oct`, `slide_oct`), the wave (`wave_pressure`, `wave_slide`)
@@ -227,8 +223,7 @@ loudest moment (on a decaying sound a later window only hears the
 reverb). A sound played without pressure or slide is unchanged. Short
 hits whose tone a held pressure can't reach get the level only: stab,
 smash, arp, roll, slam, cathedral (already fully open), anvil, glitch,
-and for slide also dub, ember, doom, zip. drift, neuro and snarl
-brighten more than x2.2, as designed. DX7 bank voices get the
+and for slide also dub, ember, doom, zip. DX7 bank voices get the
 calibrated FM defaults. `test/test_mpe.c` holds every factory sound to
 the rule.
 
@@ -242,6 +237,23 @@ density and spray; FM its modulators' brightness). All in the sound's
 preset record, so the companion app shows and edits them (PRESET GET,
 PUT). The factory sounds keep their tuned moves; a record from before
 the three new ones reads as pressure moving none of them.
+
+### How new sounds are designed
+
+Not by copying recordings (owner, 2026-12-14: the results weren't worth
+it). What worked: decide the role and the job of each movement first;
+build it from two or three simple parts (a body, a layer that says
+something else, space); play it with a recorded hand inside a short loop
+with drums, next to what it replaces, at the same loudness; the owner picks
+by ear. `dist/touch_prototype/` (not in git) holds the first round's tools.
+
+**Two wavetables** (oscillator B, `synth-engines.md`): a bass or lead
+layers B in mono (an octave, a vowel, a square under a saw), usually
+brought in by pressure; a chord or air sound plays one copy of each, a few
+cents apart, A left and B right, instead of unison copies. A set stays
+within three banks besides classic, the first set within two (so a
+sound picked on one track still finds room), and B costs ~110-140 cycles a
+voice: B on every row of a set doesn't fit nine notes.
 
 ## How a preset is made
 

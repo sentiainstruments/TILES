@@ -28,7 +28,7 @@ GP0/2 MIDI TX, GP1 MIDI RX, GP3 pad RGB, GP4/5 I2C0, GP10/11/13 CV SPI, GP12 gat
 | SCROLL SRBE110301 | Pin 1 → GP16, pin 4 → GP17; pin 3 → `BTN_WHEEL` → U16 pin 10 (P06), R149 10 kΩ to 3.3 V; pins 2/5/6 ground. Six bottom SMD lands, no drills. |
 | R181 RK09K1110A0J | Pin 1 GND, pin 3 3V3_OUT, pin 2 → R182 → GP27/ADC1; C95 filters ADC input. Pins 4/5 NC mechanical. No push switch, no audio signal on the pot. |
 | U16 TCA9555PWR | Pin 22 SCL ← GP7; 23 SDA ↔ GP6; 24 3V3_OUT; 12 GND; A0 pin 21 high, A1/2 pins 2/3 low; INT# pin 1 NC. Address `0x21`. Read register 0x00; Port 1 unused inputs. |
-| SW1…SW5 | Five physical LED switches TPB01-140L50; Plus, Minus, Triangle, Diamond, Sentia. Their switch signals go to U16, not directly to Pico. |
+| SW1…SW5 | Five physical LED switches TPB01-140L50; Minus, Plus, Triangle, Diamond, Sentia. Their switch signals go to U16, not directly to Pico. |
 | Shift RGB LED5 SK6805-EC15 | GP8 → U14 (74AHCT1G126GV) → R117 330 Ω → LED1 DIN → LED2 → LED3 → LED4 → `SHIFT_LED` → LED5 DIN; LED5 DOUT NC. 5 V LED supply. |
 | J1 PJ-611E 6.35 mm TRS | Pin 3 `AUDIO_DTCT` → U16 pin 11 (P07), R183 10 kΩ to 3.3 V; pin 2 sleeve/GND, pin 4 R, pin 6 L; pin 5/7 NC. Validate detection polarity with a real plug. |
 
@@ -36,8 +36,8 @@ U16 input pins mapped directly to the released hardware:
 
 | U16 bit / pin | Input | Net | Pull-up |
 |---|---|---|---|
-| P00 / 4 | SW2 Minus | BTN_MINUS_LED | 3.3 V via button circuit |
-| P01 / 5 | SW1 Plus | BTN_PLUS_LED | 3.3 V via button circuit |
+| P00 / 4 | SW2, the right key (Plus; net named Minus) | BTN_MINUS_LED | 3.3 V via button circuit |
+| P01 / 5 | SW1, the left key (Minus; net named Plus) | BTN_PLUS_LED | 3.3 V via button circuit |
 | P02 / 6 | SW3 Triangle | BTN_TRIANGLE_LED | 3.3 V via button circuit |
 | P03 / 7 | SW4 Diamond | BTN_ROMBUS_LED | 3.3 V via button circuit |
 | P04 / 8 | SW5 Sentia | BTN_SENTIA_LED | 3.3 V via button circuit |

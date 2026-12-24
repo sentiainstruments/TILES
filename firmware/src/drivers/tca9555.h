@@ -20,3 +20,6 @@ bool tiles_tca9555_init(tiles_tca9555_t *dev, i2c_inst_t *bus, uint8_t addr);
 
 /* Port 0's pins (1 = high: a key up, they're active low). False on I2C failure. */
 bool tiles_tca9555_read_port0(const tiles_tca9555_t *dev, uint8_t *pins);
+/* The same in two halves (i2c_bus.h). */
+void tiles_tca9555_port0_start(const tiles_tca9555_t *dev);
+bool tiles_tca9555_port0_finish(const tiles_tca9555_t *dev, uint8_t *pins);

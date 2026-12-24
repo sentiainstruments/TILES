@@ -89,6 +89,21 @@ wait_for() { # kind serial seconds
     return 1
 }
 
+# macOS: the bootloader's disk (older firmware, or BOOTSEL held)
+# is unmounted as it appears, or the restart brings "Disk Not Ejected Properly".
+unmount_boot_disk() {
+    while sleep 0.3; do
+        mount | sed -n 's|^\(/dev/disk[0-9s]*\) on /Volumes/RP2350.*|\1|p' | while read -r dev; do
+            diskutil unmount "$dev" >/dev/null 2>&1 || true
+        done
+    done
+}
+if [ "$(uname)" = Darwin ]; then
+    unmount_boot_disk &
+    BOOT_DISK_PID=$!
+    trap 'kill "$BOOT_DISK_PID" 2>/dev/null || true' EXIT
+fi
+
 boards="$(list_boards)"
 [ -n "$boards" ] || die "no TILES found. Plug one in (or hold BOOTSEL while plugging it in) and run this again."
 count_running="$(printf '%s\n' "$boards" | grep -c '^app' || true)"
@@ -145,7 +160,10 @@ while IFS="	" read -r kind serial name; do
             picotool reboot -u -f --vid 0x1209 --pid 0x0001 >/dev/null 2>&1 ||
                 picotool reboot -u -f --vid 0x2e8a --pid 0x100a >/dev/null 2>&1
         fi
-        if ! wait_for bootsel "$serial" 20; then
+        if ! wait_for bootsel "$serial" 5; then
+            say "  waiting for it. If the Mac asks to allow an accessory, click Allow (once per TILES)."
+        fi
+        if ! wait_for bootsel "$serial" 60; then
             say "  couldn't reboot it into BOOTSEL. Unplug it, hold BOOTSEL while plugging it in, run this again."
             summary="$summary$(printf 'unit %-3s %s  %s -> FAILED (no BOOTSEL)' "$unit" "$serial" "$before")\n"
             continue

@@ -130,6 +130,9 @@ uint8_t tiles_note_map_get_note(uint8_t logical_pad);
 /* Nearest in-scale note (lower wins a tie, within an octave). Stored
  * sequencer notes play through this, so a scale change needs no rewrite. */
 uint8_t tiles_note_map_quantize_to_scale(uint8_t note);
+/* The current scale under the current key: a bit for each pitch class (bit
+ * 0 C .. bit 11 B) it holds (the in-key resonators, fx.c). */
+uint16_t tiles_note_map_pitch_classes(void);
 
 /* True if the pad plays the tonic (positional: transposing doesn't move
  * it). For idle lighting; false out of range. */

@@ -2,10 +2,12 @@
 
 Host-side helper scripts: `flash.sh` (flash a running board),
 `tiles_control.py` (the settings CLI over USB), `studio/` (the calibration
-studio), `controls/` (the First Edition's wheel, encoder and volume knob,
+studio), `controls/` (the First Edition's encoder and volume knob,
 played from a page until that board exists, and TILES's USB audio heard
 there), `sound_clips/` (the factory sounds rendered as audio files by
-TILES's own engine), `current_test.py` (guided current measurement) and
+TILES's own engine), `drum_kit/` (makes the built-in drum & bass kit),
+`current_test.py` (guided current measurement),
+`bringup.py` (a First Edition board's first test) and
 `bootloader_watchdog.sh`. Planned: codegen from `shared/board-map/` and
 `shared/protocol/` into the firmware's C headers and the companion app's
 TypeScript types, and manufacturing scripts once they're needed.
@@ -68,10 +70,37 @@ With several boards running, picotool can't reboot just one, so given
 `TILES_SERIAL` the script first sends that board to BOOTSEL through
 `tiles_control.py` (needs its pyusb venv, below).
 
+The bootloader comes up without its USB disk (`firmware/src/midi/usb_device.c`),
+so a Mac has nothing to call "not ejected properly". The first time, macOS
+may ask to allow the accessory: click Allow. A board on older firmware,
+or put there with its BOOTSEL button, still shows the disk: the script unmounts
+it as it appears.
+
 It's `picotool load -f` with the board's USB ID spelled out (`--vid/--pid`).
 Without the ID, picotool only recognizes boards using Raspberry Pi's stock
 product IDs, which is why a plain `picotool load -f` never found board 2. See
 the script's header and `firmware/AGENTS.md`'s "Flash" section.
+
+## bringup.py
+
+A First Edition board's first test, pads not connected
+(`docs/hardware/first-edition.md`, section 9). Build and flash the First
+Edition firmware (`cmake -S firmware -B firmware/build-fe
+-DTILES_BOARD=first_edition -DTILES_UNIT=5`; a blank Pico 2 comes up in
+BOOTSEL and `tools/flash.sh firmware/build-fe/src/sentia_tiles_firmware.uf2`
+loads it), then:
+
+```
+~/.venvs/tiles-tools/bin/python tools/bringup.py           # every step
+~/.venvs/tiles-tools/bin/python tools/bringup.py --check   # chips and sensors only
+```
+
+It asks the firmware which chips answer (`PROBE`: the three Hall muxes, both
+touch chips, the LED select, both haptic drivers, the key expander, the 24
+Hall sensors), then walks through the Hall sensors (press each switch or hold
+a magnet), the keys, the encoder (count and direction), the volume
+knob's range, the jack sense, the lights, a tone on the stereo out and the
+12 V switch-over. A pass/fail report goes to `dist/bringup/`.
 
 ## tiles_control.py
 
@@ -138,7 +167,7 @@ the boot animation does the same on the device.
 ```
 
 **Drum samples** (the sampler's 8 slots, drum 1-8 of drum mode's first
-bank). `sample put` converts a WAV the way the computer side of a hardware
+bank; an empty one plays the built-in kit's drum). `sample put` converts a WAV the way the computer side of a hardware
 sampler does, then loads it: 48 kHz 16-bit (band-limited resampling,
 dithered), silence below -60 dBFS trimmed from both ends, a stereo file
 with identical sides stored as mono, and capped at 2 s mono / 1 s stereo
@@ -262,6 +291,15 @@ website. See `sound_clips/README.md`.
 
 ```
 tools/sound_clips/make_clips.sh
+```
+
+## drum_kit/
+
+Makes the drum & bass kit the firmware ships with, from maths alone. See
+`drum_kit/README.md`.
+
+```
+python3 tools/drum_kit/make_kit.py --wav /tmp/kit
 ```
 
 ## current_test.py

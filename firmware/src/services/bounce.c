@@ -12,6 +12,7 @@
 #include "midi_channels.h"
 #include "midi_out.h"
 #include "note_map.h"
+#include "physics.h"
 #include "touch.h"
 
 #include "pico/time.h"
@@ -160,6 +161,7 @@ static void play_landings(uint16_t landed) {
         uint8_t note = lane_note(lane);
         if (note != 0u) {
             tiles_midi_note_on(BOUNCE_CHANNEL, note, VELOCITY_FOR_HEIGHT[s_balls.height[lane]]);
+            tiles_physics_motion_hit(VELOCITY_FOR_HEIGHT[s_balls.height[lane]]);
             s_sounding[lane] = note;
         }
         s_landed_ms[lane] = now | 1u;
@@ -224,6 +226,7 @@ static void gravity_advance(uint32_t now) {
         uint8_t velocity = (uint8_t)(BOUNCE_GRAVITY_MIN_VELOCITY + (127.0f - BOUNCE_GRAVITY_MIN_VELOCITY) * hit);
         if (note != 0u) {
             tiles_midi_note_on(BOUNCE_CHANNEL, note, velocity);
+            tiles_physics_motion_hit(velocity);
             s_sounding[lane] = note;
             s_note_off_ms[lane] = (now + (uint32_t)eighth_ms) | 1u;
         }
@@ -768,7 +771,8 @@ static void commit_frame(uint32_t now) {
     }
 }
 
-void tiles_bounce_mode_render(uint32_t now, float beat_flash, float diamond_led, bool clock_running) {
+void tiles_bounce_mode_render(uint32_t now, float beat_flash, float diamond_led, bool clock_running,
+                              const float glow[3], bool tint) {
     if (tiles_bounce_mode_is_picking()) {
         render_pick(now);
     } else {
@@ -777,6 +781,9 @@ void tiles_bounce_mode_render(uint32_t now, float beat_flash, float diamond_led,
     commit_frame(now);
     for (uint8_t col = TILES_GRID_MIN_COL; col <= TILES_GRID_MAX_COL; col++) {
         float level = 0.0f;
+        if (col == TILES_TRIANGLE_BUTTON_COL) {
+            continue; /* op_mode.c's */
+        }
         if (col == TILES_SQUARE_BUTTON_COL) {
             level = s_gravity ? BOUNCE_TRANSPORT_LED_LEVEL : 0.0f; /* Real gravity on */
         } else if (col == TILES_CIRCLE_BUTTON_COL) {
@@ -793,6 +800,5 @@ void tiles_bounce_mode_render(uint32_t now, float beat_flash, float diamond_led,
         tiles_buttons_set_standby_led(board_button_for_col(col), level);
     }
     /* The balls light the underglow from above as they land. */
-    tiles_lighting_set_standby_underglow_from_pads((const float(*)[3])s_frame, TILES_BOUNCE_COLOR_R, TILES_BOUNCE_COLOR_G,
-                                                   TILES_BOUNCE_COLOR_B);
+    tiles_lighting_set_standby_underglow_from_pads((const float(*)[3])s_frame, glow, tint);
 }

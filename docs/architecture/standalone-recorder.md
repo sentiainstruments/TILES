@@ -2,7 +2,11 @@
 
 Status: **design 2026-11-21; first build 2026-11-24** (below: "Built");
 **controls and navigation redesigned 2026-11-29** ("Controls and
-navigation", which replaces the earlier key tables).
+navigation", which replaces the earlier key tables); **the side wheel
+taken out 2026-12-22** ("Without the side wheel"); **the encoder picks
+the track and "-"/"+" stop and play the song, 2026-12-22** ("The encoder
+and "-"/"+""); **one Settings menu and a wider undo, 2026-12-22**
+(`controls-audit.md`).
 "Owner" marks the owner's decisions; the rest is proposed and open to
 change. Controller mode stays as it is.
 
@@ -10,8 +14,8 @@ change. Controller mode stays as it is.
 
 On Rev A0 (`firmware/src/services/deck.c`, `deck_core.c`; keys in
 `services/README.md`, "The Deck"): the Deck's home (launches and stops on
-the bar, scenes, copy, delete, rows 5-8 on "-"/"+"), a tape's steps and
-pages, recording from a layout or the Deck's drum pads (circle + "+",
+the bar, scenes, copy, delete), a tape's steps and
+pages, recording from a layout or the drum sequencer (circle + diamond,
 count-in clicks, growing tapes, overdub, the take closing at the bar),
 undo (circle + "-"), layouts playing the selected track, the brush,
 saving to flash (a track a group, while quiet). The sequencer, drums,
@@ -25,8 +29,7 @@ Not yet, or not as designed:
   metronome. Circle's click stays tap tempo on Rev A0.
 - Timing in MIDI clock pulses (1/24 of a beat): a note's offset is up to
   half a step in pulses, not 1/96 of a beat.
-- Holding a step (2026-11-24): the grid becomes its layout to set its
-  notes, the held step's depth its velocity, the encoder its pitch.
+- A step's note picker (2026-12-23): "A tape: steps" below.
 - The First Edition's controls as built 2026-11-24 (wheel: rows and
   pages; encoder: tempo; a volume-pot click that records) are replaced
   by "Controls and navigation" below: the released board's pot has no
@@ -34,10 +37,9 @@ Not yet, or not as designed:
 - Mute and solo: not yet (owner, 2026-11-24: not on shift + "-"/"+",
   which stay record and undo everywhere; a key keeps one job). Copying a
   page, swing: not built.
-- The drum track records from the Deck's own 8 drum pads (rows 3-4,
-  columns 1-4), not drum mode's view.
-- A take opens the last layout played in standalone (melodic first);
-  each tape doesn't remember its own yet.
+- The drum track records from its own sequencer screen ("The drum track"
+  below), not drum mode's view.
+- A take opens its track's layout; each tape doesn't remember its own yet.
 
 ## The idea (owner)
 
@@ -62,7 +64,7 @@ end). User-facing text describes TILES in its own terms.
 
 | Columns | 1-4: synth tracks 1-4 · 5: drums · 6: scenes |
 |---|---|
-| Rows | tape slots 1-4; the wheel in Select scrolls to rows 5-8 |
+| Rows | tape slots 1-4 (5-8 have no control yet) |
 
 The pads are the transport: there is no play key (owner, 2026-11-21: no
 keys added for it).
@@ -74,13 +76,13 @@ keys added for it).
   stops); tap it again and it stops at the bar end. When nothing plays,
   a tap starts the clock with it.
 - **Hold a tape** (or an empty slot) **½ s:** open it.
-- **Touch any pad:** it's the selected slot (a white edge): shift + "+"
+- **Touch any pad:** it's the selected slot (a white edge): shift + diamond
   records into it, the sound menu and the macros set its track.
 - **Scene pad (column 6):** starts that row on every track at the next
-  bar; a track whose pad in the row is empty stops. **Shift + a scene
-  pad:** everything stops.
+  bar; a track whose pad in the row is empty stops. "-" stops everything.
 - **Shift + a tape, then another pad:** copy it there. **Shift + hold a
-  tape 2 s:** delete (it flashes red twice).
+  tape 2 s:** delete (it flashes red twice). Shift + "-" brings back a
+  tape deleted or copied over.
 
 ### A tape: steps (owner)
 
@@ -95,35 +97,65 @@ keys added for it).
   switches it on too (owner). A page switched off keeps its notes and
   they're back when it's on again (owner). The tape plays only the pages
   that are on.
-- **Tap a page pad** to show it; **the wheel** in Select steps through
-  the pages (owner).
-- **Tap a step:** on or off. A new step plays the **brush**: the last
-  note or chord played in this tape's layout (a new tape: the track's
-  root; the drum track: the last drum played).
-- **Hold a step:** the grid turns into the tape's layout (as built, owner
-  2026-11-30: it latches into melodic's grid, lit as melodic lights it;
-  a tap there previews a note, a note or chord held and let go becomes
-  the step's and the grid goes back; the held step tapped again leaves
-  it unchanged). Before that:
-  play the step's notes, let go to keep them (Song mode's step editor did
-  works this way). Or hold a step and **turn encoder 1**: its pitch, in
-  the scale; press the held step deeper: its velocity.
+- **Tap a page pad** to show it.
+- **Press an empty step** (owner, 2026-12-23): its note picker opens at
+  once, melodic's grid lit as melodic lights it. The drum track's steps
+  have no picker ("The drum track" below).
+- **A step with notes:** a tap clears it; **held** 0.35 s, its picker
+  opens and its notes sound.
+- **In the picker a press picks** (owner, 2026-12-23): the note sounds, is
+  the step's, and letting go goes back to the steps. A touch or a light
+  press does nothing. Pads pressed together are a chord, up to 4 notes,
+  the deepest press its velocity. The **encoder** moves the step's notes in
+  the scale, heard at each detent. The step's own pad again: back,
+  unchanged; still held from opening it, pressed deeper: its velocity.
+- **Hearing the notes** while picking is a setting, `steps.hear_pitch` (on).
 - **Shift + a page pad, then another:** copy the page.
 
 ### A tape: playing a layout (owner)
 
 A layout plays the selected track: melodic, Duet, bass guitar, Prism, the
-physics modes (Ripples, Sand, Orbits, Newton's cradle, bouncing notes,
-recording into the tape once built), the drum track's drum pads, or its
-synthesized kit. As built (owner, 2026-12-01): the drum track has two
-instruments, the sampler and the drum machine (eight synthesized models),
-each its own entry in the layout menu; both play the same drum pads.
-As built (owner, 2026-12-01): a touch on a drum pad selects that drum,
-shown blue (the rest in the instrument's colour, the sampler orange, the
-drum machine amber); the wheel and the encoder then shape it (below, "The
-macros"). Each instrument keeps its own settings, saved with the mode and
-scale. Each track remembers its layout. In a layout the whole
-grid plays and "-"/"+" are octave (owner).
+physics modes (Ripples, Sand, Orbits, Newton's cradle, bouncing notes;
+a take keeps their notes too), Arp, or the drum track's sequencer. Each
+track remembers its layout. In a layout the whole grid plays and "-"/"+"
+are octave (owner); in Bouncing notes and the physics modes, stop and play.
+
+**Arp** (owner, 2026-12-23) is melodic's grid with the pads held played one
+at a time, from the lowest up and round again, an eighth apart: on the
+song's grid while it runs, else at the tempo from the first press, which
+sounds at once. The rate stays 1/8 until the side wheel is there to turn
+it. Its colours are its own: roots green, fifths aqua, the rest white; the
+pads held green, the one sounding white.
+
+### The drum track (owner, 2026-12-23)
+
+One screen does it all, and it is what the track opens in: playing it,
+holding one of its tapes on Home, and its one entry in the layout menu,
+which shows only drum layouts on this track.
+
+- **The right two columns are the 8 drums.** A touch selects one, shown
+  blue; a push plays it, into a take too. A finger on it, the encoder tunes
+  it (below, "The macros"). Every hit is measured over the same few
+  milliseconds, so the same hit gives the same velocity, and a pad is ready
+  again once its key is half way back up, the finger still on it
+  (`firmware/src/services/drum_strike.h`).
+- **The left four are the selected drum's 16 steps.** A touch turns one on
+  or off.
+- **Shift held** shows the 8 pages in the drums' place: tap one to show it,
+  hold it 2 s to switch it on or off.
+- **The page shown follows what plays** (owner, 2026-12-23). Touching a step
+  or picking a page holds it still for 4 s, so it can be edited.
+- Steps are in the instrument's colour (the sampler orange, the drum
+  machine amber), the drums in the other shade, brighter with steps, and
+  white as they sound.
+
+Two instruments, picked in the sound menu, play the same 8 drums (owner,
+2026-12-01): the **sampler**, which a new unit starts on, with a drum & bass
+kit built in that a loaded sample replaces drum by drum, and the **drum
+machine**, eight synthesized models. Both go
+through the track's own effects (owner, 2026-12-23): Diamond held, as on the
+other tracks, all but the pump. Each keeps its own settings, saved with
+the mode and scale.
 
 ## Controls and navigation (owner, 2026-11-29)
 
@@ -136,29 +168,77 @@ press away.
 
 | Control | Plain | With shift |
 |---|---|---|
-| Top encoder, turn | **Macro 3** of the selected track | **browse the screens**: each detent previews the next (it sweeps the pads in its colour), letting go of shift lands there |
-| Top encoder, push | shift, held (never latched); a double click: metronome | - |
-| Side wheel, turn | **Change**: Macro 2 of the selected track (its level unless remapped) | tempo, 1 BPM a detent |
-| Side wheel, click | **Select**: the turn now moves the screen's selection (the track; Home: its rows; a tape's steps: its pages); click again: back to Change | - |
-| Triangle, click | Home; again: back to where you were | the scale picker |
-| Triangle, hold | the layout menu for the selected track | - |
-| Diamond | the sound menu | the effects menu |
-| Sentia (square) | bend, the Feel menu | MPE on or off |
-| "-" / "+" | octave; in a tape's steps: stop at once, keeping the place ("-" twice: back to the start) / play from the place on the next thirty-second (playing: start over from the start) | undo / record |
+| Top encoder, turn | **the selected track**, 1-4 then the drums; in the sound menu the sound ("The encoder and "-"/"+"") | **browse the screens**: each detent previews the next (it sweeps the pads in its colour), letting go of shift lands there |
+| Top encoder, push | held with something else: shift (never latched). A click: that sound, that track ("The encoder and "-"/"+""); with nothing to confirm, a double click: metronome | - |
+| Triangle, click | Home (from a tape's steps too); on Home: the selected track in its layout | the scales (a page of Settings) |
+| Triangle, hold | the layout menu for the selected track; the drum track's: the drum layouts | - |
+| Diamond, click | the sound menu; with a menu of its open, closes it | - |
+| Diamond, hold 0.4 s | the effects menu (owner, 2026-12-23) | - |
+| Sentia (square) | bend, on at every start (owner, 2026-12-23); held 0.4 s: Settings | held 2 s: MPE on or off |
+| "-" / "+" | octave; in Bouncing notes and the physics modes: stop / play; in a tape's steps: stop at once, keeping the place ("-" twice: back to the start) / play from the place on the next thirty-second (playing: start over from the start); on Home, Mix, Effects and Clock the same for the whole song | undo / record |
 | Pressure | **Macro 1** | - |
 | Volume knob | the output level (read by the chip, applied before I2S) | - |
 
 As built (2026-11-30): the preview lays the six screens out as the six
 columns, Play on the left, and the card it leaves lights its screen's
-column. Select shows its selection blinking, like an old phone's cursor
-(as built: Home's scene column, the open page, Mix's column, elsewhere
-the underglow). Clock's tempo (as built): it scrolls by once on
-arriving and once it settles after a turn or taps, in 3-wide digits;
-while the encoder or the wheel turns, the two digits it moves stand
-still (tens and units, or units and tenths). The tap and metronome pads
-keep working under it. The
-selected track is one choice everywhere: Select in any screen, or a touch
-on Home, and the layouts, the sound menu and the macros follow it.
+column. Clock's tempo (as built): it scrolls by once on arriving and once
+it settles after a turn or taps, in 3-wide digits; while the encoder
+turns, its tens and units stand still. The tap and metronome pads keep
+working under it. The selected track is one choice everywhere: a press on
+Home or Mix sets it, and the layouts, the sound menu and the macros follow.
+
+### Without the side wheel (owner, 2026-12-22)
+
+The side wheel isn't fitted, so it does nothing for now: the encoder and
+its push are the only turning control. What only the wheel did, and what
+is left:
+
+| It did | Now |
+|---|---|
+| change the track from any screen | the encoder |
+| Home's rows 5-8 | none: their tapes stay saved but can't be reached |
+| a drum's decay | none (saved decays still apply) |
+| the space (reverb and delay sends), the encoder's own job until then | the effects menu |
+| tempo in 0.1 BPM, and from any screen | Clock, 1 BPM a detent, or tap |
+| a track's level between the quarter steps | none |
+| a bowed sound's bow place | tilting the key away |
+| a tape's pages | the page pads |
+
+The rest waits for the side wheel (owner, 2026-12-22).
+
+### The encoder and "-"/"+" (owner, 2026-12-22)
+
+One rule each, so nothing has to be looked up:
+
+- **The encoder is the track.** It starts and changes nothing.
+  In Play the track comes up in its own layout; Home and Mix light its
+  column; in a tape's steps its tape of the same row opens; Effects shows
+  it. Off Home and Mix a card shows the tracks for under half
+  a second, on the columns they have there. Three exceptions: Sound (the
+  sound, one a detent, page after page; owner, 2026-12-23), Clock (the
+  tempo) and a step's picker or a drum with a finger on it (its pitch). While a take is on or
+  waiting it does nothing: a take keeps its track.
+- **A click of the encoder confirms** (owner, 2026-12-23): in Sound and
+  Effects it keeps what shows and closes the menu, back to what was under
+  it; on Home and Mix it goes and plays the selected track; elsewhere it
+  puts the track's card away. It is a click when let go within 0.35 s (first
+  guess) with nothing done meanwhile; a turn, a key or a pad under the push
+  makes it shift. Such a click never counts toward the metronome's two:
+  those are for Play, a tape's steps and Clock.
+- **A pad confirms too** (owner, 2026-12-23): in Sound the first press on a
+  pad picks and plays it; pressing the one already picked keeps it and
+  closes the menu.
+- **"-" stops, "+" plays** what the screen is about, at once: the tape in
+  its steps, the drums' on the drum track, the balls or the physics mode in
+  its layout, everything on Home, Mix, Effects and Clock. "+" brings back
+  what "-" stopped, in step with each other; before anything was stopped,
+  the selected row. The balls and the physics modes stop and go on with
+  the song.
+- **The physics modes and Bouncing notes are layouts like the others:**
+  they play the selected track's sound and a take keeps their notes.
+- **The drum track's sounds** are its two instruments, in the sound menu.
+- **A new First Edition starts in this mode;** the mode chosen last is
+  remembered.
 
 ### The screens
 
@@ -168,10 +248,10 @@ Shift + encoder steps through them in this order:
 |---|---|
 | **Play** | the selected track in its layout (boot lands here, in melodic) |
 | **Home** | the recorder: tapes, scenes (below); hold a tape for its steps |
-| **Mix** | columns 1-4 the synth tracks, 5 the drums, each column its level as a bar: a pad sets it in four steps by row, the wheel finely; shift + a column mutes it; column 6 is free (later: the shared effects' returns) |
-| **Sound** | the sound menu (diamond's) |
-| **Effects** | the effects menu (shift + diamond's) |
-| **Clock** | the tempo in the pixel font: the encoder 1 BPM a detent, the wheel 0.1; a pad for tap tempo, one for the metronome |
+| **Mix** | columns 1-4 the synth tracks, 5 the drums, each column its level as a bar: a pad sets it in four steps by row; shift + a column mutes it; column 6 is free (later: the shared effects' returns) |
+| **Sound** | the sound menu (diamond's): a pad or the encoder picks the sound |
+| **Effects** | the effects menu (diamond held) |
+| **Clock** | the tempo in the pixel font: the encoder 1 BPM a detent; a pad for tap tempo, one for the metronome |
 
 ### The macros
 
@@ -180,48 +260,70 @@ the engine's parameters (stored in the sound's preset):
 
 - **Macro 1**, pressure: the level always, and the sound's own tone moves
   (`factory-presets.md`, "Macro 1 is pressure").
-- **Macro 2**, the side wheel: by default the track's level; a bowed
-  sound's is its bow's place (owner, 2026-12-09: away from you near the
-  bridge, glassy; toward you over the fingerboard, warm), its level then
-  on Mix.
-- **Macro 3**, the top encoder: by default its space (the reverb and delay
-  sends).
-- **The drum track** (owner, 2026-12-01): its two move the selected drum
-  (a touch on the drum pads): the wheel its decay, a sixth of an octave
-  of time a detent (away from you: longer; the sampler's only shortens,
-  0 is as recorded), the encoder its tune, a semitone a detent; ±12 each.
-  The drum track's level is on Mix.
+- **Macro 2**: no control moves it for now. A bowed sound's is its bow's
+  place (owner, 2026-12-09: up near the bridge, glassy; down over the
+  fingerboard, warm).
+- **Macro 3**: by default its space (the reverb and delay sends). No
+  control moves it for now; the effects menu sets both.
+- **The drum track** (owner, 2026-12-01): with a finger on a drum pad the
+  encoder is that drum's tune, a semitone a detent, ±12. Its decay (a
+  sixth of an octave of time a step; the sampler's only shortens, 0 is as
+  recorded) has no control for now. The drum track's level is on Mix.
 
 Steps are relative, so a macro moved to another parameter never jumps.
-In controller mode the wheel and the encoder send MIDI CCs (proposed:
-CC 1 and CC 2, settable).
+In controller mode the encoder sends a MIDI CC (proposed: CC 1, settable;
+not built).
 
 ### Recording
 
-Shift + "+" records into the open tape, or on Home into the selected slot
-(opening it in its layout): stopped, a bar of count-in clicks first and
-the clock starts; playing, from the next bar. Again: the take ends at
-that bar. Shift + "-": undo the last take. A new tape grows a page a bar
+Shift + diamond (owner, 2026-12-23) records into the open
+tape, or on Home into the selected slot (opening it in its layout):
+stopped, the count-in's clicks first and the clock starts; playing, from
+the next bar. Again: the take ends at that bar; before it has begun, it's
+called off. Shift + "-": undo the last take, or whatever came after it: a
+tape deleted or copied over, a set of sounds. A new tape grows a page a bar
 as it rolls (owner, 2026-11-21); on a tape with pages on, a take
 overdubs inside them until it's ended.
 
 **What a take keeps** (owner): each note lands on its step but keeps its
-timing offset (up to half a step either way, 1/96 of a beat), its length
-and its velocity. Bend, pressure and slide aren't kept for now. Each
+timing offset (up to half a step either way, to 1/192 of a beat), its
+length and its velocity. Tapes play quantized to the sixteenth (owner,
+2026-12-23): `record.quantize` works as they play, so changing it changes
+every tape at once and loses nothing. Near 100 % a roll faster than
+sixteenths falls onto one step. The same note twice within a 1/128 (a take
+played over itself, a pad that bounced) plays once: struck twice, it clicks.
+A note hit up to half a step before a take
+begins is its first step's. Bend, pressure and slide aren't kept for now. Each
 track's head runs on its own.
 
-While a step is held, the encoder sets its pitch in the scale and the
-held step's depth its velocity (owner, 2026-11-29: the one place the
-encoder isn't Macro 3).
+In a step's picker the encoder sets its pitch in the scale, and the step's
+pad, still held, its velocity by depth (owner, 2026-11-29).
+
+Four settings, from the computer (owner, 2026-12-23):
+
+| Setting | Values | |
+|---|---|---|
+| `record.count_in` | 0-4 bars (1) | before a take from stopped; 0: at once |
+| `record.time_signature` | 4/4 (default), 3/4, 5/8, 6/8, 7/8 | the bar everywhere in the recorder: count-in, launches, takes, pages |
+| `record.metronome` | on (default), off | clicks through a take; the count-in clicks either way |
+| `record.quantize` | 0-100 % (80) | how much of a played note's distance from its step is taken off |
+
+**A page is one bar**, so in 3/4 and 6/8 it plays its first 12 steps, in
+7/8 14, in 5/8 10; the pads past them are dark and do nothing, and what was
+on them is kept for 4/4. 5/4 would need 20 steps, more than a page holds.
+A new signature waits until nothing plays.
 
 ### The metronome (owner)
 
 - Two clicks made on core 1, outside the tracks and the effects: beat 1
-  higher and brighter, beats 2-4 lower and softer (4/4).
-- A double click of the encoder's push, or its pad on Clock: on or off,
-  remembered. The count-in always clicks.
+  higher and brighter, the others lower and softer. A beat is the
+  signature's lower number: quarters in 4/4 and 3/4, eighths in the others.
+- It clicks through every take (`record.metronome`) and stops as the loop
+  closes. A double click of the encoder's push, or its pad on Clock: on or
+  off, in a take that take's only; otherwise it clicks as long as the clock
+  runs, off again after a restart.
 - To the phones / line out and USB audio; never onto a tape (tapes keep
-  notes, not sound). Its level: the setting `metronome.level`.
+  notes, not sound). A level of its own (proposed): not built.
 
 ### The shift light (owner, 2026-11-29)
 
@@ -241,8 +343,8 @@ The virtual control page and the companion app show the same colour.
 
 ### Rev A0 (the pre-production units 1-4)
 
-The same firmware behaviour, built for Rev A0's pins: the encoder, the
-wheel and the volume knob come from the virtual control page
+The same firmware behaviour, built for Rev A0's pins: the encoder and the
+volume knob come from the virtual control page
 (`tools/controls/`), circle is the encoder's push, and circle's
 single-colour LED shows the shift light by brightness (lit while shift
 is held, flashing on the beat while counting in, recording or playing, a
@@ -278,7 +380,7 @@ its own build (`../../firmware/README.md`, "Two builds").
    pixel, the stereo output), Rev A0 kept on its own.
 2. The shift light on both boards and the virtual control page.
 3. Navigation: triangle, the screens and the ring, the wheel's Change and
-   Select, recording on shift + "+".
+   Select, recording on shift + diamond.
 4. Macros 2 and 3; Mix and Clock.
 5. The macros' mapping in the preset record and the companion app.
 6. Then: the synthesized drum kit (a drum track layout), physics modes

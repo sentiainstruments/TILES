@@ -1,37 +1,31 @@
 #!/usr/bin/env python3
-"""A page to audition the clips (dist/sound_clips/index.html): the sound menu's four pages, a row of
-each kind, a player a sound. For choosing what goes on the website; not itself published."""
+"""A page to audition the clips (dist/sound_clips/index.html): the sounds group by group, as the sound
+menu has them, a player a sound. For choosing what goes on the website; not itself published."""
 
 import html
 import sys
 from pathlib import Path
 
-ROWS = ["Basses", "Plucks and leads", "Pads", "Bells"]
+GROUPS = {"bass": "Bass", "keys": "Keys and chords", "pluck": "Plucks and mallets", "lead": "Leads",
+          "strings": "Strings", "pad": "Pads", "texture": "Textures and effects", "bubbles": "Bubbles"}
 
 
 def main(out):
     out = Path(out)
-    clips = {}
+    groups = {}
     for line in (out / "clips.txt").read_text().splitlines():
-        path, kind, length, peak = line.split("\t")[:4]
+        path, kind, length, peak, tag = line.split("\t")[:5]
         mp3 = Path(path).with_suffix(".mp3").name
         if (out / mp3).exists():
             slot = int(mp3.split("-", 1)[0]) - 1
-            clips[slot] = (mp3, mp3.split("-", 1)[1][:-4], length, peak.replace("peak ", ""))
+            groups.setdefault(tag, []).append((slot, mp3, mp3.split("-", 1)[1][:-4], length, peak.replace("peak ", "")))
     body = []
-    for page in range(4):
-        body.append(f'<h2>Page {page + 1}</h2>')
-        for row in range(4):
-            cells = []
-            for col in range(6):
-                slot = page * 24 + row * 6 + col
-                if slot not in clips:
-                    cells.append('<div class="cell empty"><b>-</b><span>not on the computer</span></div>')
-                    continue
-                mp3, name, length, peak = clips[slot]
-                cells.append(f'<div class="cell"><b>{html.escape(name)}</b><span>{slot + 1} &middot; {length} &middot; '
-                             f'{peak}</span><audio controls preload="none" src="{html.escape(mp3)}"></audio></div>')
-            body.append(f'<h3>{ROWS[row]}</h3><div class="row">{"".join(cells)}</div>')
+    for tag, clips in groups.items():
+        cells = []
+        for slot, mp3, name, length, peak in clips:
+            cells.append(f'<div class="cell"><b>{html.escape(name)}</b><span>{slot + 1} &middot; {length} &middot; '
+                         f'{peak}</span><audio controls preload="none" src="{html.escape(mp3)}"></audio></div>')
+        body.append(f'<h2>{html.escape(GROUPS.get(tag, tag))}</h2><div class="row">{"".join(cells)}</div>')
     page = f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TILES sounds</title>
@@ -52,7 +46,7 @@ def main(out):
 </style></head><body>
 <h1>TILES sounds</h1>
 <p class="lede">Every factory sound, played by TILES's own engine on this computer: the same code the board runs,
-pressure swells and bends included. A phrase a row. Slot, length, loudest peak.</p>
+pressure swells and bends included. A phrase a kind of sound. Slot, length, loudest peak.</p>
 {"".join(body)}
 <script>
   // One at a time.

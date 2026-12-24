@@ -50,10 +50,10 @@ tiles_midi_clock_state_t tiles_midi_clock_get_state(void);
  * as taps; register_tap() also no-ops when true. */
 bool tiles_midi_clock_external_active(uint32_t now_ms);
 
-/* Registers a tap at `now_ms`. op_mode decides what qualifies (sequencer
- * active, no external clock, not part of the 4-button combo). No-op while
- * external clock is active. */
-void tiles_midi_clock_register_tap(uint32_t now_ms);
+/* Registers a tap at `now_ms`; true once it sets the tempo (the fourth on).
+ * op_mode decides what qualifies (circle alone, no external clock). No-op
+ * while external clock is active. */
+bool tiles_midi_clock_register_tap(uint32_t now_ms);
 
 /* True once a tap tempo has been established (4+ taps). For UI. */
 bool tiles_midi_clock_tap_tempo_established(void);
@@ -67,7 +67,7 @@ void tiles_midi_clock_set_running(bool running);
  * (120 BPM until tapped). False while external clock rules. */
 bool tiles_midi_clock_restart(void);
 
-/* The internal clock's tempo, 20-300 (the Deck's encoder 1); the next
+/* The internal clock's tempo, 20-300 (the encoder's turn); the next
  * pulse keeps its time. False while external clock rules. */
 bool tiles_midi_clock_set_bpm(float bpm);
 

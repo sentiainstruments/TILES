@@ -154,7 +154,7 @@ Start/Stop on the MIDI port and DIN, for gear synced to it.
 
 ## Ableton mode (Scene Launch)
 
-Open with triangle -> pad 6 (teal). The grid is a window onto Session
+Open with triangle -> pad 13 (teal). The grid is a window onto Session
 View:
 
 - Rows 1-4 = scenes 1-4 (scenes don't page). Columns 1-5 = five tracks'

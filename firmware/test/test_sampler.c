@@ -3,6 +3,7 @@
  * at any step (audio/sample_store.c), and the voices streaming from it
  * (audio/sampler.c). */
 
+#include "factory_kit.h"
 #include "kv_store.h"
 #include "sample_slot.h"
 #include "sample_store.h"
@@ -28,7 +29,9 @@ static int s_failures;
 /* ---- simulated flash: erase sets 0xFF, program only clears bits ---- */
 
 #define REGION (TILES_SAMPLE_SLOT_COUNT * TILES_SAMPLE_SLOT_BYTES)
-static uint8_t g_flash[REGION];
+#define KIT_BYTES (1024u * 1024u) /* the built-in kit, past the slots */
+#define LOW_FRAMES 20000u /* a low drum, after the kit */
+static uint8_t g_flash[REGION + KIT_BYTES + 2u * LOW_FRAMES];
 static int g_ops_until_cut = -1; /* -1: never */
 static bool g_dead;
 static int g_ops;
@@ -173,6 +176,10 @@ static uint32_t play_out(uint32_t max_frames) {
         tiles_sampler_render(&s_l[f], &s_r[f], 16u);
         f += 16u;
     }
+    static float rest_l[1024], rest_r[1024];
+    for (uint32_t i = 0; i < 1024u; i += 16u) { /* what the end cut off, dying away: not in the next one */
+        tiles_sampler_render(&rest_l[i], &rest_r[i], 16u);
+    }
     return f;
 }
 
@@ -221,6 +228,35 @@ static void test_store_and_stream(void) {
     tiles_sampler_hit(0u, 100u);
     tiles_sampler_hit(0u, 100u);
     CHECK(tiles_sampler_voices() == 1u, "a pad's second hit took a second voice");
+    /* A low drum hit again while it rings: no more of a click than its own
+     * waveform has (a 45 Hz sine moves 0.006 a sample at most). */
+    play_out(48000u);
+    {
+        static int16_t low[LOW_FRAMES];
+        for (uint32_t i = 0; i < LOW_FRAMES; i++) {
+            low[i] = (int16_t)(30000.0f * sinf(6.2831853f * 45.0f * (float)i / 48000.0f));
+        }
+        memcpy(&g_flash[REGION + KIT_BYTES], low, sizeof(low));
+        tiles_sampler_slot_set(7u, 1u, LOW_FRAMES, REGION + KIT_BYTES, (const uint8_t *)low, true);
+        tiles_sampler_hit(7u, 127u);
+        float last = 0.0f, most = 0.0f;
+        for (uint32_t b = 0; b < 200u; b++) {
+            float l[16] = {0}, r[16] = {0};
+            if (b == 17u || b == 80u || b == 84u) { /* at a crest, elsewhere, twice in 1.3 ms */
+                tiles_sampler_hit(7u, 127u);
+            }
+            tiles_sampler_render(l, r, 16u);
+            for (uint32_t i = 0; i < 16u; i++) {
+                most = fmaxf(most, fabsf(l[i] - last));
+                last = l[i];
+            }
+        }
+        CHECK(most < 0.015f, "a low drum hit again steps by %f", (double)most);
+        CHECK(tiles_sampler_voices() == 1u, "its old voice still counts");
+        tiles_sampler_slot_clear(7u);
+        play_out(48000u);
+    }
+    tiles_sampler_hit(0u, 100u);
     for (uint8_t s = 1; s < 6u; s++) {
         tiles_sampler_hit(s, 100u);
     }
@@ -309,6 +345,49 @@ static void test_shape(void) {
           tiles_sampler_underruns() - before);
 }
 
+/* The built-in kit plays from a slot nothing is loaded in; a loaded sample
+ * takes its place and deleting that brings it back. It is never listed, nor
+ * the granular tape's. */
+static void test_factory_kit(void) {
+    memset(g_flash, 0xFF, sizeof(g_flash));
+    FILE *f = fopen("src/audio/factory_kit.bin", "rb");
+    size_t bytes = f != NULL ? fread(&g_flash[REGION], 1u, KIT_BYTES, f) : 0u;
+    if (f != NULL) {
+        fclose(f);
+    }
+    CHECK(bytes > 0u && bytes < KIT_BYTES, "factory_kit.bin: %u bytes", (unsigned)bytes);
+    uint32_t at = 0u;
+    for (uint32_t s = 0; s < TILES_SAMPLE_SLOT_COUNT; s++) {
+        CHECK(k_factory_kit[s].at == at && at % 4u == 0u, "drum %u starts at %u", s + 1u, k_factory_kit[s].at);
+        at += k_factory_kit[s].frames * k_factory_kit[s].channels * 2u;
+    }
+    CHECK(at == bytes, "the table covers %u of %u bytes", at, (unsigned)bytes);
+    tiles_sample_store_set_factory(&g_flash[REGION], REGION);
+    power_on();
+    tiles_sample_info_t info;
+    for (uint8_t s = 0; s < TILES_SAMPLE_SLOT_COUNT; s++) {
+        CHECK(!tiles_sample_store_info(s, &info), "the kit's drum %u is listed as loaded", s + 1u);
+        tiles_sampler_hit(s, 127u);
+        uint32_t frames = play_out(TILES_SAMPLE_MAX_FRAMES_MONO);
+        const int16_t *d = (const int16_t *)(const void *)&g_flash[REGION + k_factory_kit[s].at];
+        uint32_t ch = k_factory_kit[s].channels, wrong = 0; /* mono or stereo, at full level */
+        for (uint32_t i = 0; i < k_factory_kit[s].frames; i++) {
+            wrong += fabsf(s_l[i] * 32768.0f - (float)d[i * ch]) > 0.5f;
+        }
+        CHECK(wrong == 0u && frames >= k_factory_kit[s].frames && frames < k_factory_kit[s].frames + 16u,
+              "drum %u: %u frames played, %u wrong", s + 1u, frames, wrong);
+    }
+    CHECK(tiles_sampler_loaded_slot(0u) < 0, "the granular tape took the kit");
+    CHECK(load(1u, 1u, 3000u, 9u, "mine", 0u) == TILES_SAMPLE_OK, "load over the kit");
+    CHECK(tiles_sampler_loaded_slot(0u) == 1, "the granular tape missed the loaded sample");
+    tiles_sampler_hit(1u, 127u);
+    CHECK(play_out(48000u) < 3016u, "the kit's snare played over the loaded one");
+    CHECK(tiles_sample_store_delete(1u) == TILES_SAMPLE_OK, "delete");
+    tiles_sampler_hit(1u, 127u);
+    CHECK(play_out(48000u) >= k_factory_kit[1].frames, "the kit's snare didn't come back");
+    tiles_sample_store_set_factory(NULL, 0u);
+}
+
 static void test_bad_loads(void) {
     memset(g_flash, 0xFF, sizeof(g_flash));
     power_on();
@@ -362,6 +441,7 @@ int main(void) {
     test_header();
     test_store_and_stream();
     test_shape();
+    test_factory_kit();
     test_bad_loads();
     test_power_cuts();
     if (s_failures) {

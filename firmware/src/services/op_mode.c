@@ -1,5 +1,6 @@
 #include "op_mode.h"
 
+#include "arp.h"
 #include "board_layout.h"
 #include "board_pins.h"
 #include "buttons.h"
@@ -35,6 +36,7 @@
 #include "seq_pattern.h"
 #include "standby.h"
 #include "sound_menu.h"
+#include "show_link.h"
 #include "deck.h"
 #include "deck_core.h"
 #include "storage_flash.h"
@@ -58,8 +60,7 @@
 #include <stddef.h>
 #include <string.h>
 
-/* Modes, in the order they were added. (An arpeggiator stub was replaced
- * by bass guitar mode; there is no arp.) */
+/* Modes, in the order they were added. */
 /* SONG: removed (2026-11-23), its number kept so saved modes keep theirs;
  * SCENE_LAUNCH: Ableton mode. */
 typedef enum {
@@ -77,6 +78,8 @@ typedef enum {
     OP_MODE_ORBITS,
     OP_MODE_CRADLE, /* Newton's cradle */
     OP_MODE_DECK,   /* standalone's home: the tape recorder (deck.h) */
+    OP_MODE_SHOW_DESK, /* Show Control's desk (show_link.c) */
+    OP_MODE_ARP, /* melodic's pads, arpeggiated (arp.h) */
 } tiles_op_mode_t;
 
 /* A physics mode's kind (physics.h), or TILES_PHYS_NONE. */
@@ -128,6 +131,7 @@ static void part_note_off(uint8_t channel, uint8_t note, uint8_t release_velocit
 #define OP_PLAY_STATE_ORBITS 13u
 #define OP_PLAY_STATE_CRADLE 14u
 #define OP_PLAY_STATE_DECK 15u
+#define OP_PLAY_STATE_ARP 16u
 
 /* Mode colours by family (README). The crash indicator's red pulses; the
  * Sequencer's is steady. */
@@ -186,7 +190,7 @@ static bool double_blink_gap(uint32_t now_ms) {
 
 /* Menu standard: the selected/active item is bright pulsing white;
  * available items a readable dim color; unavailable items off. Same shape
- * as the expression menu (expression_control.c), redefined per file. */
+ * as Settings (expression_control.c), redefined per file. */
 #define OP_MENU_SELECTED_PULSE_PERIOD_MS 900.0f
 #define OP_MENU_SELECTED_PULSE_MIN 0.5f
 #define OP_MENU_SELECTED_PULSE_MAX 1.0f
@@ -210,7 +214,7 @@ static float background_pattern_pulse_level(uint32_t now_ms) {
     return OP_BACKGROUND_PULSE_MIN + (OP_BACKGROUND_PULSE_MAX - OP_BACKGROUND_PULSE_MIN) * raw;
 }
 
-/* Menus (mode and scale picker) select on a real press, more than half
+/* Menus select on a real press, more than half
  * travel (900 is roughly full scale on this hardware), not on touch. */
 #define OP_MENU_SELECT_DEPTH_THRESHOLD 450.0f
 /* Menu haptics use the self-ending touch pulse: trigger_kick()'s sustain
@@ -237,7 +241,6 @@ static tiles_op_mode_t s_menu_pending_mode;
  * crash like s_active_mode; the pending pick carries it until release. */
 static bool __uninitialized_ram(s_volca_mode);
 static bool s_menu_pending_volca;
-static uint8_t s_menu_pending_drums; /* a drum instrument's entry picked (menu_slot_t.drums) */
 
 /* Triangle's LED sometimes lit after boot (likely a PCA9685 power-on
  * glitch, cause not found): the off write repeats this long. Workaround. */
@@ -248,23 +251,14 @@ static bool s_triangle_was_held;
 /* Diamond was also down during this triangle press: part of the game-mode
  * 4-button combo, not a click. Checked on release. */
 static bool s_triangle_press_had_conflict;
-/* Circle was also held during this triangle press (shift: scale picker).
+/* Circle was also held during this triangle press (shift: the scales).
  * Sticky once seen, since the two rarely release in the same tick. */
 static bool s_triangle_press_was_shift;
 
 static bool s_menu_prev_pad_touched[TILES_NUM_PADS];
 
-/* ---- Scale picker (triangle + circle) -----------------------------------
- * The one per-mode sub-menu: the scale picker, in every mode that uses a
- * scale. */
-static bool s_scale_menu_visible;
-/* Closing the scale picker waits for every pad to lift (like
- * s_menu_pending); the scale itself changes immediately (no MIDI side
- * effect). */
-static bool s_scale_menu_pending_exit;
 static bool s_diamond_was_held;
 static bool s_diamond_press_had_conflict; /* same as s_triangle_press_had_conflict, for diamond */
-static bool s_scale_menu_prev_pad_touched[TILES_NUM_PADS];
 
 /* ---- Diamond: Ableton transport ---------------------------------------
  * Times the 2 s record hold. s_transport_* is our belief about Live's
@@ -479,12 +473,12 @@ static void chord_pad_note_off(uint8_t pad) {
  * held pad, scaled by Feel's pressure; each pad's buzz follows its press. */
 static uint8_t s_chord_last_pressure;
 
-static uint8_t chord_pressure_for(uint8_t pad) {
+static uint8_t chord_pressure_from(uint32_t depth) {
     uint32_t full = tiles_expression_get_aftertouch_sensitivity();
     if (full == 0u) {
         return 0u;
     }
-    uint32_t scaled = (uint32_t)tiles_hall_get_depth(pad) * 127u / full;
+    uint32_t scaled = depth * 127u / full;
     return (uint8_t)(scaled > 127u ? 127u : scaled);
 }
 
@@ -498,21 +492,22 @@ static bool any_chord_pad_sounding(void) {
 }
 
 static void chord_pads_pressure(void) {
+    uint32_t now_ms = to_ms_since_boot(get_absolute_time());
     uint8_t pressure = 0u;
+    uint8_t out = 0u;
     for (uint8_t pad = 1u; pad <= TILES_NUM_PADS; pad++) {
         if (!s_chord_pad_sounding[pad - 1u]) {
             continue;
         }
-        uint8_t own = chord_pressure_for(pad);
+        uint32_t depth = tiles_hall_get_depth(pad);
+        uint8_t own = chord_pressure_from(depth);
+        uint8_t own_out = chord_pressure_from((uint32_t)tiles_expression_pressure_depth(pad, (float)depth, now_ms));
         tiles_haptics_set_sustain_level(pad, own);
-        if (own > pressure) {
-            pressure = own;
-        }
+        pressure = own > pressure ? own : pressure;
+        out = own_out > out ? own_out : out;
     }
-    if (pressure != s_chord_last_pressure) {
-        s_chord_last_pressure = pressure;
-        tiles_midi_send_channel_pressure(OP_CHORD_CHANNEL, pressure);
-    }
+    s_chord_last_pressure = pressure;
+    tiles_midi_send_pressure(OP_CHORD_CHANNEL, pressure, out);
 }
 
 static void chord_pad_strike(uint8_t pad, uint8_t velocity) {
@@ -531,7 +526,9 @@ static void chord_pad_strike(uint8_t pad, uint8_t velocity) {
         tiles_cv_gate_note_on(s_chord_pad_notes[pad - 1u][i], velocity);
     }
     tiles_midi_out_batch_end();
-    tiles_fx_hit(pad, velocity, to_ms_since_boot(get_absolute_time()));
+    uint32_t now_ms = to_ms_since_boot(get_absolute_time());
+    tiles_expression_pressure_start(pad, now_ms);
+    tiles_fx_hit(pad, velocity, now_ms);
     tiles_haptics_trigger_kick(pad, velocity);
     s_chord_pad_sounding[pad - 1u] = true;
 }
@@ -601,7 +598,7 @@ static void handle_chord_pad_taps(uint32_t now_ms) {
     }
 }
 
-/* While another feature has the pads (the Feel menu, transpose): chords
+/* While another feature has the pads (Settings, transpose): chords
  * keep sounding until their pad lifts; no new ones (a strike in progress is
  * dropped). */
 static void chord_pads_track_releases(void) {
@@ -999,10 +996,11 @@ static void render_sequencer(float beat_flash_level, bool transport_running) {
             }
         }
     }
-    /* Button row in the step view. Diamond isn't drawn here; its LED is
-     * handle_diamond_transport()'s override. */
     for (uint8_t col = TILES_GRID_MIN_COL; col <= TILES_GRID_MAX_COL; col++) {
         float level = 0.0f;
+        if (col == TILES_TRIANGLE_BUTTON_COL) {
+            continue; /* render_triangle()'s */
+        }
         if (col == TILES_CIRCLE_BUTTON_COL) {
             /* circle flashes on the beat */
             level = beat_flash_level;
@@ -1225,7 +1223,8 @@ static bool mode_owns_standby_grid(tiles_op_mode_t mode) {
     /* Ableton mode's grid is all launch pads, drum mode's steps and drums;
      * no live-play exception. */
     return mode == OP_MODE_SEQUENCER || mode == OP_MODE_SCENE_LAUNCH || mode == OP_MODE_DRUM || mode == OP_MODE_HARMONY ||
-           mode == OP_MODE_BOUNCE || mode == OP_MODE_DECK || phys_kind_of(mode) != TILES_PHYS_NONE;
+           mode == OP_MODE_BOUNCE || mode == OP_MODE_DECK || mode == OP_MODE_SHOW_DESK ||
+           phys_kind_of(mode) != TILES_PHYS_NONE;
 }
 
 /* ---- Mode menu ------------------------------------------------------------ */
@@ -1239,9 +1238,6 @@ static void menu_enter(void) {
     /* Defensive: never inherit a stale pending selection (a forced close
      * elsewhere could leave one set and block every later pick). */
     s_menu_pending = false;
-    /* The mode menu replaces an open scale picker. */
-    s_scale_menu_visible = false;
-    s_scale_menu_pending_exit = false;
     for (uint8_t i = 0; i < TILES_NUM_PADS; i++) {
         s_menu_prev_pad_touched[i] = tiles_touch_is_touched((uint8_t)(i + 1u));
     }
@@ -1267,7 +1263,6 @@ typedef struct {
     bool volca;   /* drum mode's Volca routing (drum_seq.h) */
     int8_t entry; /* tiles_op_mode_menu_entry_t, or -1: always on (melodic) */
     float r, g, b;
-    uint8_t drums; /* standalone's drum track instruments: 1 the sampler, 2 the drum machine */
 } menu_slot_t;
 
 #define NOT_ON_MENU TILES_MENU_ORDER_EMPTY
@@ -1276,9 +1271,6 @@ static const menu_slot_t MENU_SLOTS[] = {
     {TILES_MENU_ITEM_DUET, OP_MODE_CHORD, false, TILES_MENU_DUET, OP_MENU_CHORD_R, OP_MENU_CHORD_G, OP_MENU_CHORD_B},
     {TILES_MENU_ITEM_BASS, OP_MODE_GUITAR, false, TILES_MENU_BASS, OP_MENU_GUITAR_R, OP_MENU_GUITAR_G, OP_MENU_GUITAR_B},
     {NOT_ON_MENU, OP_MODE_DECK, false, -1, TILES_DECK_COLOR_R, TILES_DECK_COLOR_G, TILES_DECK_COLOR_B},
-    /* Standalone's drum track, its two instruments: the Deck's drum pads on each. */
-    {NOT_ON_MENU, OP_MODE_DECK, false, -1, TILES_DRUM_SEQ_COLOR_R, TILES_DRUM_SEQ_COLOR_G, TILES_DRUM_SEQ_COLOR_B, 1u},
-    {NOT_ON_MENU, OP_MODE_DECK, false, -1, 1.0f, 0.62f, 0.0f, 2u}, /* amber: the drum machine */
     {TILES_MENU_ITEM_SEQUENCER, OP_MODE_SEQUENCER, false, TILES_MENU_SEQUENCER, OP_MENU_SEQUENCER_R,
      OP_MENU_SEQUENCER_G, OP_MENU_SEQUENCER_B},
     {TILES_MENU_ITEM_DRUMS, OP_MODE_DRUM, false, TILES_MENU_DRUMS, TILES_DRUM_SEQ_COLOR_R, TILES_DRUM_SEQ_COLOR_G,
@@ -1299,8 +1291,19 @@ static const menu_slot_t MENU_SLOTS[] = {
      TILES_RIPPLES_COLOR_G, TILES_RIPPLES_COLOR_B},
     {TILES_MENU_ITEM_ORBITS, OP_MODE_ORBITS, false, TILES_MENU_ORBITS, TILES_ORBITS_COLOR_R, TILES_ORBITS_COLOR_G,
      TILES_ORBITS_COLOR_B},
+    {TILES_MENU_ITEM_ARP, OP_MODE_ARP, false, -1, TILES_ARP_COLOR_R, TILES_ARP_COLOR_G, TILES_ARP_COLOR_B},
+    {TILES_MENU_ITEM_SHOW, OP_MODE_SHOW_DESK, false, -1, 0.6f, 0.25f, 1.0f}, /* violet */
 };
 #define MENU_SLOT_COUNT (sizeof(MENU_SLOTS) / sizeof(MENU_SLOTS[0]))
+/* The drum track's own menu in standalone, from pad 1 on: the drum sequencer. */
+static const menu_slot_t DRUM_SLOTS[] = {
+    {NOT_ON_MENU, OP_MODE_DECK, false, -1, TILES_DRUM_SEQ_COLOR_R, TILES_DRUM_SEQ_COLOR_G, TILES_DRUM_SEQ_COLOR_B},
+};
+#define DRUM_SLOT_COUNT (sizeof(DRUM_SLOTS) / sizeof(DRUM_SLOTS[0]))
+
+static bool drum_menu(void) {
+    return tiles_device_mode_is_standalone() && tiles_deck_mode_track() == TILES_DECK_DRUMS;
+}
 
 /* Which entries are on the menu (settings modes.*, the companion app's
  * toggles). All on at boot; the saved settings follow. */
@@ -1312,10 +1315,11 @@ static bool slot_in_device_mode(const menu_slot_t *slot) {
     bool standalone = tiles_device_mode_is_standalone();
     switch (slot->mode) {
     case OP_MODE_DECK:
-        return false; /* Home is triangle's click, not a menu pick (standalone-recorder.md) */
+        return drum_menu(); /* Home is triangle's click, not a menu pick (standalone-recorder.md) */
     case OP_MODE_SEQUENCER:
     case OP_MODE_DRUM:
     case OP_MODE_SCENE_LAUNCH:
+    case OP_MODE_SHOW_DESK:
         return !standalone;
     default:
         return true;
@@ -1329,6 +1333,10 @@ static bool slot_enabled(const menu_slot_t *slot) {
 /* The mode on a menu pad, by the menu's order (menu_order.h), if this
  * device mode has it. */
 static const menu_slot_t *slot_at(uint8_t row, uint8_t col) {
+    if (drum_menu()) {
+        uint8_t i = (uint8_t)(board_pad_for_row_col(row, col) - 1u);
+        return i < DRUM_SLOT_COUNT ? &DRUM_SLOTS[i] : NULL;
+    }
     uint8_t item = tiles_menu_order_modes()[board_pad_for_row_col(row, col) - 1u];
     for (size_t i = 0; item != NOT_ON_MENU && i < MENU_SLOT_COUNT; i++) {
         if (MENU_SLOTS[i].item == item && slot_in_device_mode(&MENU_SLOTS[i])) {
@@ -1362,9 +1370,8 @@ static void slot_underglow(const menu_slot_t *slot, float *r, float *g, float *b
     }
 }
 
-/* The active mode's colour on the underglow, for the views that draw it
- * (the sequencer); the others draw it themselves, and lighting.c shows it
- * outside standby (set in set_active_mode()). */
+/* The active mode's colour on the underglow, for the sequencer's views; the
+ * others' is glow_rgb()'s. */
 static void mode_underglow(void) {
     float r, g, b;
     slot_underglow(slot_for(s_active_mode, s_volca_mode), &r, &g, &b);
@@ -1373,27 +1380,21 @@ static void mode_underglow(void) {
     }
 }
 
-/* The slot pulsing as current: the pending pick, else the active mode. */
-/* The drum instrument the Deck's drum pads play (menu_slot_t.drums), or 0
- * when they aren't shown. */
-static uint8_t drums_shown(void) {
-    if (s_active_mode != OP_MODE_DECK || tiles_deck_mode_screen() != TILES_DECK_SCREEN_DRUMS) {
-        return 0u;
-    }
-    return tiles_usb_audio_drum_instrument() == TILES_DRUMS_MACHINE ? 2u : 1u;
+/* The drum track's sequencer shows (or would, without the menu). */
+static bool drums_shown(void) {
+    return s_active_mode == OP_MODE_DECK && tiles_deck_mode_screen() == TILES_DECK_SCREEN_DRUMS;
 }
 
+/* The slot pulsing as current: the pending pick, else the active mode. */
 static bool slot_is_current(const menu_slot_t *slot) {
     tiles_op_mode_t mode = s_menu_pending ? s_menu_pending_mode : s_active_mode;
     bool volca = s_menu_pending ? s_menu_pending_volca : s_volca_mode;
     if (slot->mode == OP_MODE_DECK) {
-        return mode == OP_MODE_DECK && slot->drums == (s_menu_pending ? s_menu_pending_drums : drums_shown());
+        return s_menu_pending ? mode == OP_MODE_DECK : drums_shown();
     }
     return slot == slot_for(mode, volca);
 }
 
-/* Current mode pulses white; other modes on the menu show their color at the
- * dim "available" level; everything else is off. */
 static bool any_lane_running(void);
 
 /* A mode whose playback is running with the clock (in the background,
@@ -1461,109 +1462,6 @@ static void render_menu(uint32_t now_ms) {
     for (uint8_t i = 0; i < TILES_NUM_UNDERGLOW_ANCHORS; i++) {
         tiles_lighting_set_standby_underglow_rgb(i, 0.0f, 0.0f, 0.0f);
     }
-}
-
-/* ---- Scale picker ----------------------------------------------------------
- * One pad per scale: selected pulses white, available dim magenta. */
-/* The selected pad also gets a haptic tick every
- * OP_MENU_SELECTED_PULSE_PERIOD_MS, in time with its light. */
-static uint32_t s_scale_menu_haptic_pulse_ms;
-
-static void render_scale_menu(uint32_t now_ms) {
-    float pulse = menu_selected_pulse_level(now_ms);
-    tiles_scale_mode_t current = tiles_note_map_get_scale();
-    uint8_t selected_pad = 0u;
-
-    for (uint8_t pad = 1u; pad <= TILES_NUM_PADS; pad++) {
-        tiles_scale_mode_t slot_scale = tiles_note_map_scale_for_grid_slot(pad);
-        if (!tiles_note_map_scale_is_defined(slot_scale)) {
-            tiles_lighting_set_standby_pad_rgb(pad, 0.0f, 0.0f, 0.0f);
-        } else if (slot_scale == current) {
-            tiles_lighting_set_standby_pad_rgb(pad, pulse, pulse, pulse);
-            selected_pad = pad;
-        } else {
-            tiles_lighting_set_standby_pad_rgb(pad, OP_MENU_MELODIC_R * OP_SCALE_AVAILABLE_LEVEL,
-                                                OP_MENU_MELODIC_G * OP_SCALE_AVAILABLE_LEVEL,
-                                                OP_MENU_MELODIC_B * OP_SCALE_AVAILABLE_LEVEL);
-        }
-    }
-    if (selected_pad != 0u && (now_ms - s_scale_menu_haptic_pulse_ms) >= (uint32_t)OP_MENU_SELECTED_PULSE_PERIOD_MS) {
-        s_scale_menu_haptic_pulse_ms = now_ms;
-        tiles_haptics_trigger_touch_pulse(selected_pad);
-    }
-    for (uint8_t col = TILES_GRID_MIN_COL; col <= TILES_GRID_MAX_COL; col++) {
-        /* Triangle lit while the picker is open. */
-        float level = (col == TILES_TRIANGLE_BUTTON_COL) ? OP_TRIANGLE_LED_MENU_LEVEL : 0.0f;
-        tiles_buttons_set_standby_led(board_button_for_col(col), level);
-    }
-    for (uint8_t i = 0; i < TILES_NUM_UNDERGLOW_ANCHORS; i++) {
-        tiles_lighting_set_standby_underglow_rgb(i, 0.0f, 0.0f, 0.0f);
-    }
-}
-
-static void scale_menu_exit(void);
-
-/* Selecting needs depth past half; the picker closes only once every pad
- * is up, or the finger would play a note. */
-static void handle_scale_menu_taps(void) {
-    bool any_touched = false;
-    for (uint8_t pad = 1u; pad <= TILES_NUM_PADS; pad++) {
-        bool touched = tiles_touch_is_touched(pad);
-        if (touched) {
-            any_touched = true;
-        }
-        if (touched && !s_scale_menu_prev_pad_touched[pad - 1u]) {
-            tiles_haptics_trigger_touch_pulse(pad);
-        }
-        if (!s_scale_menu_pending_exit && touched &&
-            (float)tiles_hall_get_depth(pad) > OP_MENU_SELECT_DEPTH_THRESHOLD) {
-            tiles_scale_mode_t slot_scale = tiles_note_map_scale_for_grid_slot(pad);
-            if (tiles_note_map_scale_is_defined(slot_scale)) {
-                if (slot_scale != tiles_note_map_get_scale()) {
-                    printf("[op_mode] scale -> %d\n", (int)slot_scale);
-                }
-                tiles_note_map_set_scale(slot_scale);
-                s_scale_menu_pending_exit = true;
-            }
-            /* Reserved slots are not selectable. */
-        }
-        s_scale_menu_prev_pad_touched[pad - 1u] = touched;
-    }
-    if (s_scale_menu_pending_exit && !any_touched) {
-        s_scale_menu_pending_exit = false;
-        scale_menu_exit();
-    }
-}
-
-/* One global scale for melodic, chord and every sequencer pattern
- * (per-pattern scales were tried and dropped). Stored patterns are never
- * rewritten; seq_fire_note() fits them to the scale as they play. */
-static void scale_menu_enter(void) {
-    if (s_active_mode == OP_MODE_HARMONY) {
-        tiles_harmony_leave(); /* the picker takes the grid: end the held chord */
-    }
-    s_scale_menu_visible = true;
-    s_scale_menu_pending_exit = false; /* defensive; see menu_enter() */
-    s_scale_menu_haptic_pulse_ms = to_ms_since_boot(get_absolute_time());
-    for (uint8_t i = 0; i < TILES_NUM_PADS; i++) {
-        s_scale_menu_prev_pad_touched[i] = tiles_touch_is_touched((uint8_t)(i + 1u));
-    }
-    tiles_lighting_set_standby_active(true);
-    tiles_buttons_set_standby_active(true);
-}
-
-static void scale_menu_exit(void) {
-    s_scale_menu_visible = false;
-    /* Keep standby claimed if the current mode draws through it (sequencer,
-     * Ableton; see mode_owns_standby_grid()); releasing it broke the
-     * step view when the picker closed. */
-    if (!mode_owns_standby_grid(s_active_mode)) {
-        tiles_lighting_set_standby_active(false);
-        tiles_buttons_set_standby_active(false);
-    }
-    /* Triangle's override LED isn't repainted by buttons.c: turn it off
-     * explicitly (it stayed lit after choosing a scale). */
-    tiles_buttons_set_override_led(TILES_TRIANGLE_BUTTON_ID, 0.0f);
 }
 
 /* ---- Pattern persistence (flash) -------------------------------------------
@@ -2115,7 +2013,7 @@ static void pattern_bank_exit(void) {
         s_seq_step_touch_started_ms[step] = 0u;
     }
     /* Keep standby claimed (the step view draws through it). Turn triangle's
-     * override LED off explicitly, as in scale_menu_exit(). */
+     * override LED off explicitly (buttons.c doesn't repaint it). */
     tiles_buttons_set_override_led(TILES_TRIANGLE_BUTTON_ID, 0.0f);
 }
 
@@ -2158,6 +2056,7 @@ static void sound_menu_close(void); /* with the diamond, below */
 static int8_t ov_mode_of(tiles_op_mode_t mode) {
     switch (mode) {
     case OP_MODE_MELODIC:
+    case OP_MODE_ARP:
         return 0;
     case OP_MODE_CHORD:
         return 1;
@@ -2188,40 +2087,39 @@ static int8_t ov_mode_of(tiles_op_mode_t mode) {
 
 /* ---- Navigation (standalone; standalone-recorder.md, "Controls and
  * navigation") ----------------------------------------------------------
- * Triangle's click goes Home and back, held it opens the layout menu;
- * shift + the encoder browses Play, Home, Mix, Sound, Effects and Clock
- * (a preview each detent, landing when shift lets go); the wheel is
- * Change (Macro 2: the track's level, a bowed sound's bow place) or,
- * clicked, Select (its selection blinks); the encoder is Macro 3 (the
- * track's space). The drum track's
- * two: the selected drum's decay and tune (drum_kit.h). */
+ * Triangle's click goes Home, and from Home to the selected track's layout;
+ * held it opens the layout menu. Diamond's click opens the sounds, held the
+ * effects. The encoder picks the track on every
+ * screen (on Sound the sound, on Clock the tempo; a step's or a held
+ * drum's pitch), and its click confirms the pick;
+ * shift + the encoder browses Play, Home, Mix, Sound, Effects and Clock (a
+ * preview each detent, landing when shift lets go). */
 enum { NAV_PLAY = 0, NAV_HOME, NAV_MIX, NAV_SOUND, NAV_EFFECTS, NAV_CLOCK, NAV_SCREENS };
 #define NAV_NONE (-1)
 _Static_assert(NAV_SCREENS == TILES_GRID_MAX_COL, "a screen a column on the preview");
 #define NAV_SWEEP_COL_MS 30u   /* the sweep's front, a column at a time (first guess) */
 #define NAV_SWEEP_FADE_MS 150u /* behind it, down to the card */
 #define NAV_CARD_DIM 0.1f      /* a card's other columns */
-#define TRIANGLE_HOLD_MS 400u
-#define SPACE_STEP 0.03f    /* Macro 3: the reverb and delay sends a detent */
-#define LEVEL_FINE 0.02f    /* Macro 2 on Mix, finer than its pads' quarter steps */
-#define LEVEL_COARSE 0.04f  /* elsewhere */
-#define MACRO_STEP 0.08f    /* Macro 2 a detent, of -1..1 (first guess) */
+#define KEY_HOLD_MS 400u       /* triangle or diamond held, not clicked */
+#define TRACKS 5u              /* the synth tracks 1-4, the drums */
+#define TRACK_CARD_MS 450u     /* the track's card after a turn (first guess) */
 
 static tiles_op_mode_t s_track_layout[5] = {OP_MODE_MELODIC, OP_MODE_MELODIC, OP_MODE_MELODIC, OP_MODE_MELODIC,
                                             OP_MODE_DECK};
-static tiles_op_mode_t s_nav_back = OP_MODE_MELODIC; /* where Home's second click goes */
-static bool s_wheel_select;
 static int s_nav_pending = NAV_NONE; /* the screen letting go of shift lands on */
 static int s_nav_from;               /* the card the sweep leaves */
 static bool s_nav_forward;
 static uint32_t s_nav_turn_ms;
+static bool s_track_card;
+static uint32_t s_track_card_ms;
 static bool s_triangle_held_fired;
 static uint32_t s_triangle_down_ms;
+static bool s_diamond_held_fired;
 
 static bool is_layout(tiles_op_mode_t mode) {
     return mode == OP_MODE_MELODIC || mode == OP_MODE_CHORD || mode == OP_MODE_GUITAR || mode == OP_MODE_HARMONY ||
            mode == OP_MODE_BOUNCE || mode == OP_MODE_RIPPLES || mode == OP_MODE_SAND || mode == OP_MODE_ORBITS ||
-           mode == OP_MODE_CRADLE;
+           mode == OP_MODE_CRADLE || mode == OP_MODE_ARP;
 }
 
 static void nav_remember_layout(tiles_op_mode_t mode) {
@@ -2233,6 +2131,7 @@ static void nav_remember_layout(tiles_op_mode_t mode) {
 
 static void sound_menu_open(bool effects); /* below */
 static void sound_menu_close(void);
+static void nav_idle(void);
 static void set_active_mode(tiles_op_mode_t mode);
 
 static int nav_screen_now(void) {
@@ -2249,6 +2148,32 @@ static int nav_screen_now(void) {
     return NAV_PLAY;
 }
 
+/* The underglow under a mode: in standalone's layouts the selected track's
+ * colour, red while a take records it (blinking until it starts); in
+ * controller mode, the mode's own. True: a layout's. */
+static bool glow_rgb(tiles_op_mode_t mode, float rgb[3]) {
+    if (!tiles_device_mode_is_standalone() || !is_layout(mode)) {
+        slot_underglow(slot_for(mode, s_volca_mode), &rgb[0], &rgb[1], &rgb[2]);
+        return false;
+    }
+    bool blink;
+    if (tiles_deck_mode_recording(&blink)) {
+        rgb[0] = !blink || (to_ms_since_boot(get_absolute_time()) / 200u) % 2u ? 1.0f : 0.1f;
+        rgb[1] = rgb[2] = 0.0f;
+    } else {
+        tiles_deck_mode_track_rgb(tiles_deck_mode_track(), rgb);
+    }
+    return true;
+}
+
+/* The same outside standby: melodic, Duet and bass guitar (and what comes
+ * back when a menu closes over them). */
+static void set_mode_glow(void) {
+    float rgb[3];
+    (void)glow_rgb(s_active_mode, rgb);
+    tiles_lighting_set_mode_underglow(rgb[0], rgb[1], rgb[2]);
+}
+
 static void show_deck(uint8_t screen) {
     if (s_active_mode != OP_MODE_DECK) {
         s_deck_keep_screen = true;
@@ -2257,7 +2182,7 @@ static void show_deck(uint8_t screen) {
     tiles_deck_mode_show(screen);
 }
 
-/* The selected track in its layout (the drum track: the Deck's drum pads). */
+/* The selected track in its layout (the drum track: the drum sequencer). */
 static void nav_play(void) {
     sound_menu_close();
     uint8_t t = tiles_deck_mode_track();
@@ -2299,42 +2224,82 @@ static void nav_go(int screen) {
     }
 }
 
-/* Triangle's click: Home, and from Home back to where you were. */
-static void nav_home_toggle(void) {
-    if (nav_screen_now() == NAV_HOME) {
-        if (is_layout(s_nav_back)) {
-            set_active_mode(s_nav_back);
-        } else {
-            nav_play();
-        }
-        return;
+/* Out of a sound menu, back to what was under it; over a layout, the
+ * selected track's own (Effects may have changed the track). */
+static void nav_menu_done(void) {
+    sound_menu_close();
+    if (nav_screen_now() == NAV_PLAY) {
+        nav_play();
     }
-    if (is_layout(s_active_mode)) {
-        s_nav_back = s_active_mode;
-    }
-    nav_go(NAV_HOME);
 }
 
-/* `fine`: the wheel's 0.1 BPM, for Clock's readout. */
-static void nav_tempo(float delta_bpm, bool fine) {
+/* The encoder's click: that sound, that track. The menus close; Home and
+ * Mix go and play the track; elsewhere its card goes. False: nothing was
+ * being picked. */
+static bool nav_confirm(void) {
+    int screen = nav_screen_now();
+    if (screen == NAV_SOUND || screen == NAV_EFFECTS) {
+        nav_idle();
+        nav_menu_done();
+        return true;
+    }
+    if (screen == NAV_MIX || (screen == NAV_HOME && tiles_deck_mode_screen() == TILES_DECK_SCREEN_HOME)) {
+        nav_go(NAV_PLAY);
+        return true;
+    }
+    bool card = s_track_card;
+    nav_idle();
+    return card;
+}
+
+/* Triangle's click: Home (from a tape's steps too), and from Home the
+ * selected track in its layout. */
+static void nav_home_toggle(void) {
+    bool home = nav_screen_now() == NAV_HOME && tiles_deck_mode_screen() == TILES_DECK_SCREEN_HOME;
+    nav_go(home ? NAV_PLAY : NAV_HOME);
+}
+
+static void nav_tempo(float delta_bpm) {
     float bpm = 60000.0f / tiles_midi_clock_get_ms_per_beat() + delta_bpm;
     (void)tiles_midi_clock_set_bpm(roundf(bpm * 10.0f) / 10.0f); /* to the tenth, both ways */
-    if (nav_screen_now() == NAV_CLOCK) {
-        tiles_deck_mode_clock_turned(fine);
+    tiles_deck_mode_clock_turned();
+}
+
+/* The next track (after the drums, the first), starting nothing. Playing,
+ * it comes up in its own layout. */
+static void nav_track(int16_t detents) {
+    bool blink;
+    if (tiles_deck_mode_recording(&blink)) {
+        return; /* a take keeps its track */
+    }
+    int screen = nav_screen_now();
+    int t = ((int)tiles_deck_mode_track() + detents) % (int)TRACKS;
+    tiles_deck_mode_select_track((uint8_t)(t < 0 ? t + (int)TRACKS : t));
+    if (screen == NAV_PLAY && nav_screen_now() == NAV_PLAY) { /* not when a tape's steps opened */
+        nav_play();
+    }
+    tiles_sound_menu_set_track(tiles_deck_mode_track()); /* only while it's open */
+    /* Home and Mix show it on their own columns. */
+    if (screen != NAV_MIX && !(screen == NAV_HOME && tiles_deck_mode_screen() == TILES_DECK_SCREEN_HOME)) {
+        s_track_card = true;
+        s_track_card_ms = to_ms_since_boot(get_absolute_time());
+        tiles_lighting_set_preview_active(true);
     }
 }
 
-/* Macro 3's default: the selected synth track's space, its reverb and
- * delay sends together (relative, so nothing jumps). */
-static void nav_space(int16_t detents) {
-    uint8_t t = tiles_deck_mode_track();
-    if (t >= 4u) {
-        return;
-    }
-    for (uint8_t k = 0; k < 2u; k++) {
-        uint8_t param = k == 0u ? TILES_FX_TRACK_REVERB : TILES_FX_TRACK_DELAY;
-        float v = tiles_audio_engine_fx(t, param) + SPACE_STEP * (float)detents;
-        (void)tiles_usb_audio_set_fx(t, param, v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v);
+/* The track's card: the tracks on the columns they have on Home and Mix,
+ * this one lit. */
+static void track_card_render(void) {
+    for (uint8_t c = 0; c < TILES_GRID_MAX_COL; c++) {
+        float rgb[3] = {0.0f, 0.0f, 0.0f};
+        if (c < TRACKS) {
+            tiles_deck_mode_track_rgb(c, rgb);
+        }
+        float level = c == tiles_deck_mode_track() ? 1.0f : NAV_CARD_DIM;
+        for (uint8_t r = 1u; r <= TILES_GRID_MAX_ROW; r++) {
+            tiles_lighting_set_preview_pad_rgb(board_pad_for_row_col(r, (uint8_t)(c + 1u)), rgb[0] * level,
+                                               rgb[1] * level, rgb[2] * level);
+        }
     }
 }
 
@@ -2377,14 +2342,14 @@ static void nav_preview_render(uint32_t now) {
     }
 }
 
-/* Navigation can't run (a menu, the Feel menu, sleep, controller mode):
- * the preview goes and Select stops blinking. */
+/* Navigation can't run (a menu, Settings, sleep, controller mode):
+ * the preview goes. */
 static void nav_idle(void) {
-    if (s_nav_pending != NAV_NONE) {
+    if (s_nav_pending != NAV_NONE || s_track_card) {
         s_nav_pending = NAV_NONE;
+        s_track_card = false;
         tiles_lighting_set_preview_active(false);
     }
-    tiles_lighting_set_underglow_blink(false);
 }
 
 static void nav_scan(void) {
@@ -2409,50 +2374,28 @@ static void nav_scan(void) {
             s_nav_turn_ms = now;
             tiles_lighting_set_preview_active(true);
         } else if (s_active_mode == OP_MODE_DECK && tiles_deck_mode_step_held()) {
-            tiles_deck_mode_turn_step(e); /* a held step's pitch: the one place it isn't Macro 3 */
+            tiles_deck_mode_turn_step(e);
         } else if (nav_screen_now() == NAV_CLOCK) {
-            nav_tempo((float)e, false);
-        } else if (tiles_deck_mode_track() >= 4u) {
+            nav_tempo((float)e);
+        } else if (nav_screen_now() == NAV_SOUND) {
+            tiles_sound_menu_turn(e, now);
+        } else if (nav_screen_now() == NAV_PLAY && s_active_mode == OP_MODE_DECK && tiles_deck_mode_drum_held()) {
             tiles_drum_kit_turn_tune(e);
         } else {
-            nav_space(e);
+            nav_track(e);
         }
+    }
+    if (tiles_controls_take_click() && nav_confirm()) {
+        tiles_controls_click_used();
     }
     if (s_nav_pending != NAV_NONE) {
+        s_track_card = false;
         nav_preview_render(now);
+    } else if (s_track_card && now - s_track_card_ms >= TRACK_CARD_MS) {
+        nav_idle();
+    } else if (s_track_card) {
+        track_card_render();
     }
-    if (tiles_controls_take_click(TILES_CONTROL_WHEEL)) {
-        s_wheel_select = !s_wheel_select;
-        tiles_deck_mode_set_select(s_wheel_select);
-    }
-    int16_t w = tiles_controls_take_turns(TILES_CONTROL_WHEEL);
-    if (w != 0) {
-        /* Rolled away from you (negative) is up, louder, faster. */
-        if (shift) {
-            tiles_controls_shift_used();
-            nav_tempo((float)-w, false);
-        } else if (s_wheel_select) {
-            uint8_t before = tiles_deck_mode_track();
-            tiles_deck_mode_select(w, s_active_mode == OP_MODE_DECK && !tiles_sound_menu_is_open());
-            uint8_t t = tiles_deck_mode_track();
-            if (t != before && nav_screen_now() == NAV_PLAY) {
-                nav_play(); /* the next track in its own layout */
-            } else if (t != before && t < 4u) {
-                tiles_sound_menu_set_track(t); /* a no-op unless it's open */
-            }
-        } else if (nav_screen_now() == NAV_CLOCK) {
-            nav_tempo(0.1f * (float)-w, true);
-        } else if (nav_screen_now() != NAV_MIX && tiles_deck_mode_track() >= 4u) {
-            tiles_drum_kit_turn_decay((int16_t)-w); /* away from you: longer */
-        } else if (nav_screen_now() != NAV_MIX && tiles_audio_engine_macro_used(tiles_deck_mode_track())) {
-            uint8_t t = tiles_deck_mode_track(); /* its sound's Macro 2: a bowed one's bow place */
-            (void)tiles_usb_audio_set_macro(t, tiles_audio_engine_macro(t) + MACRO_STEP * (float)-w);
-        } else {
-            tiles_deck_mode_nudge_level((int16_t)-w, nav_screen_now() == NAV_MIX ? LEVEL_FINE : LEVEL_COARSE);
-        }
-    }
-    bool deck_cursor = s_active_mode == OP_MODE_DECK && !tiles_sound_menu_is_open() && tiles_deck_mode_draws_cursor();
-    tiles_lighting_set_underglow_blink(s_wheel_select && !deck_cursor);
 }
 
 static void set_active_mode(tiles_op_mode_t mode) {
@@ -2463,6 +2406,10 @@ static void set_active_mode(tiles_op_mode_t mode) {
         mode = OP_MODE_MELODIC; /* controller mode's: their patterns share the effects' memory */
     }
     sound_menu_close();
+    if (tiles_device_mode_is_standalone() && is_layout(mode) && tiles_deck_mode_track() >= 4u) {
+        /* A layout picked on the drum track is a synth track's. */
+        tiles_deck_mode_select_track(tiles_deck_mode_synth_track());
+    }
     if (mode != s_active_mode) {
         tiles_fx_set(tiles_fx_get()); /* the last mode's light, gone */
     }
@@ -2475,10 +2422,6 @@ static void set_active_mode(tiles_op_mode_t mode) {
      * when leaving chord mode. */
     if (s_active_mode == OP_MODE_CHORD && mode != OP_MODE_CHORD) {
         chord_end_all_notes();
-    }
-    if (mode != OP_MODE_MELODIC) {
-        /* The scale picker can't stay open in another mode; just close the view. */
-        s_scale_menu_visible = false;
     }
     if (mode != OP_MODE_SEQUENCER) {
         /* Same for the sequencer's step edit and pattern bank. */
@@ -2494,6 +2437,9 @@ static void set_active_mode(tiles_op_mode_t mode) {
     }
     if (s_active_mode == OP_MODE_HARMONY && mode != OP_MODE_HARMONY) {
         tiles_harmony_leave();
+    }
+    if ((mode == OP_MODE_ARP) != tiles_arp_is_on()) {
+        tiles_arp_set_on(mode == OP_MODE_ARP);
     }
     if (s_active_mode == OP_MODE_DECK && mode != OP_MODE_DECK) {
         tiles_deck_mode_leave();
@@ -2537,8 +2483,8 @@ static void set_active_mode(tiles_op_mode_t mode) {
      * state from what's touched now, so a finger resting on a chord pad when
      * the mode starts doesn't fire a chord. */
     tiles_note_map_set_chord_mode(mode == OP_MODE_CHORD);
-    /* The Layouts menu's layouts are melodic mode's (note_map.h). */
-    tiles_note_map_set_layout_enabled(mode == OP_MODE_MELODIC);
+    /* The Layouts menu's layouts are melodic's and Arp's (note_map.h). */
+    tiles_note_map_set_layout_enabled(mode == OP_MODE_MELODIC || mode == OP_MODE_ARP);
     if (mode == OP_MODE_CHORD) {
         for (uint8_t pad = 1u; pad <= TILES_NUM_PADS; pad++) {
             s_chord_pad_touched[pad - 1u] = tiles_touch_is_touched(pad);
@@ -2560,14 +2506,7 @@ static void set_active_mode(tiles_op_mode_t mode) {
     if (mode == OP_MODE_SCENE_LAUNCH) {
         scene_launch_enter();
     }
-    /* The underglow outside standby is the mode's colour (melodic, Duet, bass
-     * guitar); the modes drawing through standby draw the same colour. */
-    const menu_slot_t *slot = slot_for(mode, s_volca_mode);
-    if (slot != NULL) {
-        float ur, ug, ub;
-        slot_underglow(slot, &ur, &ug, &ub);
-        tiles_lighting_set_mode_underglow(ur, ug, ub);
-    }
+    set_mode_glow();
     printf("[op_mode] active mode -> %d\n", (int)mode);
 }
 
@@ -2575,9 +2514,6 @@ static void set_active_mode(tiles_op_mode_t mode) {
  * Records what you play into the viewed lane at the running tempo; the
  * scale is chromatic meanwhile. Touches play here (the sequencer still
  * owns the grid); a new touch ends the previous note. */
-/* Capture enabled (it was disabled once over a freeze that turned out to
- * be unrelated printf flooding). */
-#define OP_SEQ_CAPTURE_MODE_ENABLED 1
 static tiles_scale_mode_t s_seq_capture_prev_scale;
 static bool s_seq_capture_prev_pad_touched[TILES_NUM_PADS];
 /* Chord pads are captured on their strike edge (s_chord_pad_sounding[]
@@ -2626,17 +2562,17 @@ static void seq_capture_end_all_sounding_notes(void) {
     s_seq_capture_live_count = 0u;
 }
 
+/* A tempo from outside or TILES's own; without one no step ever comes. */
+static bool clock_has_tempo(uint32_t now_ms) {
+    return tiles_midi_clock_tap_tempo_established() || tiles_midi_clock_external_active(now_ms);
+}
+
 /* Only called in sequencer mode (handle_diamond_transport() checks). */
-static void seq_capture_mode_enter(void) {
+static void seq_capture_mode_enter(uint32_t now_ms) {
     /* Close the pattern bank first; the dispatch checks it before capture,
      * so it would otherwise stay on screen over a running capture. */
     if (s_pattern_bank_visible) {
         pattern_bank_exit();
-    }
-    /* Same for the scale picker (via scale_menu_exit(), to unwind its LED and
-     * standby state before capture switches the scale). */
-    if (s_scale_menu_visible) {
-        scale_menu_exit();
     }
     /* Same for an open per-step edit. */
     if (s_seq_edit_mode != OP_SEQ_EDIT_NONE) {
@@ -2652,6 +2588,9 @@ static void seq_capture_mode_enter(void) {
     /* Mark the lane running, so the recorded pattern keeps looping after
      * capture ends (capture's own clock only checks the shared clock). */
     s_seq_lane_running[s_seq_edit_lane] = true;
+    if (!clock_has_tempo(now_ms)) {
+        (void)tiles_midi_clock_restart(); /* nothing moves yet: its own tempo, as "+" */
+    }
     tiles_midi_clock_set_running(true);
     /* Quantized start at the next beat, as in seq_start(). */
     s_seq_pending_start[s_seq_edit_lane] = true;
@@ -2807,7 +2746,7 @@ static void seq_capture_advance_clock(tiles_midi_clock_state_t clock) {
 
 /* Capture view: melodic colouring (chromatic), recorded steps dim red,
  * playhead pulsing magenta. */
-static void render_seq_capture(uint32_t now_ms) {
+static void render_seq_capture(uint32_t now_ms, float beat_flash_level) {
     float pulse = menu_selected_pulse_level(now_ms);
     op_seq_pattern_t *pat = active_pattern();
     for (uint8_t pad = 1u; pad <= TILES_NUM_PADS; pad++) {
@@ -2841,7 +2780,10 @@ static void render_seq_capture(uint32_t now_ms) {
         }
     }
     for (uint8_t col = TILES_GRID_MIN_COL; col <= TILES_GRID_MAX_COL; col++) {
-        tiles_buttons_set_standby_led(board_button_for_col(col), 0.0f);
+        float level = col == TILES_DIAMOND_BUTTON_COL  ? pulse
+                      : col == TILES_CIRCLE_BUTTON_COL ? beat_flash_level
+                                                       : 0.0f;
+        tiles_buttons_set_standby_led(board_button_for_col(col), level);
     }
     mode_underglow();
 }
@@ -2865,7 +2807,6 @@ static void handle_menu_taps(void) {
                 (float)tiles_hall_get_depth(pad) > OP_MENU_SELECT_DEPTH_THRESHOLD) {
                 s_menu_pending_mode = slot->mode;
                 s_menu_pending_volca = slot->volca;
-                s_menu_pending_drums = slot->drums;
                 s_menu_pending = true;
             }
             s_menu_prev_pad_touched[pad - 1u] = touched;
@@ -2875,11 +2816,8 @@ static void handle_menu_taps(void) {
         tiles_op_mode_t mode = s_menu_pending_mode;
         s_menu_pending = false;
         menu_exit();
-        if (s_menu_pending_drums != 0u) {
-            /* The drum track on its instrument, its pads shown. */
-            tiles_usb_audio_set_drum_instrument(s_menu_pending_drums == 2u ? TILES_DRUMS_MACHINE : TILES_DRUMS_SAMPLER);
-            tiles_deck_mode_select_track(TILES_DECK_DRUMS);
-            nav_play();
+        if (mode == OP_MODE_DECK) {
+            nav_play(); /* the drum track's sequencer */
             return;
         }
         if (mode == OP_MODE_DRUM) {
@@ -2891,7 +2829,7 @@ static void handle_menu_taps(void) {
 
 /* ---- Triangle (+ circle), diamond transport, top-level scan ------------- */
 
-/* Triangle: mode menu. Triangle + circle: scale picker, or cancels an open
+/* Triangle: mode menu. Triangle + circle: the scales, or cancels an open
  * edit or capture. Circle is latched during the press; square joining
  * means the game combo. */
 static void handle_triangle_click(void) {
@@ -2908,7 +2846,7 @@ static void handle_triangle_click(void) {
     }
     /* Standalone: held, the layout menu opens without waiting for the release. */
     if (standalone && held && !s_triangle_held_fired && !s_triangle_press_was_shift && !s_triangle_press_had_conflict &&
-        !circle_held && now - s_triangle_down_ms >= TRIANGLE_HOLD_MS) {
+        !circle_held && now - s_triangle_down_ms >= KEY_HOLD_MS) {
         s_triangle_held_fired = true;
         if (!s_menu_visible) {
             menu_enter();
@@ -2930,7 +2868,7 @@ static void handle_triangle_click(void) {
         if (!s_triangle_press_had_conflict) {
             if (s_triangle_press_was_shift) {
                 if (!s_menu_visible) {
-                    /* Triangle + circle: the scale picker in every mode. */
+                    /* Triangle + circle: the scales in every mode. */
                     if (s_active_mode == OP_MODE_SEQUENCER && s_seq_edit_mode != OP_SEQ_EDIT_NONE) {
                         /* Cancel an open per-step edit (its escape hatch) instead of opening the
                          * picker over it. */
@@ -2945,11 +2883,8 @@ static void handle_triangle_click(void) {
                     } else if (s_seq_capture_mode_active) {
                         /* Same for sequencer capture. */
                         seq_capture_mode_exit();
-                    } else if (s_scale_menu_visible) {
-                        scale_menu_exit();
                     } else {
-                        /* Open the scale picker (meaningful from every mode that plays notes). */
-                        scale_menu_enter();
+                        tiles_expression_control_open_scale();
                     }
                 }
             } else if (s_menu_visible && !(standalone && s_triangle_held_fired)) {
@@ -3008,40 +2943,13 @@ static float transport_led_level(uint32_t now_ms) {
     return led_level;
 }
 
-/* The synth track (0-3) a mode plays on (audio_engine.h's channel map):
- * where the sound menus open. */
-static uint8_t mode_track(void) {
-    /* Standalone: the Deck's selected track is what the layouts play. */
-    if (tiles_device_mode_is_standalone() &&
-        (s_active_mode == OP_MODE_DECK || s_active_mode == OP_MODE_MELODIC || s_active_mode == OP_MODE_CHORD ||
-         s_active_mode == OP_MODE_GUITAR || s_active_mode == OP_MODE_HARMONY)) {
-        uint8_t t = tiles_deck_mode_track();
-        return t < 4u ? t : 0u;
-    }
-    switch (s_active_mode) {
-    case OP_MODE_CHORD:
-    case OP_MODE_HARMONY:
-        return 2u;
-    case OP_MODE_BOUNCE:
-    case OP_MODE_RIPPLES:
-    case OP_MODE_SAND:
-    case OP_MODE_ORBITS:
-    case OP_MODE_CRADLE:
-        return 3u;
-    case OP_MODE_DRUM:
-        return 0u;
-    default:
-        return 1u;
-    }
-}
-
 /* The sound menus draw through standby, like the mode menu; closing hands
  * the pads and keys back unless the mode draws them itself. */
 static void sound_menu_open(bool effects) {
     if (s_active_mode == OP_MODE_HARMONY) {
         tiles_harmony_leave(); /* the menu takes the grid: end the held chord */
     }
-    tiles_sound_menu_open(effects, mode_track());
+    tiles_sound_menu_open(effects, tiles_deck_mode_track());
     tiles_lighting_set_standby_active(true);
     tiles_buttons_set_standby_active(true);
 }
@@ -3057,16 +2965,17 @@ static void sound_menu_close(void) {
     }
 }
 
-/* Standalone mode outside the sequencer: diamond is the sound menu,
- * circle + diamond the effects menu (services/sound_menu.h), no DAW
- * transport. */
+/* Standalone mode outside the sequencer: diamond's click is the sound menu,
+ * held the effects menu (services/sound_menu.h), no DAW transport. */
 static bool diamond_opens_sound_menus(void) {
     return tiles_device_mode_is_standalone() && s_active_mode != OP_MODE_SEQUENCER && !s_ableton_capture_active;
 }
 
 static void handle_diamond_transport(uint32_t now_ms) {
     bool held = tiles_button_is_pressed(TILES_DIAMOND_BUTTON_ID);
-    bool circle_held = tiles_button_is_pressed(TILES_CIRCLE_BUTTON_ID);
+    /* Standalone: any source of shift (deck.c records with it). */
+    bool circle_held = tiles_button_is_pressed(TILES_CIRCLE_BUTTON_ID) ||
+                       (tiles_device_mode_is_standalone() && tiles_controls_shift());
     bool sequencer_active = (s_active_mode == OP_MODE_SEQUENCER);
 
     if (held && !s_diamond_was_held) {
@@ -3074,6 +2983,7 @@ static void handle_diamond_transport(uint32_t now_ms) {
         s_diamond_press_start_ms = now_ms;
         s_diamond_record_armed = false;
         s_diamond_press_was_shift = false;
+        s_diamond_held_fired = false;
     }
     if (held && tiles_button_is_pressed(TILES_TRIANGLE_BUTTON_ID)) {
         s_diamond_press_had_conflict = true;
@@ -3086,6 +2996,14 @@ static void handle_diamond_transport(uint32_t now_ms) {
             s_diamond_press_was_shift = true;
         }
     }
+    /* Standalone: held, the effects open without waiting for the release. */
+    if (held && diamond_opens_sound_menus() && !s_diamond_held_fired && !s_diamond_press_was_shift &&
+        !s_diamond_press_had_conflict && now_ms - s_diamond_press_start_ms >= KEY_HOLD_MS) {
+        s_diamond_held_fired = true;
+        if (!tiles_sound_menu_is_effects()) {
+            nav_go(NAV_EFFECTS);
+        }
+    }
     /* Record arm only outside the sequencer. */
     if (held && !sequencer_active && !diamond_opens_sound_menus() && !s_diamond_press_had_conflict &&
         !s_diamond_press_was_shift && !s_diamond_record_armed &&
@@ -3096,16 +3014,12 @@ static void handle_diamond_transport(uint32_t now_ms) {
     if (!held && s_diamond_was_held) {
         if (!s_diamond_press_had_conflict) {
             if (sequencer_active) {
-                /* Sequencer: circle + diamond = capture (the same gesture as capture
-                 * everywhere else), diamond alone = pattern bank. */
+                /* Sequencer: circle + diamond = capture, diamond alone = pattern bank. */
                 if (s_diamond_press_was_shift) {
                     if (s_seq_capture_mode_active) {
                         seq_capture_mode_exit();
-                    } else if (OP_SEQ_CAPTURE_MODE_ENABLED &&
-                               (tiles_midi_clock_tap_tempo_established() || tiles_midi_clock_external_active(now_ms))) {
-                        /* Capture needs a tempo (tap tempo or external clock); without one it
-                         * would record nothing. Until then the click does nothing, like "+". */
-                        seq_capture_mode_enter();
+                    } else {
+                        seq_capture_mode_enter(now_ms);
                     }
                 } else if (s_pattern_bank_visible) {
                     pattern_bank_exit();
@@ -3113,12 +3027,14 @@ static void handle_diamond_transport(uint32_t now_ms) {
                     pattern_bank_enter();
                 }
             } else if (diamond_opens_sound_menus()) {
-                /* The same key again closes; the other menu's key switches. */
-                bool effects = s_diamond_press_was_shift;
-                if (tiles_sound_menu_is_open() && tiles_sound_menu_is_effects() == effects) {
-                    sound_menu_close();
+                /* A click opens the sounds, or closes either menu; with shift
+                 * it records (deck.c). */
+                if (s_diamond_held_fired || s_diamond_press_was_shift) {
+                    /* the hold has done its job */
+                } else if (tiles_sound_menu_is_open()) {
+                    nav_menu_done();
                 } else {
-                    sound_menu_open(effects);
+                    sound_menu_open(false);
                 }
             } else if (s_ableton_capture_active && s_diamond_press_was_shift) {
                 /* Recording a Live clip from melodic mode (s_ableton_capture_active):
@@ -3153,7 +3069,7 @@ static void handle_diamond_transport(uint32_t now_ms) {
                 /* Ableton mode: circle + diamond = stop all clips. */
                 scene_send_stop_all();
             } else if (s_diamond_press_was_shift) {
-                /* Elsewhere circle + diamond does nothing (it was Song capture). */
+                /* Elsewhere circle + diamond does nothing. */
             } else if (s_diamond_record_armed) {
                 tiles_midi_send_daw_cc(TILES_MIDI_MPE_MASTER_CHANNEL, OP_TRANSPORT_RECORD_CC, 127u);
                 tiles_midi_send_daw_cc(TILES_MIDI_MPE_MASTER_CHANNEL, OP_TRANSPORT_RECORD_CC, 0u);
@@ -3182,12 +3098,7 @@ static void handle_diamond_transport(uint32_t now_ms) {
         s_diamond_press_was_shift = false;
     }
 
-    if (sequencer_active) {
-        /* Sequencer: diamond pulses while capturing, dark otherwise (transport
-         * state shows on "-"/"+" here). */
-        float led_level = s_seq_capture_mode_active ? menu_selected_pulse_level(now_ms) : 0.0f;
-        tiles_buttons_set_override_led(TILES_DIAMOND_BUTTON_ID, led_level);
-    } else {
+    if (!sequencer_active) { /* the sequencer's views draw every key */
         /* Transport LED: armed beats recording beats playing. Playing follows the
          * actual clock; s_transport_playing only decides the next click. */
         tiles_buttons_set_override_led(TILES_DIAMOND_BUTTON_ID,
@@ -3197,11 +3108,39 @@ static void handle_diamond_transport(uint32_t now_ms) {
     s_diamond_was_held = held;
 }
 
-/* Tap tempo on circle: sequencer or drums with no edit open, no external
- * clock, no other combo key. Committed on release
+/* Tap tempo on circle, in every controller mode but Show desk: no step edit
+ * open, no external clock, no other key or pad with it. Committed on release
  * with the press time, since circle also starts other combos. */
 static uint32_t s_circle_press_ms;
 static bool s_circle_press_pending_tap;
+/* A tempo just tapped or turned: the shift light shows it this long, the
+ * clock running or not. */
+#define OP_TEMPO_SHOW_MS 3000u
+static uint32_t s_tempo_set_ms;
+static bool s_tempo_showing;
+
+static void show_tempo(uint32_t now_ms) {
+    s_tempo_set_ms = now_ms;
+    s_tempo_showing = true;
+}
+
+bool tiles_op_mode_tempo_showing(uint32_t now_ms) {
+    s_tempo_showing = s_tempo_showing && now_ms - s_tempo_set_ms < OP_TEMPO_SHOW_MS;
+    return s_tempo_showing;
+}
+
+/* Controller mode's encoder turn, on every page but Show desk: the tempo, a
+ * BPM a detent. A clock coming in rules; with shift held it does nothing. */
+static void controller_turn(uint32_t now_ms) {
+    int16_t e = tiles_controls_take_turns(TILES_CONTROL_ENC);
+    if (e == 0 || tiles_controls_shift() || s_active_mode == OP_MODE_SHOW_DESK) {
+        return;
+    }
+    float bpm = roundf(60000.0f / tiles_midi_clock_get_ms_per_beat()) + (float)e;
+    if (tiles_midi_clock_set_bpm(fminf(fmaxf(bpm, 20.0f), 300.0f))) {
+        show_tempo(now_ms);
+    }
+}
 
 static bool any_pad_touched(void) {
     for (uint8_t pad = 1u; pad <= TILES_NUM_PADS; pad++) {
@@ -3218,10 +3157,8 @@ static void handle_circle_tap(uint32_t now_ms) {
     if (held && !s_circle_was_held) {
         s_circle_press_ms = now_ms;
         /* Standalone: circle is the encoder's push (shift); tap tempo is Clock's pad. */
-        bool mode_ok = !tiles_device_mode_is_standalone() &&
-                       ((s_active_mode == OP_MODE_SEQUENCER && s_seq_edit_mode == OP_SEQ_EDIT_NONE) ||
-                        s_active_mode == OP_MODE_DRUM || s_active_mode == OP_MODE_BOUNCE ||
-                        phys_kind_of(s_active_mode) != TILES_PHYS_NONE);
+        bool mode_ok = !tiles_device_mode_is_standalone() && s_active_mode != OP_MODE_SHOW_DESK &&
+                       (s_active_mode != OP_MODE_SEQUENCER || s_seq_edit_mode == OP_SEQ_EDIT_NONE);
         bool combo_conflict = tiles_button_is_pressed(TILES_DIAMOND_BUTTON_ID) ||
                                tiles_button_is_pressed(TILES_TRIANGLE_BUTTON_ID) ||
                                tiles_button_is_pressed(TILES_SQUARE_BUTTON_ID);
@@ -3230,7 +3167,8 @@ static void handle_circle_tap(uint32_t now_ms) {
 
     if (held && s_circle_press_pending_tap &&
         (tiles_button_is_pressed(TILES_MINUS_BUTTON_ID) || tiles_button_is_pressed(TILES_PLUS_BUTTON_ID) ||
-         tiles_button_is_pressed(TILES_DIAMOND_BUTTON_ID) || any_pad_touched())) {
+         tiles_button_is_pressed(TILES_DIAMOND_BUTTON_ID) || tiles_button_is_pressed(TILES_TRIANGLE_BUTTON_ID) ||
+         tiles_button_is_pressed(TILES_SQUARE_BUTTON_ID) || any_pad_touched())) {
         /* Another button or a pad joined the hold: it's a combo, not a tap. */
         s_circle_press_pending_tap = false;
     }
@@ -3238,7 +3176,9 @@ static void handle_circle_tap(uint32_t now_ms) {
     if (!held && s_circle_was_held) {
         /* A plain circle release registers the tap. */
         if (s_circle_press_pending_tap) {
-            tiles_midi_clock_register_tap(s_circle_press_ms);
+            if (tiles_midi_clock_register_tap(s_circle_press_ms)) {
+                show_tempo(now_ms);
+            }
         }
     }
 
@@ -3268,6 +3208,32 @@ static bool others_playing(int lane, bool drums, bool bounce) {
     return (!drums && tiles_drum_seq_is_running()) || (!bounce && tiles_bounce_mode_is_running());
 }
 
+/* Something plays that the mode shown doesn't show. */
+static bool playing_elsewhere(void) {
+    int kind = phys_kind_of(s_active_mode);
+    for (int k = 0; k < TILES_PHYS_KIND_COUNT; k++) {
+        if (k != kind && tiles_physics_is_playing((tiles_phys_kind_t)k)) {
+            return true;
+        }
+    }
+    for (uint8_t l = 0u; l < OP_SEQ_NUM_LANES; l++) {
+        if (s_seq_lane_running[l] && s_active_mode != OP_MODE_SEQUENCER) {
+            return true;
+        }
+    }
+    return tiles_drum_seq_is_running() || (tiles_bounce_mode_is_running() && s_active_mode != OP_MODE_BOUNCE) ||
+           tiles_deck_mode_playing();
+}
+
+/* Triangle's light, in every mode but drums (its other page): a slow pulse
+ * while something plays elsewhere. Only one of the two writes takes: the
+ * mode draws through standby, or it doesn't. */
+static void render_triangle(uint32_t now_ms) {
+    float level = playing_elsewhere() ? background_pattern_pulse_level(now_ms / 33u * 33u) : 0.0f; /* ~30 writes a second */
+    tiles_buttons_set_standby_led(TILES_TRIANGLE_BUTTON_ID, level);
+    tiles_buttons_set_override_led(TILES_TRIANGLE_BUTTON_ID, level);
+}
+
 /* After a stop: the internal clock stops once nothing plays on it. */
 static void stop_clock_if_idle(void) {
     if (!any_lane_running()) {
@@ -3289,7 +3255,8 @@ static void handle_transport_and_length(uint32_t now_ms) {
     bool scene_launch_active = (s_active_mode == OP_MODE_SCENE_LAUNCH);
     bool drum_active = (s_active_mode == OP_MODE_DRUM);
     bool bounce_active = (s_active_mode == OP_MODE_BOUNCE);
-    bool orbits_active = (s_active_mode == OP_MODE_ORBITS);
+    int phys = phys_kind_of(s_active_mode);
+    bool world_active = phys != TILES_PHYS_NONE;
 
     /* Bouncing notes: circle held first, then "-"/"+" = scroll one lane. */
     if (bounce_active && minus_held && !s_minus_was_held && circle_held) {
@@ -3343,9 +3310,10 @@ static void handle_transport_and_length(uint32_t now_ms) {
                 s_seq_note_sounding[lane] = false;
                 s_seq_pending_start[lane] = false;
             }
-        } else if (orbits_active) {
-            /* Orbits: "-" stops the planets where they are. */
-            tiles_physics_orbits_stop();
+        } else if (world_active && !s_minus_used_as_combo) {
+            /* The physics modes: "-" stops everything where it is. */
+            tiles_physics_stop((tiles_phys_kind_t)phys);
+            stop_clock_if_idle();
         } else if (bounce_active && !s_minus_used_as_combo) {
             /* Bouncing notes: "-" stops in place; "-" again drops every ball back
              * to its top. */
@@ -3379,10 +3347,12 @@ static void handle_transport_and_length(uint32_t now_ms) {
         s_minus_used_as_combo = false;
     }
     if (!plus_held && s_plus_was_held) {
-        /* Nothing else playing and no clock coming in: this pattern starts the
-         * internal clock. Otherwise it joins the clock that runs. */
-        bool external = tiles_midi_clock_external_active(now_ms);
-        bool first = !external && !others_playing(active ? (int)s_seq_edit_lane : -1, drum_active, bounce_active);
+        /* No clock coming in, and nothing else playing or no tempo to play it
+         * (a clock that went away): this pattern starts the internal clock.
+         * Otherwise it joins the clock that runs. */
+        bool first = !tiles_midi_clock_external_active(now_ms) &&
+                     (!clock_has_tempo(now_ms) ||
+                      !others_playing(active ? (int)s_seq_edit_lane : -1, drum_active, bounce_active));
         if (active && !s_plus_used_as_combo && first) {
             /* Play starts NOW as beat 1, not quantized: the internal clock
              * restarts (a Start), with nothing else on it to retrigger. */
@@ -3396,18 +3366,22 @@ static void handle_transport_and_length(uint32_t now_ms) {
                 /* "+" while playing: restart from step 0 at the next beat. */
                 s_seq_pending_start[lane] = true;
                 s_seq_pending_restart[lane] = true;
-            } else if (tiles_midi_clock_tap_tempo_established() || tiles_midi_clock_external_active(now_ms)) {
-                /* "+" while stopped (needs a tempo, else nothing would advance): resume
-                 * where the playhead is (step 0 after a double stop), quantized to the
-                 * next beat. Also starts the shared clock (no-op if already running). */
+            } else {
+                /* "+" while stopped: resume where the playhead is (step 0 after a
+                 * double stop), quantized to the next beat. Also starts the shared
+                 * clock (no-op if already running). */
                 s_seq_lane_running[lane] = true;
                 tiles_midi_clock_set_running(true);
                 s_seq_pending_start[lane] = true;
                 s_seq_pending_restart[lane] = false;
             }
-        } else if (orbits_active) {
-            /* Orbits: "+" carries on, a whole number of beats after the stop. */
-            tiles_physics_orbits_play();
+        } else if (world_active && !s_plus_used_as_combo) {
+            /* "+" carries on, a whole number of beats after the stop. */
+            tiles_physics_play((tiles_phys_kind_t)phys);
+            if (!tiles_device_mode_is_standalone() && clock_has_tempo(now_ms)) {
+                /* "-" stopped it. (Standalone's is the song's: running, a take gets no count-in.) */
+                tiles_midi_clock_set_running(true);
+            }
         } else if (bounce_active && !s_plus_used_as_combo && first) {
             /* Every ball lands now, the clock started with it. */
             tiles_bounce_mode_start(true);
@@ -3428,7 +3402,7 @@ static void handle_transport_and_length(uint32_t now_ms) {
              * (locked: both join on the song's step). */
             if (tiles_drum_seq_is_running()) {
                 tiles_drum_seq_start(true);
-            } else if (tiles_midi_clock_tap_tempo_established() || tiles_midi_clock_external_active(now_ms)) {
+            } else {
                 tiles_drum_seq_start(false);
                 tiles_midi_clock_set_running(true);
             }
@@ -3505,7 +3479,8 @@ static void melodic_echo_init(void) {
 /* Includes the melodic-mode check itself (the only use), rather than
  * exporting a separate accessor. */
 bool tiles_op_mode_incoming_note_is_sounding(uint8_t layer, uint8_t note) {
-    return s_active_mode == OP_MODE_MELODIC && layer < TILES_OP_MODE_ECHO_LAYERS && s_incoming_note_sounding[layer][note];
+    return (s_active_mode == OP_MODE_MELODIC || s_active_mode == OP_MODE_ARP) && layer < TILES_OP_MODE_ECHO_LAYERS &&
+           s_incoming_note_sounding[layer][note];
 }
 
 /* Unsigned subtraction wraps correctly. */
@@ -3515,39 +3490,63 @@ uint32_t tiles_op_mode_incoming_note_age_ms(uint8_t layer, uint8_t note) {
 
 static bool mode_is_shown(tiles_op_mode_t mode); /* below */
 
-/* The layout a take on a synth track opens in: the last one played in
- * standalone (melodic until then). */
-static tiles_op_mode_t s_deck_layout = OP_MODE_MELODIC;
-static bool s_deck_glow;
+/* The track the physics modes and Bouncing notes play: the selected one
+ * while one of them shows, kept while it goes on in the background. */
+static uint8_t s_world_track = 3u;
 
-/* Standalone, every scan: the Deck's circle + "-"/"+" wherever you are, the
- * layout a take asks for, and the underglow's red while one records in a
- * layout. */
-static void deck_keys(uint32_t now_ms) {
-    if (s_active_mode == OP_MODE_MELODIC || s_active_mode == OP_MODE_CHORD || s_active_mode == OP_MODE_GUITAR ||
-        s_active_mode == OP_MODE_HARMONY) {
-        s_deck_layout = s_active_mode;
+static void route_worlds(void) {
+    uint8_t t = tiles_deck_mode_track();
+    bool world = s_active_mode == OP_MODE_BOUNCE || phys_kind_of(s_active_mode) != TILES_PHYS_NONE;
+    if (world && t < 4u && t != s_world_track) {
+        s_world_track = t;
+        tiles_audio_engine_set_world_track(t);
     }
-    tiles_deck_mode_keys(now_ms, mode_is_shown(OP_MODE_DECK));
+}
+
+/* midi_out.c's hook in standalone. */
+static void on_live_note(bool on, uint8_t channel, uint8_t note, uint8_t velocity) {
+    if (channel != TILES_MIDI_CH_GAME) {
+        tiles_deck_mode_live_note(on, channel, note, velocity);
+    } else if (!tiles_game_mode_is_active()) {
+        tiles_deck_mode_world_note(on, s_world_track, note, velocity);
+    }
+}
+
+/* The song stopped or played from Home, Mix, Effects or Clock: the balls and
+ * the worlds with it. */
+static void follow_song(void) {
+    static bool s_balls_stopped;
+    tiles_deck_song_t song = tiles_deck_mode_take_song_key();
+    if (song == TILES_DECK_SONG_NONE) {
+        return;
+    }
+    tiles_physics_set_paused(song == TILES_DECK_SONG_STOP);
+    if (song == TILES_DECK_SONG_STOP && tiles_bounce_mode_is_running()) {
+        tiles_bounce_mode_pause();
+        s_balls_stopped = true;
+    } else if (song == TILES_DECK_SONG_PLAY && s_balls_stopped) {
+        s_balls_stopped = false;
+        tiles_bounce_mode_start(false);
+        tiles_midi_clock_set_running(true);
+    }
+}
+
+/* Standalone, every scan, the sound menus included: the Deck's shift +
+ * "-"/"+" wherever you are, the layout a take asks for, and the track on the
+ * underglow. */
+static void deck_keys(uint32_t now_ms) {
+    route_worlds();
+    tiles_deck_mode_keys(now_ms, tiles_sound_menu_is_effects() ? TILES_DECK_KEYS_SONG
+                                 : mode_is_shown(OP_MODE_DECK) && !tiles_sound_menu_is_open() ? TILES_DECK_KEYS_SCREEN
+                                                                                              : TILES_DECK_KEYS_OFF);
+    follow_song();
     if (tiles_deck_mode_take_idle()) {
         stop_clock_if_idle(); /* the Deck's last tape stopped */
     }
-    tiles_deck_show_t show = tiles_deck_mode_take_show_request();
-    if (show == TILES_DECK_SHOW_LAYOUT && s_active_mode == OP_MODE_DECK) {
-        set_active_mode(s_deck_layout);
-    } else if (show == TILES_DECK_SHOW_DECK && s_active_mode != OP_MODE_DECK) {
-        s_deck_keep_screen = true; /* its drum pads, not its home */
-        set_active_mode(OP_MODE_DECK);
+    if (tiles_deck_mode_take_show_request()) {
+        nav_play(); /* a take: its track, in its layout */
     }
-    bool blink;
-    if (tiles_deck_mode_recording(&blink) && s_active_mode != OP_MODE_DECK) {
-        float level = blink ? ((now_ms / 200u) % 2u ? 1.0f : 0.1f) : 1.0f;
-        tiles_lighting_set_mode_underglow(level, 0.0f, 0.0f);
-        s_deck_glow = true;
-    } else if (s_deck_glow) {
-        s_deck_glow = false;
-        mode_underglow();
-    }
+    set_mode_glow();
 }
 
 void tiles_op_mode_init(bool crash_recovered) {
@@ -3564,8 +3563,6 @@ void tiles_op_mode_init(bool crash_recovered) {
     s_triangle_was_held = false;
     s_triangle_press_had_conflict = false;
     s_triangle_press_was_shift = false;
-    s_scale_menu_visible = false;
-    s_scale_menu_pending_exit = false;
     s_pattern_bank_visible = false;
     s_diamond_was_held = false;
     s_diamond_press_had_conflict = false;
@@ -3630,7 +3627,7 @@ void tiles_op_mode_init(bool crash_recovered) {
     tiles_harmony_init();
     tiles_deck_mode_init();
     if (tiles_device_mode_is_standalone()) {
-        tiles_midi_out_set_live_note_hook(tiles_deck_mode_live_note);
+        tiles_midi_out_set_live_note_hook(on_live_note);
         uint8_t t = tiles_deck_mode_track();
         tiles_usb_audio_set_live_track(t < 4u ? t : 1u); /* the layouts play the selected track from the start */
     }
@@ -3660,6 +3657,8 @@ void tiles_op_mode_init(bool crash_recovered) {
             set_active_mode(OP_MODE_ORBITS);
         } else if (saved_mode == OP_PLAY_STATE_CRADLE) {
             set_active_mode(OP_MODE_CRADLE);
+        } else if (saved_mode == OP_PLAY_STATE_ARP) {
+            set_active_mode(OP_MODE_ARP);
         } else if (saved_mode == OP_PLAY_STATE_DECK) {
             set_active_mode(tiles_device_mode_is_standalone() ? OP_MODE_DECK : OP_MODE_MELODIC);
         } else if (saved_mode <= (uint8_t)OP_MODE_DRUM) {
@@ -3685,14 +3684,7 @@ void tiles_op_mode_init(bool crash_recovered) {
             }
         }
     }
-    /* The underglow in the mode's colour from boot (set_active_mode() keeps it
-     * after). */
-    const menu_slot_t *boot_slot = slot_for(s_active_mode, s_volca_mode);
-    if (boot_slot != NULL) {
-        float ur, ug, ub;
-        slot_underglow(boot_slot, &ur, &ug, &ub);
-        tiles_lighting_set_mode_underglow(ur, ug, ub);
-    }
+    set_mode_glow(); /* from boot */
 }
 
 /* ---- Playback --------------------------------------------------------------
@@ -3713,7 +3705,7 @@ static bool playback_paused(void) {
 
 /* The drum grid or the balls are on the pads (their haptics and touches). */
 static bool mode_is_shown(tiles_op_mode_t mode) {
-    return s_active_mode == mode && !s_menu_visible && !s_scale_menu_visible && !other_feature_owns_input();
+    return s_active_mode == mode && !s_menu_visible && !other_feature_owns_input();
 }
 
 static void advance_playback(tiles_midi_clock_state_t clock) {
@@ -3729,6 +3721,7 @@ static void advance_playback(tiles_midi_clock_state_t clock) {
         tiles_debug_trace((char)('0' + lane));
         seq_advance_clock(lane, clock);
     }
+    tiles_arp_play(clock);
     tiles_drum_seq_advance(clock, mode_is_shown(OP_MODE_DRUM));
     tiles_bounce_mode_advance(clock, mode_is_shown(OP_MODE_BOUNCE));
     tiles_physics_advance(clock, mode_is_shown(s_active_mode) ? phys_kind_of(s_active_mode) : TILES_PHYS_NONE);
@@ -3770,6 +3763,7 @@ void tiles_op_mode_scan(void) {
                          : s_active_mode == OP_MODE_ORBITS              ? OP_PLAY_STATE_ORBITS
                          : s_active_mode == OP_MODE_CRADLE              ? OP_PLAY_STATE_CRADLE
                          : s_active_mode == OP_MODE_DECK                ? OP_PLAY_STATE_DECK
+                         : s_active_mode == OP_MODE_ARP                 ? OP_PLAY_STATE_ARP
                                                                         : (uint8_t)s_active_mode;
     tiles_ov_service(ov_mode_of(s_active_mode)); /* a mode's own scale, lighting, expression */
     tiles_play_state_service(now_ms, saved_mode, tiles_midi_clock_is_running() || !tiles_usb_audio_is_quiet(),
@@ -3782,10 +3776,15 @@ void tiles_op_mode_scan(void) {
         tiles_buttons_set_override_led(TILES_TRIANGLE_BUTTON_ID, 0.0f);
     }
 
-    if (!tiles_device_mode_is_standalone() || s_menu_visible || s_scale_menu_visible || other_feature_owns_input()) {
+    if (!tiles_device_mode_is_standalone() || s_menu_visible || other_feature_owns_input()) {
         nav_idle();
+        if (!tiles_device_mode_is_standalone() && !s_menu_visible && !other_feature_owns_input()) {
+            controller_turn(now_ms);
+        }
+        (void)tiles_controls_take_turns(TILES_CONTROL_ENC); /* turned here, it does nothing later */
     }
     if (other_feature_owns_input()) {
+        tiles_controls_void_click();
         /* Keep edge tracking current so a held button or touch isn't read as new
          * when control returns. */
         s_triangle_was_held = tiles_button_is_pressed(TILES_TRIANGLE_BUTTON_ID);
@@ -3793,7 +3792,7 @@ void tiles_op_mode_scan(void) {
         s_circle_was_held = tiles_button_is_pressed(TILES_CIRCLE_BUTTON_ID);
         s_minus_was_held = tiles_button_is_pressed(TILES_MINUS_BUTTON_ID);
         s_plus_was_held = tiles_button_is_pressed(TILES_PLUS_BUTTON_ID);
-        /* Chords already sounding keep sounding (the Feel menu mid-performance)
+        /* Chords already sounding keep sounding (Settings mid-performance)
          * and end when their pad lifts; a game or deep sleep ends them. */
         if (s_active_mode == OP_MODE_CHORD) {
             if (playback_paused()) {
@@ -3823,7 +3822,7 @@ void tiles_op_mode_scan(void) {
             tiles_physics_end_all_notes();
             return;
         }
-        /* The Feel menu, transpose or the standby animation: playback keeps
+        /* Settings, transpose or the standby animation: playback keeps
          * time underneath (it froze, then jumped ahead when they closed). */
         s_tick_start_edge = false; /* nothing else here reads it */
         advance_playback(tiles_midi_clock_get_state());
@@ -3838,20 +3837,20 @@ void tiles_op_mode_scan(void) {
     handle_triangle_click();
     handle_diamond_transport(now_ms);
     handle_circle_tap(now_ms);
-    if (tiles_device_mode_is_standalone() && !s_menu_visible && !s_scale_menu_visible) {
+    if (tiles_device_mode_is_standalone() && !s_menu_visible) {
         nav_scan(); /* the ring also leaves the sound menus */
-    }
-    if (tiles_device_mode_is_standalone() && !s_menu_visible && !s_scale_menu_visible && !tiles_sound_menu_is_open()) {
         deck_keys(now_ms);
+    } else {
+        tiles_controls_void_click();
     }
     if (tiles_sound_menu_is_open() || s_active_mode == OP_MODE_DECK ||
         (tiles_device_mode_is_standalone() && tiles_deck_mode_owns_keys())) {
-        /* "-"/"+" are the menu's (pages, or with circle tracks: sound_menu.c)
-         * or the Deck's (rows, pages; with circle its record and undo). */
+        /* "-"/"+" are the menu's (sound_menu.c) or the Deck's (stop and play;
+         * with circle its undo and record). */
         s_minus_was_held = tiles_button_is_pressed(TILES_MINUS_BUTTON_ID);
         s_plus_was_held = tiles_button_is_pressed(TILES_PLUS_BUTTON_ID);
-        s_minus_used_as_combo |= s_minus_was_held;
-        s_plus_used_as_combo |= s_plus_was_held;
+        s_minus_used_as_combo = s_minus_was_held; /* still held when they're given back: not a press here */
+        s_plus_used_as_combo = s_plus_was_held;
     } else {
         handle_transport_and_length(now_ms);
     }
@@ -3885,6 +3884,16 @@ void tiles_op_mode_scan(void) {
         tiles_midi_clock_set_running(true);
     }
 
+    /* Anywhere else, with nothing playing, the taps only set the tempo: a
+     * clock left running holds back the saves. */
+    if (!tiles_device_mode_is_standalone() && clock.start_edge && clock.source_is_tap_tempo && !any_lane_running() &&
+        !playing_elsewhere() &&
+        (phys_kind_of(s_active_mode) == TILES_PHYS_NONE ||
+         !tiles_physics_is_running((tiles_phys_kind_t)phys_kind_of(s_active_mode)))) {
+        tiles_midi_clock_set_running(false);
+        clock.running = false;
+    }
+
     /* Playback steps here too (and in the ticks between); only the start
      * edge this scan fetched is new to it. */
     tiles_midi_clock_state_t step_clock = clock;
@@ -3910,14 +3919,11 @@ void tiles_op_mode_scan(void) {
         return;
     }
 
-    if (s_scale_menu_visible) {
-        handle_scale_menu_taps();
-        render_scale_menu(now_ms);
-        return;
+    tiles_sound_menu_scan(now_ms); /* a set's sounds go on loading after it closes */
+    if (tiles_sound_menu_take_confirm()) {
+        nav_menu_done();
     }
-
     if (tiles_sound_menu_is_open()) {
-        tiles_sound_menu_scan(now_ms);
         return;
     }
 
@@ -3937,10 +3943,12 @@ void tiles_op_mode_scan(void) {
         seq_capture_handle_taps(clock);
         seq_capture_advance_clock(clock);
         /* Sequencer capture has its own handling and view. */
-        render_seq_capture(now_ms);
+        render_seq_capture(now_ms, beat_flash_level);
         return;
     }
 
+    float glow[3];
+    bool tint = glow_rgb(s_active_mode, glow);
     if (s_active_mode == OP_MODE_SEQUENCER) {
         seq_handle_step_taps(now_ms);
         render_sequencer(beat_flash_level, clock.running);
@@ -3951,33 +3959,36 @@ void tiles_op_mode_scan(void) {
         tiles_drum_seq_render(now_ms, beat_flash_level, transport_led_level(now_ms), clock.running);
     } else if (s_active_mode == OP_MODE_HARMONY) {
         tiles_harmony_handle_input(now_ms);
-        tiles_harmony_render(now_ms, beat_flash_level, transport_led_level(now_ms));
+        tiles_harmony_render(now_ms, beat_flash_level, transport_led_level(now_ms), glow);
     } else if (s_active_mode == OP_MODE_BOUNCE) {
         tiles_bounce_mode_handle_input(now_ms);
-        tiles_bounce_mode_render(now_ms, beat_flash_level, transport_led_level(now_ms), clock.running);
+        tiles_bounce_mode_render(now_ms, beat_flash_level, transport_led_level(now_ms), clock.running, glow, tint);
     } else if (phys_kind_of(s_active_mode) != TILES_PHYS_NONE) {
         tiles_phys_kind_t kind = (tiles_phys_kind_t)phys_kind_of(s_active_mode);
         tiles_physics_handle_input(kind, now_ms);
-        tiles_physics_render(kind, now_ms, beat_flash_level, transport_led_level(now_ms));
+        tiles_physics_render(kind, now_ms, beat_flash_level, transport_led_level(now_ms), glow, tint);
     } else if (s_active_mode == OP_MODE_DECK) {
         tiles_deck_mode_handle_input(now_ms);
         tiles_deck_mode_render(now_ms);
+    } else if (s_active_mode == OP_MODE_SHOW_DESK) {
+        /* show_link.c draws it: the app's colours, or a dim breath waiting */
     } else if (s_active_mode == OP_MODE_SCENE_LAUNCH) {
         /* True if it just switched modes (Ableton opened melodic mode for a new
          * recording; see s_scene_pending_melodic): skip this frame's render. */
         if (!handle_scene_launch_taps(now_ms)) {
             render_scene_launch(now_ms);
         }
-    } else {
-        /* Outside the sequencer view, triangle pulses slowly (one beat per cycle)
-         * while any lane plays in the background, since nothing else shows it.
-         * Calmer than the menu selection pulse. */
-        float level = any_lane_running() ? background_pattern_pulse_level(now_ms) : 0.0f;
-        tiles_buttons_set_override_led(TILES_TRIANGLE_BUTTON_ID, level);
+    } else if (s_active_mode == OP_MODE_GUITAR) {
+        /* "+" lit while the frets are up the neck ("-" goes back). */
+        tiles_buttons_set_override_led(TILES_PLUS_BUTTON_ID,
+                                       tiles_note_map_get_guitar_fret_offset() > 0u ? OP_TRANSPORT_LED_LEVEL : 0.0f);
+    }
+    if (s_active_mode != OP_MODE_DRUM && s_active_mode != OP_MODE_DECK && s_active_mode != OP_MODE_SHOW_DESK) {
+        render_triangle(now_ms);
     }
     /* Chord pads bypass owns_pad() and expression.c's gate, so check the
      * menus here: no chords under an open menu. */
-    if (s_active_mode == OP_MODE_CHORD && !s_menu_visible && !s_scale_menu_visible && !tiles_sound_menu_is_open()) {
+    if (s_active_mode == OP_MODE_CHORD && !s_menu_visible && !tiles_sound_menu_is_open()) {
         handle_chord_pad_taps(now_ms);
         chord_pads_pressure();
     }
@@ -3986,9 +3997,17 @@ void tiles_op_mode_scan(void) {
      * chord strip's blue comes from lighting.c too. */
 }
 
+bool tiles_op_mode_show_desk_selected(void) {
+    return s_active_mode == OP_MODE_SHOW_DESK && !s_menu_visible &&
+           !tiles_sound_menu_is_open();
+}
+
 bool tiles_op_mode_owns_pad_grid(void) {
+    if (tiles_show_link_desk_active()) {
+        return true; /* the show desk has every pad (show_link.c) */
+    }
     /* Menus and whole-grid modes own every pad. */
-    return s_menu_visible || s_scale_menu_visible || tiles_sound_menu_is_open() ||
+    return s_menu_visible || tiles_sound_menu_is_open() ||
            mode_owns_standby_grid(s_active_mode);
 }
 
@@ -3996,21 +4015,23 @@ bool tiles_op_mode_owns_pad_grid(void) {
  * case every pad defers to the blanket answer (menu touches mustn't play,
  * which they did before this check). */
 bool tiles_op_mode_owns_pad(uint8_t logical_pad) {
-    if (s_active_mode == OP_MODE_CHORD && !s_menu_visible && !s_scale_menu_visible && !tiles_sound_menu_is_open()) {
+    if (tiles_show_link_desk_active()) {
+        return true;
+    }
+    if (s_active_mode == OP_MODE_CHORD && !s_menu_visible && !tiles_sound_menu_is_open()) {
         return tiles_note_map_is_chord_region_pad(logical_pad);
     }
     return tiles_op_mode_owns_pad_grid();
 }
 
 /* Wider than owns_pad_grid(): also bass guitar (its notes play, "-"/"+"
- * are frets). Narrower for Ripples, Sand and the cradle ("-"/"+" octave). */
+ * are frets). */
 bool tiles_op_mode_owns_octave_buttons(void) {
+    if (tiles_show_link_desk_active()) {
+        return true;
+    }
     if (tiles_device_mode_is_standalone() && tiles_deck_mode_owns_keys()) {
         return true; /* circle + "-"/"+": the Deck's undo and record */
-    }
-    if (!s_menu_visible && !s_scale_menu_visible && !tiles_sound_menu_is_open() &&
-        phys_kind_of(s_active_mode) != TILES_PHYS_NONE) {
-        return s_active_mode == OP_MODE_ORBITS;
     }
     return tiles_op_mode_owns_pad_grid() || s_active_mode == OP_MODE_GUITAR;
 }
@@ -4021,8 +4042,8 @@ bool tiles_op_mode_melodic_harmonics_may_play(void) {
 
 void tiles_op_mode_nav_info(char *out, uint32_t size) {
     static const char *const k_screens[NAV_SCREENS] = {"play", "home", "mix", "sound", "effects", "clock"};
-    snprintf(out, size, "nav=%s mode=%u menu=%u wheel=%s track=%u preview=%s", k_screens[nav_screen_now()],
-             (unsigned)s_active_mode, s_menu_visible ? 1u : 0u, s_wheel_select ? "select" : "change",
+    snprintf(out, size, "nav=%s mode=%u menu=%u track=%u preview=%s", k_screens[nav_screen_now()],
+             (unsigned)s_active_mode, s_menu_visible ? 1u : 0u,
              (unsigned)tiles_deck_mode_track() + 1u, s_nav_pending == NAV_NONE ? "-" : k_screens[s_nav_pending]);
 }
 
@@ -4038,6 +4059,8 @@ static const char *mirror_mode(void) {
         return "song";
     case OP_MODE_SCENE_LAUNCH:
         return "ableton";
+    case OP_MODE_SHOW_DESK:
+        return "show";
     case OP_MODE_DRUM:
         return s_volca_mode ? "volca" : "drums";
     case OP_MODE_HARMONY:
@@ -4054,6 +4077,8 @@ static const char *mirror_mode(void) {
         return "cradle";
     case OP_MODE_DECK:
         return "deck";
+    case OP_MODE_ARP:
+        return "arp";
     default:
         return "melodic";
     }
@@ -4062,7 +4087,7 @@ static const char *mirror_mode(void) {
 void tiles_op_mode_mirror(char *out, uint32_t size, bool keys) {
     bool deck_play = s_active_mode == OP_MODE_DECK && tiles_deck_mode_screen() == TILES_DECK_SCREEN_DRUMS;
     const char *view = s_menu_visible            ? "modes"
-                       : s_scale_menu_visible    ? "scales"
+                       : tiles_expression_control_shows_scale() ? "scales"
                        : s_pattern_bank_visible  ? "patterns"
                        : tiles_sound_menu_is_open() || s_seq_edit_mode != OP_SEQ_EDIT_NONE || s_seq_capture_mode_active ||
                                (s_active_mode == OP_MODE_DECK && !deck_play)
@@ -4095,8 +4120,9 @@ void tiles_op_mode_mirror(char *out, uint32_t size, bool keys) {
         return;
     }
     /* The six keys ("-", "+", triangle, diamond, square, circle or the
-     * encoder's push), then the wheel's click; each key's light 00-ff. */
-    uint32_t held = tiles_controls_held(TILES_CONTROL_WHEEL) ? 1u << 6 : 0u;
+     * encoder's push; bit 6, the wheel's click, stays 0); each key's light
+     * 00-ff. */
+    uint32_t held = 0u;
     char lights[2u * 6u + 1u];
     for (uint8_t b = 1u; b <= 6u; b++) {
         held |= tiles_button_is_pressed(b) ? 1u << (b - 1u) : 0u;
@@ -4139,6 +4165,9 @@ void tiles_op_mode_set_menu_entry_enabled(tiles_op_mode_menu_entry_t entry, bool
 }
 
 bool tiles_op_mode_handle_square_click(void) {
+    if (tiles_sound_menu_is_open()) {
+        return true; /* nothing to switch there */
+    }
     if (!mode_owns_standby_grid(s_active_mode)) {
         return false;
     }
@@ -4164,13 +4193,14 @@ bool tiles_op_mode_test_set_mode(const char *name) {
                  {"drums", OP_MODE_DRUM},      {"volca", OP_MODE_DRUM},    {"harmony", OP_MODE_HARMONY},
                  {"duet", OP_MODE_CHORD},      {"prism", OP_MODE_HARMONY}, {"bounce", OP_MODE_BOUNCE},
                  {"ripples", OP_MODE_RIPPLES}, {"sand", OP_MODE_SAND},     {"orbits", OP_MODE_ORBITS},
-                 {"cradle", OP_MODE_CRADLE},   {"deck", OP_MODE_DECK}};
+                 {"cradle", OP_MODE_CRADLE},   {"deck", OP_MODE_DECK},     {"show", OP_MODE_SHOW_DESK},
+                 {"arp", OP_MODE_ARP}};
     for (size_t i = 0; i < sizeof(MODES) / sizeof(MODES[0]); i++) {
         if (strcmp(name, MODES[i].name) == 0) {
             if (s_menu_visible) {
                 menu_exit();
             }
-            s_scale_menu_visible = false;
+            tiles_expression_control_close();
             if (MODES[i].mode == OP_MODE_DRUM) {
                 set_volca(strcmp(name, "volca") == 0);
             }
@@ -4184,7 +4214,7 @@ bool tiles_op_mode_test_set_mode(const char *name) {
 bool tiles_op_mode_has_menu_open(void) {
     /* Sub-views that can sit untouched (menus, pattern bank, step edit,
      * capture waiting for a tempo): standby must not cover them. */
-    return s_menu_visible || s_scale_menu_visible || tiles_sound_menu_is_open() || s_pattern_bank_visible ||
+    return s_menu_visible || tiles_sound_menu_is_open() || s_pattern_bank_visible ||
            s_seq_edit_mode != OP_SEQ_EDIT_NONE ||
            s_seq_capture_mode_active || (s_active_mode == OP_MODE_BOUNCE && tiles_bounce_mode_is_picking());
 }
@@ -4728,14 +4758,20 @@ static void render_scene_launch(uint32_t now_ms) {
     }
 
     for (uint8_t col = TILES_GRID_MIN_COL; col <= TILES_GRID_MAX_COL; col++) {
-        /* Diamond shows the transport LED here (see transport_led_level()). */
-        float level = (col == TILES_DIAMOND_BUTTON_COL) ? transport_led_level(now_ms) : 0.0f;
+        if (col == TILES_TRIANGLE_BUTTON_COL) {
+            continue; /* render_triangle()'s */
+        }
+        /* Diamond: the transport. "+": lit while the window is past the first
+         * track ("-" goes back). */
+        float level = col == TILES_DIAMOND_BUTTON_COL ? transport_led_level(now_ms)
+                      : col == TILES_PLUS_BUTTON_COL && s_scene_track_offset > 0u ? OP_TRANSPORT_LED_LEVEL
+                                                                                  : 0.0f;
         tiles_buttons_set_standby_led(board_button_for_col(col), level);
     }
     render_scene_launch_underglow(now_ms);
 }
 
-/* Back from the Feel menu (or transpose, standby, a game): a finger that
+/* Back from Settings (or transpose, standby, a game): a finger that
  * went down or up meanwhile isn't a tap, here or in the mode's grid. Drums
  * resync themselves (tiles_drum_seq_advance()'s `shown`). */
 static void resync_after_other_feature(void) {
@@ -4760,8 +4796,9 @@ static void resync_after_other_feature(void) {
     }
     /* Transpose and the screensaver hand the grid back by releasing standby;
      * a mode that draws through it takes it again. */
-    if (mode_owns_standby_grid(s_active_mode)) {
+    if (mode_owns_standby_grid(s_active_mode) || tiles_sound_menu_is_open()) {
         tiles_lighting_set_standby_active(true);
         tiles_buttons_set_standby_active(true);
     }
+    tiles_sound_menu_resync();
 }

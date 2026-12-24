@@ -5,7 +5,8 @@
  * tilts stay in the deadzone, and letting go returns to centre. Then PATH:
  * learning a pad's press path from strokes, a misaligned magnet's straight
  * press staying centred, and a held tilt keeping its bend under pressure.
- * Run with test/run.sh.
+ * With slide on, the tilt along the key slides instead. Run with
+ * test/run.sh.
  */
 
 #include <assert.h>
@@ -18,7 +19,7 @@
 /* The defaults with Alpha 6.9's additions off (fixed settle, no field-aware
  * deadzone, no release hold): the basics below were written against these. */
 static tiles_bend_tuning_t s_plain;
-static const tiles_bend_config_t CFG = {0.065f, 12.0f, &s_plain, NULL};
+static const tiles_bend_config_t CFG = {0.065f, 12.0f, &s_plain, NULL, false, NULL, 0.0f, 0.0f};
 #define RANGE 2047 /* 12 of the receiver's 48 semitones: 8191 / 4 */
 
 /* Runs `ms` of 2 ms samples at a fixed reading; returns the last bend (or
@@ -260,7 +261,7 @@ static void test_wiggle_scale(void) {
 static void test_tuning(void) {
     tiles_bend_tuning_t wide = TILES_BEND_TUNING_DEFAULT;
     wide.deadzone = 0.06f;
-    const tiles_bend_config_t cfg = {0.1f, 12.0f, &wide, NULL};
+    const tiles_bend_config_t cfg = {0.1f, 12.0f, &wide, NULL, false, NULL};
     tiles_bend_t b;
     uint16_t out = 0u;
     uint32_t t = 0u;
@@ -274,7 +275,7 @@ static void test_tuning(void) {
 
     tiles_bend_tuning_t still = TILES_BEND_TUNING_DEFAULT;
     still.vibrato_depth = 0.0f;
-    const tiles_bend_config_t quiet = {0.065f, 12.0f, &still, NULL};
+    const tiles_bend_config_t quiet = {0.065f, 12.0f, &still, NULL, false, NULL};
     t = 0u;
     tiles_bend_start(&b, TILES_BEND_MODE_PATH, NULL, 0, 0, 4000, 300.0f, TILES_BEND_CENTER, t);
     for (int i = 0; i < 1000; i++, t += 2u) {
@@ -291,7 +292,7 @@ static void test_tuning(void) {
  * a held bend. 15. a weak field needs a bigger lean (the deadzone widens by
  * noise_xy / |B|). 16. coming up near rest holds the bend. */
 static void test_onset_release(void) {
-    const tiles_bend_config_t cfg = {0.065f, 12.0f, NULL, NULL}; /* the full defaults */
+    const tiles_bend_config_t cfg = {0.065f, 12.0f, NULL, NULL, false, NULL}; /* the full defaults */
     tiles_bend_t b;
     uint16_t out = 0u;
 
@@ -304,7 +305,7 @@ static void test_onset_release(void) {
     }
     assert(b.settled && out == TILES_BEND_CENTER);
     tiles_bend_t fixed;
-    tiles_bend_config_t at120 = {0.065f, 12.0f, &s_plain, NULL};
+    tiles_bend_config_t at120 = {0.065f, 12.0f, &s_plain, NULL, false, NULL};
     t = 0u;
     tiles_bend_start(&fixed, TILES_BEND_MODE_PATH, NULL, 160, 0, 1000, 600.0f, TILES_BEND_CENTER, t);
     for (; t < 1200u; t += 2u) {
@@ -317,7 +318,7 @@ static void test_onset_release(void) {
     tiles_bend_tuning_t noisy = TILES_BEND_TUNING_DEFAULT;
     noisy.noise_xy = 20.0f;
     noisy.release_depth = 0.0f;
-    const tiles_bend_config_t ncfg = {0.065f, 12.0f, &noisy, NULL};
+    const tiles_bend_config_t ncfg = {0.065f, 12.0f, &noisy, NULL, false, NULL};
     for (int strong = 0; strong <= 1; strong++) {
         int16_t z = strong ? 3000 : 600;
         t = 0u;
@@ -381,11 +382,63 @@ static void test_curve(void) {
     assert(abs(abs((int)tilt_with(&cur, -45) - (int)TILES_BEND_CENTER) - part_cur) <= 1); /* the same both ways */
 }
 
+/* Slide on (COSINE, PATH): the side tilt bends; a tilt away slides without
+ * bending and springs back to 0; a tilt towards does nothing, held or let
+ * go; a straight press does neither. */
+static void test_slide(void) {
+    tiles_bend_config_t cfg = CFG;
+    cfg.slide = true;
+    for (int mode = TILES_BEND_MODE_COSINE; mode < TILES_BEND_MODE_COUNT; mode++) {
+        tiles_bend_t b;
+        uint16_t out = TILES_BEND_CENTER;
+        uint32_t t = 0u;
+        tiles_bend_start(&b, (tiles_bend_mode_t)mode, NULL, 0, 0, 1000, 300.0f, TILES_BEND_CENTER, t);
+        for (; t < 300u; t += 2u) {
+            tiles_bend_step(&b, &cfg, 0, 0, 1000, 300.0f, t, &out);
+        }
+        assert(b.slide == 0.0f && out == TILES_BEND_CENTER);
+        for (; t < 700u; t += 2u) {
+            tiles_bend_step(&b, &cfg, 0, 45, 1000, 300.0f, t, &out);
+        }
+        float forward = b.slide;
+        assert(forward > 0.2f && out == TILES_BEND_CENTER);
+        /* The slide's own range moves it, never the bend. */
+        cfg.slide_max_deviation = 0.045f;
+        tiles_bend_step(&b, &cfg, 0, 45, 1000, 300.0f, t, &out);
+        assert(b.slide > 1.5f * forward && out == TILES_BEND_CENTER);
+        cfg.slide_max_deviation = 0.0f;
+        cfg.slide_away_gain = 1.4f;
+        tiles_bend_step(&b, &cfg, 0, 45, 1000, 300.0f, t, &out);
+        assert(b.slide > 1.4f * forward && out == TILES_BEND_CENTER);
+        cfg.slide_away_gain = 0.0f;
+        for (; t < 1000u; t += 2u) {
+            tiles_bend_step(&b, &cfg, 0, 0, 1000, 300.0f, t, &out);
+        }
+        assert(b.slide == 0.0f);
+        uint32_t pull_end = t + 3000u; /* long: the baseline mustn't follow */
+        for (; t < pull_end + 1000u; t += 2u) {
+            tiles_bend_step(&b, &cfg, 0, t < pull_end ? -60 : 0, 1000, 300.0f, t, &out);
+            if (t > pull_end - 2900u) {
+                assert(b.slide == 0.0f);
+            }
+        }
+        for (uint32_t end = t + 400u; t < end; t += 2u) {
+            tiles_bend_step(&b, &cfg, 45, 0, 1000, 300.0f, t, &out);
+        }
+        assert(b.slide == 0.0f && out < TILES_BEND_CENTER - 300u);
+        for (uint32_t end = t + 500u; t < end; t += 2u) {
+            tiles_bend_step(&b, &cfg, 0, 400, 1000, 300.0f, t, &out);
+        }
+        assert(b.slide == 1.0f);
+    }
+}
+
 int main(void) {
     s_plain = TILES_BEND_TUNING_DEFAULT;
     s_plain.settle_max_ms = s_plain.settle_ms;
     s_plain.noise_xy = 0.0f;
     s_plain.release_depth = 0.0f;
+    test_slide();
     test_onset_release();
     test_curve();
     test_tuning();
