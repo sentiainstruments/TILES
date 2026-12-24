@@ -58,13 +58,13 @@ const char *const TILES_BEND_MODE_NAMES[TILES_BEND_MODE_COUNT] = {"legacy", "cos
 #define BEND_SMOOTHING_ALPHA 0.08f
 
 /* Separate vibrato detector: reads the gap between the two smoothing stages
- * and adds on top, leaving the tilt path alone. The smoothing kills fast
- * wiggles (12% of a tilt's bend); captured gap: still ~7.5, tilt ~8.5, fast
- * wiggle ~16. */
-#define VIBRATO_ENERGY_NOISE_FLOOR 8.0f
-/* Energy for full vibrato depth (a real wiggle sustains ~16). 8..16 is a
- * soft knee, so a borderline gesture fades in rather than clicking on. */
-#define VIBRATO_ENERGY_FULL_SCALE 16.0f
+ * and adds on top, leaving the tilt path alone. The gap shrinks as main-loop
+ * passes get shorter: these are for ~1.35 ms with a key held, where a still
+ * key reads ~3. */
+#define VIBRATO_ENERGY_NOISE_FLOOR 6.5f
+/* Energy for full vibrato depth; from the floor up is a soft knee, so a
+ * borderline gesture fades in rather than clicking on. */
+#define VIBRATO_ENERGY_FULL_SCALE 13.0f
 /* Wiggle energy must stay above the floor this long first (a released tilt
  * blips for one tick). */
 #define VIBRATO_ARM_MS 80u
@@ -151,16 +151,22 @@ static float deadzone_of(const tiles_bend_t *b, const tiles_bend_tuning_t *t) {
     return dead;
 }
 
-/* The tilt along the key -> slide 0..1, either way, past the same
- * deadzone and over the same range as the bend. */
+/* The tilt away from the player -> slide 0..1, a wheel that springs back
+ * to 0, past the bend's deadzone and over its own range; towards the
+ * player gives 0. */
 static float slide_from_delta(tiles_bend_t *b, const tiles_bend_config_t *cfg, float delta) {
     const tiles_bend_tuning_t *t = tuning_of(cfg);
+    bool away = delta < 0.0f;
+    if (away && cfg->slide_away_gain > 0.0f) {
+        delta *= cfg->slide_away_gain;
+    }
     float over = fabsf(delta) - deadzone_of(b, t);
-    b->slide_active = over > 0.0f;
-    if (!b->slide_active) {
+    b->slide_active = over > 0.0f; /* either way: a baseline that followed a pull would read letting go as a push */
+    if (!b->slide_active || !away) {
         return 0.0f;
     }
-    float usable_range = cfg->max_cosine_deviation - t->deadzone;
+    float full = cfg->slide_max_deviation > 0.0f ? cfg->slide_max_deviation : cfg->max_cosine_deviation;
+    float usable_range = full - t->deadzone;
     float x = over / (usable_range < 0.01f ? 0.01f : usable_range);
     if (cfg->slide_curve != NULL && !tiles_curve_is_linear(cfg->slide_curve)) {
         x = tiles_curve_apply(cfg->slide_curve, x);

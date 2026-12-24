@@ -46,7 +46,7 @@ sounds and 8 ethereal pads (below), in slot order:
 
 Playable first, a trick each: most are a sound and a second engine under it
 (a hybrid). Leaning past the strike crossfades into the second engine
-(`layer_balance`, `layer_pressure`); tilting the key along its length moves
+(`layer_balance`, `layer_pressure`); tilting the key away moves
 the second engine's morph (`layer_tilt`, slide); a few add routes (velocity,
 a physics mode's motion). Heavy layers (bowed strings) only on sounds
 played a note at a time or few: a hybrid note is two voices.
@@ -204,7 +204,7 @@ at all of it: nothing was left to lean into. Now:
 - **What died away comes back** under a leaning finger (`pressure_hold`):
   bells and plucks, 26 of which used to ignore a held hand.
 - **Slide** (CC74, 0 to 1) changes a sound's tone, its level within 3 dB.
-  (The pads don't send slide yet; external MPE controllers do.)
+  On the pads it is the tilt away.
 - **Bend** bends the pitch.
 - **The strike** (2026-12-09): a hard one (127 against 32) starts brighter
   (x1.08 over the first 150 ms) or sooner (half its loudest 20% sooner);

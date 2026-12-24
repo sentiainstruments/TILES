@@ -6,7 +6,7 @@ in `board/`, and what the data means lives in `services/`.
 
 | Driver | Chip | Notes |
 |---|---|---|
-| `i2c_bus` | (all I2C chips) | Shared bounded transactions: 5 ms timeout, and bus recovery on any failure. Also closes a pico-sdk 2.3.0 read path that ignores its timeout. Every I2C driver goes through it. |
+| `i2c_bus` | (all I2C chips) | Shared bounded transactions: 5 ms timeout, and bus recovery on any failure. Also closes a pico-sdk 2.3.0 read path that ignores its timeout. Every I2C driver goes through it. `tiles_i2c_read_reg_start()`/`_finish()` split a register read, so the main loop works while the touch controllers, the keys and the background Hall read answer. |
 | `tca9548a` | Hall I2C mux | Generic 8-channel mux. The "one channel open across all three muxes" rule lives in `services/hall.c`. |
 | `tmag5273` | 3-axis Hall sensor | Continuous mode, X/Y/Z, ±80 mT, raw counts. Calibration is not this driver's job. |
 | `mpr121` | Capacitive touch | Freescale quickstart filtering, touch/release thresholds 12/9, 1 ms sample interval for latency. |

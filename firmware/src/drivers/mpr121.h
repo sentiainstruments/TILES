@@ -21,6 +21,9 @@ bool tiles_mpr121_init(tiles_mpr121_t *dev, i2c_inst_t *bus, uint8_t addr);
  * read, safe to call continuously. On I2C failure returns 0 and sets
  * *ok=false (if ok != NULL). */
 uint16_t tiles_mpr121_read_touched(tiles_mpr121_t *dev, bool *ok);
+/* The same in two halves (i2c_bus.h). */
+void tiles_mpr121_touched_start(tiles_mpr121_t *dev);
+uint16_t tiles_mpr121_touched_finish(tiles_mpr121_t *dev, bool *ok);
 
 /* True if the chip is still in the Run Mode init set (one register read:
  * ECR). After a reset (a power glitch, static) it sits in Stop Mode and

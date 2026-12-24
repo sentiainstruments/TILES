@@ -8,9 +8,9 @@
  * navigation".
  *
  * Shift is the push held, never latched: the encoder's (circle on Rev A0)
- * or the computer's. Two clicks of it within DOUBLE_MS are the metronome;
- * a push that did something while held (a turn, a shifted action) isn't a
- * click. */
+ * or the computer's. A click of it (short, nothing done while held: a turn,
+ * a key, a shifted action) confirms what the encoder picks; two within
+ * DOUBLE_MS, where there is nothing to confirm, are the metronome. */
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -38,6 +38,12 @@ int16_t tiles_controls_take_turns(uint8_t control);
 bool tiles_controls_shift(void);
 /* A shifted action happened: the held push won't count as a click. */
 void tiles_controls_shift_used(void);
+/* The push clicked since the last take. */
+bool tiles_controls_take_click(void);
+/* The click taken confirmed something: it isn't the metronome's. */
+void tiles_controls_click_used(void);
+/* Nothing to confirm now, nor when the push still held lets go. */
+void tiles_controls_void_click(void);
 /* The push double-clicked since the last take: the metronome. */
 bool tiles_controls_take_metronome(void);
 

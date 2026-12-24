@@ -28,14 +28,15 @@ typedef struct {
 void tiles_sampler_init(const tiles_sampler_fetch_t *fetch);
 
 /* Core 0, when a slot's contents change: empty it (its voices stop), or
- * fill it: the audio at flash_offset, `head` its first bytes (up to
- * TILES_SAMPLER_HEAD_BYTES; copied). */
+ * fill it: the audio at flash_offset (whole 32-bit words), `head` its first
+ * bytes (up to TILES_SAMPLER_HEAD_BYTES; copied), `factory` the built-in
+ * kit's: drums only, never the granular tape's. */
 void tiles_sampler_slot_clear(uint8_t slot);
 void tiles_sampler_slot_set(uint8_t slot, uint8_t channels, uint32_t frames, uint32_t flash_offset,
-                            const uint8_t *head);
+                            const uint8_t *head, bool factory);
 
-/* Core 1: a hit on slot 0-7. The slot's own voice restarts if it rings;
- * otherwise a free voice, or the oldest. An empty slot plays nothing. */
+/* Core 1: a hit on slot 0-7. If the slot rings, that voice fades out under
+ * the new one; no voice free, the oldest gives way. An empty slot plays nothing. */
 void tiles_sampler_hit(uint8_t slot, uint8_t velocity);
 
 /* Core 0: a slot's tune (a playback rate, 0.5-2) and decay (1: as
@@ -46,6 +47,7 @@ void tiles_sampler_shape(uint8_t slot, float pitch, float decay);
  * and keeps the streaming going. */
 void tiles_sampler_render(float *l, float *r, uint32_t n);
 
+/* Ringing, not counting those fading out. */
 uint8_t tiles_sampler_voices(void);
 
 /* Core 1, the granular tape: copies a slot's audio, mixed to mono, into
@@ -58,7 +60,7 @@ void tiles_sampler_copy_stop(void);
 uint32_t tiles_sampler_copy_frames(void);
 /* Their RMS level (1.0 = full scale), for the tape's gain. */
 float tiles_sampler_copy_rms(void);
-/* `slot` if it holds audio, else the last slot that does; -1: none. */
+/* `slot` if it holds a loaded sample, else the last slot that does; -1: none. */
 int32_t tiles_sampler_loaded_slot(uint8_t slot);
 /* Changes with every change of a slot's contents. */
 uint32_t tiles_sampler_slot_gen(uint8_t slot);

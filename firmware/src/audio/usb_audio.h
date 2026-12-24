@@ -120,6 +120,9 @@ void tiles_usb_audio_set_output_level(float knob);
 void tiles_usb_audio_wake(void);
 /* The First Edition's stereo out: times core 1 was late for it (0 on Rev A0). */
 uint32_t tiles_usb_audio_out_underruns(void);
+/* Blocks that took core 1 longer than they last; since last asked, the
+ * longest, the longest between two (us), and the fewest ready ahead. */
+void tiles_usb_audio_out_slow(uint32_t *blocks, uint32_t *longest_us, uint32_t *between_us, uint32_t *low);
 /* The First Edition's stereo out started (its PIO and DMA); false on Rev A0. */
 bool tiles_usb_audio_out_running(void);
 

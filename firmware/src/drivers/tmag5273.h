@@ -40,6 +40,9 @@ bool tiles_tmag5273_read_xyz(const tiles_tmag5273_t *dev, tiles_tmag5273_sample_
 /* Z only (2 bytes from Z_MSB_RESULT): a third of the read, for a key at
  * rest, which needs no tilt. */
 bool tiles_tmag5273_read_z(const tiles_tmag5273_t *dev, int16_t *z);
+/* The same in two halves (i2c_bus.h). */
+void tiles_tmag5273_read_z_start(const tiles_tmag5273_t *dev);
+bool tiles_tmag5273_read_z_finish(const tiles_tmag5273_t *dev, int16_t *z);
 
 /* True if the sensor still has the config init wrote (one register read:
  * DEVICE_CONFIG_2). A sensor that lost power resets to standby and stops

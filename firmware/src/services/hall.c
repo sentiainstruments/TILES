@@ -96,6 +96,19 @@ static bool select_pad(const tiles_pad_config_t *cfg) {
     return true;
 }
 
+static void store_read(uint8_t pad_index, bool ok) {
+    if (ok) {
+        s_pad_sample[pad_index].sample_time_ms = to_ms_since_boot(get_absolute_time());
+        s_pad_fail_streak[pad_index] = 0u;
+    } else {
+        disable_all_hall_muxes();
+        if (s_pad_fail_streak[pad_index] < 255u) {
+            s_pad_fail_streak[pad_index]++;
+        }
+    }
+    s_pad_sample[pad_index].valid = ok;
+}
+
 /* Selects and reads one pad (its channel stays open); stores the
  * timestamped sample. X/Y too for a touched key (tilt); Z only at rest. */
 static void read_pad(uint8_t pad_index /* 0-23 */, bool with_tilt) {
@@ -118,16 +131,7 @@ static void read_pad(uint8_t pad_index /* 0-23 */, bool with_tilt) {
     } else {
         ok = tiles_tmag5273_read_z(&dev, &s_pad_sample[pad_index].z);
     }
-    if (ok) {
-        s_pad_sample[pad_index].sample_time_ms = to_ms_since_boot(get_absolute_time());
-        s_pad_fail_streak[pad_index] = 0u;
-    } else {
-        disable_all_hall_muxes();
-        if (s_pad_fail_streak[pad_index] < 255u) {
-            s_pad_fail_streak[pad_index]++;
-        }
-    }
-    s_pad_sample[pad_index].valid = ok;
+    store_read(pad_index, ok);
 }
 
 /* Identifies and configures one pad's sensor; true if it answered. */
@@ -309,8 +313,45 @@ static void update_depth_gains(void) {
     }
 }
 
+/* The next pad for the background pass (untouched, initialized); false if none. */
+static bool next_background_pad(uint8_t *pad_index) {
+    for (uint8_t attempts = 0; attempts < TILES_NUM_PADS; attempts++) {
+        uint8_t i = s_scan_cursor;
+        s_scan_cursor = (uint8_t)((s_scan_cursor + 1u) % TILES_NUM_PADS);
+        /* Touched: covered by the priority pass. */
+        if (s_pad_init_ok[i] && !tiles_touch_is_touched((uint8_t)(i + 1u))) {
+            *pad_index = i;
+            return true;
+        }
+    }
+    return false;
+}
+
+static uint8_t s_ahead_pad; /* 1-24 = its read is started, 0 = none */
+
+void tiles_hall_read_ahead(void) {
+    uint8_t i;
+    if (s_ahead_pad != 0u || !next_background_pad(&i)) {
+        return;
+    }
+    const tiles_pad_config_t *cfg = board_pad_config((uint8_t)(i + 1u));
+    if (cfg == NULL || !select_pad(cfg)) {
+        s_pad_sample[i].valid = false;
+        return;
+    }
+    tiles_tmag5273_read_z_start(&(tiles_tmag5273_t){.bus = i2c0, .addr = cfg->hall.sensor_i2c_addr});
+    s_ahead_pad = (uint8_t)(i + 1u);
+}
+
 void tiles_hall_scan(void) {
     update_depth_gains();
+    uint8_t background = s_ahead_pad;
+    s_ahead_pad = 0u;
+    if (background != 0u) {
+        uint8_t i = (uint8_t)(background - 1u);
+        store_read(i, tiles_tmag5273_read_z_finish(&(tiles_tmag5273_t){.bus = i2c0}, &s_pad_sample[i].z));
+        update_rest_guard(i);
+    }
     /* Priority pass: every touched, initialized pad is read this call, and
      * every pad just released until its key reads up (see hall.h). */
     uint32_t now_ms = to_ms_since_boot(get_absolute_time());
@@ -338,18 +379,11 @@ void tiles_hall_scan(void) {
         }
     }
 
-    /* Background pass: one untouched, initialized pad per call. */
-    for (uint8_t attempts = 0; attempts < TILES_NUM_PADS; attempts++) {
-        uint8_t pad_index = s_scan_cursor;
-        s_scan_cursor = (uint8_t)((s_scan_cursor + 1u) % TILES_NUM_PADS);
-
-        if (!s_pad_init_ok[pad_index] || tiles_touch_is_touched((uint8_t)(pad_index + 1u))) {
-            continue; /* covered by the priority pass, or not initialized */
-        }
-
+    /* Background pass: one untouched, initialized pad per call, unless it was read ahead. */
+    uint8_t pad_index;
+    if (background == 0u && next_background_pad(&pad_index)) {
         read_pad(pad_index, false);
         update_rest_guard(pad_index);
-        break;
     }
     sensor_upkeep(now_ms);
 }

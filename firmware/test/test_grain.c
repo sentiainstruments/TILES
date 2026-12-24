@@ -320,7 +320,7 @@ static void put_slot(uint8_t slot, uint8_t channels, uint32_t frames, double hz,
             d[i * channels + c] = x;
         }
     }
-    tiles_sampler_slot_set(slot, channels, frames, at, (const uint8_t *)d);
+    tiles_sampler_slot_set(slot, channels, frames, at, (const uint8_t *)d, false);
 }
 
 /* A tape sound in slot 5 (no factory sound is one: it needs a sample),

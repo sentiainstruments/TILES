@@ -60,15 +60,20 @@ static uint32_t s_drum_words[DRUM_RING_WORDS];
  * the First Edition, USB on Rev A0 (its only output; the First Edition's
  * USB stays at full level for recording). */
 static volatile float s_out_gain = 1.0f;
-/* Core 0 sets it, core 1 reads it. A new unit's sampler slots are empty: it
- * starts on the drum machine. */
-static volatile uint8_t s_drum_instrument = TILES_DRUMS_MACHINE;
+/* Core 0 sets it, core 1 reads it. The sampler has a kit built in
+ * (sample_store.h), so a new unit starts there. */
+static volatile uint8_t s_drum_instrument = TILES_DRUMS_SAMPLER;
 #if !TILES_BOARD_FIRST_EDITION
 static float s_usb_gain_now = 1.0f; /* core 1: where the USB copy's ramp is */
 #endif
 #if TILES_BOARD_FIRST_EDITION
 static bool s_i2s_ok;
 static uint32_t s_usb_dropped; /* blocks the USB copy had no room for */
+#define OUT_BLOCK_US (TILES_I2S_OUT_BLOCK_FRAMES * 1000u / FRAMES_PER_MS)
+/* Blocks that took longer than they last (heard only if all those ready run
+ * out), and the longest. */
+static volatile uint32_t s_out_slow, s_out_slowest_us;
+static volatile uint32_t s_out_between_us; /* the longest from one block to the next: USB, notes starting */
 #endif
 static tiles_spsc_t s_drum_ring; /* core 0 -> core 1: slot | velocity << 8 */
 static bool s_started;
@@ -180,6 +185,9 @@ static void core1_main(void) {
     uint32_t busy_us = 0;
     for (;;) {
         g_tiles_core1_beat++;
+#if TILES_BOARD_FIRST_EDITION
+        uint32_t pass_us = time_us_32();
+#endif
 #if TILES_DSP_BENCH
         if (s_bench_request) {
             s_bench_request = false;
@@ -243,14 +251,15 @@ static void core1_main(void) {
 #if TILES_BOARD_FIRST_EDITION
         /* The stereo out's clock paces the sound; USB gets a copy while a
          * host listens (its packets of 47-49 absorb the two clocks' drift). */
-        int32_t *half = s_i2s_ok ? tiles_i2s_out_due() : NULL;
-        if (half != NULL) {
+        int32_t *out = s_i2s_ok ? tiles_i2s_out_due() : NULL;
+        if (out != NULL) {
             /* While the amp wakes, the sound waits (zeros, not rendered). */
             bool hold = tiles_i2s_out_hold(wake, s_voices != 0u);
             wake = false;
             uint32_t t0 = time_us_32();
-            for (uint32_t at = 0; at < TILES_I2S_OUT_HALF_FRAMES; at += RENDER_FRAMES) {
-                int32_t *b = &half[2u * at];
+            s_out_between_us = t0 - pass_us > s_out_between_us ? t0 - pass_us : s_out_between_us;
+            for (uint32_t at = 0; at < TILES_I2S_OUT_BLOCK_FRAMES; at += RENDER_FRAMES) {
+                int32_t *b = &out[2u * at];
                 if (hold) {
                     memset(b, 0, 2u * RENDER_FRAMES * sizeof(int32_t));
                 } else {
@@ -268,10 +277,13 @@ static void core1_main(void) {
                     run_usb_task();
                 }
             }
-            tiles_i2s_out_done(half, s_out_gain);
-            busy_us += time_us_32() - t0;
+            tiles_i2s_out_done(out, s_out_gain);
+            uint32_t took = time_us_32() - t0;
+            busy_us += took;
+            s_out_slow += took > OUT_BLOCK_US ? 1u : 0u;
+            s_out_slowest_us = took > s_out_slowest_us ? took : s_out_slowest_us;
         } else if (s_i2s_ok) {
-            /* the stereo out paces the sound: wait for its next half */
+            /* the stereo out paces the sound: wait for its next block */
         } else
 #endif
         if (streaming) {
@@ -309,7 +321,7 @@ static void core1_main(void) {
         /* Not sleep_us(): its alarm is core 0's interrupt, its code in flash. */
         uint32_t wait = streaming ? 50u : s_usb_on_core1 ? 200u : 1000u;
 #if TILES_BOARD_FIRST_EDITION
-        wait = s_i2s_ok ? 50u : wait; /* a half lasts 0.67 ms: refilled well within it */
+        wait = !s_i2s_ok ? wait : tiles_i2s_out_due() != NULL ? 0u : 50u; /* behind: catches up at once */
 #endif
         while (time_us_32() - now < wait) {
             tight_loop_contents();
@@ -524,6 +536,18 @@ void tiles_usb_audio_set_output_level(float knob) {
     gain *= 0.7079f;
 #endif
     s_out_gain = gain;
+}
+
+void tiles_usb_audio_out_slow(uint32_t *blocks, uint32_t *longest_us, uint32_t *between_us, uint32_t *low) {
+#if TILES_BOARD_FIRST_EDITION
+    *blocks = s_out_slow;
+    *longest_us = s_out_slowest_us;
+    *between_us = s_out_between_us;
+    *low = tiles_i2s_out_low();
+    s_out_slowest_us = s_out_between_us = 0u; /* since last asked */
+#else
+    *blocks = *longest_us = *between_us = *low = 0u;
+#endif
 }
 
 uint32_t tiles_usb_audio_out_underruns(void) {

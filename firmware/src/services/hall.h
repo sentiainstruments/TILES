@@ -34,6 +34,11 @@ bool tiles_hall_last_init_ok(uint8_t logical_pad);
  * main-loop pass. */
 void tiles_hall_scan(void);
 
+/* Starts the background pad's read early, so the wait overlaps other work.
+ * After tiles_touch_scan(), before tiles_hall_scan(), which reads the
+ * touched pads then as ever. */
+void tiles_hall_read_ahead(void);
+
 /* Latest raw sample for pad 1-24. Zeroed and invalid if out of range. */
 tiles_hall_sample_t tiles_hall_get_sample(uint8_t logical_pad);
 

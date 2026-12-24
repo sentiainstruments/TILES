@@ -165,6 +165,8 @@ int main(void) {
     assert(tiles_drum_kit_tune(TILES_DRUMS_SAMPLER, 3) == 5 && tiles_drum_kit_decay(TILES_DRUMS_SAMPLER, 3) == -3);
     assert(tiles_drum_kit_tune(TILES_DRUMS_MACHINE, 3) == -12 && tiles_drum_kit_decay(TILES_DRUMS_MACHINE, 3) == 12);
     assert(near(g_shape[1][3][0], 0.5f) && near(g_shape[0][0][0], 1.0f));  /* every drum sent */
+    tiles_drum_kit_load_bytes((const uint8_t[TILES_DRUM_KIT_BYTES]){1u}); /* the old default, saved unpicked */
+    assert(g_instrument == TILES_DRUMS_SAMPLER);
     tiles_note_map_set_scale(TILES_SCALE_DORIAN);                 /* after a crash too: RAM doesn't keep it */
     tiles_drum_kit_load_bytes((const uint8_t[TILES_DRUM_KIT_BYTES]){0});
     tiles_play_state_init(&OPS, true);

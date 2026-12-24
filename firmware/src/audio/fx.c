@@ -834,6 +834,16 @@ void tiles_fx_resonator(const float *in, float *l, float *r, uint32_t n) {
     s_res_last_r = pr_;
 }
 
+TILES_AUDIO_COLD void tiles_fx_rescue(void) {
+    s_res_last = s_res_last_r = s_res_ring = 0.0f;
+    for (uint32_t i = 0; i < RES_MAX; i++) {
+        s_res[i].zr = s_res[i].zi = 0.0f;
+    }
+    if (!s_bypass && s_rv.tank != NULL) { /* bypassed: the memory is the pad capture's */
+        tiles_fx_init(s_rv.tank);         /* the tank's first in it */
+    }
+}
+
 void tiles_fx_busses(const float *chorus_in, const float *delay_in, const float *reverb_in, float *l, float *r,
                      uint32_t n, float beats_per_second) {
     if (s_bypass || n > TILES_FX_BLOCK_MAX || (n & 1u) != 0u) {

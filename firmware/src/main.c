@@ -412,6 +412,7 @@ int main(void) {
         tiles_usb_audio_follow_clock(tiles_midi_clock_is_running(), tiles_midi_clock_song_pulse());
         tiles_usb_audio_service();
         tiles_loop_stats_part(TILES_LOOP_USB, time_us_32());
+        tiles_touch_read_ahead(); /* the second while the keys do */
 
         /* Power first among the services: lighting, haptics and CV read it this
          * pass. */
@@ -478,6 +479,7 @@ int main(void) {
         tiles_debug_trace('G');
         tiles_game_mode_scan();
         tiles_loop_stats_part(TILES_LOOP_SHELL, time_us_32());
+        tiles_hall_read_ahead();
         /* After buttons, touch and the clock. */
         tiles_debug_trace('S');
         tiles_op_mode_scan();
@@ -499,6 +501,7 @@ int main(void) {
         tiles_loop_stats_part(TILES_LOOP_LIGHTS, time_us_32());
         tiles_debug_trace('H');
         tiles_hall_scan();
+        tiles_touch_read_ahead(); /* the first controller, for the next pass: it answers from here to the keys */
         timing_tick();
         tiles_loop_stats_part(TILES_LOOP_HALL, time_us_32());
         /* Non-blocking. */
@@ -511,6 +514,7 @@ int main(void) {
         /* After expression, which triggers/updates/stops the envelopes. */
         tiles_debug_trace('K');
         tiles_haptics_scan();
+        tiles_buttons_read_ahead(); /* the same for the keys */
         timing_tick();
         /* End of pass in the debug trace; push it to the host. No-ops unless
          * debug mode is on. */

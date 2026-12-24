@@ -17,7 +17,7 @@
 #define MS(x) ((uint32_t)((x) * RATE / 1000.0f))
 #define CLAP_BURST_MS 10.0f /* three bursts this far apart, then the tail */
 #define METALS 6u
-#define REST_K 0.98f        /* 50 samples */
+#define REST_K 0.99308f /* 3 ms: cut shorter, a low drum clicks */
 
 typedef struct {
     float b0, b1, b2, a1, a2;
@@ -35,7 +35,7 @@ typedef struct {
     biquad_t f;           /* the hat's, the cymbal's or the clap's filter */
     uint32_t t;           /* samples since the hit */
     uint32_t metal[METALS], metal_inc[METALS];
-    float last, rest;     /* its last sample out; what a hit cut off, dying away in ~1 ms */
+    float last, rest;     /* its last sample out; what a hit cut off, dying away */
 } voice_t;
 
 typedef struct {
@@ -95,6 +95,10 @@ TILES_AUDIO_COLD void tiles_drum_synth_init(void) {
         s_pitch[m] = 1.0f;
         s_decay[m] = 1.0f;
     }
+}
+
+TILES_AUDIO_COLD void tiles_drum_synth_rest(void) {
+    memset(s_v, 0, sizeof(s_v));
 }
 
 TILES_AUDIO_COLD void tiles_drum_synth_shape(uint8_t model, float pitch, float decay) {

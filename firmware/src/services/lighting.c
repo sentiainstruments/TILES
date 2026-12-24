@@ -1,5 +1,6 @@
 #include "lighting.h"
 
+#include "arp.h"
 #include "board_layout.h"
 #include "board_pins.h"
 #include "buttons.h"
@@ -145,21 +146,32 @@ uint32_t tiles_lighting_get_pad_color(uint8_t logical_pad) {
     return s_pad_color[logical_pad - 1u];
 }
 
+/* The Arp layout's own scheme, at the default scheme's levels: green
+ * roots, aqua fifths. First guess at the hues. */
+static const uint32_t k_arp_scheme[TILES_SCHEME_COUNT] = {
+    [TILES_SCHEME_ROOT] = 0x006614u,
+    [TILES_SCHEME_THIRD] = TILES_LIGHTING_COLOR_NONE,
+    [TILES_SCHEME_FIFTH] = 0x003E66u,
+    [TILES_SCHEME_NOTE] = TILES_LIGHTING_SCHEME_NOTE,
+    [TILES_SCHEME_ACCIDENTAL] = TILES_LIGHTING_SCHEME_ACCIDENTAL,
+};
+
 /* The scheme colour for a melodic pad, by role priority; NONE skips a role. */
 static uint32_t scheme_color_for_pad(uint8_t logical_pad) {
-    if (s_scheme[TILES_SCHEME_ROOT] != TILES_LIGHTING_COLOR_NONE && tiles_note_map_is_root_pad(logical_pad)) {
-        return s_scheme[TILES_SCHEME_ROOT]; /* first: a root can be a sharp in some keys, and root wins */
+    const uint32_t *scheme = tiles_arp_is_on() ? k_arp_scheme : s_scheme;
+    if (scheme[TILES_SCHEME_ROOT] != TILES_LIGHTING_COLOR_NONE && tiles_note_map_is_root_pad(logical_pad)) {
+        return scheme[TILES_SCHEME_ROOT]; /* first: a root can be a sharp in some keys, and root wins */
     }
-    if (s_scheme[TILES_SCHEME_FIFTH] != TILES_LIGHTING_COLOR_NONE && tiles_note_map_is_fifth_pad(logical_pad)) {
-        return s_scheme[TILES_SCHEME_FIFTH];
+    if (scheme[TILES_SCHEME_FIFTH] != TILES_LIGHTING_COLOR_NONE && tiles_note_map_is_fifth_pad(logical_pad)) {
+        return scheme[TILES_SCHEME_FIFTH];
     }
-    if (s_scheme[TILES_SCHEME_THIRD] != TILES_LIGHTING_COLOR_NONE && tiles_note_map_is_third_pad(logical_pad)) {
-        return s_scheme[TILES_SCHEME_THIRD];
+    if (scheme[TILES_SCHEME_THIRD] != TILES_LIGHTING_COLOR_NONE && tiles_note_map_is_third_pad(logical_pad)) {
+        return scheme[TILES_SCHEME_THIRD];
     }
-    if (s_scheme[TILES_SCHEME_ACCIDENTAL] != TILES_LIGHTING_COLOR_NONE && !tiles_note_map_is_natural_pad(logical_pad)) {
-        return s_scheme[TILES_SCHEME_ACCIDENTAL];
+    if (scheme[TILES_SCHEME_ACCIDENTAL] != TILES_LIGHTING_COLOR_NONE && !tiles_note_map_is_natural_pad(logical_pad)) {
+        return scheme[TILES_SCHEME_ACCIDENTAL];
     }
-    return s_scheme[TILES_SCHEME_NOTE] != TILES_LIGHTING_COLOR_NONE ? s_scheme[TILES_SCHEME_NOTE] : 0x000000u;
+    return scheme[TILES_SCHEME_NOTE] != TILES_LIGHTING_COLOR_NONE ? scheme[TILES_SCHEME_NOTE] : 0x000000u;
 }
 
 void tiles_lighting_melodic_rest_rgb(uint8_t logical_pad, float rgb[3]) {
@@ -491,8 +503,8 @@ static tiles_rgb01_t pad_idle_rgb(uint8_t logical_pad) {
     }
 
     /* Custom pad colours (advanced), melodic mode only: the map is drawn for
-     * melodic mode's layout, so chord mode's melody grid keeps the scheme. */
-    if (s_custom_pads_enabled && !tiles_note_map_is_chord_mode_active()) {
+     * melodic mode's layout; Duet's melody grid and Arp keep their scheme. */
+    if (s_custom_pads_enabled && !tiles_note_map_is_chord_mode_active() && !tiles_arp_is_on()) {
         uint32_t own = tiles_lighting_get_pad_color(logical_pad);
         if (own != TILES_LIGHTING_COLOR_NONE) {
             return rgb01_from_color(own);
@@ -516,13 +528,19 @@ static tiles_rgb01_t pad_look_rgb(uint8_t pad_index) {
     if (s_standby_active) {
         return standby_pad_rgb(pad_index, to_ms_since_boot(get_absolute_time()));
     }
+    uint8_t logical_pad = (uint8_t)(pad_index + 1u);
     if (s_pad_press[pad_index] > 0.0f) {
         /* Touched pad: floored at the idle level, never dark. */
         float baseline = look_fraction(TILES_LOOK_IDLE_BASELINE_PERCENT);
         float level = baseline + (1.0f - baseline) * clamp01(s_pad_press[pad_index]);
+        if (tiles_arp_is_on() && tiles_arp_sounding_pad() != logical_pad) { /* held, not its turn */
+            return (tiles_rgb01_t){level * TILES_ARP_COLOR_R, level * TILES_ARP_COLOR_G, level * TILES_ARP_COLOR_B};
+        }
         return (tiles_rgb01_t){level, level, level};
     }
-    uint8_t logical_pad = (uint8_t)(pad_index + 1u);
+    if (tiles_arp_sounding_pad() == logical_pad) {
+        return (tiles_rgb01_t){1.0f, 1.0f, 1.0f}; /* held by the pedal alone */
+    }
 
     /* Melodic echo: incoming notes light pale green, flashing in from white.
      * After the live-touch check. */
@@ -1045,6 +1063,21 @@ void tiles_lighting_service(void) {
 
     if (s_preview_active) {
         (void)service_show_frame();
+        return;
+    }
+
+    /* The arpeggiator's step at once: the pad it left, the pad it plays. */
+    static uint8_t s_arp_shown;
+    uint8_t arp_pad = s_standby_active ? 0u : tiles_arp_sounding_pad();
+    if (arp_pad != s_arp_shown) {
+        uint8_t left = s_arp_shown;
+        s_arp_shown = arp_pad;
+        if (left != 0u) {
+            write_pad((uint8_t)(left - 1u));
+        }
+        if (arp_pad != 0u) {
+            write_pad((uint8_t)(arp_pad - 1u));
+        }
         return;
     }
 

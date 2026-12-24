@@ -43,6 +43,8 @@ extern const tiles_fx_bus_t g_tiles_fx_bus_default;
 /* Takes the delay memory (TILES_FX_MEMORY_BYTES, fx_memory.h), clears it,
  * and ends any bypass. Settings are kept. */
 void tiles_fx_init(void *memory);
+/* The shared effects from silence, after a bad number got into them. */
+void tiles_fx_rescue(void);
 void tiles_fx_set_bus(const tiles_fx_bus_t *bus);
 const tiles_fx_bus_t *tiles_fx_bus(void);
 

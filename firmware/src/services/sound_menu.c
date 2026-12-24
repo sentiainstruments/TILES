@@ -75,8 +75,10 @@ static bool s_turned;                  /* s_patch turned to, not loading yet */
 static uint32_t s_turned_ms;
 static float s_fx[COLS];               /* the track's amounts, as set here */
 static uint32_t s_fx_sent_ms[COLS];
+static bool s_fx_off[COLS];            /* its off pad is pressed */
 static bool s_prev_touched[ROWS * COLS];
 static bool s_picked[ROWS * COLS]; /* this touch has picked already */
+static bool s_confirming, s_confirmed; /* the track's own sound pressed; and let go */
 static bool s_minus_was, s_plus_was;
 /* Previews, a bit a track: the picked sound's, or a set's four at once. */
 static uint8_t s_preview_note[4], s_preview_slot[4];
@@ -127,15 +129,16 @@ static bool load_page(uint8_t page) {
 
 /* The track's sound, its effects, and the page its sound is on. */
 static void load_track(void) {
-    if (s_track == DRUMS) {
-        return;
-    }
-    s_turned = false;
-    s_patch = tiles_audio_engine_patch(s_track);
     for (uint32_t c = 0; c < COLS; c++) {
         s_fx[c] = tiles_audio_engine_fx(s_track, k_fx_param[c]);
         s_fx_sent_ms[c] = 0u;
+        s_fx_off[c] = false;
     }
+    s_turned = false;
+    if (s_track == DRUMS) {
+        return;
+    }
+    s_patch = tiles_audio_engine_patch(s_track);
     uint8_t at = s_patch < TILES_PRESET_SLOTS ? tiles_menu_order_sound_position(s_patch) : TILES_MENU_ORDER_EMPTY;
     s_page = at != TILES_MENU_ORDER_EMPTY ? (uint8_t)(at / (ROWS * COLS)) : 0u;
     (void)load_page(s_page);
@@ -162,6 +165,13 @@ void tiles_sound_menu_resync(void) {
     }
     s_minus_was = tiles_button_is_pressed(1u);
     s_plus_was = tiles_button_is_pressed(2u);
+    s_confirming = s_confirmed = false;
+}
+
+bool tiles_sound_menu_take_confirm(void) {
+    bool confirmed = s_confirmed;
+    s_confirmed = false;
+    return confirmed;
 }
 
 void tiles_sound_menu_open(bool effects, uint8_t track) {
@@ -188,6 +198,7 @@ void tiles_sound_menu_set_track(uint8_t track) {
         preview_off();
         s_track = (uint8_t)(track % TRACKS);
         s_page_flash = false;
+        s_confirming = false;
         load_track();
     }
 }
@@ -221,6 +232,10 @@ static void pick_sound(uint32_t row, uint32_t col, uint32_t now_ms) {
     if (p < 0) {
         return;
     }
+    if ((uint8_t)p == s_patch) {
+        s_confirming = true;
+        return;
+    }
     own_track();
     s_turned = false;
     if ((uint8_t)p != s_patch) {
@@ -236,6 +251,10 @@ static void pick_sound(uint32_t row, uint32_t col, uint32_t now_ms) {
 /* The drum track's instrument, heard on its first drum. */
 static void pick_drums(uint32_t row, uint32_t col) {
     if (row == 0u && col < 2u) {
+        if (k_drum_instrument[col] == tiles_usb_audio_drum_instrument()) {
+            s_confirming = true;
+            return;
+        }
         tiles_usb_audio_set_drum_instrument(k_drum_instrument[col]);
         tiles_usb_audio_drum_hit(0u, 100u);
     }
@@ -381,6 +400,19 @@ static void load_set(uint32_t now_ms) {
     }
 }
 
+/* The drums have no pump: the kick that ducks it is one of them. */
+static bool has_effect(uint32_t col) {
+    return s_track != DRUMS || k_fx_param[col] != TILES_FX_TRACK_PUMP;
+}
+
+/* The off pad let go: off, whatever the last reading on the way up. */
+static void settle_off(uint32_t col) {
+    if (s_fx[col] == 0.0f || tiles_usb_audio_set_fx(s_track, k_fx_param[col], 0.0f)) {
+        s_fx[col] = 0.0f;
+        s_fx_off[col] = false;
+    }
+}
+
 /* Row 1 (top) is full, row 4 off; pressing deeper adds up to a third more. */
 static void set_effect(uint32_t row, uint32_t col, float depth, uint32_t now_ms) {
     float level = (float)(ROWS - 1u - row) / (float)(ROWS - 1u);
@@ -388,6 +420,7 @@ static void set_effect(uint32_t row, uint32_t col, float depth, uint32_t now_ms)
     extra = extra < 0.0f ? 0.0f : extra > 1.0f ? 1.0f : extra;
     float v = level + extra / (float)(ROWS - 1u);
     v = v > 1.0f ? 1.0f : v;
+    s_fx_off[col] = row == ROWS - 1u;
     float d = v - s_fx[col];
     if ((d > 0.005f || d < -0.005f) && now_ms - s_fx_sent_ms[col] >= FX_SEND_MS &&
         tiles_usb_audio_set_fx(s_track, k_fx_param[col], v)) {
@@ -411,11 +444,13 @@ static void handle_input(uint32_t now_ms) {
     s_minus_was = minus;
     s_plus_was = plus;
 
+    bool any_touched = false;
     for (uint32_t row = 0; row < ROWS; row++) {
         for (uint32_t col = 0; col < COLS; col++) {
             uint8_t pad = board_pad_for_row_col((uint8_t)(row + 1u), (uint8_t)(col + 1u));
             uint32_t i = pad - 1u;
             bool touched = tiles_touch_is_touched(pad);
+            any_touched = any_touched || touched;
             if (touched && !s_prev_touched[i]) {
                 tiles_haptics_trigger_touch_pulse(pad);
             }
@@ -425,14 +460,18 @@ static void handle_input(uint32_t now_ms) {
             s_prev_touched[i] = touched;
             float depth = touched ? (float)tiles_hall_get_depth(pad) : 0.0f;
             if (!touched || depth < PICK_DEPTH) {
+                if (s_effects && row == ROWS - 1u && s_fx_off[col]) {
+                    settle_off(col);
+                }
                 continue;
             }
             if (s_effects) {
-                if (s_track != DRUMS) {
+                if (has_effect(col)) {
                     set_effect(row, col, depth, now_ms);
                 }
             } else if (!s_picked[i]) {
                 s_picked[i] = true;
+                s_confirming = false; /* the last press counts */
                 if (s_track == DRUMS) {
                     pick_drums(row, col);
                 } else if (tiles_controls_shift()) {
@@ -443,6 +482,11 @@ static void handle_input(uint32_t now_ms) {
                 }
             }
         }
+    }
+    /* Let go first, so the finger plays nothing in the layout under it. */
+    if (s_confirming && !any_touched) {
+        s_confirming = false;
+        s_confirmed = true;
     }
     /* A preview waits for every waiting track's sound, then they sound together. */
     bool set_loading = false;
@@ -480,8 +524,8 @@ static void render(void) {
             float *px = frame[board_pad_for_row_col((uint8_t)(row + 1u), (uint8_t)(col + 1u)) - 1u];
             const float *rgb;
             float level, drums[3];
-            if (s_track == DRUMS) {
-                bool on = !s_effects && row == 0u && col < 2u;
+            if (s_track == DRUMS && !s_effects) {
+                bool on = row == 0u && col < 2u;
                 uint8_t instrument = k_drum_instrument[on ? col : 0u];
                 tiles_deck_mode_drums_rgb(instrument, drums);
                 rgb = drums;
@@ -491,8 +535,8 @@ static void render(void) {
                  * light as the amount reaches them. */
                 rgb = k_fx_rgb[col];
                 uint32_t step = ROWS - 1u - row; /* 0 = the off row .. 3 = full */
-                level = DIM;
-                if (step > 0u) {
+                level = has_effect(col) ? DIM : 0.0f;
+                if (step > 0u && has_effect(col)) {
                     float reach = s_fx[col] * (float)(ROWS - 1u) - (float)(step - 1u);
                     level = reach < 0.0f ? 0.0f : reach > 1.0f ? 1.0f : reach;
                 }
@@ -522,8 +566,8 @@ static void render(void) {
             level = tiles_deck_mode_song_key_led(col == TILES_PLUS_BUTTON_COL);
         } else if (col == TILES_MINUS_BUTTON_COL || col == TILES_PLUS_BUTTON_COL) {
             level = s_track != DRUMS ? KEY_DIM : 0.0f; /* pages */
-        } else if (col == TILES_DIAMOND_BUTTON_COL || (s_effects && col == TILES_CIRCLE_BUTTON_COL)) {
-            level = 1.0f; /* the menu's own keys */
+        } else if (col == TILES_DIAMOND_BUTTON_COL) {
+            level = 1.0f; /* the menus' own key */
         }
         tiles_buttons_set_standby_led(board_button_for_col(col), level);
     }

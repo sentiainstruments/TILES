@@ -5,6 +5,7 @@
 
 #include "audio_engine.h"
 #include "audio_ring.h"
+#include "drum_synth.h"
 #include "factory_slots.h"
 #include "fm_voice.h"
 #include "presets.h"
@@ -190,6 +191,43 @@ static void test_tracks(void) {
     CHECK(tiles_audio_engine_track(DRUMS, &lane) == TILES_AUDIO_TRACK_DRUMS, "drums not on the drum track");
 }
 
+/* A drum hit: its sound, and what is left half a second after it ended. */
+static void drum_hit(float *hit, float *tail) {
+    tiles_drum_synth_hit(1u, 120u); /* the snare */
+    render(SECOND / 10u);
+    *hit = (float)rms(SECOND / 10u);
+    render(SECOND / 2u);
+    render(SECOND / 4u);
+    *tail = (float)rms(SECOND / 4u);
+    for (uint32_t i = 0; i < 12u; i++) { /* the reverb out */
+        render(SECOND / 2u);
+    }
+}
+
+/* The drums' own effects: dry until set, then heard, and no other track's. */
+static void test_drum_effects(void) {
+    float dry, dry_tail, wet, wet_tail, driven, x;
+    reset();
+    drum_hit(&dry, &dry_tail);
+    tiles_audio_engine_set_fx(1u, TILES_FX_TRACK_REVERB, 1.0f);
+    drum_hit(&wet, &wet_tail);
+    CHECK(fabsf(wet - dry) < 0.05f * dry && wet_tail < 1.5f * dry_tail, "a track's reverb took the drums: %f %f", (double)wet,
+          (double)wet_tail);
+    tiles_audio_engine_set_fx(TILES_AUDIO_TRACK_DRUMS, TILES_FX_TRACK_REVERB, 1.0f);
+    drum_hit(&wet, &wet_tail);
+    CHECK(wet > 0.8f * dry && wet_tail > 10.0f * dry_tail, "drums' reverb: hit %f tail %f, dry %f %f", (double)wet,
+          (double)wet_tail, (double)dry, (double)dry_tail);
+    tiles_audio_engine_set_fx(TILES_AUDIO_TRACK_DRUMS, TILES_FX_TRACK_REVERB, 0.0f);
+    tiles_audio_engine_set_fx(TILES_AUDIO_TRACK_DRUMS, TILES_FX_TRACK_DRIVE, 1.0f);
+    render(SECOND);
+    drum_hit(&driven, &x);
+    CHECK(driven > 0.3f * dry && fabsf(driven - dry) > 0.05f * dry && x < 10.0f * dry_tail, "drums' drive: %f, dry %f", (double)driven,
+          (double)dry);
+    tiles_audio_engine_set_fx(TILES_FX_TARGET_BUS, TILES_FX_BUS_FEEDBACK, 0.38f);
+    CHECK(tiles_audio_engine_fx(TILES_AUDIO_TRACK_DRUMS, TILES_FX_TRACK_DELAY) == 0.0f, "the shared settings reach the drums");
+    CHECK(tiles_audio_engine_master().rescues == 0u, "rescues");
+}
+
 static void test_voices(void) {
     /* A track holds TILES_AUDIO_TRACK_VOICES at most. */
     reset();
@@ -301,6 +339,7 @@ static void test_voices(void) {
     reset();
     tiles_audio_engine_midi(ON(DRUMS), 36, 100);
     CHECK(tiles_audio_engine_active_voices() == 0u, "a drum hit took a voice");
+    test_drum_effects();
 
     reset();
     tiles_audio_engine_midi(0x91, 60, 100);

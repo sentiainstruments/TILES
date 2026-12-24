@@ -23,6 +23,11 @@ cc -std=gnu11 -Wall -Wextra -Isrc/midi test/test_usb_midi_packet.c src/midi/usb_
 cc -std=c11 -Wall -Wextra -Wpedantic -Isrc/services test/test_midi_channels.c src/services/midi_channels.c -o /tmp/sentia_tiles_test_midi_channels
 /tmp/sentia_tiles_test_midi_channels
 
+cc -std=c11 -Wall -Wextra -Wpedantic -Isrc/services test/test_arp_core.c src/services/arp_core.c -o /tmp/sentia_tiles_test_arp_core
+/tmp/sentia_tiles_test_arp_core
+cc -std=c11 -Wall -Wextra -Wpedantic -Itest/stubs -Isrc/services -Isrc/midi test/test_arp.c src/services/arp.c src/services/arp_core.c -o /tmp/sentia_tiles_test_arp
+/tmp/sentia_tiles_test_arp
+
 cc -std=c11 -Wall -Wextra -Wpedantic -Isrc/services test/test_mpe_alloc.c src/services/mpe_alloc.c -o /tmp/sentia_tiles_test_mpe_alloc
 /tmp/sentia_tiles_test_mpe_alloc
 
@@ -46,14 +51,21 @@ cc -std=c11 -Wall -Wextra -Wpedantic -Isrc/services test/test_physics_core.c src
 cc -std=c11 -Wall -Wextra -Wpedantic -Isrc/services test/test_deck_core.c src/services/deck_core.c -o /tmp/sentia_tiles_test_deck_core
 /tmp/sentia_tiles_test_deck_core
 # Its steps on the pads: the note picker.
-cc -std=c11 -Wall -Wextra -Wno-unused-parameter -D_DEFAULT_SOURCE -Itest/stubs -Isrc/audio -Isrc/services -Isrc/storage -Isrc/board -Isrc/midi -Isrc/diagnostics -Isrc/drivers test/test_steps.c src/services/deck.c src/services/deck_core.c src/services/note_map.c src/services/pixel_font.c src/services/menu_order.c src/board/pad_config.c -lm -o /tmp/sentia_tiles_test_steps
+cc -std=c11 -Wall -Wextra -Wno-unused-parameter -D_DEFAULT_SOURCE -Itest/stubs -Isrc/audio -Isrc/services -Isrc/storage -Isrc/board -Isrc/midi -Isrc/diagnostics -Isrc/drivers test/test_steps.c src/services/deck.c src/services/deck_core.c src/services/drum_pattern.c src/services/drum_strike.c src/services/note_map.c src/services/pixel_font.c src/services/menu_order.c src/board/pad_config.c -lm -o /tmp/sentia_tiles_test_steps
 /tmp/sentia_tiles_test_steps
+# The encoder's push: a click, shift, the metronome.
+cc -std=c11 -Wall -Wextra -Wpedantic -Itest/stubs -Isrc/services -Isrc/board -Isrc/drivers test/test_controls.c src/services/controls.c -o /tmp/sentia_tiles_test_controls
+/tmp/sentia_tiles_test_controls
 
 # TILES's own sound (USB audio): tracks, voices, the guard and the cross-core ring.
 SYNTH_SRC="src/audio/audio_engine.c src/audio/master.c src/audio/factory_presets.c src/audio/fm_patches.c src/audio/fm_voice.c src/audio/fx.c src/audio/fx_memory.c src/audio/grain_patches.c src/audio/grain_voice.c src/audio/bowed_patches.c src/audio/bowed_voice.c src/audio/bubble_patches.c src/audio/bubble_voice.c src/audio/presets.c src/audio/sampler.c src/audio/drum_synth.c src/audio/synth_voice.c src/audio/wavetable.c src/audio/wavetable_banks.c src/storage/kv_store.c"
 # shellcheck disable=SC2086
 cc -std=c11 -Wall -Wextra -Wpedantic -Isrc/audio -Isrc/services -Isrc/storage test/test_audio_engine.c $SYNTH_SRC -lm -o /tmp/sentia_tiles_test_audio_engine
 /tmp/sentia_tiles_test_audio_engine
+
+# shellcheck disable=SC2086
+cc -std=c11 -O2 -Wall -Wextra -Wpedantic -Isrc/audio -Isrc/services -Isrc/storage test/test_rescue.c ${SYNTH_SRC#src/audio/audio_engine.c } -lm -o /tmp/sentia_tiles_test_rescue
+/tmp/sentia_tiles_test_rescue
 # The wavetable engine's DSP: band-limiting, filters, envelopes, every factory sound.
 # shellcheck disable=SC2086
 cc -std=c11 -O2 -Wall -Wextra -Wpedantic -D_DEFAULT_SOURCE -Isrc/audio -Isrc/services -Isrc/storage test/test_synth.c $SYNTH_SRC -lm -o /tmp/sentia_tiles_test_synth
@@ -116,6 +128,16 @@ cc -std=c11 -O2 -Wall -Wextra -Wpedantic -D_DEFAULT_SOURCE -Isrc/audio -Isrc/sto
 cc -std=gnu11 -O2 -Wall -Wextra -Wpedantic -Isrc/audio test/test_dsp_bench.c src/audio/dsp_bench.c -lm -o /tmp/sentia_tiles_test_dsp_bench
 /tmp/sentia_tiles_test_dsp_bench
 
+# Pressure after the strike (expression.pressure_mode).
+cc -std=c11 -Wall -Wextra -Wpedantic -Isrc/services test/test_press_after.c src/services/press_after.c -lm -o /tmp/sentia_tiles_test_press_after
+/tmp/sentia_tiles_test_press_after
+
+# Stereo out: which block to fill, and whether one was heard before it was.
+cc -std=c11 -Wall -Wextra -Wpedantic -Isrc/audio test/test_out_queue.c -o /tmp/sentia_tiles_test_out_queue
+/tmp/sentia_tiles_test_out_queue
+# Drum pads: every hit measured alike, on hits recorded from a real pad.
+cc -std=c11 -Wall -Wextra -Wpedantic -Isrc/services test/test_drum_strike.c src/services/drum_strike.c src/services/tune.c src/services/bend_core.c src/services/response_curve.c -lm -o /tmp/sentia_tiles_test_drum_strike
+/tmp/sentia_tiles_test_drum_strike
 # Strike settle: when a struck pad's note can go before the follow-through ends.
 cc -std=c11 -Wall -Wextra -Wpedantic -Isrc/services test/test_strike_settle.c src/services/strike_settle.c src/services/tune.c src/services/bend_core.c src/services/response_curve.c -lm -o /tmp/sentia_tiles_test_strike_settle
 /tmp/sentia_tiles_test_strike_settle

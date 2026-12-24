@@ -28,6 +28,29 @@ Data so far:
   Settings menu).
 - Unit 2, pad 1: rest z=384, strong strike 1697. The other corners are
   still to do before trusting constants derived from unit 2.
+- First Edition FE-01 (2026-12-23), as hard as it goes, held a second, three
+  times a corner, averages: pad 1 2181, pad 6 2277, pad 19 1755, pad 24
+  1917 (rest z 649, 588, 553, 616); all 24 rests within 17 of the stored
+  baseline. The rest field doesn't predict the hard press here, so
+  `key.depth_gain` would even out little (1.30x apart, 1.24x with it at 1).
+  Set on this unit: `expression.aftertouch_sensitivity` 1750, what the
+  shallowest corner reaches (the default stays 1450).
+- FE-01's tilts (2026-12-23), one comfortable tilt each way on a held key,
+  as the bend's cosine delta held 0.3 s:
+
+  | Pad | left | right | away | towards |
+  |---|---|---|---|---|
+  | 1 | 0.083 | 0.108 | 0.063 | 0.097 |
+  | 6 | 0.062 | 0.084 | 0.042 | 0.067 |
+  | 19 | 0.093 | 0.112 | 0.059 | 0.056 |
+  | 24 | 0.074 | 0.045 | 0.045 | 0.066 |
+
+  Medians 0.084 sideways, 0.061 along the key. Set on this unit:
+  `expression.pitch_bend_sensitivity` 0.055, `expression.tilt_sensitivity`
+  0.045 and `expression.tilt_away_gain` 1.4 (full at 0.064 sideways, 0.054
+  towards and 0.039 away, the deadzone and noise included). Open: a
+  really hard straight press wasn't recorded, and pad 19 stayed 0.05 to the
+  right after its tilt.
 - `TILES_STANDBY_HALL_WAKE_DEPTH` needs a light-touch data point that
   hasn't been captured, so Hall wake stays disabled.
 

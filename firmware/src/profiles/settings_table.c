@@ -60,6 +60,15 @@ static void set_device_mode(tiles_setting_value_t v) { tiles_device_mode_setting
 static void set_seq_lock(tiles_setting_value_t v) { tiles_op_mode_set_phase_lock(v.u != 0u); }
 static tiles_setting_value_t get_hear_pitch(void) { return U(tiles_deck_mode_hears_pitch() ? 1u : 0u); }
 static void set_hear_pitch(tiles_setting_value_t v) { tiles_deck_mode_set_hear_pitch(v.u != 0u); }
+/* ---- Recording (deck.h) ---- */
+static tiles_setting_value_t get_count_in(void) { return U(tiles_deck_mode_count_in()); }
+static void set_count_in(tiles_setting_value_t v) { tiles_deck_mode_set_count_in((uint8_t)v.u); }
+static tiles_setting_value_t get_signature(void) { return U(tiles_deck_mode_signature()); }
+static void set_signature(tiles_setting_value_t v) { tiles_deck_mode_set_signature((uint8_t)v.u); }
+static tiles_setting_value_t get_quantize(void) { return U(tiles_deck_mode_quantize()); }
+static void set_quantize(tiles_setting_value_t v) { tiles_deck_mode_set_quantize((uint8_t)v.u); }
+static tiles_setting_value_t get_rec_metronome(void) { return U(tiles_deck_mode_record_metronome() ? 1u : 0u); }
+static void set_rec_metronome(tiles_setting_value_t v) { tiles_deck_mode_set_record_metronome(v.u != 0u); }
 /* ---- pedal ---- */
 static tiles_setting_value_t get_pedal_mode(void) { return U((uint32_t)tiles_pedal_get_mode()); }
 static void set_pedal_mode(tiles_setting_value_t v) { tiles_pedal_set_mode((tiles_pedal_mode_t)v.u); }
@@ -75,6 +84,12 @@ static tiles_setting_value_t get_mpe(void) { return U(tiles_expression_is_mpe_en
 static void set_mpe(tiles_setting_value_t v) { tiles_expression_set_mpe_enabled(v.u != 0u); }
 static tiles_setting_value_t raw_get_bend(void) { return F(tiles_expression_get_pitch_bend_sensitivity()); }
 static void raw_set_bend(tiles_setting_value_t v) { tiles_expression_set_pitch_bend_sensitivity(v.f); }
+static tiles_setting_value_t get_tilt(void) { return F(tiles_expression_get_tilt_sensitivity()); }
+static void set_tilt(tiles_setting_value_t v) { tiles_expression_set_tilt_sensitivity(v.f); }
+static tiles_setting_value_t get_tilt_away(void) { return F(tiles_expression_get_tilt_away_gain()); }
+static void set_tilt_away(tiles_setting_value_t v) { tiles_expression_set_tilt_away_gain(v.f); }
+static tiles_setting_value_t get_pressure_mode(void) { return U(tiles_expression_get_pressure_mode()); }
+static void set_pressure_mode(tiles_setting_value_t v) { tiles_expression_set_pressure_mode((uint8_t)v.u); }
 static tiles_setting_value_t raw_get_bend_mode(void) { return U(tiles_expression_get_pitch_bend_mode()); }
 static void raw_set_bend_mode(tiles_setting_value_t v) { tiles_expression_set_pitch_bend_mode((uint8_t)v.u); }
 static tiles_setting_value_t raw_get_aftertouch(void) { return U(tiles_expression_get_aftertouch_sensitivity()); }
@@ -304,6 +319,7 @@ static const char *const PEDAL_SUSTAIN_STYLE_NAMES[] = {"synth", "hold"};
 static const char *const DIN_TYPE_NAMES[] = {"a", "b"};
 static const char *const PARTS_PORT_NAMES[] = {"parts", "main"};
 static const char *const SEQ_LOCK_NAMES[] = {"off", "bar"};
+static const char *const SIGNATURE_NAMES[TILES_DECK_SIGNATURES] = {"4/4", "3/4", "5/8", "6/8", "7/8"};
 static const char *const DEVICE_MODE_NAMES[] = {"controller", "standalone"};
 /* In light_effects.h order (the Light effects menu's pads 1-12). */
 static const char *const PLAY_EFFECT_NAMES[] = {"off",          "afterglow",    "ripple",  "cross",
@@ -386,8 +402,8 @@ static const tiles_setting_def_t TABLE[] = {
     TILES_SETTING(0x0203, "expression.pitch_bend_mode", TILES_SETTING_ENUM, {.u = 0}, {.u = TILES_BEND_MODE_COUNT - 1u},
                   TILES_BEND_MODE_NAMES, get_bend_mode, set_bend_mode),
     /* Response curves: the output at 1/3 and 2/3 of the input (the app's two
-     * points; 1/3 and 2/3 is the straight line). Tilt: the vertical tilt,
-     * not built yet. */
+     * points; 1/3 and 2/3 is the straight line). Tilt: the tilt along the
+     * key (CC 74). */
     CURVE_ROW(0x0204, "expression.curve.velocity.low", velocity_low),
     CURVE_ROW(0x0205, "expression.curve.velocity.high", velocity_high),
     CURVE_ROW(0x0206, "expression.curve.aftertouch.low", aftertouch_low),
@@ -398,6 +414,13 @@ static const tiles_setting_def_t TABLE[] = {
     CURVE_ROW(0x020B, "expression.curve.release.high", release_high),
     CURVE_ROW(0x020C, "expression.curve.tilt.low", tilt_low),
     CURVE_ROW(0x020D, "expression.curve.tilt.high", tilt_high),
+    TILES_SETTING(0x020E, "expression.tilt_sensitivity", TILES_SETTING_FLOAT, {.f = 0.001f}, {.f = 1.0f}, NULL,
+                  get_tilt, set_tilt),
+    TILES_SETTING(0x020F, "expression.pressure_mode", TILES_SETTING_ENUM, {.u = 0},
+                  {.u = TILES_PRESSURE_MODE_COUNT - 1u}, TILES_PRESSURE_MODE_NAMES, get_pressure_mode,
+                  set_pressure_mode),
+    TILES_SETTING(0x0210, "expression.tilt_away_gain", TILES_SETTING_FLOAT, {.f = 0.5f}, {.f = 3.0f}, NULL,
+                  get_tilt_away, set_tilt_away),
     /* CV / gate (calibration limited to what the jack can use). The enable
      * switch is volatile: CV/gate boots OFF every time (services/cv_gate.h);
      * the calibration is saved. */
@@ -509,6 +532,15 @@ static const tiles_setting_def_t TABLE[] = {
     /* A tape step's notes sound as they're picked (deck.h). */
     TILES_SETTING(0x0A01, "steps.hear_pitch", TILES_SETTING_BOOL, {.u = 0}, {.u = 1}, NULL, get_hear_pitch,
                   set_hear_pitch),
+    /* The standalone recorder's takes (deck.h). */
+    TILES_SETTING(0x0A02, "record.count_in", TILES_SETTING_UINT, {.u = 0}, {.u = TILES_DECK_COUNT_IN_MAX}, NULL,
+                  get_count_in, set_count_in),
+    TILES_SETTING(0x0A03, "record.time_signature", TILES_SETTING_ENUM, {.u = 0}, {.u = TILES_DECK_SIGNATURES - 1u},
+                  SIGNATURE_NAMES, get_signature, set_signature),
+    TILES_SETTING(0x0A04, "record.metronome", TILES_SETTING_BOOL, {.u = 0}, {.u = 1}, NULL, get_rec_metronome,
+                  set_rec_metronome),
+    TILES_SETTING(0x0A05, "record.quantize", TILES_SETTING_UINT, {.u = 0}, {.u = 100}, NULL, get_quantize,
+                  set_quantize),
     /* Controller or standalone mode (services/device_mode.h): a change restarts
      * TILES; also read straight from flash at boot, so the id stays. */
     TILES_SETTING(TILES_DEVICE_MODE_SETTING_ID, "device.mode", TILES_SETTING_ENUM, {.u = 0}, {.u = 1},

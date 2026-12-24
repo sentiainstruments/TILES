@@ -384,7 +384,7 @@ TILES_AUDIO_COLD void tiles_fm_voice_start(tiles_fm_voice_t *v, const tiles_fm_p
         int32_t out = scale_level(op[16]) + key_level_scaling(midi, op);
         out = (out > 127 ? 127 : out) << 5;
         int32_t vel = k_velocity[velocity >> 1] - 239;
-        out += ((op[15] * vel + 7) >> 3) << 4;
+        out += ((op[15] * vel + 7) >> 3) * 16;
         o->outlevel = out < 0 ? 0 : out;
         int32_t x = midi / 3 - 7;
         x = x < 0 ? 0 : x > 31 ? 31 : x;

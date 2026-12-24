@@ -157,12 +157,13 @@ static uint32_t s_want_also; /* banks wanted besides the tracks' (the bench, fil
 
 /* Each track's effects (its sound's, changed by a track setting), their
  * insert state, and its block before it is mixed. */
-static tiles_fx_amounts_t s_track_fx[TILES_AUDIO_TRACKS];
-static tiles_fx_amounts_t s_fx_now[TILES_AUDIO_TRACKS]; /* on their way there */
-static volatile bool s_fx_moving[TILES_AUDIO_TRACKS];
-static bool s_rings[TILES_AUDIO_TRACKS], s_body_rings[TILES_AUDIO_TRACKS]; /* its effects, its body, still sound */
-static tiles_fx_insert_t s_insert[TILES_AUDIO_TRACKS];
-static float s_track_l[TILES_AUDIO_TRACKS][BLOCK_FRAMES], s_track_r[TILES_AUDIO_TRACKS][BLOCK_FRAMES];
+/* The last is the drums': dry until set, whichever kit plays. */
+static tiles_fx_amounts_t s_track_fx[TILES_FX_TARGETS];
+static tiles_fx_amounts_t s_fx_now[TILES_FX_TARGETS]; /* on their way there */
+static volatile bool s_fx_moving[TILES_FX_TARGETS];
+static bool s_rings[TILES_FX_TARGETS], s_body_rings[TILES_AUDIO_TRACKS]; /* its effects, its body, still sound */
+static tiles_fx_insert_t s_insert[TILES_FX_TARGETS];
+static float s_track_l[TILES_FX_TARGETS][BLOCK_FRAMES], s_track_r[TILES_FX_TARGETS][BLOCK_FRAMES];
 static tiles_bowed_body_t s_body[TILES_AUDIO_TRACKS]; /* a bowed sound's body, once for all its notes */
 static float s_fx_cost;
 
@@ -689,6 +690,10 @@ TILES_AUDIO_COLD void tiles_audio_engine_init(uint8_t bend_range_semitones, uint
         tiles_fx_insert_reset(&s_insert[t]);
         s_sound_waiting[t] = false;
     }
+    memset(&s_track_fx[TILES_AUDIO_TRACK_DRUMS], 0, sizeof(s_track_fx[0]));
+    s_fx_now[TILES_AUDIO_TRACK_DRUMS] = s_track_fx[TILES_AUDIO_TRACK_DRUMS];
+    tiles_fx_insert_reset(&s_insert[TILES_AUDIO_TRACK_DRUMS]);
+    s_rings[TILES_AUDIO_TRACK_DRUMS] = false;
     /* The tracks' banks, then the library in order into what is left. */
     build_all_now();
     for (int32_t b = 1; b < (int32_t)TILES_WT_BANK_COUNT; b++) {
@@ -930,16 +935,46 @@ TILES_AUDIO_COLD void tiles_audio_engine_sound_use(uint8_t track) {
     __atomic_store_n(&s_sound_pending[track], false, __ATOMIC_RELEASE);
 }
 
+TILES_AUDIO_COLD static void end_voices(uint8_t track) {
+    for (uint32_t i = 0; i < TILES_AUDIO_VOICES; i++) {
+        if (s_voice[i].track == track && s_voice[i].state != VOICE_OFF) {
+            voice_rest(&s_voice[i]);
+            s_voice[i].state = VOICE_OFF;
+        }
+    }
+}
+
+/* A bad number in a track's block (synth_level_ok()): its notes end and its
+ * state starts over, so it can't reach the shared effects or stay. */
+TILES_AUDIO_COLD static void rescue_track(uint8_t track, float *l, float *r, uint32_t n) {
+    memset(l, 0, n * sizeof(float));
+    memset(r, 0, n * sizeof(float));
+    tiles_fx_insert_reset(&s_insert[track]);
+    if (track == TILES_AUDIO_TRACK_DRUMS) {
+        tiles_drum_synth_rest();
+    } else {
+        end_voices(track);
+        memset(&s_body[track], 0, sizeof(s_body[track]));
+        s_body_rings[track] = false;
+        s_space[track] = 0.0f;
+    }
+    s_master.rescues++;
+}
+
+/* The same in the mix: the shared effects or the drum machine. */
+TILES_AUDIO_COLD static void rescue_mix(float *l, float *r, uint32_t n) {
+    memset(l, 0, n * sizeof(float));
+    memset(r, 0, n * sizeof(float));
+    tiles_fx_rescue();
+    tiles_drum_synth_rest();
+    s_master.rescues++;
+}
+
 TILES_AUDIO_COLD void tiles_audio_engine_set_patch(uint8_t track, uint8_t slot) {
     tiles_sound_load_t r = load_slot(track, slot, true);
     if (r == TILES_SOUND_READY) {
         tiles_audio_engine_sound_use(track);
-        for (uint32_t i = 0; i < TILES_AUDIO_VOICES; i++) {
-            if (s_voice[i].track == track && s_voice[i].state != VOICE_OFF) {
-                voice_rest(&s_voice[i]); /* no render here to fade them: their bank may go */
-                s_voice[i].state = VOICE_OFF;
-            }
-        }
+        end_voices(track); /* no render here to fade them: their bank may go */
     }
     if (r == TILES_SOUND_READY || r == TILES_SOUND_BUILDING) {
         build_all_now();
@@ -1006,7 +1041,7 @@ TILES_AUDIO_COLD static float *bus_field(tiles_fx_bus_t *b, uint8_t param) {
 }
 
 TILES_AUDIO_COLD void tiles_audio_engine_set_fx(uint8_t target, uint8_t param, float value) {
-    if (target < TILES_AUDIO_TRACKS) {
+    if (target < TILES_FX_TARGETS) {
         float *f = track_fx_field(&s_track_fx[target], param);
         if (f != NULL) {
             *f = synth_clamp(value, 0.0f, 1.0f);
@@ -1023,7 +1058,7 @@ TILES_AUDIO_COLD void tiles_audio_engine_set_fx(uint8_t target, uint8_t param, f
 }
 
 TILES_AUDIO_COLD float tiles_audio_engine_fx(uint8_t target, uint8_t param) {
-    if (target < TILES_AUDIO_TRACKS) {
+    if (target < TILES_FX_TARGETS) {
         float *f = track_fx_field(&s_track_fx[target], param);
         return f != NULL ? *f : 0.0f;
     }
@@ -1931,9 +1966,9 @@ static void TILES_AUDIO_HOT(guard)(const float *track_cycles, const float *track
     }
 }
 
-/* Voices into each track's block; then per track (at the mix level) its
- * inserts and pump, into the mix and the sends; the shared effects; the
- * drums; the master's soft clip. */
+/* Voices into each track's block, the kit into the drums'; then per track
+ * (at the mix level) its inserts and pump, into the mix and the sends; the
+ * shared effects; the master. */
 /* A track's effects toward what its sound or a setting asks (at once while
  * it is silent): a jump would click. */
 static SMALL void fx_step(uint32_t t, bool silent) {
@@ -2022,6 +2057,13 @@ static void TILES_AUDIO_HOT(render_block)(int32_t *out_lr, uint32_t n) {
         guard(track_cycles, track_shares, track_fading, n);
     }
 
+    /* The kit: the sampler, and the drum machine if it rings. */
+    float *drums_l = s_track_l[TILES_AUDIO_TRACK_DRUMS], *drums_r = s_track_r[TILES_AUDIO_TRACK_DRUMS];
+    memset(drums_l, 0, n * sizeof(float));
+    memset(drums_r, 0, n * sizeof(float));
+    tiles_sampler_render(drums_l, drums_r, n);
+    tiles_drum_synth_render(drums_l, drums_r, n);
+
     uint32_t fx_t0 = s_now_us != NULL ? s_now_us() : 0u;
     float mix_l[BLOCK_FRAMES], mix_r[BLOCK_FRAMES];
     float chorus_in[BLOCK_FRAMES], delay_in[BLOCK_FRAMES], reverb_in[BLOCK_FRAMES], resonator_in[BLOCK_FRAMES];
@@ -2032,8 +2074,11 @@ static void TILES_AUDIO_HOT(render_block)(int32_t *out_lr, uint32_t n) {
     memset(reverb_in, 0, sizeof(reverb_in));
     memset(resonator_in, 0, sizeof(resonator_in));
     tiles_fx_block_begin(n, s_ctx.beats_per_second);
-    for (uint32_t t = 0; t < TILES_AUDIO_TRACKS; t++) {
-        bool silent = track_voices[t] == 0u && !s_rings[t] && !s_body_rings[t];
+    for (uint32_t t = 0; t < TILES_FX_TARGETS; t++) {
+        bool drums = t == TILES_AUDIO_TRACK_DRUMS;
+        __asm__("" : "+r"(drums)); /* else the compiler makes the drums a loop of their own: 1.2 KB of RAM */
+        bool sounds = drums ? rings(drums_l, drums_r, n) : track_voices[t] != 0u;
+        bool silent = !sounds && !s_rings[t] && (drums || !s_body_rings[t]);
         if (s_fx_moving[t]) {
             fx_step(t, !s_rings[t]); /* as the last block left it: a first note finds them there */
         }
@@ -2043,7 +2088,8 @@ static void TILES_AUDIO_HOT(render_block)(int32_t *out_lr, uint32_t n) {
         }
         float to = level_step(t);
         float *tl = s_track_l[t], *tr = s_track_r[t];
-        float g = MIX_GAIN * s_level_now[t], step = MIX_GAIN * (to - s_level_now[t]) / (float)n;
+        float gain = drums ? DRUM_GAIN : MIX_GAIN;
+        float g = gain * s_level_now[t], step = gain * (to - s_level_now[t]) / (float)n;
         for (uint32_t i = 0; i < n; i++) {
             tl[i] *= g;
             tr[i] *= g;
@@ -2051,12 +2097,19 @@ static void TILES_AUDIO_HOT(render_block)(int32_t *out_lr, uint32_t n) {
         }
         s_level_now[t] = to;
         const tiles_fx_amounts_t *fx = &s_fx_now[t];
-        float space = 1.0f + s_track_sound[t]->pressure_space * s_space[t];
+        float space = drums ? 1.0f : 1.0f + s_track_sound[t]->pressure_space * s_space[t];
         float to_delay = synth_clamp(fx->delay * space, 0.0f, 1.0f);
         float to_reverb = synth_clamp(fx->reverb * space, 0.0f, 1.0f);
         float to_resonator = synth_clamp(fx->resonator * space, 0.0f, 1.0f);
         tiles_fx_insert(&s_insert[t], fx, tl, tr, n);
-        s_rings[t] = track_voices[t] != 0u || rings(tl, tr, n);
+        float level = 0.0f;
+        for (uint32_t i = 0; i < n; i++) {
+            level += __builtin_fabsf(tl[i]) + __builtin_fabsf(tr[i]);
+        }
+        if (!synth_level_ok(level)) {
+            rescue_track((uint8_t)t, tl, tr, n);
+        }
+        s_rings[t] = sounds || rings(tl, tr, n);
         for (uint32_t i = 0; i < n; i++) {
             mix_l[i] += tl[i];
             mix_r[i] += tr[i];
@@ -2091,29 +2144,18 @@ static void TILES_AUDIO_HOT(render_block)(int32_t *out_lr, uint32_t n) {
         s_click.phase -= (float)(int32_t)s_click.phase;
     }
 
-    float drums_l[BLOCK_FRAMES], drums_r[BLOCK_FRAMES];
-    memset(drums_l, 0, sizeof(drums_l));
-    memset(drums_r, 0, sizeof(drums_r));
-    tiles_sampler_render(drums_l, drums_r, n);
-    tiles_drum_synth_render(drums_l, drums_r, n); /* the drum machine, if it rings */
-    {
-        float to = level_step(TILES_AUDIO_TRACK_DRUMS), g = s_level_now[TILES_AUDIO_TRACK_DRUMS];
-        float step = (to - g) / (float)n;
-        for (uint32_t i = 0; i < n; i++) {
-            drums_l[i] *= g;
-            drums_r[i] *= g;
-            g += step;
-        }
-        s_level_now[TILES_AUDIO_TRACK_DRUMS] = to;
-    }
-    float peak = s_master.peak;
+    float peak = s_master.peak, level = 0.0f;
     uint32_t clips = 0;
     for (uint32_t i = 0; i < n; i++) {
-        mix_l[i] += drums_l[i] * DRUM_GAIN;
-        mix_r[i] += drums_r[i] * DRUM_GAIN;
         float al = __builtin_fabsf(mix_l[i]), ar = __builtin_fabsf(mix_r[i]);
         peak = __builtin_fmaxf(peak, __builtin_fmaxf(al, ar));
+        level += al + ar;
         clips += (uint32_t)(al > 1.0f) + (uint32_t)(ar > 1.0f); /* full scale passed before the master */
+    }
+    if (!synth_level_ok(level)) {
+        rescue_mix(mix_l, mix_r, n);
+        peak = s_master.peak;
+        clips = 0u;
     }
     uint32_t limited = tiles_master_limited();
     tiles_master_process(mix_l, mix_r, n);

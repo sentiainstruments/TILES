@@ -37,18 +37,40 @@ bool tiles_touch_init(void) {
     return s_touch1_ok && s_touch2_ok;
 }
 
-void tiles_touch_scan(void) {
-    uint16_t mask1 = 0;
-    uint16_t mask2 = 0;
-    bool ok1 = false;
-    bool ok2 = false;
+/* This pass's reads: how many are started, and controller 1's result. */
+static uint8_t s_ahead;
+static uint16_t s_ahead_mask1;
+static bool s_ahead_ok1;
 
-    if (s_touch1_ok) {
-        mask1 = tiles_mpr121_read_touched(&s_touch1, &ok1);
+static void finish_first(void) {
+    s_ahead_mask1 = s_touch1_ok ? tiles_mpr121_touched_finish(&s_touch1, &s_ahead_ok1) : 0u;
+    s_ahead_ok1 = s_ahead_ok1 && s_touch1_ok;
+}
+
+void tiles_touch_read_ahead(void) {
+    if (s_ahead == 0u) {
+        if (s_touch1_ok) {
+            tiles_mpr121_touched_start(&s_touch1);
+        }
+        s_ahead = 1u;
+    } else if (s_ahead == 1u) {
+        finish_first();
+        if (s_touch2_ok) {
+            tiles_mpr121_touched_start(&s_touch2);
+        }
+        s_ahead = 2u;
     }
-    if (s_touch2_ok) {
-        mask2 = tiles_mpr121_read_touched(&s_touch2, &ok2);
+}
+
+void tiles_touch_scan(void) {
+    while (s_ahead < 2u) {
+        tiles_touch_read_ahead();
     }
+    s_ahead = 0u;
+    uint16_t mask1 = s_ahead_mask1;
+    bool ok1 = s_ahead_ok1;
+    bool ok2 = false;
+    uint16_t mask2 = s_touch2_ok ? tiles_mpr121_touched_finish(&s_touch2, &ok2) : 0u;
 
     for (uint8_t i = 0; i < TILES_NUM_PADS; i++) {
         const tiles_pad_config_t *cfg = board_pad_config((uint8_t)(i + 1u));

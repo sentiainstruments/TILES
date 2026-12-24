@@ -18,6 +18,11 @@ bool tiles_touch_init(void);
  * main-loop pass. */
 void tiles_touch_scan(void);
 
+/* Starts the next controller's read early, so its ~120 us overlap other
+ * work: twice a pass before tiles_touch_scan(), which reads whatever wasn't
+ * started. */
+void tiles_touch_read_ahead(void);
+
 /* Touched state for one pad (1-24). False if out of range or its
  * controller failed init. */
 bool tiles_touch_is_touched(uint8_t logical_pad);

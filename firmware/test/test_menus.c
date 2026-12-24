@@ -80,8 +80,9 @@ bool tiles_fx_pressed_colour(uint8_t pad, float rgb[3]) { return (void)pad, (voi
 bool tiles_usb_audio_set_patch(uint8_t track, uint8_t slot, bool in_set) { return (void)in_set, tiles_audio_engine_set_patch(track, slot), true; }
 bool tiles_usb_audio_set_fx(uint8_t track, uint8_t param, float v) { return tiles_audio_engine_set_fx(track, param, v), true; }
 void tiles_usb_audio_midi(uint8_t a, uint8_t b, uint8_t c) { (void)a, (void)b, (void)c; }
-void tiles_usb_audio_set_drum_instrument(uint8_t i) { (void)i; }
-uint8_t tiles_usb_audio_drum_instrument(void) { return 0u; }
+static uint8_t s_drums;
+void tiles_usb_audio_set_drum_instrument(uint8_t i) { s_drums = i; }
+uint8_t tiles_usb_audio_drum_instrument(void) { return s_drums; }
 void tiles_usb_audio_drum_hit(uint8_t drum, uint8_t v) { (void)drum, (void)v; }
 void tiles_deck_mode_drums_rgb(uint8_t i, float rgb[3]) { (void)i, rgb[0] = rgb[1] = rgb[2] = 1.0f; }
 void tiles_deck_mode_track_rgb(uint8_t t, float rgb[3]) { (void)t, rgb[0] = rgb[1] = rgb[2] = 1.0f; }
@@ -280,6 +281,35 @@ static void test_undo_set(void) {
     printf("  a set undone: the sounds before it with their effects, but not one picked since\n");
 }
 
+/* The effects: a column each; off is exactly off; the drums have all but the pump. */
+static void test_effects(void) {
+    tiles_audio_engine_init(12u, 307u, NULL);
+    const uint8_t DRUMS = TILES_AUDIO_TRACK_DRUMS;
+    for (uint8_t p = 0; p < TILES_FX_TRACK_PARAMS; p++) {
+        assert(tiles_audio_engine_fx(DRUMS, p) == 0.0f);
+    }
+    for (uint8_t track = 0; track <= DRUMS; track += DRUMS) {
+        tiles_sound_menu_open(true, track);
+        run(20);
+        float pump = tiles_audio_engine_fx(track, TILES_FX_TRACK_PUMP);
+        press(board_pad_for_row_col(1u, 1u), 700u); /* reverb up */
+        press(board_pad_for_row_col(1u, 5u), 700u); /* crush up, then its off pad, let go of from deep */
+        assert(tiles_audio_engine_fx(track, TILES_FX_TRACK_REVERB) > 0.9f);
+        assert(tiles_audio_engine_fx(track, TILES_FX_TRACK_CRUSH) > 0.9f);
+        uint8_t off = board_pad_for_row_col(4u, 5u);
+        press(off, 1500u);
+        run(20);
+        assert(tiles_audio_engine_fx(track, TILES_FX_TRACK_CRUSH) == 0.0f);
+        press(board_pad_for_row_col(1u, 6u), 700u);
+        assert((tiles_audio_engine_fx(track, TILES_FX_TRACK_PUMP) != pump) == (track != DRUMS));
+        run(20);
+        const float *dark = s_frame[board_pad_for_row_col(4u, 6u) - 1u], *lit = s_frame[board_pad_for_row_col(1u, 1u) - 1u];
+        assert(lit[2] > 0.5f && (dark[0] + dark[2] > 0.0f) == (track != DRUMS));
+        tiles_sound_menu_close();
+    }
+    printf("  effects: off is off; the drums have their own, all but the pump\n");
+}
+
 /* The encoder: the highlight moves with it, the sound follows once it rests. */
 static void test_turn(void) {
     tiles_audio_engine_init(12u, 307u, NULL);
@@ -307,10 +337,57 @@ static void test_turn(void) {
     printf("  the encoder scrolls the sounds, page after page\n");
 }
 
+/* A pad picks and plays, the menu open; pressed again, let go, it confirms. */
+static void test_confirm(void) {
+    tiles_audio_engine_init(12u, 307u, NULL);
+    tiles_audio_engine_set_patch(0u, 3u);
+    tiles_sound_menu_open(false, 0u);
+    run(20);
+    press(9, 600u);
+    assert(tiles_audio_engine_patch(0u) == 8u && !tiles_sound_menu_take_confirm());
+    s_touch[9] = true, run(500);
+    assert(!tiles_sound_menu_take_confirm()); /* a touch is no press */
+    s_depth[9] = 600u, run(500);
+    assert(!tiles_sound_menu_take_confirm()); /* not while the finger is on it */
+    s_depth[9] = 0u, s_touch[9] = false, run(20);
+    assert(tiles_sound_menu_take_confirm() && !tiles_sound_menu_take_confirm());
+    assert(tiles_audio_engine_patch(0u) == 8u);
+    /* Turned to, then pressed: that one, though the turn hadn't settled. */
+    tiles_sound_menu_turn(1, g_now_ms);
+    s_touch[10] = true, s_depth[10] = 600u, run(10);
+    s_touch[10] = false, s_depth[10] = 0u, run(10);
+    assert(tiles_sound_menu_take_confirm());
+    tiles_sound_menu_close();
+    assert(tiles_audio_engine_patch(0u) == 9u);
+    /* Another pressed before letting go: that's a pick. */
+    tiles_sound_menu_open(false, 0u);
+    run(20);
+    s_touch[10] = true, s_depth[10] = 600u, run(40);
+    press(1, 600u);
+    s_touch[10] = false, s_depth[10] = 0u, run(40);
+    assert(!tiles_sound_menu_take_confirm() && tiles_audio_engine_patch(0u) == 0u);
+    tiles_sound_menu_close();
+    /* The effects have nothing to confirm; the drums have their two. */
+    tiles_sound_menu_open(true, 0u);
+    run(20);
+    press(1, 600u), press(1, 600u);
+    assert(!tiles_sound_menu_take_confirm());
+    tiles_sound_menu_open(false, TILES_AUDIO_TRACK_DRUMS);
+    run(20);
+    press(2, 600u);
+    assert(s_drums == TILES_DRUMS_MACHINE && !tiles_sound_menu_take_confirm());
+    press(2, 600u);
+    assert(tiles_sound_menu_take_confirm());
+    tiles_sound_menu_close();
+    printf("  a sound pressed twice is the pick\n");
+}
+
 int main(void) {
     test_settings();
     test_undo_set();
+    test_effects();
     test_turn();
+    test_confirm();
     printf("test_menus: ok\n");
     return 0;
 }

@@ -1,7 +1,7 @@
 /* services/deck_core.c: steps play on their pulses and loop over the pages
  * that are on; launches and stops land on the bar; scenes; a take lands
  * notes on the nearest step with their offset and length, grows a new tape
- * a page at a time and closes at the bar; undo; copy; the steps' own stop
+ * a page at a time and closes at the bar; quantize; time signatures; undo; copy; the steps' own stop
  * and play on thirty-seconds. Run with test/run.sh. */
 
 #include <assert.h>
@@ -14,24 +14,32 @@ typedef struct {
     uint32_t at;
     uint8_t track, pitch, velocity;
     bool on;
+    uint8_t eighth;
 } event_t;
 
 static event_t s_ev[4096];
 static uint32_t s_n, s_now;
+static uint8_t s_eighth;
 
 static void on(uint8_t track, uint8_t pitch, uint8_t velocity) {
-    s_ev[s_n++] = (event_t){s_now, track, pitch, velocity, true};
+    s_ev[s_n++] = (event_t){s_now, track, pitch, velocity, true, s_eighth};
 }
 static void off(uint8_t track, uint8_t pitch) {
-    s_ev[s_n++] = (event_t){s_now, track, pitch, 0u, false};
+    s_ev[s_n++] = (event_t){s_now, track, pitch, 0u, false, s_eighth};
 }
 static const tiles_deck_out_t OUT = {on, off};
 
 /* Runs pulses from song pulse s_now. */
 static void run(uint32_t pulses) {
     for (uint32_t i = 0; i < pulses; i++, s_now++) {
+        s_eighth = 0;
         tiles_deck_pulse(s_now);
+        while (s_eighth < 7u) {
+            tiles_deck_tick(++s_eighth);
+        }
+        tiles_deck_tick(0); /* a note recorded now lands on the pulse */
     }
+    s_eighth = 0;
 }
 
 static uint32_t count_on(uint8_t pitch, uint32_t from, uint32_t to) {
@@ -53,6 +61,7 @@ static int32_t first_on(uint8_t pitch) {
 
 static void reset(void) {
     tiles_deck_init(&OUT);
+    tiles_deck_set_quantize(0);
     s_n = 0;
     s_now = 0;
 }
@@ -436,8 +445,204 @@ static void test_set_step(void) {
     printf("  a step's notes set, read back, re-voiced and cleared\n");
 }
 
+static void test_drum_steps(void) {
+    reset();
+    uint8_t tape = tiles_deck_tape_of(TILES_DECK_DRUMS, 1), kick = 36, hat = 38;
+    uint16_t steps[8];
+    assert(tiles_deck_toggle_pitch(tape, 0, kick, 100) && tiles_deck_toggle_pitch(tape, 0, hat, 90));
+    assert(tiles_deck_toggle_pitch(tape, 18, hat, 90)); /* page 2 */
+    assert(tiles_deck_tape(tape)->pages_on == 0x03u && tiles_deck_dirty() == 1u << TILES_DECK_DRUMS);
+    assert(tiles_deck_page_pitches(tape, 0, 36, steps) == 0x05u && steps[0] == 1u && steps[2] == 1u && steps[1] == 0u);
+    assert(tiles_deck_page_pitches(tape, 1, 36, steps) == 0x05u && steps[0] == 0u && steps[2] == 1u << 2);
+    /* Off takes that drum only. */
+    assert(tiles_deck_toggle_pitch(tape, 0, kick, 100) && tiles_deck_step_on(tape, 0));
+    assert(tiles_deck_page_pitches(tape, 0, 36, steps) == 0x04u && tiles_deck_tape(tape)->notes == 2);
+    assert(!tiles_deck_toggle_pitch(tape, TILES_DECK_STEPS, kick, 100));
+    printf("  the drums' steps, a drum at a time\n");
+}
+
+/* 3/4: a page plays 12 of its 16 steps, launches and takes on its bar; back
+ * in 4/4 the others play again. */
+static void test_signature(void) {
+    reset();
+    uint8_t tape = tiles_deck_tape_of(0, 0), other = tiles_deck_tape_of(1, 0);
+    uint8_t p = 60, q = 64, r = 67;
+    assert(tiles_deck_page_steps() == 16 && tiles_deck_bar_pulses() == 96);
+    tiles_deck_set_page_steps(0), tiles_deck_set_page_steps(17);
+    assert(tiles_deck_page_steps() == 16);
+    assert(tiles_deck_set_step(tape, 0, &p, 1, 100) && tiles_deck_set_step(tape, 14, &q, 1, 100));
+    assert(tiles_deck_set_step(tape, 16, &r, 1, 100)); /* page 2's first */
+    tiles_deck_set_page_steps(12);
+    assert(tiles_deck_bar_pulses() == 72);
+    tiles_deck_launch(tape);
+    run(288);
+    assert(count_on(60, 0, 288) == 2 && count_on(64, 0, 288) == 0 && count_on(67, 0, 288) == 2);
+    assert(first_on(60) == 0 && first_on(67) == 72);
+    run(73);
+    assert(tiles_deck_head_step(0) == 16);
+
+    /* A launch waits for the next bar of three. */
+    assert(tiles_deck_set_step(other, 0, &q, 1, 100));
+    tiles_deck_launch(other);
+    run(70);
+    assert(tiles_deck_playing(1) == TILES_DECK_NONE);
+    run(2);
+    assert(s_now == 433 && tiles_deck_playing(1) == 0 && count_on(64, 432, 433) == 1);
+
+    /* A new tape grows by bars of three; a note on beat 1 of bar 2 is page 2's step 1; no change mid-take. */
+    uint8_t take = tiles_deck_tape_of(2, 0);
+    run(71);
+    assert(tiles_deck_record_start(take));
+    tiles_deck_set_page_steps(16);
+    assert(tiles_deck_page_steps() == 12);
+    run(73);
+    tiles_deck_record_note_on(72, 90);
+    run(6);
+    tiles_deck_record_note_off(72);
+    tiles_deck_record_stop(true);
+    run(65);
+    assert(tiles_deck_recording() == TILES_DECK_NONE);
+    assert(tiles_deck_tape(take)->pages_on == 3 && tiles_deck_step_on(take, 16) && tiles_deck_tape(take)->notes == 1);
+
+    /* 4/4 again: the kept step sounds. */
+    tiles_deck_halt();
+    tiles_deck_set_page_steps(16);
+    uint32_t from = s_now = 0;
+    s_n = 0;
+    run(192);
+    assert(count_on(64, from + 84, from + 85) == 1 && count_on(67, from + 96, from + 97) == 1);
+}
+
+static bool at(uint8_t pitch, uint32_t pulse, uint8_t eighth) {
+    for (uint32_t i = 0; i < s_n; i++) {
+        if (s_ev[i].on && s_ev[i].pitch == pitch && s_ev[i].at == pulse && s_ev[i].eighth == eighth) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* The quantize takes its share of a note's offset off as it plays; an early
+ * one, just heard, isn't played again as its place comes. The offsets are kept. */
+/* A note recorded over itself is one strike; a roll of thirty-seconds stays. */
+static void test_doubles(void) {
+    for (uint32_t gap = 1u; gap < 25u; gap++) { /* eighths of a pulse */
+        reset();
+        uint8_t tape = tiles_deck_tape_of(1, 0);
+        assert(tiles_deck_record_start(tape));
+        run(24u);
+        s_n = 0;
+        for (uint32_t k = 0; k < 2u; k++) {
+            uint32_t at = 24u * 8u + k * gap;
+            run(at / 8u - s_now); /* to that pulse, then into it */
+            tiles_deck_pulse(s_now++);
+            for (uint8_t e = 1u; e <= at % 8u; e++) {
+                tiles_deck_tick(e);
+            }
+            tiles_deck_record_note_on(43u, 100u);
+            tiles_deck_record_note_off(43u);
+            if (at / 8u == (at + (k == 0u ? gap : 0u)) / 8u && k == 0u) { /* the second in the same pulse */
+                for (uint8_t e = (uint8_t)(at % 8u + 1u); e <= at % 8u + gap; e++) {
+                    tiles_deck_tick(e);
+                }
+                tiles_deck_record_note_on(43u, 100u);
+                tiles_deck_record_note_off(43u);
+                break;
+            }
+        }
+        tiles_deck_record_stop(true);
+        run(96u * 2u - s_now);
+        assert(tiles_deck_tape(tape)->notes == 2u);
+        s_n = 0;
+        uint32_t from = s_now, bar = tiles_deck_bar_pulses();
+        run(bar);
+        uint32_t ons = count_on(43u, from, from + bar), offs = 0;
+        for (uint32_t i = 0; i < s_n; i++) {
+            offs += !s_ev[i].on && s_ev[i].pitch == 43u ? 1u : 0u;
+        }
+        assert(ons == offs);
+        assert(ons == (gap < 12u ? 1u : 2u));
+    }
+}
+
+static void test_quantize(void) {
+    assert(tiles_deck_quantize() == 80);
+    reset();
+    tiles_deck_set_quantize(100);
+    uint8_t tape = tiles_deck_tape_of(0, 0);
+    assert(tiles_deck_record_start(tape));
+    run(23); /* pulse 22 played: step 4 is at 24 */
+    tiles_deck_record_note_on(60, 100);
+    run(1);
+    tiles_deck_record_note_off(60); /* let go before its step */
+    run(20); /* 43 played: step 7 is at 42 */
+    tiles_deck_record_note_on(62, 100);
+    run(4);
+    tiles_deck_record_note_off(62);
+    tiles_deck_record_stop(true);
+    run(47); /* 94 played: the loop's first step is next, after the take has closed */
+    tiles_deck_record_note_on(64, 100);
+    tiles_deck_record_note_off(64);
+    run(1);
+    assert(tiles_deck_recording() == TILES_DECK_NONE && s_now == 96 && s_n == 0);
+    run(96);
+    assert(count_on(60, 0, 192) == 1 && at(60, 96 + 24, 0) && count_on(62, 0, 192) == 1 && at(62, 96 + 42, 0));
+    assert(count_on(64, 0, 192) == 0); /* heard just before 96 */
+    run(96);
+    assert(at(64, 192, 0) && count_on(60, 192, 288) == 1);
+
+    /* The same tape as it was played, then half way, then 80 %. */
+    tiles_deck_set_quantize(0);
+    run(96);
+    assert(at(60, 288 + 22, 0) && at(62, 288 + 43, 0) && at(64, 288 + 94, 0));
+    tiles_deck_set_quantize(50);
+    run(96);
+    assert(at(60, 384 + 23, 0) && at(62, 384 + 42, 4) && at(64, 384 + 95, 0));
+    tiles_deck_set_quantize(80);
+    run(96);
+    assert(at(60, 480 + 23, 5) && at(62, 480 + 42, 2) && at(64, 480 + 95, 5));
+
+    /* A note between pulses keeps its place, saved and loaded; an older save has none. */
+    reset();
+    assert(tiles_deck_record_start(tape));
+    run(11);
+    tiles_deck_tick(5); /* 10 5/8: step 2 is at 12 */
+    tiles_deck_record_note_on(60, 100);
+    run(1);
+    tiles_deck_record_note_off(60);
+    tiles_deck_record_stop(true);
+    run(84 + 96);
+    assert(count_on(60, 0, 192) == 1 && at(60, 96 + 10, 5));
+    static uint8_t buf[256];
+    bool cut;
+    uint16_t len = tiles_deck_pack(0, buf, sizeof(buf), &cut);
+    for (uint8_t old = 0; old < 2; old++) {
+        reset();
+        buf[TILES_DECK_PACK_HEADER + 4u] &= old ? 0x1Fu : 0xFFu;
+        assert(tiles_deck_unpack(0, buf, len));
+        tiles_deck_launch(tape);
+        run(96);
+        assert(count_on(60, 0, 96) == 1 && at(60, 10, old ? 0 : 5));
+    }
+
+    /* Stopped between its pulse and its place: not played. */
+    reset();
+    buf[TILES_DECK_PACK_HEADER + 4u] |= 5u << 5;
+    assert(tiles_deck_unpack(0, buf, len));
+    tiles_deck_launch(tape);
+    run(10);
+    tiles_deck_pulse(s_now++);
+    tiles_deck_stop_now(tape);
+    run(20);
+    assert(s_n == 0);
+}
+
 int main(void) {
+    test_quantize();
+    test_doubles();
+    test_signature();
     test_set_step();
+    test_drum_steps();
     test_pack();
     test_steps_and_pages();
     test_launch_and_scenes();

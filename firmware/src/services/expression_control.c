@@ -142,7 +142,7 @@ static void apply_row_haptics(uint8_t column) {
     tiles_haptics_set_intensity(value);
 }
 
-/* Row 2: bend sensitivity (smaller = more). Default 0.065 from captured
+/* Row 2: bend sensitivity (smaller = more); the slide has its own setting. Default 0.065 from captured
  * tilts; not symmetric, since half of it would sit inside the deadzone. */
 static void apply_row_pitch_bend(uint8_t column) {
     float value = piecewise_column_value(column, 0.10f, 0.065f, 0.055f);

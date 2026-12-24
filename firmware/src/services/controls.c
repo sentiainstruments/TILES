@@ -3,6 +3,7 @@
 #include "board_layout.h"
 #include "board_pins.h"
 #include "buttons.h"
+#include "standby.h"
 
 #include "pico/time.h"
 
@@ -28,11 +29,15 @@ static bool s_enc_ok;
 /* A second click on the push within this is the metronome (a guess, to
  * try on the board: standalone-recorder.md, open question 4). */
 #define DOUBLE_MS 300u
+/* Held longer, the push was shift that nothing came of (first guess). */
+#define CLICK_MS 350u
 
 static int16_t s_turns[TILES_CONTROL_COUNT];
 static bool s_push_computer, s_push_key; /* the computer's push, the key's (circle / the encoder's) */
 static bool s_metronome, s_push_used, s_clicked_once;
 static uint32_t s_click_ms;
+static bool s_click, s_click_void; /* a click to take; this push can't be one */
+static uint32_t s_push_ms;
 static float s_volume = 1.0f;
 
 static bool push_held(void) {
@@ -41,11 +46,14 @@ static bool push_held(void) {
 
 /* The push went down or up (from either source). */
 static void push_edge(bool was_held, bool down) {
+    uint32_t now = to_ms_since_boot(get_absolute_time());
     if (down && !was_held) {
         s_push_used = false;
+        s_push_ms = now;
+        s_click_void = tiles_standby_is_active() || tiles_standby_is_deep_sleep(); /* it only wakes */
     }
     if (was_held && !push_held() && !s_push_used) {
-        uint32_t now = to_ms_since_boot(get_absolute_time());
+        s_click = !s_click_void && now - s_push_ms < CLICK_MS;
         if (s_clicked_once && now - s_click_ms < DOUBLE_MS) {
             s_metronome = true;
             s_clicked_once = false;
@@ -85,6 +93,11 @@ void tiles_controls_poll(void) {
         bool was = push_held();
         s_push_key = key;
         push_edge(was, key);
+    }
+    for (uint8_t b = 1u; b <= TILES_NUM_FUNCTION_BUTTONS && push_held(); b++) {
+        if (b != TILES_CIRCLE_BUTTON_ID && tiles_button_is_pressed(b)) {
+            s_push_used = true; /* a key joined the push: shift */
+        }
     }
 }
 
@@ -129,6 +142,21 @@ void tiles_controls_shift_used(void) {
     if (push_held()) {
         s_push_used = true;
     }
+}
+
+bool tiles_controls_take_click(void) {
+    bool c = s_click;
+    s_click = false;
+    return c;
+}
+
+void tiles_controls_click_used(void) {
+    s_clicked_once = s_metronome = false;
+}
+
+void tiles_controls_void_click(void) {
+    s_click = false;
+    s_click_void = s_click_void || push_held();
 }
 
 bool tiles_controls_take_metronome(void) {

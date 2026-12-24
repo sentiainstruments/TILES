@@ -221,6 +221,12 @@ static uint8_t newest_held(uint8_t col) {
     return best;
 }
 
+static uint8_t pressure_from_depth(uint32_t depth) {
+    uint32_t full = tiles_expression_get_aftertouch_sensitivity();
+    uint32_t scaled = full != 0u ? depth * 127u / full : 0u;
+    return (uint8_t)(scaled > 127u ? 127u : scaled);
+}
+
 static void chord_strike(uint8_t pad, uint8_t root_pc, uint8_t velocity) {
     chord_off();
     /* A new note: the last note's quality and extensions let go. It takes
@@ -251,6 +257,7 @@ static void chord_strike(uint8_t pad, uint8_t root_pc, uint8_t velocity) {
     s_sounding_root_pc = root_pc;
     s_sounding_velocity = velocity;
     s_last_pressure = 0u;
+    tiles_expression_pressure_start(pad, to_ms_since_boot(get_absolute_time()));
     tiles_haptics_trigger_kick(pad, velocity);
 }
 
@@ -497,12 +504,12 @@ void tiles_harmony_handle_input(uint32_t now_ms) {
     /* Pressure on the held root: channel pressure, scaled like aftertouch,
      * and the pad's buzz follows it. */
     if (s_sounding_pad != 0u) {
-        uint32_t full = tiles_expression_get_aftertouch_sensitivity();
-        uint32_t scaled = full != 0u ? (uint32_t)tiles_hall_get_depth(s_sounding_pad) * 127u / full : 0u;
-        uint8_t pressure = (uint8_t)(scaled > 127u ? 127u : scaled);
+        uint32_t depth = tiles_hall_get_depth(s_sounding_pad);
+        uint8_t pressure = pressure_from_depth(depth);
+        uint8_t out = pressure_from_depth((uint32_t)tiles_expression_pressure_depth(s_sounding_pad, (float)depth, now_ms));
+        tiles_midi_send_pressure(HARMONY_CHANNEL, pressure, out);
         if (pressure != s_last_pressure) {
             s_last_pressure = pressure;
-            tiles_midi_send_channel_pressure(HARMONY_CHANNEL, pressure);
             tiles_haptics_set_sustain_level(s_sounding_pad, pressure);
         }
     }

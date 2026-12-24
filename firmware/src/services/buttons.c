@@ -37,6 +37,7 @@ static const button_route_t s_button_routes[NUM_BUTTONS] = {
 static tiles_tca9555_t s_keys;
 static uint8_t s_keys_pins = 0xFFu; /* port 0 as last read: all up */
 static uint32_t s_keys_read_fails;
+static bool s_keys_started;
 static bool s_jack_raw, s_jack;
 static uint32_t s_jack_change_ms;
 #define JACK_DEBOUNCE_MS 50u
@@ -259,6 +260,7 @@ bool tiles_buttons_init(void) {
 #if TILES_BOARD_FIRST_EDITION
     ok = tiles_tca9555_init(&s_keys, i2c1, TILES_I2C1_ADDR_KEYS_TCA9555) && ok;
     s_keys_pins = 0xFFu;
+    s_keys_started = false;
     (void)tiles_tca9555_read_port0(&s_keys, &s_keys_pins);
 #endif
     forget_led_codes();
@@ -277,12 +279,23 @@ bool tiles_buttons_init(void) {
     return ok;
 }
 
+void tiles_buttons_read_ahead(void) {
+#if TILES_BOARD_FIRST_EDITION
+    if (!s_keys_started) {
+        tiles_tca9555_port0_start(&s_keys);
+        s_keys_started = true;
+    }
+#endif
+}
+
 void tiles_buttons_scan(void) {
     uint32_t now_ms = to_ms_since_boot(get_absolute_time());
 #if TILES_BOARD_FIRST_EDITION
-    /* One read a pass (~70 us at 400 kHz); a failed one keeps the last. */
+    /* One read a pass; a failed one keeps the last. */
     uint8_t pins;
-    if (tiles_tca9555_read_port0(&s_keys, &pins)) {
+    tiles_buttons_read_ahead(); /* unless it's started */
+    s_keys_started = false;
+    if (tiles_tca9555_port0_finish(&s_keys, &pins)) {
         s_keys_pins = pins;
     } else {
         s_keys_read_fails++;
@@ -319,6 +332,7 @@ bool tiles_button_raw_pressed(uint8_t button_id) {
     }
 #if TILES_BOARD_FIRST_EDITION
     uint8_t pins;
+    s_keys_started = false;
     if (tiles_tca9555_read_port0(&s_keys, &pins)) {
         s_keys_pins = pins;
     }

@@ -13,20 +13,22 @@
  * row on every track.
  * Circle + a tape, then another pad: copy; circle + hold 2 s: delete.
  * Steps: columns 1-4 a page's 16 steps, 5-6 the 8 pages;
- * hold a page 2 s: on or off. Press an empty step: its note picker, the
- * track's layout (the drums' pads); a step with notes: a tap clears it,
+ * hold a page 2 s: on or off. Press an empty step: its note picker,
+ * melodic's layout; a step with notes: a tap clears it,
  * held it opens the picker. There a press picks the note (several together:
  * a chord) and goes back; the encoder turns the step's notes; the step's
  * own pad again: back, nothing changed.
- * Everywhere in standalone: shift + "+" records into the selected tape
- * (one bar of count-in clicks when stopped, else from the next bar; again:
- * the take ends at that bar), shift + "-" undoes the last take,
+ * Everywhere in standalone: shift + diamond records into the
+ * selected tape (the count-in's clicks when stopped, else from the next bar;
+ * again: the take ends at that bar), shift + "-" undoes the last take,
  * tape deleted or copied over, or set of sounds (sound_menu.h). "-"/"+"
  * alone stop and start what the screen is about, at once: a tape in its
- * steps, the drums' on the drum pads, the whole song on Home, Mix, Effects
+ * steps, the drums' in theirs, the whole song on Home, Mix, Effects
  * and Clock. The encoder is navigation's (op_mode.c). Every layout plays, and
- * records, the selected synth track; the drum track has the Deck's drum
- * pads. */
+ * records, the selected synth track.
+ * The drum track has one screen, the drum sequencer: columns 5-6 the 8
+ * drums (a touch selects, a push plays), 1-4 the selected drum's 16 steps
+ * (a touch turns one on or off); shift held, 5-6 are the 8 pages. */
 
 #include "midi_clock.h"
 
@@ -34,7 +36,8 @@
 #include <stdint.h>
 
 /* Its screens (standalone-recorder.md, "Controls and navigation"): home,
- * a tape's steps, the drum pads (a take on the drum track), Mix, Clock. */
+ * a synth tape's steps, the drum sequencer (the drum track's tape), Mix,
+ * Clock. */
 enum {
     TILES_DECK_SCREEN_HOME = 0,
     TILES_DECK_SCREEN_STEPS,
@@ -54,7 +57,7 @@ void tiles_deck_mode_init(void);
  * clock is stopped, nothing sounds and no pad is touched (an erase stalls
  * the sound). */
 void tiles_deck_mode_service(uint32_t now_ms);
-/* Showing the Deck (op_mode.c): home, a tape's steps, or the drum pads. */
+/* Showing the Deck (op_mode.c). */
 void tiles_deck_mode_enter(void);
 void tiles_deck_mode_leave(void);
 
@@ -64,7 +67,7 @@ void tiles_deck_mode_advance(tiles_midi_clock_state_t clock);
 /* What "-"/"+" stop and play: nothing (a layout's, the sounds' own keys),
  * what the shown Deck screen is about, or the whole song (effects menu). */
 typedef enum { TILES_DECK_KEYS_OFF = 0, TILES_DECK_KEYS_SCREEN, TILES_DECK_KEYS_SONG } tiles_deck_keys_t;
-/* Every scan in standalone mode, whatever is shown: circle + "+" / "-",
+/* Every scan in standalone mode, whatever is shown: circle + diamond / "-",
  * the count-in, the selected track's routing, and "-"/"+" on `keys`. */
 void tiles_deck_mode_keys(uint32_t now_ms, tiles_deck_keys_t keys);
 /* Circle is held for the Deck's keys: op_mode and the layouts leave
@@ -77,7 +80,7 @@ void tiles_deck_mode_render(uint32_t now_ms);
 
 /* Back to the home screen (the mode menu's Deck pick). */
 void tiles_deck_mode_home(void);
-/* Shows a screen (steps: the selected tape's); which one shows. */
+/* Shows a screen (steps: the selected tape's, the drums' in their own); which one shows. */
 void tiles_deck_mode_show(uint8_t screen);
 uint8_t tiles_deck_mode_screen(void);
 /* A screen's colour (Home white, Mix and Clock periwinkle, the drums'). */
@@ -88,7 +91,26 @@ void tiles_deck_mode_turn_step(int16_t detents);
 /* Notes sound as a step's are picked or turned (setting steps.hear_pitch; on). */
 void tiles_deck_mode_set_hear_pitch(bool on);
 bool tiles_deck_mode_hears_pitch(void);
+/* The metronome on or off; in a take, that take's. */
 void tiles_deck_mode_toggle_metronome(void);
+/* Recording's settings: record.count_in, bars of clicks before a take from
+ * stopped (1; the clicks sound whatever the metronome);
+ * record.time_signature, 4/4, 3/4, 5/8, 6/8 or 7/8 (a new one waits until
+ * nothing plays); record.metronome, clicks through a take (on);
+ * record.quantize, how much of a played note's distance from its step the
+ * tapes take off, 0-100 % (80; heard at once, the takes keep their timing). */
+#define TILES_DECK_COUNT_IN_MAX 4u
+#define TILES_DECK_SIGNATURES 5u
+void tiles_deck_mode_set_count_in(uint8_t bars);
+uint8_t tiles_deck_mode_count_in(void);
+void tiles_deck_mode_set_signature(uint8_t signature);
+uint8_t tiles_deck_mode_signature(void);
+void tiles_deck_mode_set_record_metronome(bool on);
+bool tiles_deck_mode_record_metronome(void);
+void tiles_deck_mode_set_quantize(uint8_t percent);
+uint8_t tiles_deck_mode_quantize(void);
+/* Clock pulses since the signature's last beat, at the song's pulse. */
+uint32_t tiles_deck_mode_since_beat(uint32_t song);
 /* The tempo just turned on Clock: its readout shows the digits moving,
  * then the tempo once it settles. */
 void tiles_deck_mode_clock_turned(void);
@@ -123,10 +145,11 @@ bool tiles_deck_mode_playing(void);
 bool tiles_deck_mode_recording(bool *blink);
 
 /* Bench (TEST DECK, usb_vendor.c): STEP <track 1-5> <row 1-8> <step 1-128>
- * toggles a step, PLAY <track> <row> launches, REC [<track> <row>] is
- * circle + "+", NOTE <pitch> <velocity, 0: off> a note played live, STOP
- * stops all, METRONOME turns it on or off, STATE says what plays; `out`
- * gets the answer. False: not understood. */
+ * toggles a step, PLAY <track> <row> launches, REC [<track> <row>] is the
+ * record key, CLEAR <track> <row> deletes a tape, NOTE <pitch> <velocity,
+ * 0: off> a note played live, STOP stops all, METRONOME turns it on or off,
+ * LEVEL <track> <0-100> its place in the mix,
+ * HITS <n> the nth last live drum hit as read, STATE says what plays; `out` gets the answer. False: not understood. */
 bool tiles_deck_mode_test(const char *what, char *const args[3], char *out, uint32_t size);
 
 /* A note played live (midi_out.c's hook): brushes and takes. */

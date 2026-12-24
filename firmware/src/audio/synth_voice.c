@@ -955,7 +955,7 @@ static __attribute__((noinline)) void osc_part(synth_voice_t *v, const ctrl_t *c
 INLINE float mix_in(int32_t *al, int32_t *ar, const int32_t *bl, const int32_t *br, float ka, float kb, bool stereo,
                     bool a_mono) {
     float k = ka > kb ? ka : kb;
-    float inv = 2147483520.0f / k;
+    float inv = 2147483000.0f / k;
     int32_t wa = (int32_t)(ka * inv), wb = (int32_t)(kb * inv);
     for (uint32_t s = 0; s < SYNTH_CTRL; s++) {
         if (stereo) {
@@ -1023,7 +1023,7 @@ void TILES_AUDIO_HOT(synth_voice_render)(synth_voice_t *v, const synth_context_t
             /* Both through their gains, the mix folded into them (Q31: the
              * louder side at full). */
             float ka = bank->gain * (1.0f - m * m), kb = bank_b->gain * (1.0f - (1.0f - m) * (1.0f - m));
-            float k = ka > kb ? ka : kb, inv = 2147483520.0f / k;
+            float k = ka > kb ? ka : kb, inv = 2147483000.0f / k; /* rounded up it still fits 31 bits */
             int32_t wa = (int32_t)(ka * inv), wb = (int32_t)(kb * inv);
             int32_t sl[SYNTH_UNISON_MAX], sr[SYNTH_UNISON_MAX];
             for (uint32_t u = 0; u < copies + bc; u++) {

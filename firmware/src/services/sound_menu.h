@@ -1,8 +1,10 @@
 #pragma once
 
 /* Standalone mode's sound and effects menus (README, "Sound menus"), opened
- * by op_mode.c's diamond outside the sequencer: diamond = the sound menu,
- * circle + diamond = the effects menu, for the selected track. The encoder
+ * by op_mode.c's diamond outside the sequencer: a click = the sound menu,
+ * held = the effects menu, for the selected track. A pad pressed picks its
+ * sound; pressed again, once let go, that's the pick and op_mode.c closes the
+ * menu, as with the encoder's click. The encoder
  * scrolls through the sounds, one a click; in the effects menu it is the
  * track, as elsewhere (op_mode.c). The drum track's sounds are its two
  * instruments, the sampler and the drum machine; it has no effects of its
@@ -34,6 +36,8 @@ void tiles_sound_menu_resync(void);
 /* The encoder: that many sounds on or back, in the menu's order, page after
  * page; one plays once the turning settles. The drum track: its instruments. */
 void tiles_sound_menu_turn(int16_t detents, uint32_t now_ms);
+/* The sound that is already the track's was pressed and let go: true once. */
+bool tiles_sound_menu_take_confirm(void);
 /* While open: shows another track. */
 void tiles_sound_menu_set_track(uint8_t track);
 void tiles_sound_menu_close(void);

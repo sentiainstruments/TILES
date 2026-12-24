@@ -55,10 +55,14 @@ add_executable(sentia_tiles_firmware
     services/harmony_core.c
     services/bounce.c
     services/bounce_core.c
+    services/arp.c
+    services/arp_core.c
     services/physics.c
     services/physics_core.c
     services/bend_core.c
+    services/press_after.c
     services/tune.c
+    services/drum_strike.c
     services/strike_settle.c
     services/rest_guard.c
     services/seq_pattern.c
@@ -103,6 +107,7 @@ add_executable(sentia_tiles_firmware
     audio/sample_stream.c
     audio/sampler.c
     audio/drum_synth.c
+    audio/factory_kit.S
     audio/fx.c
     audio/fx_memory.c
     audio/master.c
@@ -112,6 +117,8 @@ add_executable(sentia_tiles_firmware
     audio/wavetable.c
     audio/wavetable_banks.c
 )
+
+set_source_files_properties(audio/factory_kit.S PROPERTIES OBJECT_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/audio/factory_kit.bin)
 
 pico_generate_pio_header(sentia_tiles_firmware ${CMAKE_CURRENT_SOURCE_DIR}/drivers/sk6805.pio)
 pico_generate_pio_header(sentia_tiles_firmware ${CMAKE_CURRENT_SOURCE_DIR}/midi/din_midi_tx.pio)

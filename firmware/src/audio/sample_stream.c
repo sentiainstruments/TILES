@@ -14,6 +14,8 @@
 
 #include <string.h>
 
+extern const uint8_t tiles_factory_kit[]; /* factory_kit.S */
+
 /* A chunk takes tens of microseconds; this is far past that. */
 #define QUIESCE_TIMEOUT_US 2000u
 
@@ -91,6 +93,7 @@ void tiles_sample_stream_init(void) {
         tiles_flash_set_write_hooks(before_flash_write, after_flash_write);
     }
     tiles_sampler_init(storage ? &FETCH : NULL);
+    tiles_sample_store_set_factory(tiles_factory_kit, (uint32_t)(uintptr_t)tiles_factory_kit - XIP_BASE);
     tiles_sample_store_init(storage ? &OPS : NULL, TILES_FLASH_SAMPLE_OFFSET);
     tiles_wt_store_init(tiles_storage_wt_region_safe() ? &WT_OPS : NULL);
 }

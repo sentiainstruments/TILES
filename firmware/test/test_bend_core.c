@@ -19,7 +19,7 @@
 /* The defaults with Alpha 6.9's additions off (fixed settle, no field-aware
  * deadzone, no release hold): the basics below were written against these. */
 static tiles_bend_tuning_t s_plain;
-static const tiles_bend_config_t CFG = {0.065f, 12.0f, &s_plain, NULL, false, NULL};
+static const tiles_bend_config_t CFG = {0.065f, 12.0f, &s_plain, NULL, false, NULL, 0.0f, 0.0f};
 #define RANGE 2047 /* 12 of the receiver's 48 semitones: 8191 / 4 */
 
 /* Runs `ms` of 2 ms samples at a fixed reading; returns the last bend (or
@@ -382,9 +382,9 @@ static void test_curve(void) {
     assert(abs(abs((int)tilt_with(&cur, -45) - (int)TILES_BEND_CENTER) - part_cur) <= 1); /* the same both ways */
 }
 
-/* Slide on (COSINE, PATH): the side tilt bends, the tilt along the key
- * slides (either way, 0 at rest) without bending, a straight press does
- * neither. */
+/* Slide on (COSINE, PATH): the side tilt bends; a tilt away slides without
+ * bending and springs back to 0; a tilt towards does nothing, held or let
+ * go; a straight press does neither. */
 static void test_slide(void) {
     tiles_bend_config_t cfg = CFG;
     cfg.slide = true;
@@ -402,15 +402,31 @@ static void test_slide(void) {
         }
         float forward = b.slide;
         assert(forward > 0.2f && out == TILES_BEND_CENTER);
-        for (; t < 1100u; t += 2u) {
-            tiles_bend_step(&b, &cfg, 0, -45, 1000, 300.0f, t, &out);
+        /* The slide's own range moves it, never the bend. */
+        cfg.slide_max_deviation = 0.045f;
+        tiles_bend_step(&b, &cfg, 0, 45, 1000, 300.0f, t, &out);
+        assert(b.slide > 1.5f * forward && out == TILES_BEND_CENTER);
+        cfg.slide_max_deviation = 0.0f;
+        cfg.slide_away_gain = 1.4f;
+        tiles_bend_step(&b, &cfg, 0, 45, 1000, 300.0f, t, &out);
+        assert(b.slide > 1.4f * forward && out == TILES_BEND_CENTER);
+        cfg.slide_away_gain = 0.0f;
+        for (; t < 1000u; t += 2u) {
+            tiles_bend_step(&b, &cfg, 0, 0, 1000, 300.0f, t, &out);
         }
-        assert(fabsf(b.slide - forward) < 0.05f && out == TILES_BEND_CENTER);
-        for (; t < 1500u; t += 2u) {
+        assert(b.slide == 0.0f);
+        uint32_t pull_end = t + 3000u; /* long: the baseline mustn't follow */
+        for (; t < pull_end + 1000u; t += 2u) {
+            tiles_bend_step(&b, &cfg, 0, t < pull_end ? -60 : 0, 1000, 300.0f, t, &out);
+            if (t > pull_end - 2900u) {
+                assert(b.slide == 0.0f);
+            }
+        }
+        for (uint32_t end = t + 400u; t < end; t += 2u) {
             tiles_bend_step(&b, &cfg, 45, 0, 1000, 300.0f, t, &out);
         }
         assert(b.slide == 0.0f && out < TILES_BEND_CENTER - 300u);
-        for (; t < 2000u; t += 2u) {
+        for (uint32_t end = t + 500u; t < end; t += 2u) {
             tiles_bend_step(&b, &cfg, 0, 400, 1000, 300.0f, t, &out);
         }
         assert(b.slide == 1.0f);

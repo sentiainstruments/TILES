@@ -62,22 +62,24 @@ take records. It used to be the layout's, which the pads already say.
 | Turn | the track; Clock: tempo; a step or drum held: its pitch | keep; in Sounds, the sound (owner, 2026-12-23) |
 | Shift + turn | the next screen | keep |
 | Triangle | Home, and back to playing | keep |
-| Triangle, held 0.4 s | the layout menu | keep |
+| Triangle, held 0.4 s | the layout menu | keep; on the drum track it shows only the drum layouts (owner, 2026-12-23) |
 | Shift + triangle | the scale picker | keep, as the shortcut to Settings' Scale page |
 | Triangle, held 10 s | controller / standalone | keep |
-| Diamond; with shift | Sounds; Effects | keep |
-| Square | bend on/off; in the physics modes, the mode's other physics | keep: "the layout's own switch" |
+| Diamond | Sounds | keep |
+| Shift + diamond | Effects | diamond held 0.4 s (owner, 2026-12-23), as triangle and square hold for their menus; shift + diamond records (owner, 2026-12-23) |
+| Square | bend on/off, off at power-up; in the physics modes, the mode's other physics | keep: "the layout's own switch"; bend starts on (owner, 2026-12-23) |
 | Square, held 1 s | the Feel menu | Settings, after 0.4 s like triangle |
 | Square held, "-"/"+" | haptics down / up | removed: it is the first row of Feel |
 | Shift + square or triangle, inside Feel | Light effects; note layouts | removed: they are pages |
 | Shift + square, held 2 s | MPE on/off | keep (owner) |
 | "-" / "+" in a layout | octave; bass: frets; Orbits and Bouncing notes: stop / play | keep; Cradle, Sand and Ripples stop / play too |
-| "-" / "+" on Home, Mix, Clock, steps, drum pads | stop / play | keep |
+| "-" / "+" on Home, Mix, Clock, steps, the drum track | stop / play | keep |
 | "-" / "+" in Sounds | pages | keep |
 | "-" / "+" in Effects | the track, which the encoder also did | stop / play, to hear an effect on the running song |
 | "-" and "+" together | transpose | keep |
-| Shift + "-" / "+" | undo / record | keep; undo also brings back a tape deleted or copied over, or the four sounds a set replaced |
-| Shift, double click | metronome | keep (it is also a pad on Clock) |
+| Shift + "-" | undo | keep; undo also brings back a tape deleted or copied over, or the four sounds a set replaced |
+| Encoder, a click | nothing | confirms the sound or the track being picked (owner, 2026-12-23) |
+| Shift, double click | metronome | keep where a click confirms nothing (it is also a pad on Clock) |
 | Shift, held 4 s and 8 s | screensaver; panic and sleep | keep (owner) |
 | Home: tap, hold 0.5 s | start or stop at the bar; its steps | keep |
 | Home: shift + a tape, then another | copy | keep |
@@ -86,8 +88,10 @@ take records. It used to be the layout's, which the pads already say.
 | Steps: an empty step | a tap wrote the last note played | a press opens its note picker (owner, 2026-12-23) |
 | Steps: a step with notes | a tap clears it, held it opens its notes | keep |
 | Steps: picking a note | held 1/4 s | a press picks it and goes back (owner, 2026-12-23) |
-| Steps: hold a page 2 s | page on/off | keep |
+| Steps: hold a page 2 s | page on/off | keep; the drum track: with shift, the drums being where the pages were |
+| The drum track | 8 drum pads to play; a step's picker to choose its drum | one sequencer screen: the drums at the right, touched to select and pushed to play, the selected one's steps at the left (owner, 2026-12-23) |
 | Mix: a pad; shift + a column | the level; mute | keep |
+| Sounds: a pad | picks | keep; pressed again it confirms and closes, as the encoder's click (owner, 2026-12-23) |
 | Sounds: shift + a pad, columns 1-4 | a set: all four tracks' sounds | keep; undo brings them back |
 | Physics: strike; shift + tap; shift + hold 1 s | make or remove; remove; clear all | keep |
 | The four keys together, 0.7 s; three of them, 8 s | games; debug | keep: hidden on purpose |
@@ -95,10 +99,12 @@ take records. It used to be the layout's, which the pads already say.
 ## The menu under triangle
 
 From pad 1 on, row by row, with no gaps: Melodic, Duet, Bass guitar, Prism,
-Bouncing notes, Cradle, Sand, Ripples, Orbits, then controller mode's own
+Bouncing notes, Cradle, Sand, Ripples, Orbits, Arp, then controller mode's own
 (Sequencer, Drums, Volca, Ableton). A mode is on the same pad in both device
 modes. A custom order set from the companion app is kept. Show desk ships
-off the menu (owner, 2026-12-22); `menu modes 14 show` puts it there.
+off the menu (owner, 2026-12-22); `menu modes 15 show` puts it there. The
+drum track's menu holds the drum layouts alone, from pad 1: the drum
+sequencer, for now.
 
 ## Controller mode
 

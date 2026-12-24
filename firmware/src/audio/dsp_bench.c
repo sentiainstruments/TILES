@@ -82,7 +82,7 @@ INL float fast_clip(float x) {
     if (x < -1.5f) {
         return -1.0f;
     }
-    return x - 0.148148f * x * x * x;
+    return x - 0.148148148f * x * x * x; /* never over 1 */
 }
 
 /* tan(x) for 0 <= x < 1.5 (filter prewarp), Pade 5/4. */
@@ -504,7 +504,7 @@ static void fm6b_init(fm6b_voice_t *v, float note, float pan, const fm6_route_t 
     for (uint32_t k = 0; k < 6u; k++) {
         uint32_t op = 5u - k;
         v->ph[k] = 0;
-        v->inc[k] = (uint32_t)(hz * k_fm6_ratio[op] * (op == 5u ? 1.003f : 1.0f) * HZ_TO_INC);
+        v->inc[k] = (uint32_t)(uint64_t)(hz * k_fm6_ratio[op] * (op == 5u ? 1.003f : 1.0f) * HZ_TO_INC);
         env_init(&v->env[k], 1.0f, k_fm6_decay[op], op == 1u ? 0.0f : 0.25f, 500.0f);
         env_to_block_rate(&v->env[k]);
         v->level[k] = k_fm6_level[op];
@@ -642,7 +642,7 @@ static bool grain_source(void) {
     float lp = 0.0f;
     for (uint32_t i = 0; i < GRAIN_SRC_LEN; i++) {
         lp += 0.05f * (noise(&rng) - lp);
-        float tone = sin_lut((uint32_t)(i * 220.0f * HZ_TO_INC)) + 0.5f * sin_lut((uint32_t)(i * 331.0f * HZ_TO_INC));
+        float tone = sin_lut(i * (uint32_t)(220.0f * HZ_TO_INC)) + 0.5f * sin_lut(i * (uint32_t)(331.0f * HZ_TO_INC));
         s_grain_src[i] = (int16_t)(soft_clip(0.6f * tone + 2.0f * lp) * 30000.0f);
     }
     return true;

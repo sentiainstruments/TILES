@@ -1,11 +1,16 @@
 #include "sample_store.h"
 
+#include "factory_kit.h"
 #include "sampler.h"
 
 #include <string.h>
 
 _Static_assert(TILES_SAMPLE_SLOT_BYTES % TILES_SAMPLE_SECTOR_BYTES == 0u, "slots are whole sectors");
 
+_Static_assert(sizeof(k_factory_kit) / sizeof(k_factory_kit[0]) == TILES_SAMPLE_SLOT_COUNT, "a drum a slot");
+
+static const uint8_t *s_factory;
+static uint32_t s_factory_offset;
 static uint32_t s_region_flash_offset;
 static bool s_have[TILES_SAMPLE_SLOT_COUNT];
 static tiles_sample_info_t s_info[TILES_SAMPLE_SLOT_COUNT];
@@ -14,10 +19,21 @@ static tiles_slot_store_t s_store = {
     NULL, TILES_SAMPLE_SLOT_COUNT, TILES_SAMPLE_SLOT_BYTES, tiles_sample_info_valid, publish, s_have, s_info, {0},
 };
 
-/* Hands the slot to the sampler, its first bytes read from flash. */
+void tiles_sample_store_set_factory(const uint8_t *audio, uint32_t flash_offset) {
+    s_factory = audio;
+    s_factory_offset = flash_offset;
+}
+
+/* Hands the slot to the sampler, its first bytes read from flash: the
+ * loaded sample, or the built-in kit's drum. */
 static void publish(uint8_t slot) {
     if (!s_have[slot]) {
-        tiles_sampler_slot_clear(slot);
+        const tiles_factory_drum_t *d = &k_factory_kit[slot];
+        if (s_factory == NULL) {
+            tiles_sampler_slot_clear(slot);
+        } else {
+            tiles_sampler_slot_set(slot, d->channels, d->frames, s_factory_offset + d->at, s_factory + d->at, true);
+        }
         return;
     }
     uint8_t head[TILES_SAMPLER_HEAD_BYTES];
@@ -29,7 +45,8 @@ static void publish(uint8_t slot) {
         tiles_sampler_slot_clear(slot);
         return;
     }
-    tiles_sampler_slot_set(slot, s_info[slot].channels, s_info[slot].frames, s_region_flash_offset + data, head);
+    tiles_sampler_slot_set(slot, s_info[slot].channels, s_info[slot].frames, s_region_flash_offset + data, head,
+                           false);
 }
 
 void tiles_sample_store_init(const tiles_sample_flash_ops_t *ops, uint32_t region_flash_offset) {

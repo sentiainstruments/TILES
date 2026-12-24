@@ -87,6 +87,7 @@ uint32_t tiles_audio_engine_thinned_count(void);
 typedef struct {
     float peak;
     uint32_t knee, clips;
+    uint32_t rescues; /* blocks silenced for a bad number (NaN, runaway): 0 unless something is broken */
 } tiles_audio_master_t;
 tiles_audio_master_t tiles_audio_engine_master(void);
 
@@ -199,7 +200,8 @@ enum {
     TILES_FX_BUS_RESONATOR_DECAY,
     TILES_FX_BUS_PARAMS,
 };
-#define TILES_FX_TARGET_BUS TILES_AUDIO_TRACKS /* the target for the shared ones */
+#define TILES_FX_TARGETS (TILES_AUDIO_TRACKS + 1u) /* the tracks, then the drums (TILES_AUDIO_TRACK_DRUMS) */
+#define TILES_FX_TARGET_BUS TILES_FX_TARGETS       /* the target for the shared ones */
 void tiles_audio_engine_set_fx(uint8_t target, uint8_t param, float value);
 float tiles_audio_engine_fx(uint8_t target, uint8_t param);
 

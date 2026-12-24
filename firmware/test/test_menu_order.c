@@ -37,7 +37,7 @@ static int pad_of(const uint8_t *order, uint8_t item) {
 int main(void) {
     uint8_t modes[TILES_MENU_ORDER_PADS], sounds[TILES_MENU_ORDER_SOUNDS];
 
-    /* 1. names, and the default menu: from pad 1 on, no gaps, standalone's nine first */
+    /* 1. names, and the default menu: from pad 1 on, no gaps, standalone's ten first */
     for (uint8_t i = 0; i < TILES_MENU_ITEM_COUNT; i++) {
         assert(tiles_menu_item_from_name(tiles_menu_item_name(i)) == i);
     }
@@ -47,8 +47,8 @@ int main(void) {
     static const uint8_t k_order[] = {TILES_MENU_ITEM_MELODIC, TILES_MENU_ITEM_DUET, TILES_MENU_ITEM_BASS,
                                       TILES_MENU_ITEM_PRISM, TILES_MENU_ITEM_BOUNCE, TILES_MENU_ITEM_CRADLE,
                                       TILES_MENU_ITEM_SAND, TILES_MENU_ITEM_RIPPLES, TILES_MENU_ITEM_ORBITS,
-                                      TILES_MENU_ITEM_SEQUENCER, TILES_MENU_ITEM_DRUMS, TILES_MENU_ITEM_VOLCA,
-                                      TILES_MENU_ITEM_ABLETON};
+                                      TILES_MENU_ITEM_ARP, TILES_MENU_ITEM_SEQUENCER, TILES_MENU_ITEM_DRUMS,
+                                      TILES_MENU_ITEM_VOLCA, TILES_MENU_ITEM_ABLETON};
     assert(sizeof(k_order) == TILES_MENU_ITEM_COUNT - 1u && pad_of(modes, TILES_MENU_ITEM_SHOW) < 0);
     for (int i = 0; i < (int)TILES_MENU_ORDER_PADS; i++) {
         assert(modes[i] == (i < (int)sizeof(k_order) ? k_order[i] : E));
@@ -57,8 +57,8 @@ int main(void) {
     assert(tiles_menu_order_sounds_valid(sounds) && sounds[0] == 0 && sounds[95] == 95);
 
     /* Show desk ships off the menu; placed, it's there */
-    assert(tiles_menu_order_place_mode(modes, 13, TILES_MENU_ITEM_SHOW) && modes[13] == TILES_MENU_ITEM_SHOW);
-    assert(tiles_menu_order_place_mode(modes, 13, E) && tiles_menu_order_modes_valid(modes));
+    assert(tiles_menu_order_place_mode(modes, 14, TILES_MENU_ITEM_SHOW) && modes[14] == TILES_MENU_ITEM_SHOW);
+    assert(tiles_menu_order_place_mode(modes, 14, E) && tiles_menu_order_modes_valid(modes));
 
     /* 2. a mode moved onto another swaps with it; onto an empty pad, its old pad empties */
     assert(tiles_menu_order_place_mode(modes, 23, TILES_MENU_ITEM_RIPPLES));
@@ -66,11 +66,11 @@ int main(void) {
     assert(tiles_menu_order_place_mode(modes, 0, TILES_MENU_ITEM_SAND));
     assert(modes[0] == TILES_MENU_ITEM_SAND && modes[6] == TILES_MENU_ITEM_MELODIC);
     /* off the menu (an empty pad), and melodic can't leave */
-    assert(tiles_menu_order_place_mode(modes, 9, E) && pad_of(modes, TILES_MENU_ITEM_SEQUENCER) < 0);
+    assert(tiles_menu_order_place_mode(modes, 10, E) && pad_of(modes, TILES_MENU_ITEM_SEQUENCER) < 0);
     assert(!tiles_menu_order_place_mode(modes, 6, E) && modes[6] == TILES_MENU_ITEM_MELODIC);
     /* a mode off the menu put on melodic's pad would push melodic off: refused */
     assert(!tiles_menu_order_place_mode(modes, 6, TILES_MENU_ITEM_SEQUENCER));
-    assert(tiles_menu_order_place_mode(modes, 9, TILES_MENU_ITEM_SEQUENCER));
+    assert(tiles_menu_order_place_mode(modes, 10, TILES_MENU_ITEM_SEQUENCER));
     assert(!tiles_menu_order_place_mode(modes, 24, TILES_MENU_ITEM_DUET));
     assert(!tiles_menu_order_place_mode(modes, 3, TILES_MENU_ITEM_COUNT));
     assert(tiles_menu_order_modes_valid(modes));

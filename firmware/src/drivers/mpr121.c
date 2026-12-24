@@ -121,8 +121,17 @@ bool tiles_mpr121_init(tiles_mpr121_t *dev, i2c_inst_t *bus, uint8_t addr) {
 }
 
 uint16_t tiles_mpr121_read_touched(tiles_mpr121_t *dev, bool *ok) {
+    tiles_mpr121_touched_start(dev);
+    return tiles_mpr121_touched_finish(dev, ok);
+}
+
+void tiles_mpr121_touched_start(tiles_mpr121_t *dev) {
+    tiles_i2c_read_reg_start(dev->bus, dev->addr, REG_ELE0_7_TOUCH_STATUS, 2);
+}
+
+uint16_t tiles_mpr121_touched_finish(tiles_mpr121_t *dev, bool *ok) {
     uint8_t buf[2];
-    bool success = read_regs(dev->bus, dev->addr, REG_ELE0_7_TOUCH_STATUS, buf, 2);
+    bool success = tiles_i2c_read_reg_finish(dev->bus, buf, 2);
     if (ok != NULL) {
         *ok = success;
     }

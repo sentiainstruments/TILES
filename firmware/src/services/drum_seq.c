@@ -5,6 +5,7 @@
 #include "buttons.h"
 #include "device_mode.h"
 #include "drum_pattern.h"
+#include "drum_strike.h"
 #include "expression.h"
 #include "fx_memory.h"
 #include "hall.h"
@@ -94,9 +95,6 @@ static uint32_t s_rep_next_ms;
 
 /* Drum pads played live (strike detection as in chord mode), and the
  * circle-hold clear. */
-static bool s_drum_awaiting[TILES_DRUM_VOICES];
-static uint32_t s_drum_touch_ms[TILES_DRUM_VOICES];
-static float s_drum_peak[TILES_DRUM_VOICES];
 static bool s_drum_sounding[TILES_DRUM_VOICES];
 static uint8_t s_drum_sounding_note[TILES_DRUM_VOICES];
 static uint32_t s_drum_clear_ms[TILES_DRUM_VOICES]; /* clear-hold started, 0 = none */
@@ -227,7 +225,7 @@ static void resync_touches(void) {
         s_prev_touched[pad - 1u] = tiles_touch_is_touched(pad);
     }
     for (uint8_t v = 0; v < TILES_DRUM_VOICES; v++) {
-        s_drum_awaiting[v] = false;
+        tiles_drum_strike_ignore(v);
         s_drum_clear_ms[v] = 0u;
     }
 }
@@ -249,7 +247,7 @@ static void end_live_notes(void) {
             tiles_fx_release(tiles_drum_pad_for_voice(v), now_ms());
             s_drum_sounding[v] = false;
         }
-        s_drum_awaiting[v] = false;
+        tiles_drum_strike_ignore(v);
     }
 }
 
@@ -494,25 +492,12 @@ static void handle_drum_pad(uint8_t voice, uint8_t pad, bool touched, bool was, 
         s_voice = voice; /* a tap selects */
         tiles_haptics_trigger_touch_pulse(pad);
         /* Circle first: a clear-hold, never a hit. */
-        s_drum_awaiting[voice] = !circle;
-        s_drum_touch_ms[voice] = now;
-        s_drum_peak[voice] = (float)tiles_hall_get_depth(pad);
+        if (circle) {
+            tiles_drum_strike_ignore(voice);
+        }
         s_drum_clear_ms[voice] = circle ? (now == 0u ? 1u : now) : 0u;
         s_drum_clear_stage[voice] = 0u;
     } else if (touched) {
-        if (s_drum_awaiting[voice]) {
-            /* A push: past the strike depth (as melodic and chord mode), not a
-             * light touch. */
-            float depth = (float)tiles_hall_get_depth(pad);
-            if (depth > s_drum_peak[voice]) {
-                s_drum_peak[voice] = depth;
-            }
-            if (s_drum_peak[voice] >= TILES_EXPRESSION_MIN_STRIKE_DEPTH_DELTA) {
-                drum_hit(voice, pad,
-                         tiles_expression_velocity_from_strike(now - s_drum_touch_ms[voice], s_drum_peak[voice]));
-                s_drum_awaiting[voice] = false;
-            }
-        }
         if (s_drum_clear_ms[voice] != 0u) {
             uint32_t held = now - s_drum_clear_ms[voice];
             if (s_drum_clear_stage[voice] == 0u && held >= DRUM_CLEAR_HOLD_MS) {
@@ -525,22 +510,30 @@ static void handle_drum_pad(uint8_t voice, uint8_t pad, bool touched, bool was, 
             } else if (s_drum_clear_stage[voice] == 1u && held >= DRUM_CLEAR_ALL_HOLD_MS) {
                 /* Held on: the whole pattern, every bank and page. */
                 tiles_drum_pattern_clear(s_pattern);
-                tiles_haptics_trigger_kick(pad, 127u);
+                tiles_haptics_trigger_click(pad, 127u);
                 s_all_cleared_ms = now;
                 s_drum_clear_stage[voice] = 2u;
                 s_drum_clear_ms[voice] = 0u;
                 mark_changed();
             }
         }
-    } else if (was) {
-        if (s_drum_sounding[voice]) {
-            drum_midi_off(s_drum_sounding_note[voice]);
-            tiles_haptics_stop(pad);
-            tiles_fx_release(pad, now);
-            s_drum_sounding[voice] = false;
-        }
-        s_drum_awaiting[voice] = false;
+    } else {
         s_drum_clear_ms[voice] = 0u;
+    }
+    /* A push: past the strike depth, not a light touch. */
+    float peak;
+    if (tiles_drum_strike_feed(voice, touched, (float)tiles_hall_get_depth(pad),
+                               tiles_hall_get_sample(pad).sample_time_ms, now, tiles_expression_drum_full_depth(),
+                               &peak)) {
+        uint8_t velocity = tiles_expression_drum_velocity(peak);
+        tiles_drum_strike_sent(voice, velocity);
+        drum_hit(voice, pad, velocity);
+    }
+    if (!touched && s_drum_sounding[voice]) { /* a quick tap's hit can come just after its finger left */
+        drum_midi_off(s_drum_sounding_note[voice]);
+        tiles_haptics_stop(pad);
+        tiles_fx_release(pad, now);
+        s_drum_sounding[voice] = false;
     }
 }
 

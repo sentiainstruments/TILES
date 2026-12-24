@@ -1,5 +1,6 @@
-/* A tape's steps on the pads (services/deck.c): pressed, held and turned as
- * a player would, over the real tapes and note map; the hardware is faked. */
+/* A tape's steps, the drum sequencer and a take (services/deck.c):
+ * pressed, held and turned as a player would, over the real tapes and note
+ * map; the hardware is faked. */
 
 #include "board_layout.h"
 #include "buttons.h"
@@ -25,6 +26,7 @@
 
 #include <assert.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 uint32_t g_now_ms = 1000u;
@@ -33,23 +35,37 @@ static bool s_touch[25];
 static uint16_t s_depth[25];
 static uint32_t s_ons, s_drum_hits;
 static int s_sounding; /* notes on, not off yet */
-static uint8_t s_last_note;
+static uint8_t s_last_note, s_drum, s_last_drum, s_last_velocity;
+static bool s_shift, s_plus, s_diamond, s_square;
+static bool s_clock_on;
+static uint32_t s_clicks, s_accents;
+static float s_frame[24][3];
 
-bool tiles_button_is_pressed(uint8_t id) { return (void)id, false; }
+bool tiles_button_is_pressed(uint8_t id) {
+    return (s_plus && id == TILES_PLUS_BUTTON_ID) || (s_diamond && id == TILES_DIAMOND_BUTTON_ID) ||
+           (s_square && id == TILES_SQUARE_BUTTON_ID);
+}
 bool tiles_touch_is_touched(uint8_t pad) { return s_touch[pad]; }
 uint16_t tiles_hall_get_depth(uint8_t pad) { return s_depth[pad]; }
-bool tiles_controls_shift(void) { return false; }
+tiles_hall_sample_t tiles_hall_get_sample(uint8_t pad) { return (void)pad, (tiles_hall_sample_t){.sample_time_ms = g_now_ms, .valid = true}; }
+bool tiles_controls_shift(void) { return s_shift; }
 void tiles_controls_shift_used(void) {}
 bool tiles_controls_take_metronome(void) { return false; }
 void tiles_buttons_set_standby_led(uint8_t id, float level) { (void)id, (void)level; }
 void tiles_haptics_trigger_touch_pulse(uint8_t pad) { (void)pad; }
-void tiles_lighting_set_standby_frame(const float rgb[][3], uint8_t n) { (void)rgb, (void)n; }
+static uint32_t s_hit_clicks;
+void tiles_haptics_trigger_click(uint8_t pad, uint8_t v) { (void)pad, (void)v, s_hit_clicks++; }
+void tiles_lighting_set_standby_frame(const float rgb[][3], uint8_t n) { (void)n, memcpy(s_frame, rgb, sizeof(s_frame)); }
 void tiles_lighting_set_standby_underglow_rgb(uint8_t i, float r, float g, float b) { (void)i, (void)r, (void)g, (void)b; }
 void tiles_lighting_melodic_rest_rgb(uint8_t pad, float rgb[3]) { (void)pad, rgb[0] = rgb[1] = rgb[2] = 0.1f; }
 uint32_t tiles_shift_light_rgb(void) { return 0u; }
 float tiles_expression_apply_curve(uint8_t curve, float x) { return (void)curve, x; }
-void tiles_drum_kit_select(uint8_t drum) { (void)drum; }
-uint8_t tiles_drum_kit_selected(void) { return 0u; }
+static tiles_tune_t s_tune = {.strike_depth = 300.0f, .key_up_depth = 100u, .drum_window_ms = 6u, .drum_rearm = 0.5f};
+const tiles_tune_t *tiles_tune(void) { return &s_tune; }
+uint8_t tiles_expression_drum_velocity(float peak) { return (uint8_t)(peak / 8.0f); }
+float tiles_expression_drum_full_depth(void) { return 1000.0f; }
+void tiles_drum_kit_select(uint8_t drum) { s_drum = drum; }
+uint8_t tiles_drum_kit_selected(void) { return s_drum; }
 bool tiles_sound_menu_undo_set(uint32_t now) { return (void)now, false; }
 void tiles_sound_menu_forget_set(void) {}
 
@@ -66,17 +82,18 @@ tiles_kv_result_t tiles_kv_write(tiles_kv_t *kv, const uint8_t *p, uint16_t len,
 }
 
 float tiles_midi_clock_get_ms_per_beat(void) { return 500.0f; }
-bool tiles_midi_clock_is_running(void) { return false; }
+bool tiles_midi_clock_is_running(void) { return s_clock_on; }
 bool tiles_midi_clock_register_tap(uint32_t now) { return (void)now, false; }
-bool tiles_midi_clock_restart(void) { return true; }
+static bool s_start_edge;
+bool tiles_midi_clock_restart(void) { return s_clock_on = s_start_edge = true; }
 void tiles_midi_note_on(uint8_t ch, uint8_t note, uint8_t v) { (void)ch, (void)v, s_ons++, s_sounding++, s_last_note = note; }
 void tiles_midi_note_off(uint8_t ch, uint8_t note, uint8_t v) { (void)ch, (void)note, (void)v, s_sounding--; }
 void tiles_midi_out_drums_begin(void) {}
 void tiles_midi_out_drums_end(void) {}
 void tiles_midi_out_parts_begin(void) {}
 void tiles_midi_out_parts_end(void) {}
-void tiles_usb_audio_click(bool accent) { (void)accent; }
-void tiles_usb_audio_drum_hit(uint8_t slot, uint8_t v) { (void)slot, (void)v, s_drum_hits++; }
+void tiles_usb_audio_click(bool accent) { s_clicks++, s_accents += accent ? 1u : 0u; }
+void tiles_usb_audio_drum_hit(uint8_t slot, uint8_t v) { s_last_drum = slot, s_last_velocity = v, s_drum_hits++; }
 uint8_t tiles_usb_audio_drum_instrument(void) { return 0u; }
 bool tiles_usb_audio_is_quiet(void) { return true; }
 bool tiles_usb_audio_set_level(uint8_t t, float level) { return (void)t, (void)level, true; }
@@ -94,6 +111,267 @@ static void up(uint8_t pad) { s_depth[pad] = 0u, run(10), s_touch[pad] = false, 
 static void press(uint8_t pad) { down(pad, 700u), up(pad); }
 static bool picking(void) { return tiles_deck_mode_step_held(); }
 static uint8_t notes(uint8_t tape, uint8_t step, uint8_t out[4]) { return tiles_deck_step_notes(tape, step, out, 4u, NULL); }
+static void touch(uint8_t pad) { s_touch[pad] = true, run(20), s_touch[pad] = false, run(20); }
+static bool blue(uint8_t pad) { return s_frame[pad - 1u][2] > 0.9f && s_frame[pad - 1u][0] < 0.1f; }
+static float sum(uint8_t pad) { return s_frame[pad - 1u][0] + s_frame[pad - 1u][1] + s_frame[pad - 1u][2]; }
+
+/* The drum sequencer: drums on columns 5-6, the selected one's steps on 1-4. */
+static void test_drums(void) {
+    uint8_t beat = tiles_deck_tape_of(TILES_DECK_DRUMS, 0u), n[4];
+    uint32_t hits = s_drum_hits;
+    tiles_deck_mode_show(TILES_DECK_SCREEN_HOME);
+    tiles_deck_mode_select_track(TILES_DECK_DRUMS);
+    tiles_deck_mode_show(TILES_DECK_SCREEN_DRUMS);
+    run(20);
+    assert(blue(5) && s_drum == 0u);
+
+    /* A touch selects a drum and plays nothing; a step's touch turns it on for that drum. */
+    touch(6);
+    assert(s_drum == 1u && blue(6) && !blue(5) && s_drum_hits == hits);
+    touch(7);
+    assert(notes(beat, 4u, n) == 1u && n[0] == TILES_DRUM_FIRST_NOTE + 1u && sum(7) > 0.5f);
+    touch(5);
+    assert(s_drum == 0u && sum(7) < 0.2f); /* the kick has nothing there */
+    touch(7);
+    assert(notes(beat, 4u, n) == 2u);
+    touch(7);
+    assert(notes(beat, 4u, n) == 1u && n[0] == TILES_DRUM_FIRST_NOTE + 1u);
+
+    /* A push plays it, once, harder louder, and a finger resting on it is the encoder's drum. */
+    s_touch[11] = true, run(20);
+    assert(s_drum == 2u && tiles_deck_mode_drum_held() && s_drum_hits == hits);
+    s_depth[11] = 800u, run(200);
+    assert(s_drum_hits == hits + 1u && s_last_drum == 2u && s_last_velocity == 100u);
+    assert(s_hit_clicks == 1u); /* a motor that stops by itself: a held kick wouldn't link here */
+    s_depth[11] = 200u, run(60), s_depth[11] = 880u, run(60); /* again, the finger never off it */
+    assert(s_drum_hits == hits + 2u && s_last_velocity == 110u && s_hit_clicks == 2u);
+    up(11);
+    assert(!tiles_deck_mode_drum_held());
+    hits++;
+
+    /* Shift: the drums' pads are the pages; one held 2 s goes on. */
+    s_shift = true, run(20);
+    touch(6);
+    touch(1); /* no step */
+    s_shift = false, run(20);
+    assert(s_drum == 2u && s_drum_hits == hits + 1u && tiles_deck_tape(beat)->notes == 1u);
+    touch(1); /* page 2's first */
+    assert(notes(beat, 16u, n) == 1u && n[0] == TILES_DRUM_FIRST_NOTE + 2u && tiles_deck_tape(beat)->pages_on == 3u);
+    s_shift = true, run(20);
+    s_touch[11] = true, run(2100), s_touch[11] = false, run(20);
+    s_shift = false, run(20);
+    assert(tiles_deck_tape(beat)->pages_on == 7u && s_drum_hits == hits + 1u);
+
+    /* A drum tape held on Home opens there, that finger doing nothing more;
+     * the encoder's next track opens as steps too, but not from Play. */
+    tiles_deck_mode_show(TILES_DECK_SCREEN_HOME);
+    s_touch[11] = true, s_depth[11] = 700u, run(700);
+    assert(tiles_deck_mode_screen() == TILES_DECK_SCREEN_DRUMS && s_drum_hits == hits + 1u);
+    up(11);
+    tiles_deck_mode_select_track(0u);
+    assert(tiles_deck_mode_screen() == TILES_DECK_SCREEN_STEPS);
+    tiles_deck_mode_show(TILES_DECK_SCREEN_HOME);
+    tiles_deck_mode_select_track(TILES_DECK_DRUMS);
+    tiles_deck_mode_show(TILES_DECK_SCREEN_DRUMS);
+    tiles_deck_mode_select_track(0u);
+    assert(tiles_deck_mode_screen() == TILES_DECK_SCREEN_DRUMS); /* op_mode.c's Play takes it from here */
+}
+
+/* ---- takes ---- */
+static uint32_t s_pulses, s_song;
+/* The clock runs on, a pulse a pass (a start's first pass is the song's first pulse). */
+static void clock_run(uint32_t pulses) {
+    for (uint32_t i = 0; i < pulses; i++) {
+        bool start = s_start_edge;
+        s_start_edge = false;
+        s_song = start ? 0u : s_song + 1u;
+        s_pulses++;
+        tiles_deck_mode_advance((tiles_midi_clock_state_t){
+            .running = true, .start_edge = start, .pulse_count = s_pulses, .song_pulse = s_song});
+    }
+}
+static void clock_stop(void) {
+    s_clock_on = s_start_edge = false;
+    tiles_deck_mode_advance((tiles_midi_clock_state_t){.pulse_count = s_pulses});
+    (void)tiles_deck_mode_take_idle();
+}
+static void keys(void) { tiles_deck_mode_keys(g_now_ms, TILES_DECK_KEYS_OFF); }
+static void record(void) { s_shift = s_diamond = true, keys(), keys(), s_shift = s_diamond = false, keys(); }
+static bool waiting(void) { bool w = false; return tiles_deck_mode_recording(&w) && w; }
+static bool rolling(void) { bool w = false; return tiles_deck_mode_recording(&w) && !w; }
+
+static void test_takes(void) {
+    uint8_t row = 1u; /* selected by test_drums() */
+    uint8_t tape = tiles_deck_tape_of(0u, row), n[4];
+    tiles_deck_mode_show(TILES_DECK_SCREEN_HOME);
+    tiles_deck_mode_select_track(0u);
+    clock_stop();
+
+    /* Diamond alone: no take. Shift + diamond: a bar of clicks, the take on the next, clicking. */
+    s_diamond = true, keys(), s_diamond = false, keys();
+    assert(!waiting() && !rolling());
+    s_clicks = s_accents = 0u;
+    record();
+    assert(waiting() && s_clock_on && tiles_deck_mode_take_show_request());
+    clock_run(96);
+    assert(waiting() && s_clicks == 4u && s_accents == 1u);
+    clock_run(1);
+    assert(rolling() && tiles_deck_recording() == tape && s_clicks == 5u && s_accents == 2u);
+    tiles_deck_mode_live_note(true, 0u, 60u, 100u);
+    clock_run(12);
+    tiles_deck_mode_live_note(false, 0u, 60u, 0u);
+    clock_run(36);
+    assert(s_clicks == 7u);
+
+    /* The metronome's double click quiets this take only. */
+    tiles_deck_mode_toggle_metronome();
+    clock_run(24);
+    assert(s_clicks == 7u);
+
+    /* Again: it ends at the bar, and loops without a click. */
+    record();
+    clock_run(23);
+    assert(!rolling() && tiles_deck_recording() == TILES_DECK_NONE && notes(tape, 0u, n) == 1u && n[0] == 60u);
+    clock_run(96);
+    assert(s_clicks == 7u && tiles_deck_mode_playing());
+
+    /* While it plays: from the next bar, clicking again; again before that: called off. */
+    clock_run(10);
+    record();
+    assert(waiting());
+    record();
+    assert(!waiting() && !rolling());
+    record();
+    clock_run(86);
+    assert(waiting());
+    clock_run(1);
+    assert(rolling() && s_clicks == 7u + 4u);
+    clock_stop();
+    assert(!rolling());
+
+    /* Hit just before the take: its first step, held as long as the key; any earlier isn't in it. */
+    tiles_deck_clear_tape(tape);
+    record();
+    clock_run(90);
+    tiles_deck_mode_live_note(true, 0u, 55u, 100u), tiles_deck_mode_live_note(false, 0u, 55u, 0u);
+    clock_run(5);
+    tiles_deck_mode_live_note(true, 0u, 57u, 100u);
+    tiles_deck_mode_live_note(true, 0u, 59u, 100u), tiles_deck_mode_live_note(false, 0u, 59u, 0u);
+    assert(waiting());
+    clock_run(12);
+    tiles_deck_mode_live_note(false, 0u, 57u, 0u);
+    assert(rolling() && notes(tape, 0u, n) == 2u && n[0] + n[1] == 57u + 59u && tiles_deck_tape(tape)->notes == 2u);
+    assert(tiles_deck_tape(tape)->pages_on == 1u);
+    clock_stop();
+
+    /* No count-in: at once. Two bars: the third. */
+    tiles_deck_clear_tape(tape);
+    tiles_deck_mode_set_count_in(0u);
+    record();
+    clock_run(1);
+    assert(rolling());
+    clock_stop();
+    tiles_deck_clear_tape(tape);
+    tiles_deck_mode_set_count_in(2u);
+    record();
+    clock_run(192);
+    assert(waiting());
+    clock_run(1);
+    assert(rolling());
+
+    /* A new signature waits until nothing plays; 3/4 then counts and records in threes. */
+    tiles_deck_mode_set_count_in(1u);
+    tiles_deck_mode_set_signature(1u);
+    clock_run(1);
+    assert(tiles_deck_mode_signature() == 1u && tiles_deck_page_steps() == 16u);
+    clock_stop();
+    tiles_deck_clear_tape(tape);
+    clock_stop();
+    assert(tiles_deck_page_steps() == 12u);
+    s_clicks = s_accents = 0u;
+    record();
+    clock_run(72);
+    assert(waiting() && s_clicks == 3u && s_accents == 1u);
+    clock_run(1);
+    assert(rolling() && s_accents == 2u);
+    record();
+    clock_run(72);
+    assert(!rolling() && tiles_deck_tape(tape)->pages_on == 1u);
+    clock_stop();
+
+    /* The steps past its bar are dark and do nothing. */
+    tiles_deck_mode_select_track(TILES_DECK_DRUMS);
+    tiles_deck_mode_show(TILES_DECK_SCREEN_DRUMS);
+    uint8_t beat = tiles_deck_tape_of(TILES_DECK_DRUMS, row);
+    uint16_t before = tiles_deck_tape(beat)->notes;
+    touch(19);
+    assert(tiles_deck_tape(beat)->notes == before && sum(19) == 0.0f && sum(16) > 0.0f);
+    tiles_deck_mode_select_track(1u);
+    tiles_deck_mode_show(TILES_DECK_SCREEN_STEPS);
+    press(19);
+    assert(!picking());
+
+    /* 6/8: eighths click, one accent a bar. Without the metronome only the count-in does. */
+    clock_stop();
+    tiles_deck_mode_set_signature(3u);
+    tiles_deck_mode_set_record_metronome(false);
+    s_clicks = s_accents = 0u;
+    record();
+    clock_run(72);
+    assert(s_clicks == 6u && s_accents == 1u && tiles_deck_mode_since_beat(13u) == 1u);
+    clock_run(24);
+    assert(rolling() && s_clicks == 6u);
+    clock_stop();
+    tiles_deck_mode_set_record_metronome(true);
+    tiles_deck_mode_set_signature(0u);
+
+    /* The bench's metronome, as the double click. */
+    char out[256], *none[3] = {NULL, NULL, NULL};
+    assert(tiles_deck_mode_test("METRONOME", none, out, sizeof(out)) && strcmp(out, "OK on") == 0);
+    assert(tiles_deck_mode_test("METRONOME", none, out, sizeof(out)) && strcmp(out, "OK off") == 0);
+
+    /* Square joining diamond and shift is another combo: no take. */
+    s_shift = s_plus = true, keys(); /* shift + "+" does nothing */
+    assert(!waiting() && !rolling());
+    s_shift = s_plus = false, keys();
+    s_shift = s_diamond = true, keys();
+    assert(waiting());
+    s_square = true, keys();
+    assert(!waiting() && !rolling());
+    keys();
+    assert(!waiting());
+    s_shift = s_diamond = s_square = false, keys();
+    clock_stop();
+}
+
+/* The drums' page follows what plays, and holds still while it's edited. */
+static unsigned page(void) {
+    char out[256], *none[3] = {NULL, NULL, NULL};
+    assert(tiles_deck_mode_test("STATE", none, out, sizeof(out)));
+    return (unsigned)atoi(strstr(out, "page=") + 5);
+}
+static void test_follow(void) {
+    clock_stop(); /* test_drums() left pages 1-3 on */
+    tiles_deck_mode_show(TILES_DECK_SCREEN_HOME);
+    tiles_deck_mode_select_track(TILES_DECK_DRUMS);
+    press(5); /* the first row's drum tape: selects and plays it */
+    tiles_deck_mode_show(TILES_DECK_SCREEN_DRUMS);
+    clock_run(96u * 4u), run(20);
+    uint8_t row = tiles_deck_playing(TILES_DECK_DRUMS);
+    assert(row == 0u);
+    unsigned seen = 0u;
+    for (uint32_t bar = 0; bar < 3u; bar++, clock_run(96u), run(2)) {
+        assert(page() == tiles_deck_head_step(TILES_DECK_DRUMS) / 16u + 1u);
+        seen |= 1u << page();
+    }
+    assert(seen == 0xEu);
+    unsigned here = page(); /* a step touched: it stays, then goes on */
+    touch(1), touch(1);
+    clock_run(96u), run(20);
+    assert(page() == here && tiles_deck_head_step(TILES_DECK_DRUMS) / 16u + 1u != here);
+    g_now_ms += 4000u, run(2);
+    assert(page() == tiles_deck_head_step(TILES_DECK_DRUMS) / 16u + 1u);
+}
 
 int main(void) {
     tiles_note_map_init(false);
@@ -161,14 +439,9 @@ int main(void) {
     assert(!picking() && notes(tape, 0u, n) == 1u && s_ons == before);
     tiles_deck_mode_set_hear_pitch(true);
 
-    /* The drums: the picker is their pads; anywhere else picks nothing. */
-    tiles_deck_mode_select_track(TILES_DECK_DRUMS);
-    uint8_t beat = tiles_deck_tape_of(TILES_DECK_DRUMS, 0u);
-    press(1);
-    press(2);
-    assert(picking() && s_drum_hits == 0u);
-    press(13);
-    assert(!picking() && s_drum_hits == 1u && notes(beat, 0u, n) == 1u && n[0] == TILES_DRUM_FIRST_NOTE);
+    test_drums();
+    test_takes();
+    test_follow();
     printf("test_steps: ok\n");
     return 0;
 }

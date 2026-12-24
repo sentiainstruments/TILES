@@ -240,26 +240,48 @@ void tiles_midi_note_off(uint8_t channel, uint8_t note, uint8_t release_velocity
 #define LAST_PRESSURE_UNKNOWN 0xFFu
 #define PITCH_BEND_CENTER_14BIT 8192u
 static uint16_t s_last_bend[16];
-static uint8_t s_last_pressure[16];
+static uint8_t s_last_pressure[16];     /* USB and DIN */
+static uint8_t s_last_own_pressure[16]; /* TILES's own sound */
 static uint8_t s_last_slide[16]; /* CC74; only ever reset after a tilt sent it */
 
 static void forget_channel_state(void) {
     for (uint8_t i = 0; i < 16u; i++) {
         s_last_bend[i] = LAST_BEND_UNKNOWN;
         s_last_pressure[i] = LAST_PRESSURE_UNKNOWN;
+        s_last_own_pressure[i] = LAST_PRESSURE_UNKNOWN;
     }
 }
 
 void tiles_midi_send_channel_pressure(uint8_t channel, uint8_t pressure) {
     s_last_pressure[channel & 0x0Fu] = pressure;
+    s_last_own_pressure[channel & 0x0Fu] = pressure;
     send2((uint8_t)(0xD0u | channel), pressure);
+}
+
+static bool pressure_changed(uint8_t *last, uint8_t now) {
+    if (now == *last || (now == 0u && *last == LAST_PRESSURE_UNKNOWN)) {
+        return false;
+    }
+    *last = now;
+    return true;
+}
+
+void tiles_midi_send_pressure(uint8_t channel, uint8_t own_sound, uint8_t out) {
+    uint8_t msg[2] = {(uint8_t)(0xD0u | channel), out};
+    if (pressure_changed(&s_last_own_pressure[channel & 0x0Fu], own_sound)) {
+        to_audio(msg[0], own_sound, 0u);
+    }
+    if (pressure_changed(&s_last_pressure[channel & 0x0Fu], out)) {
+        tiles_din_midi_send(msg, sizeof(msg));
+        usb_write(cable_for_channel_message(msg[0]), "pressure", msg, sizeof(msg));
+    }
 }
 
 void tiles_midi_send_note_setup(uint8_t channel) {
     if (s_last_bend[channel & 0x0Fu] != PITCH_BEND_CENTER_14BIT) {
         tiles_midi_send_pitch_bend(channel, PITCH_BEND_CENTER_14BIT);
     }
-    if (s_last_pressure[channel & 0x0Fu] != 0u) {
+    if (s_last_pressure[channel & 0x0Fu] != 0u || s_last_own_pressure[channel & 0x0Fu] != 0u) {
         tiles_midi_send_channel_pressure(channel, 0u);
     }
     if (s_last_slide[channel & 0x0Fu] != 0u) {

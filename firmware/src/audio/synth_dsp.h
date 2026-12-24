@@ -19,6 +19,12 @@ static inline float synth_clamp(float x, float lo, float hi) {
     return __builtin_fminf(__builtin_fmaxf(x, lo), hi);
 }
 
+/* A stereo block's levels added up are a sound's: false for one holding a
+ * NaN, an infinity or a runaway. */
+static inline bool synth_level_ok(float sum) {
+    return sum < 1e4f;
+}
+
 /* tan(pi * f), f in cycles per sample (clamped below Nyquist): Lambert's
  * continued fraction to x^7, within 1e-6 up to 15 kHz at 48 kHz. Control
  * rate only (one division). */

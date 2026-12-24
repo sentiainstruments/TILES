@@ -969,10 +969,10 @@ static uint32_t bench_cycles(void) {
 /* SYNTH FX names, in audio_engine.h's TILES_FX_* order. Values are typed
  * as 0-100, except the bus's predelay (ms) and time (sixteenths). */
 static const char *const k_fx_track_names[TILES_FX_TRACK_PARAMS] = {"reverb", "delay", "chorus", "drive",
-                                                                     "dark",   "crush", "pump"};
+                                                                     "dark",   "crush", "pump",   "resonator"};
 static const char *const k_fx_bus_names[TILES_FX_BUS_PARAMS] = {
     "decay", "damping", "predelay", "mod", "time", "feedback", "tone", "echo-verb", "chorus-rate",
-    "chorus-depth", "pump-release"};
+    "chorus-depth", "pump-release", "resonator-decay"};
 
 static float fx_unit(uint8_t target, uint8_t param) {
     bool literal = target == TILES_FX_TARGET_BUS &&
@@ -980,13 +980,13 @@ static float fx_unit(uint8_t target, uint8_t param) {
     return literal ? 1.0f : 0.01f;
 }
 
-/* SYNTH FX: every track's effects, then the shared ones' settings. SYNTH FX
- * <track 1-4|BUS> <name> <value>: sets one. */
+/* SYNTH FX: every track's effects (5: the drums), then the shared ones'
+ * settings. SYNTH FX <track 1-5|BUS> <name> <value>: sets one. */
 static void handle_synth_fx(void) {
     char text[USB_VENDOR_LINE_MAX];
     char *target_arg = strtok(NULL, " ");
     if (target_arg == NULL) {
-        for (uint8_t t = 0; t < TILES_AUDIO_TRACKS; t++) {
+        for (uint8_t t = 0; t < TILES_FX_TARGETS; t++) {
             int n = snprintf(text, sizeof(text), "track %u", (unsigned)t + 1u);
             for (uint8_t p = 0; p < TILES_FX_TRACK_PARAMS && n < (int)sizeof(text); p++) {
                 n += snprintf(text + n, sizeof(text) - (size_t)n, " %s=%d", k_fx_track_names[p],
@@ -1005,8 +1005,9 @@ static void handle_synth_fx(void) {
     char *name = strtok(NULL, " ");
     char *value_arg = strtok(NULL, " ");
     uint8_t target = strcmp(target_arg, "BUS") == 0 ? TILES_FX_TARGET_BUS : (uint8_t)(atoi(target_arg) - 1);
-    if (target > TILES_FX_TARGET_BUS || name == NULL || value_arg == NULL) {
-        reply_err("fx-<1-4|BUS>-<name>-<value>");
+    if (target > TILES_FX_TARGET_BUS || (target == TILES_FX_TARGET_BUS && strcmp(target_arg, "BUS") != 0) ||
+        name == NULL || value_arg == NULL) {
+        reply_err("fx-<1-5|BUS>-<name>-<value>");
         return;
     }
     const char *const *names = target == TILES_FX_TARGET_BUS ? k_fx_bus_names : k_fx_track_names;
@@ -1677,6 +1678,11 @@ static void handle_line(char *line) {
         reply(text);
         snprintf(text, sizeof(text), "audio.out_underruns=%lu", (unsigned long)tiles_usb_audio_out_underruns());
         reply(text);
+        uint32_t slow, longest_us, between_us, low;
+        tiles_usb_audio_out_slow(&slow, &longest_us, &between_us, &low);
+        snprintf(text, sizeof(text), "audio.out_slow=%lu, longest %lu us, between %lu us, ready %lu", (unsigned long)slow,
+                 (unsigned long)longest_us, (unsigned long)between_us, (unsigned long)low);
+        reply(text);
 #endif
         if (TILES_FW_POINT == 0u) {
             snprintf(text, sizeof(text), "firmware=%s.%u", TILES_FW_STAGE_NAME, (unsigned)TILES_FW_BUILD);
@@ -1771,6 +1777,8 @@ static void handle_line(char *line) {
         snprintf(text, sizeof(text), "audio.knee=%lu", (unsigned long)audio.master.knee);
         reply(text);
         snprintf(text, sizeof(text), "audio.clips=%lu", (unsigned long)audio.master.clips);
+        reply(text);
+        snprintf(text, sizeof(text), "audio.rescues=%lu", (unsigned long)audio.master.rescues);
         reply(text);
         snprintf(text, sizeof(text), "audio.drums=%u", (unsigned)audio.drum_voices);
         reply(text);
@@ -2079,7 +2087,7 @@ static void handle_line(char *line) {
             if (tiles_op_mode_test_set_mode(arg)) {
                 reply_ok();
             } else {
-                reply_err("mode-melodic|duet|sequencer|bass|ableton|drums|volca|prism|bounce|ripples|sand|orbits|cradle|deck");
+                reply_err("mode-melodic|duet|sequencer|bass|ableton|drums|volca|prism|bounce|ripples|sand|orbits|cradle|deck|arp");
             }
             return;
         }
@@ -2092,7 +2100,7 @@ static void handle_line(char *line) {
             if (tiles_deck_mode_test(arg, args, state, sizeof(state))) {
                 reply(state);
             } else {
-                reply_err("usage-TEST-DECK-STEP-track-row-step|PLAY-track-row|REC-[track-row]|NOTE-pitch-vel|STOP|METRONOME|STATE");
+                reply_err("usage-TEST-DECK-STEP-track-row-step|PLAY-track-row|REC-[track-row]|CLEAR-track-row|LEVEL-track-pct|HITS-n|NOTE-pitch-vel|STOP|METRONOME|STATE");
             }
             return;
         }
@@ -2154,7 +2162,7 @@ static void handle_line(char *line) {
                 pump_out();
             }
             if (bootsel) {
-                reset_usb_boot(0, 0);
+                rom_reset_usb_boot_extra(-1, 0u, false); /* without its disk: usb_device.c */
             }
             watchdog_reboot(0, 0, 1u);
             while (true) {

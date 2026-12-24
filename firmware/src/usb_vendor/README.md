@@ -18,7 +18,8 @@ How it works:
 - Replies go into a 4 KB queue drained into the 64-byte TinyUSB FIFO as
   room appears, one command at a time, so long replies (SCHEMA ~3 KB)
   arrive whole.
-- `REBOOT BOOTSEL` flushes its `OK` (bounded wait) before
+- `REBOOT BOOTSEL` (the bootloader without its USB disk, as `picotool -f`
+  gets it: `../midi/usb_device.c`) flushes its `OK` (bounded wait) before
   `reset_usb_boot()`, which never returns. `picotool -f` uses the
   separate standard USB reset interface instead (`../midi/README.md`).
 - It is kept off the MIDI interface on purpose: future live sensor

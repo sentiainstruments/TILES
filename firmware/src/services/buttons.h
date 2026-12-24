@@ -21,6 +21,10 @@ bool tiles_buttons_init(void);
  * Call every main-loop pass. */
 void tiles_buttons_scan(void);
 
+/* First Edition: starts the next scan's key read, so its wait overlaps
+ * other work. Rev A0's keys are GPIOs: nothing to start. */
+void tiles_buttons_read_ahead(void);
+
 /* Debounced state for button 1-6 (SW1-SW6: "-", "+", triangle, diamond,
  * square, circle). False if out of range. */
 bool tiles_button_is_pressed(uint8_t button_id);

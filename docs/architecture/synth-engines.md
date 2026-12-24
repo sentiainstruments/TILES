@@ -760,18 +760,20 @@ companion app, never on TILES.
 
 ## Slide from the key (2026-12-21)
 
-Tilting a key along its length is slide (CC74, `bend_core.c`): 0 at rest,
-up to 127 either way, past the bend's deadzone and over its range, through
-the `expression.curve.tilt` curve. Bend then reads the side tilt only. On
-by default (`tiles_expression_set_slide_enabled()`; no settings row yet),
+Tilting a key away from the player is slide (CC74, `bend_core.c`), a wheel
+that springs back: 0 at rest, up to 127 at a full tilt, nothing for a tilt
+towards the player; past the bend's deadzone and over its own range
+(`expression.tilt_sensitivity`), through the `expression.curve.tilt` curve. Bend then reads the side tilt only. On
+by default (`tiles_expression_set_slide_enabled()`),
 in the COSINE and PATH bend modes (LEGACY reads a straight press as a full
 slide). Bend needn't be on: slide runs either way. Before a note, its
 channel's slide goes back to 0 if a tilt moved it (`tiles_midi_send_note_setup()`).
 
 The recorded captures (straight presses, strikes, side leans, vibrato)
-replay with no slide at all in PATH and COSINE. None tilts a key forward:
-how far a key tilts that way, and whether the sensor's Y is that axis, is
-for the board.
+replay with no slide at all in PATH and COSINE. On FE-01 (2026-12-23) Y is
+that axis: tilts away and towards read there, at about 0.7 of a side tilt,
+and neither way reaches the other's deadzone
+(`firmware/src/diagnostics/README.md`).
 
 ## Bowed (built 2026-12-08)
 
@@ -1089,8 +1091,8 @@ it was the build's default until 2026-12-21: now 307.2 MHz ("Four tracks
 at 307.2 MHz").
 
 1. **Try the sound and effects menus on the board** (built 2026-11-15,
-   `firmware/src/services/sound_menu.c`): diamond = sounds, circle +
-   diamond = effects, in standalone mode outside the sequencer.
+   `firmware/src/services/sound_menu.c`): diamond = sounds, held =
+   effects, in standalone mode outside the sequencer.
 2. **Assignable encoders** (First Edition hardware: two, maybe three,
    `docs/hardware/tiles-v1.md`): any parameter while playing in
    standalone mode, by relative steps (no jump when one is reassigned).

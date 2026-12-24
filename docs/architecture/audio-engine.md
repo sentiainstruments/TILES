@@ -129,6 +129,10 @@ never breaks up.
 6. **Saves never break the sound.** No erase while the clock runs or the
    sound rings; pages go out at least 8 ms apart, so at 90 % core 1
    refills its 3 ms of audio between them.
+7. **A bad number can't stick.** Each track, and the mix, is checked every
+   block: a NaN, an infinity or a runaway is silenced and what made it
+   starts over (`audio.rescues`), before the master could hold it at full
+   level (`test/test_rescue.c`).
 
 Built in `firmware/src/audio/audio_engine.c` (with the test voice),
 tested in `test/test_audio_engine.c`.
@@ -255,8 +259,9 @@ this is less than their sum)
 
 ## Effects
 
-One shared bus after the voices, with a send level per sound (drums
-lighter on reverb).
+One shared bus after the voices, with a send level per sound, and the drum
+track's own (dry until set on TILES). Reverb, delay and chorus run once
+however many tracks use them; only drive, crush and pump cost per track.
 
 | Effect | RAM |
 |---|---|
@@ -301,6 +306,11 @@ samples cost ~2x and slow core 0, see Measured cost). The flash-write
 helper stops that DMA first. Next: per-slot level, tune (interpolation
 only when tuned), pan, start, length and reverse, as playback settings
 that never change the stored audio.
+
+**An empty slot plays the built-in kit's drum** (2026-12-23): a drum & bass
+kit of 8 (~510 KB), part of the application image and made by
+`tools/drum_kit/`. A sample loaded into a slot takes that drum's place;
+deleting it brings the drum back.
 
 **Built (firmware side, 2026-11-12):** `firmware/src/audio/` (sampler,
 sample_slot, sample_store, sample_stream), loading over the settings
