@@ -542,6 +542,146 @@ static void test_osc_b(void) {
     printf("  oscillator B: its pitch, the mix and pressure on it, following A, wide copies\n");
 }
 
+/* A's forms: a pulse's and a sync's harmonics against theory, and nothing
+ * between them (aliases). A5, on a bin of the window. */
+#define FORM_N 9600u
+#define FORM_BIN 177u /* 885 Hz */
+static float form_note(void) {
+    return (float)(69.0 + 12.0 * log2((double)FORM_BIN * FS / FORM_N / 440.0));
+}
+
+/* The loudest thing off the harmonics, against h1 (the plain saw's
+ * fundamental: a sync's own can vanish): the filter wide open, the level
+ * low (its saturation makes harmonics of its own). */
+static double form_floor(double h1) {
+    double worst = 0.0;
+    for (uint32_t k = 20u; k < 4600u; k += 3u) {
+        uint32_t off = k % FORM_BIN;
+        if (off > 6u && off < FORM_BIN - 6u) {
+            double a = goertzel(&s_xl[9600], FORM_N, (double)k * FS / FORM_N);
+            worst = a > worst ? a : worst;
+        }
+    }
+    return db(worst / h1);
+}
+
+/* Harmonic h of A's form over a plain saw's. */
+static double form_theory(const synth_patch_t *p, uint32_t h) {
+    double re = 0.0, im = 0.0;
+    if (p->sync > 0) {
+        double r = pow(2.0, SYNTH_OF_STEPS(p->sync) / 12.0);
+        for (uint32_t k = 1u; (double)k < r + 1.0; k++) {
+            double g = r - k + 1.0 < 1.0 ? r - k + 1.0 : 1.0, at = (double)k / r < 1.0 ? (double)k / r : 1.0;
+            re += g * cos(2.0 * M_PI * h * at);
+            im -= g * sin(2.0 * M_PI * h * at);
+        }
+    } else {
+        re = 1.0 - cos(2.0 * M_PI * h * SYNTH_OF_SHARE(p->pulse));
+        im = -sin(2.0 * M_PI * h * SYNTH_OF_SHARE(p->pulse));
+    }
+    return sqrt(re * re + im * im);
+}
+
+static void test_forms(void) {
+    const float note = form_note();
+    synth_patch_t p = plain();
+    p.wave = 3.0f / 7.0f;
+    p.level = 0.05f;
+    p.lfo = (synth_lfo_cfg_t){SYNTH_LFO_SINE, false, 1.0f, true, 0.0f};
+    voice_run(&p, note, 19200u);
+    double saw[12], saw_floor, worst_shape = 0.0, worst_floor = -200.0;
+    for (uint32_t h = 1u; h < 12u; h++) {
+        saw[h] = goertzel(&s_xl[9600], FORM_N, (double)(FORM_BIN * h) * FS / FORM_N);
+    }
+    saw_floor = form_floor(saw[1]);
+    static const float k_pulse[] = {0.5f, 0.3f, 0.1f}, k_sync[] = {0.5f, 7.0f, 15.0f, 24.0f, 31.0f};
+    for (uint32_t i = 0; i < 8u; i++) {
+        synth_patch_t q = p;
+        q.pulse = i < 3u ? SYNTH_SHARE(k_pulse[i]) : 0;
+        q.sync = i < 3u ? 0 : SYNTH_STEPS(k_sync[i - 3u]);
+        voice_run(&q, note, 19200u);
+        for (uint32_t h = 1u; h < 12u; h++) {
+            double got = goertzel(&s_xl[9600], FORM_N, (double)(FORM_BIN * h) * FS / FORM_N) / saw[h];
+            double off = fabs(got - form_theory(&q, h));
+            worst_shape = off > worst_shape ? off : worst_shape;
+            CHECK(off < 0.02, "form %u: harmonic %u is %.3f of the saw's, want %.3f", i, h, got, form_theory(&q, h));
+        }
+        double f = form_floor(saw[1]);
+        worst_floor = f > worst_floor ? f : worst_floor;
+        CHECK(f < -60.0, "form %u: %.1f dB between its harmonics (the saw's %.1f)", i, f, saw_floor);
+    }
+
+    /* Continuous where another cycle of A starts to fit: an octave (a
+     * ratio of 2) on, either side of 3 as far as the envelope reaches. */
+    static float before[4800];
+    synth_patch_t q = p;
+    q.phase_reset = true;
+    q.sync = SYNTH_STEPS(12.0f);
+    q.sync_pressure = SYNTH_STEPS(7.25f);
+    s_press = (12.0f * log2f(2.9999f) - 12.0f) / 7.25f;
+    voice_run(&q, note, 4800u);
+    memcpy(before, s_xl, sizeof(before));
+    s_press = (12.0f * log2f(3.0001f) - 12.0f) / 7.25f;
+    voice_run(&q, note, 4800u);
+    s_press = 0.0f;
+    double step = 0.0, peak = 0.0;
+    for (uint32_t i = 0; i < 4800u; i++) {
+        step = fmax(step, fabs((double)(s_xl[i] - before[i])));
+        peak = fmax(peak, fabs((double)before[i]));
+    }
+    CHECK(step < 0.01 * peak, "sync across 3: %.5f of %.5f", step, peak);
+
+    /* Unison pulses beside a wide B, swept by all that moves them; and sync
+     * leaned on: in range. */
+    for (uint32_t i = 0; i < 2u; i++) {
+        q = p;
+        q.level = 1.0f;
+        q.width = 1.0f;
+        q.unison = 3;
+        q.detune_cents = 12.0f;
+        q.b_bank = TILES_WT_BANK_CLASSIC;
+        q.b_wave = 3.0f / 7.0f;
+        q.b_unison = 2;
+        q.b_detune_cents = 9.0f;
+        q.mix = 0.5f;
+        q.loose = SYNTH_SHARE(1.0f);
+        q.drift_cents = 10.0f;
+        q.pitch_env_semis = 2.0f;
+        q.pitch_env_ms = 60.0f;
+        q.pitch_env_a = true;
+        q.pulse = i == 0u ? SYNTH_SHARE(0.5f) : 0;
+        q.pulse_lfo = SYNTH_SHARE(0.6f);
+        q.sync = i == 0u ? 0 : SYNTH_STEPS(4.0f);
+        q.sync_pressure = SYNTH_STEPS(31.0f);
+        s_press = 1.0f;
+        voice_run(&q, 57.0f, 48000u);
+        s_press = 0.0f;
+        float top = 0.0f;
+        bool finite = true, wide = false;
+        for (uint32_t n = 0; n < 48000u; n++) {
+            finite = finite && isfinite(s_xl[n]) && isfinite(s_xr[n]);
+            top = fabsf(s_xl[n]) > top ? fabsf(s_xl[n]) : top;
+            wide = wide || fabsf(s_xl[n] - s_xr[n]) > 0.01f;
+        }
+        CHECK(finite && wide && top > 0.05f && top < 2.5f, "%s with everything: peak %.3f, wide %d",
+              i == 0u ? "pulse" : "sync", (double)top, wide);
+    }
+
+    /* Loose voices differ, tight ones hardly; the envelope moves A alone. */
+    q = plain();
+    q.b_bank = TILES_WT_BANK_CLASSIC;
+    q.b_semis = 12.0f;
+    q.mix = 0.5f;
+    q.pitch_env_semis = 3.0f;
+    q.pitch_env_ms = 10000.0f;
+    q.pitch_env_a = true;
+    voice_run(&q, 69.0f, 9600u);
+    double b_still = goertzel(&s_xl[4800], 4800u, 880.0), a_gone = goertzel(&s_xl[4800], 4800u, 440.0);
+    CHECK(b_still > 20.0 * a_gone, "a blip on A alone: 880 Hz %.4f, 440 Hz %.4f", b_still, a_gone);
+    printf("  forms: pulse and sync within %.3f of theory, %.0f dB between harmonics (a saw %.0f)\n", worst_shape,
+           worst_floor, saw_floor);
+}
+
 /* The envelope on the shapers and resonance, and the high-pass. */
 static void test_shaping(void) {
     /* The high-pass: a low sine goes, a high one stays. */
@@ -642,6 +782,7 @@ int main(void) {
     build_banks();
     test_extras();
     test_osc_b();
+    test_forms();
     test_shaping();
     test_levels();
     test_aliasing();

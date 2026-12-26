@@ -65,7 +65,7 @@ static void test_round_trip(void) {
         CHECK(strcmp(a.name, b.name) == 0 && b.patch.name == b.name, "%s's name", a.name);
         CHECK((b.patch.engine == SYNTH_ENGINE_FM) == (b.patch.fm == &b.fm), "%s's FM pointer", a.name);
     }
-    CHECK(n == TILES_PRESET_FACTORY_SLOTS, "%u factory sounds, want every slot", n);
+    CHECK(n == TILES_PRESET_FACTORY_SLOTS, "%u factory sounds, want every slot but the last", n);
     /* A group after another, every group there; the sets name real sounds. */
     for (uint8_t slot = 0; slot < TILES_PRESET_FACTORY_SLOTS; slot++) {
         uint8_t tag = g_factory_presets[slot].tag;
@@ -82,7 +82,10 @@ static void test_round_trip(void) {
     }
     {
         char name[TILES_PRESET_NAME_MAX + 1u];
-        CHECK(tiles_preset_name(slot_of("pop"), name) == TILES_TAG_BUBBLES && strcmp(name, "pop") == 0,
+        CHECK(tiles_preset_name(TILES_PRESET_FACTORY_SLOTS, name) == TILES_TAG_NONE && name[0] == '\0' &&
+                  !tiles_preset_get(TILES_PRESET_FACTORY_SLOTS, &a),
+              "the free slot isn't empty");
+        CHECK(tiles_preset_name(slot_of("droplet"), name) == TILES_TAG_BUBBLES && strcmp(name, "droplet") == 0,
               "a name's group");
     }
     tiles_preset_get(slot_of("acid"), &a);
@@ -124,11 +127,34 @@ static void test_round_trip(void) {
               fabsf(b.patch.pressure_hold - 0.5f) < 0.005f && b.patch.pressure_space == -0.5f && b.patch.layer == 20u,
           "pressure's jobs through a record: %.2f %.2f %.2f %.2f layer %u", (double)b.patch.pressure_rate,
           (double)b.patch.pressure_gate, (double)b.patch.pressure_hold, (double)b.patch.pressure_space, b.patch.layer);
+    /* A's form at 392: 0 before it, a negative width or distance none. */
+    a.patch.pulse = SYNTH_SHARE(0.5f);
+    a.patch.pulse_lfo = SYNTH_SHARE(-0.25f);
+    a.patch.pulse_env = SYNTH_SHARE(0.1f);
+    a.patch.sync = SYNTH_STEPS(7.0f);
+    a.patch.sync_env = SYNTH_STEPS(12.0f);
+    a.patch.sync_pressure = SYNTH_STEPS(-5.5f);
+    a.patch.sync_slide = SYNTH_STEPS(3.25f);
+    a.patch.loose = SYNTH_SHARE(0.6f);
+    a.patch.pitch_env_a = true;
+    a.patch.fx.clear = 1.0f;
+    tiles_preset_encode(&a, s_rec);
+    CHECK(tiles_preset_decode(s_rec, &b) && b.patch.pulse == a.patch.pulse && b.patch.pulse_lfo == a.patch.pulse_lfo &&
+              b.patch.pulse_env == a.patch.pulse_env && b.patch.sync == 28 && b.patch.sync_env == 48 &&
+              b.patch.sync_pressure == -22 && b.patch.sync_slide == 13 && b.patch.loose == a.patch.loose &&
+              b.patch.pitch_env_a && b.patch.fx.clear == 1.0f,
+          "A's form through a record: pulse %d sync %d loose %d", b.patch.pulse, b.patch.sync, b.patch.loose);
+    s_rec[392] = s_rec[395] = 0x80u;
+    CHECK(tiles_preset_decode(s_rec, &b) && synth_patch_form(&b.patch) == SYNTH_FORM_PLAIN, "a negative form played");
+    memset(&s_rec[392], 0, 12u);
+    CHECK(tiles_preset_decode(s_rec, &b) && synth_patch_form(&b.patch) == SYNTH_FORM_PLAIN && b.patch.loose == 0 &&
+              !b.patch.pitch_env_a && b.patch.fx.clear == 0.0f,
+          "an older record's A has a form");
     s_rec[LAYER_AT] = 250u;
     CHECK(!tiles_preset_decode(s_rec, NULL), "a layer that doesn't exist decoded");
     /* Oscillator B at 260, where an FM sound's DX7 voice sits: clamped,
      * refused past its copies; zeros (a record from before it) play A alone. */
-    tiles_preset_get(slot_of("plum"), &a);
+    tiles_preset_get(slot_of("wobble"), &a); /* one oscillator */
     tiles_preset_encode(&a, s_rec);
     CHECK(tiles_preset_decode(s_rec, &b) && !synth_patch_has_b(&b.patch), "a record without B plays it");
     a.patch.b_bank = TILES_WT_BANK_GLASS;
@@ -159,7 +185,10 @@ static void test_round_trip(void) {
         a.patch.tag = 0u;
         a.patch.layer_tilt = 1.0f;
         a.patch.layer_balance = a.patch.layer_pressure = 0.0f;
-        a.patch.fx.resonator = 0.0f;
+        a.patch.fx.resonator = a.patch.fx.clear = 0.0f;
+        a.patch.pulse = a.patch.pulse_lfo = a.patch.pulse_env = a.patch.loose = 0;
+        a.patch.sync = a.patch.sync_env = a.patch.sync_pressure = a.patch.sync_slide = 0;
+        a.patch.pitch_env_a = false;
         memset(a.patch.routes, 0, sizeof(a.patch.routes));
         tiles_preset_encode(&a, s_rec);
         memcpy(s_rec2, s_rec, sizeof(s_rec));
@@ -260,8 +289,8 @@ static void service_until_ready(uint8_t track) {
  * (a hybrid), under a mono sound too. */
 static void test_layers(void) {
     static tiles_sound_t s;
-    CHECK(tiles_preset_get(slot_of("bubble"), &s) && s.patch.under == &s.under && s.under.bank == TILES_WT_BANK_GLASS,
-          "bubble has no glass under it");
+    CHECK(tiles_preset_get(slot_of("kalimba"), &s) && s.patch.under == &s.under && s.under.bank == TILES_WT_BANK_GLASS,
+          "kalimba has no glass under it");
     tiles_preset_get(slot_of("pluck"), &s);
     const uint8_t glass = (uint8_t)(slot_of("glass") + 1u);
     s.patch.layer = glass;
@@ -300,7 +329,7 @@ static void test_layers(void) {
     CHECK(tiles_preset_get(84u, &s) && s.patch.under == &s.under, "a mono sound without its layer");
     /* Two voices a note, gone together. */
     tiles_audio_engine_init(48u, 230u, NULL);
-    tiles_audio_engine_set_patch(1u, slot_of("bubble"));
+    tiles_audio_engine_set_patch(1u, slot_of("flute"));
     static int32_t out[2u * 480u];
     tiles_audio_engine_midi(0x90u | 5u, 72u, 100u);
     tiles_audio_engine_midi(0x90u | 6u, 76u, 100u);

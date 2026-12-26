@@ -22,6 +22,9 @@ belonging to one module.
 - [`factory-presets.md`](factory-presets.md): the sound design of the 96
   factory presets: the Sentia sound, a page per genre (techno, EDM, bass
   music, melodic), recipes, and what the engines need first.
+- [`warm-sounds-research.md`](warm-sounds-research.md): what makes warm
+  polysynth and glossy sounds, and how the twelve factory sounds built
+  from it (2026-12-25) are made.
 - [`controls-audit.md`](controls-audit.md): every key and combination in
   standalone, and why each sits where it does.
 - [`standalone-recorder.md`](standalone-recorder.md): the design of

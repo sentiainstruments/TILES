@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TILES: new sounds</title>
+<style>
+:root{color-scheme:dark;--ink:#171d3a;--text:#e6e9f6;--soft:#9ca3c6;--line:rgba(201,207,238,.16);--peri:#94abf9}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ink);color:var(--text);font:16px/1.4 "Exo 2","Exo 2.0",Sora,sans-serif;padding:48px 32px 120px}
+main{max-width:920px;margin:auto}
+h1{font-weight:500;font-size:32px;margin:0 0 6px}
+h2{font-weight:500;font-size:20px;margin:48px 0 8px;color:var(--peri)}
+p{margin:0;color:var(--soft)}
+.row{display:grid;grid-template-columns:minmax(0,1fr) 128px 148px 84px;gap:12px;align-items:center;border-top:1px solid var(--line);padding:12px 0}
+.row b{font-weight:600;font-size:18px}
+.row span{display:block;color:var(--soft)}
+button{font:inherit;color:inherit;background:none;border:1px solid var(--line);border-radius:8px;min-height:44px;padding:8px 12px;cursor:pointer;position:relative;overflow:hidden;text-align:center}
+button:hover{border-color:var(--peri)}
+button:focus-visible{outline:2px solid var(--peri);outline-offset:2px}
+button.on{border-color:var(--peri);color:var(--ink);background:var(--peri)}
+button i{position:absolute;left:0;bottom:0;height:3px;width:100%;background:var(--ink);transform-origin:left;transform:scaleX(0)}
+.keep[aria-pressed=true]{border-color:var(--text);background:var(--text);color:var(--ink)}
+footer{position:fixed;left:0;right:0;bottom:0;background:var(--ink);border-top:1px solid var(--line);padding:14px 32px}
+footer div{max-width:920px;margin:auto;display:flex;gap:16px;align-items:center;justify-content:space-between}
+</style>
+<main>
+<h1>New sounds</h1>
+<p>Same notes, same loudness. Switch while it plays to compare.</p>
+<div id="list"></div>
+</main>
+<footer><div><span id="picks" role="status"></span><button id="copy">Copy my picks</button></div></footer>
+<script>
+const D = /*DATA*/null;
+const audio = new Audio(), list = document.getElementById("list"), kept = new Set();
+let now = null;
+const el = (tag, props, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+
+function stop() {
+  if (!now) return;
+  now.button.classList.remove("on");
+  now.button.lastChild.style.transform = "";
+  now = null;
+  audio.pause();
+}
+function play(button, clip, row) {
+  if (now && now.button === button) return stop();
+  const at = now && now.row === row ? audio.currentTime : 0;
+  stop();
+  now = { button, row };
+  button.classList.add("on");
+  audio.src = "data:audio/mpeg;base64," + D.clips[clip];
+  audio.onloadedmetadata = () => { audio.currentTime = Math.min(at, audio.duration - 0.1); };
+  audio.play().catch(stop);
+}
+audio.onended = stop;
+(function tick() {
+  if (now && audio.duration) now.button.lastChild.style.transform = `scaleX(${audio.currentTime / audio.duration})`;
+  requestAnimationFrame(tick);
+})();
+
+function clipButton(label, clip, row) {
+  const b = el("button", { type: "button" }, label, el("i", {}));
+  b.onclick = () => play(b, clip, row);
+  return b;
+}
+function row(name, text, fresh, today, todayName, keep) {
+  const r = el("div", { className: "row" });
+  r.append(el("div", {}, el("b", { textContent: name }), el("span", { textContent: text })),
+           clipButton("New", fresh, r), clipButton(todayName, today, r));
+  if (keep) {
+    const k = el("button", { type: "button", className: "keep", textContent: "Keep" });
+    k.setAttribute("aria-pressed", "false");
+    k.setAttribute("aria-label", "Keep " + name);
+    k.onclick = () => { kept.has(name) ? kept.delete(name) : kept.add(name); k.setAttribute("aria-pressed", kept.has(name)); picks(); };
+    r.append(k);
+  }
+  return r;
+}
+function picks() {
+  document.getElementById("picks").textContent = kept.size ? "Keep: " + [...kept].join(", ") : "Nothing kept yet";
+}
+if (D.songs.length) list.append(el("h2", { textContent: "In a song" }));
+for (const [name, text] of D.songs) list.append(row(name, text, `song-${name}-new`, `song-${name}-today`, "Today", false));
+for (const [group, rows] of D.groups) {
+  list.append(el("h2", { textContent: group }));
+  for (const [name, today, text, lean] of rows) list.append(row(name, `${text}. Pressed: ${lean}`, name, today, today, true));
+}
+picks();
+document.getElementById("copy").onclick = async e => {
+  const text = document.getElementById("picks").textContent;
+  try { await navigator.clipboard.writeText(text); e.target.textContent = "Copied"; }
+  catch { e.target.textContent = "Couldn't copy"; }
+  setTimeout(() => { e.target.textContent = "Copy my picks"; }, 1500);
+};
+</script>
+</html>

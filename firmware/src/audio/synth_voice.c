@@ -43,6 +43,14 @@ static const float k_unison_norm[SYNTH_UNISON_MAX + 1u] = {1.0f, 1.0f, 0.78f, 0.
 /* A voice's own cutoff and envelope times: +-0.03 octaves (2 %), +-3 %. */
 #define VAR_OCT 0.03f
 #define VAR_ENV 0.03f
+/* What a sound's `loose` at 1 adds to them, and each oscillator's cents. */
+#define LOOSE_OCT 0.25f
+#define LOOSE_ENV 0.25f
+#define LOOSE_CENTS 9.0f
+/* A pulse's width stays off its silent ends; sync stays in the copies'
+ * reach (a copy for every whole cycle of A in the note's). */
+#define PULSE_MIN 0.03f
+#define SYNC_MAX 7.0f
 /* A supersaw (4+ copies), after Roland's (A. Szabo's measurements): the
  * copies' detune bunched toward the middle (spread^1.56: +-0.18, 0.53, 1
  * for seven, against his 0.18, 0.57, 1), the side copies at 0.8 of the
@@ -69,7 +77,8 @@ static uint32_t copies_with(const synth_patch_t *p, uint32_t cap) {
 }
 
 TILES_AUDIO_COLD void synth_voice_prepare(synth_ready_t *s, const synth_patch_t *patch, uint32_t copies_cap) {
-    uint32_t copies = copies_with(patch, copies_cap);
+    s->form = synth_patch_form(patch);
+    uint32_t copies = s->form == SYNTH_FORM_SYNC ? 1u : copies_with(patch, copies_cap);
     s->copies = (uint8_t)copies;
     /* A supersaw's side copies quieter: the level kept by power. */
     float side = copies >= 4u ? SSAW_SIDE : 1.0f, power = 0.0f;
@@ -122,9 +131,12 @@ TILES_AUDIO_COLD void synth_voice_prepare(synth_ready_t *s, const synth_patch_t 
         const synth_route_t *rt = &patch->routes[i];
         s->route_dsts |= rt->src != SYNTH_SRC_NONE && rt->dst < SYNTH_DST_COUNT ? (uint16_t)(1u << rt->dst) : 0u;
     }
-    s->lfo_used = patch->lfo_oct != 0.0f || patch->wave_lfo != 0.0f || patch->vibrato_cents != 0.0f;
+    s->lfo_used = patch->lfo_oct != 0.0f || patch->wave_lfo != 0.0f || patch->vibrato_cents != 0.0f ||
+                  (s->form == SYNTH_FORM_PULSE && patch->pulse_lfo != 0);
     s->mod_used = patch->env_oct != 0.0f || patch->wave_env != 0.0f || patch->drive_env != 0.0f ||
-                  patch->fold_env != 0.0f || patch->res_env != 0.0f;
+                  patch->fold_env != 0.0f || patch->res_env != 0.0f ||
+                  (s->form == SYNTH_FORM_PULSE && patch->pulse_env != 0) ||
+                  (s->form == SYNTH_FORM_SYNC && patch->sync_env != 0);
     s->lfo2_used = patch->lfo2_oct != 0.0f || patch->lfo2_wave != 0.0f || patch->lfo2_cents != 0.0f ||
                    patch->lfo2_level != 0.0f || patch->pressure_gate != 0.0f;
     for (uint32_t i = 0; i < SYNTH_ROUTES && s->route_dsts != 0u; i++) {
@@ -151,7 +163,7 @@ void synth_voice_start(synth_voice_t *v, const synth_patch_t *patch, const synth
     legato = legato && sounding;
     v->patch = patch;
     synth_ready_t own;
-    if (ready == NULL || ready->patch != patch || (!sounding && ready->copies != copies_with(patch, v->copies_cap))) {
+    if (ready == NULL || ready->patch != patch || (!sounding && ready->form != SYNTH_FORM_SYNC && ready->copies != copies_with(patch, v->copies_cap))) {
         synth_voice_prepare(&own, patch, v->copies_cap);
         ready = &own;
     }
@@ -159,6 +171,8 @@ void synth_voice_start(synth_voice_t *v, const synth_patch_t *patch, const synth
         v->rng = seed | 1u;
         v->copies = ready->copies;
         v->b_copies = ready->b_copies;
+        v->form = ready->form;
+        v->form_pos = UNSET;
         memcpy(v->ratio, ready->ratio, sizeof(v->ratio));
         memcpy(v->gain_l, ready->gain_l, sizeof(v->gain_l));
         memcpy(v->gain_r, ready->gain_r, sizeof(v->gain_r));
@@ -206,6 +220,17 @@ void synth_voice_start(synth_voice_t *v, const synth_patch_t *patch, const synth
         /* Its own cutoff (+-2 %) and envelope times (+-3 %): rich, not loose. */
         v->var_oct = synth_rand_bipolar(&v->rng) * VAR_OCT;
         v->var_env = 1.0f + synth_rand_bipolar(&v->rng) * VAR_ENV;
+        if (patch->loose > 0) {
+            const float loose = SYNTH_OF_SHARE(patch->loose);
+            v->var_oct += synth_rand_bipolar(&v->rng) * loose * LOOSE_OCT;
+            v->var_env += synth_rand_bipolar(&v->rng) * loose * LOOSE_ENV;
+            /* A few cents: a straight line is within 0.02 of the power. */
+            const float cents = loose * (LOOSE_CENTS * 0.693147f / 1200.0f);
+            float a = 1.0f + synth_rand_bipolar(&v->rng) * cents, b = 1.0f + synth_rand_bipolar(&v->rng) * cents;
+            for (uint32_t u = 0; u < (uint32_t)v->copies + v->b_copies; u++) {
+                v->ratio[u] *= u < v->copies ? a : b;
+            }
+        }
         v->hand = 0.0f;
     }
     /* Glide on a legato step, or always in mono mode. */
@@ -269,6 +294,7 @@ typedef struct {
     int32_t ff, ff_step;  /* the second frame's share, Q24 */
     float level_from, level_step;
     float mix;            /* B's share 0..1 */
+    float form_from, form_to; /* A's pulse width or sync ratio across the step */
 } ctrl_t;
 
 /* An oscillator's mip level for its top frequency; a hop while it sounds
@@ -321,6 +347,24 @@ static __attribute__((noinline)) void route(const synth_voice_t *v, const synth_
             md[rt->dst] += src[rt->src] * (float)rt->amount * 0.001f;
         }
     }
+}
+
+/* Where the pulse's width or sync's ratio goes this step. */
+static __attribute__((noinline)) void form_step(synth_voice_t *v, ctrl_t *c, float lfo, float mod, float pressure,
+                                                float slide) {
+    const synth_patch_t *p = v->patch;
+    float to;
+    if (v->form == SYNTH_FORM_PULSE) {
+        to = SYNTH_OF_SHARE((float)p->pulse + (float)p->pulse_lfo * lfo + (float)p->pulse_env * mod);
+        to = synth_clamp(to, PULSE_MIN, 1.0f - PULSE_MIN);
+    } else {
+        to = SYNTH_OF_STEPS((float)p->sync + (float)p->sync_env * mod + (float)p->sync_pressure * pressure +
+                            (float)p->sync_slide * slide);
+        to = synth_clamp(synth_exp2(to * (1.0f / 12.0f)), 1.0f, SYNC_MAX);
+    }
+    c->form_from = v->form_pos > 0.0f ? v->form_pos : to;
+    c->form_to = to;
+    v->form_pos = to;
 }
 
 /* Envelopes, LFO, pitch, wave position, filter and level for the next
@@ -381,8 +425,10 @@ INLINE void control(synth_voice_t *v, const synth_context_t *ctx, const synth_in
         semis += p->lfo2_cents * 0.01f * lfo2;
     }
     semis += md[SYNTH_DST_PITCH];
+    float b_off = 0.0f; /* of A's movement, what B doesn't take */
     if (v->pitch_env != 0.0f) {
         semis += v->pitch_env;
+        b_off = p->pitch_env_a ? -v->pitch_env : 0.0f;
         v->pitch_env = __builtin_fabsf(v->pitch_env) > 0.001f ? v->pitch_env * v->pitch_env_k : 0.0f;
     }
     if (p->drift_cents > 0.0f) {
@@ -391,6 +437,7 @@ INLINE void control(synth_voice_t *v, const synth_context_t *ctx, const synth_in
         }
         v->drift += (v->drift_target - v->drift) * (DRIFT_SMOOTH * (float)SYNTH_CTRL);
         semis += v->drift;
+        b_off -= p->loose > 0 ? 2.0f * v->drift : 0.0f; /* a loose sound's two wander apart */
     }
     if (__builtin_fabsf(semis - v->semis) > PITCH_MOVE) {
         v->semis = semis;
@@ -401,8 +448,9 @@ INLINE void control(synth_voice_t *v, const synth_context_t *ctx, const synth_in
             v->inc[u] = (uint32_t)(fu * 4294967296.0f);
             f_max = fu > f_max ? fu : f_max;
         }
+        float fb = b_off != 0.0f && v->b_copies != 0u ? F_NOTE0 * synth_exp2((semis + b_off) * (1.0f / 12.0f)) : f;
         for (uint32_t u = copies; u < copies + v->b_copies; u++) {
-            float fu = synth_clamp(f * v->ratio[u], 0.0f, 0.49f);
+            float fu = synth_clamp(fb * v->ratio[u], 0.0f, 0.49f);
             v->inc[u] = (uint32_t)(fu * 4294967296.0f);
             fb_max = fu > fb_max ? fu : fb_max;
         }
@@ -417,6 +465,11 @@ INLINE void control(synth_voice_t *v, const synth_context_t *ctx, const synth_in
             v->sub_fshift = 32u - tiles_wt_level_bits(sub_level) - 14u;
             v->sub_offset = tiles_wt_level_offset(sub_level) * TILES_WT_FRAMES;
         }
+    }
+
+    /* A's pulse width, or how many of its cycles sync fits in the note's. */
+    if (v->form != SYNTH_FORM_PLAIN) {
+        form_step(v, c, lfo, mod, pressure, slide);
     }
 
     /* Wave position; B's from its own place, taking its share of A's moves. */
@@ -714,6 +767,63 @@ static __attribute__((noinline)) void osc_one(synth_voice_t *v, const ctrl_t *c,
     v->phase[u] = ph;
 }
 
+/* Turns (0..1) as a phase; one whole turn is none. */
+INLINE uint32_t turns(float t) {
+    return (uint32_t)(int64_t)(t * 4294967296.0f);
+}
+
+/* One read of A's wave, its gain ramping from g0 to g1 (of g_l, g_r),
+ * added in: the building block of a form. Both sides always: a mono
+ * voice's right is dropped, for half the code in RAM. */
+static __attribute__((noinline)) void osc_ramp(const ctrl_t *c, uint32_t ph, uint32_t inc, float g0, float g1,
+                                               int32_t g_l, int32_t g_r, int32_t *al, int32_t *ar) {
+    const int16_t *t = c->table;
+    const uint32_t fs = c->fshift;
+    int32_t ffa = c->ff;
+    int32_t gl = (int32_t)(g0 * (float)g_l), gr = (int32_t)(g0 * (float)g_r);
+    const float k = (g1 - g0) * (1.0f / (float)SYNTH_CTRL);
+    const int32_t sl = (int32_t)(k * (float)g_l), sr = (int32_t)(k * (float)g_r);
+    for (uint32_t s = 0; s < SYNTH_CTRL; s++) {
+        int32_t x = read_copy3(t, fs, ph, 16384u + (uint32_t)(ffa >> 10) * 65535u);
+        al[s] = smmla(x, gl, al[s]);
+        ar[s] = smmla(x, gr, ar[s]);
+        gl += sl;
+        gr += sr;
+        ph += inc;
+        ffa += c->ff_step;
+    }
+}
+
+/* A's form in band-limited reads at the note's own pitch, so neither
+ * aliases. A pulse is a saw less the same saw `width` later. A hard-synced
+ * saw of ratio r falls by 1 at every k/r of the note's cycle, and by what
+ * is left of r where the cycle ends: a saw shifted to each fall, weighted
+ * by its height. Both are continuous in r. */
+static __attribute__((noinline)) void osc_form(synth_voice_t *v, const ctrl_t *c, const int32_t *gl,
+                                               const int32_t *gr, uint32_t copies, int32_t *al, int32_t *ar) {
+    memset(al, 0, SYNTH_CTRL * sizeof(int32_t));
+    memset(ar, 0, SYNTH_CTRL * sizeof(int32_t));
+    const float from = c->form_from, to = c->form_to;
+    if (v->form == SYNTH_FORM_PULSE) {
+        const uint32_t w0 = turns(from);
+        const uint32_t ws = (uint32_t)((int32_t)(turns(to) - w0) / (int32_t)SYNTH_CTRL);
+        for (uint32_t u = 0; u < copies; u++) {
+            osc_ramp(c, v->phase[u], v->inc[u], 1.0f, 1.0f, gl[u], gr[u], al, ar);
+            osc_ramp(c, v->phase[u] + w0, v->inc[u] + ws, -1.0f, -1.0f, gl[u], gr[u], al, ar);
+            v->phase[u] += v->inc[u] * SYNTH_CTRL;
+        }
+        return;
+    }
+    const float inv0 = 1.0f / from, inv1 = 1.0f / to;
+    for (float k = 1.0f; k < from + 1.0f || k < to + 1.0f; k += 1.0f) {
+        const uint32_t o0 = turns(synth_clamp(k * inv0, 0.0f, 1.0f));
+        const int32_t move = (int32_t)(turns(synth_clamp(k * inv1, 0.0f, 1.0f)) - o0);
+        osc_ramp(c, v->phase[0] - o0, v->inc[0] - (uint32_t)(move / (int32_t)SYNTH_CTRL),
+                 synth_clamp(from - k + 1.0f, 0.0f, 1.0f), synth_clamp(to - k + 1.0f, 0.0f, 1.0f), gl[0], gr[0], al, ar);
+    }
+    v->phase[0] += v->inc[0] * SYNTH_CTRL;
+}
+
 /* A's one copy and B's in one loop, each through its gains (the mix in
  * them): the common sound with B, at the cost of a second read. */
 static __attribute__((noinline)) void osc_two(synth_voice_t *v, const ctrl_t *ca, const ctrl_t *cb, int32_t gal,
@@ -959,7 +1069,9 @@ static __attribute__((noinline)) void osc_part(synth_voice_t *v, const ctrl_t *c
         } else if (fading) {
             memcpy(v->phase, keep, sizeof(keep));
         }
-        if (!mixed) {
+        if (base == 0u && v->form != SYNTH_FORM_PLAIN) {
+            osc_form(v, &o, gl, gr, copies, ol, orr);
+        } else if (!mixed) {
             osc_step(v, &o, gl, gr, copies, stereo, ol, orr);
         } else if (copies == 1u) {
             osc_one(v, &o, gl[base], gr[base], base, stereo, false, ol, orr);
@@ -1015,7 +1127,7 @@ void TILES_AUDIO_HOT(synth_voice_render)(synth_voice_t *v, const synth_context_t
     const bool stereo = a_stereo || (bc > 1u && p->width > 0.0f);
     /* Over 3 copies always through their gains: summed bare, 7 Q14
      * samples would overflow. */
-    const bool gained = a_stereo || copies > 3u;
+    const bool gained = a_stereo || copies > 3u || v->form != SYNTH_FORM_PLAIN;
     const bool folds = p->fold > 0.0f || p->fold_env != 0.0f || p->pressure_fold != 0.0f ||
                        (v->route_dsts & (1u << SYNTH_DST_FOLD)) != 0u;
     const bool shaped = folds || p->drive > 0.0f || p->drive_env != 0.0f || p->pressure_drive != 0.0f ||
@@ -1060,10 +1172,12 @@ void TILES_AUDIO_HOT(synth_voice_render)(synth_voice_t *v, const synth_context_t
                 sl[u] = smmul(gl[u], w) << 1;
                 sr[u] = smmul(gr[u], w) << 1;
             }
-            if (copies == 1u && bc == 1u) {
+            if (copies == 1u && bc == 1u && v->form == SYNTH_FORM_PLAIN) {
                 osc_two(v, &c, &cb, sl[0], sr[0], sl[1], sr[1], stereo, al, ar);
             } else {
-                if (copies == 1u) {
+                if (v->form != SYNTH_FORM_PLAIN) {
+                    osc_form(v, &c, sl, sr, copies, al, ar);
+                } else if (copies == 1u) {
                     osc_one(v, &c, sl[0], sr[0], 0u, stereo, false, al, ar);
                 } else {
                     osc_wide3(v, &c, sl, sr, 0u, copies, stereo, false, al, ar);

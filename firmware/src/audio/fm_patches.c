@@ -111,4 +111,20 @@ const tiles_fm_patch_t g_fm_factory[TILES_FM_FACTORY_COUNT] = {
         .pressure_db = 8.0f,
         .slide_db = 6.0f,
     },
+    /* An electric piano: a clear tine (the x14 pair) over a warm body that
+     * barks when struck hard. */
+    [TILES_FM_LACQUER] = {
+        .dx7 = {
+            OP(95, 55, 36, 70, 99, 45, 0, 0, 58, 1, 0, 7, 5, 2),
+            OP(96, 30, 25, 62, 99, 80, 0, 0, 86, 1, 0, 3, 2, 3),
+            OPK(95, 48, 34, 72, 99, 48, 0, 0, 76, 14, 0, 7, 6, 3, 0, 34, 0, 0),
+            OP(96, 34, 26, 62, 99, 80, 0, 0, 93, 1, 0, 11, 3, 3),
+            OPK(95, 42, 28, 70, 99, 68, 0, 0, 78, 1, 0, 7, 7, 3, 0, 30, 0, 0),
+            OP(96, 26, 22, 62, 99, 86, 0, 0, 99, 1, 0, 7, 2, 3),
+            VOICE(5, 4),
+            'L', 'A', 'C', 'Q', 'U', 'E', 'R', ' ', ' ', ' ',
+        },
+        .pressure_db = 14.0f,
+        .slide_db = 12.0f,
+    },
 };

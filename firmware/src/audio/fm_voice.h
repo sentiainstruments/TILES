@@ -137,6 +137,7 @@ enum {
     TILES_FM_PUNCH,
     TILES_FM_BRASS,
     TILES_FM_MALLET,
+    TILES_FM_LACQUER,
     TILES_FM_FACTORY_COUNT
 };
 extern const tiles_fm_patch_t g_fm_factory[TILES_FM_FACTORY_COUNT];

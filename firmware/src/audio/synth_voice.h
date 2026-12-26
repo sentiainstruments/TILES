@@ -165,7 +165,33 @@ typedef struct synth_patch {
     const struct tiles_bubble_params *bubble; /* SYNTH_ENGINE_BUBBLE: its bubbles (bubble_voice.h) */
     synth_route_t routes[SYNTH_ROUTES];
     uint8_t tag; /* its group in the sound list (presets.h, TILES_TAG_*) */
+    /* The rest in bytes (a sound is kept in RAM up to 16 times), written
+     * with SYNTH_SHARE (0..1) and SYNTH_STEPS (semitones).
+     * A's form, made of shifted reads of its wave (meant for a saw, frame
+     * 3 of CLASSIC): a pulse `pulse` wide (a share, 0 off), its width
+     * moved by LFO 1 and the mod envelope; or hard sync, A running `sync`
+     * semitones above the note (0 off) and restarting with its every
+     * cycle, the distance moved by the mod envelope, pressure and slide.
+     * Sync wins, and plays one copy. */
+    int8_t pulse, pulse_lfo, pulse_env;
+    int8_t sync, sync_env, sync_pressure, sync_slide;
+    /* A share, 0 tight: how far each note's oscillators, cutoff and
+     * envelope times stray from the sound's, as an analog polysynth's
+     * voices do. */
+    int8_t loose;
+    bool pitch_env_a; /* the pitch envelope moves A only (a brass's blip) */
 } synth_patch_t;
+
+/* A patch's bytes, and back (constants, so they round). */
+#define SYNTH_SHARE(x) ((int8_t)((x) * 127.0f + ((x) < 0.0f ? -0.5f : 0.5f)))
+#define SYNTH_STEPS(x) ((int8_t)((x) * 4.0f + ((x) < 0.0f ? -0.5f : 0.5f)))
+#define SYNTH_OF_SHARE(b) ((float)(b) * (1.0f / 127.0f))
+#define SYNTH_OF_STEPS(b) ((float)(b) * 0.25f)
+
+enum { SYNTH_FORM_PLAIN = 0, SYNTH_FORM_PULSE, SYNTH_FORM_SYNC };
+static inline uint8_t synth_patch_form(const synth_patch_t *p) {
+    return p->sync > 0 ? SYNTH_FORM_SYNC : p->pulse > 0 ? SYNTH_FORM_PULSE : SYNTH_FORM_PLAIN;
+}
 
 #define SYNTH_B_UNISON_MAX 3u
 
@@ -203,6 +229,8 @@ typedef struct {
     float gain_l[SYNTH_UNISON_MAX], gain_r[SYNTH_UNISON_MAX];
     synth_wt_read_t rd[2];  /* A, B */
     uint8_t b_copies;       /* 0: no B */
+    uint8_t form;           /* A's (SYNTH_FORM_*) */
+    float form_pos;         /* its pulse width, or sync's ratio, last control step */
     float b_wave_pos;       /* B's last frame position */
     float semis;            /* the pitch the increments are for */
     synth_env_t amp, mod;
@@ -254,7 +282,7 @@ typedef struct {
  * (powers and exponentials), done when the sound is picked. */
 typedef struct {
     const synth_patch_t *patch;
-    uint8_t copies, b_copies;
+    uint8_t copies, b_copies, form;
     bool lfo_used, mod_used, lfo2_used;
     uint16_t route_dsts;
     float ratio[SYNTH_UNISON_MAX], gain_l[SYNTH_UNISON_MAX], gain_r[SYNTH_UNISON_MAX];

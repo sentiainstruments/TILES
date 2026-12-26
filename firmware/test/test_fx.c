@@ -31,13 +31,13 @@ static float s_l[FS * 6u], s_r[FS * 6u];
 static const float k_zero[N];
 
 /* Runs the shared effects over `frames` with one input on one send. */
-enum { SEND_CHORUS, SEND_DELAY, SEND_REVERB };
+enum { SEND_CHORUS, SEND_CLEAR, SEND_DELAY, SEND_REVERB };
 static void run_busses(int send, const float *input, uint32_t frames) {
     memset(s_l, 0, frames * sizeof(float));
     memset(s_r, 0, frames * sizeof(float));
     for (uint32_t i = 0; i < frames; i += N) {
         const float *in = input != NULL ? &input[i] : k_zero;
-        tiles_fx_busses(send == SEND_CHORUS ? in : k_zero, send == SEND_DELAY ? in : k_zero,
+        tiles_fx_busses(send == SEND_CHORUS ? in : k_zero, send == SEND_CLEAR ? in : k_zero, send == SEND_DELAY ? in : k_zero,
                         send == SEND_REVERB ? in : k_zero, &s_l[i], &s_r[i], N, 2.0f);
     }
 }
@@ -224,6 +224,55 @@ static double tone(const float *x, uint32_t n, double hz) {
     return sqrt(s1 * s1 + s2 * s2 - c * s1 * s2) / n;
 }
 
+/* The clear chorus: bright, opposite sides, a steady few cents, no lows. */
+static void test_clear(void) {
+    double lows = 0.0, mids = 0.0, highs = 0.0;
+    static const float k_hz[3] = {60.0f, 1000.0f, 10000.0f};
+    for (uint32_t t = 0; t < 3u; t++) {
+        fresh();
+        const uint32_t frames = SECONDS(2.0);
+        for (uint32_t i = 0; i < frames; i++) {
+            s_in[i] = 0.5f * sinf(2.0f * 3.14159265f * k_hz[t] * (float)i / FS);
+        }
+        run_busses(SEND_CLEAR, s_in, frames);
+        double e = sqrt(energy(s_l, FS / 2u, frames) / energy(s_in, FS / 2u, frames));
+        lows = t == 0u ? e : lows;
+        mids = t == 1u ? e : mids;
+        highs = t == 2u ? e : highs;
+    }
+    CHECK(db(lows * lows / (mids * mids)) < -8.0, "clear chorus: 60 Hz only %.1f dB under 1 kHz", db(lows * lows / (mids * mids)));
+    CHECK(fabs(db(highs * highs / (mids * mids))) < 0.6, "clear chorus: 10 kHz %.1f dB off 1 kHz", db(highs * highs / (mids * mids)));
+    /* Each side's pitch, a second apart in the LFO's cycle: up on one as it's down on the other. */
+    fresh();
+    for (uint32_t i = 0; i < SECONDS(3.0); i++) {
+        s_in[i] = 0.5f * sinf(2.0f * 3.14159265f * 1000.0f * (float)i / FS);
+    }
+    run_busses(SEND_CLEAR, s_in, SECONDS(3.0));
+    double worst = 0.0, together = 0.0;
+    for (uint32_t w = 4u; w < 29u; w++) { /* tenths of a second */
+        double c[2];
+        for (uint32_t side = 0; side < 2u; side++) {
+            const float *x = side == 0u ? s_l : s_r;
+            double first = -1.0, last = -1.0;
+            uint32_t n = 0;
+            for (uint32_t i = w * FS / 10u; i < (w + 1u) * FS / 10u; i++) {
+                if (x[i - 1u] < 0.0f && x[i] >= 0.0f) {
+                    double at = (double)i - x[i] / (x[i] - x[i - 1u]);
+                    first = first < 0.0 ? at : first;
+                    n += last < 0.0 ? 0u : 1u;
+                    last = at;
+                }
+            }
+            c[side] = 1200.0 * log2((double)n * (FS / 1000.0) / (last - first));
+        }
+        worst = fmax(worst, fmax(fabs(c[0]), fabs(c[1])));
+        together = fmax(together, fabs(c[0] + c[1]));
+    }
+    printf("clear chorus: 60 Hz %.1f dB, 10 kHz %.1f dB; up to %.1f cents a side, %.1f apart from opposite\n",
+           db(lows * lows / (mids * mids)), db(highs * highs / (mids * mids)), worst, together);
+    CHECK(worst > 4.0 && worst < 9.0 && together < 0.5, "clear chorus: %.1f cents, sides %.1f off opposite", worst, together);
+}
+
 static void test_overdrive(void) {
     /* A 4.7 kHz sine driven hard: its odd harmonics above 24 kHz fold back
      * between the real ones. ADAA must lower them against plain clipping. */
@@ -364,6 +413,7 @@ int main(void) {
     test_reverb();
     test_delay();
     test_chorus();
+    test_clear();
     test_overdrive();
     test_crush();
     test_pump();

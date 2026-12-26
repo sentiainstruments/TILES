@@ -1,8 +1,8 @@
 # Factory presets: the sound design (planning)
 
-Status: **96 sounds in eight groups, 2026-12-21; eight near-twins gave way
-to eight ethereal pads, 2026-12-23** (below); the 16 sets of
-the 2026-12-14 pages kept as sets. The slots, store and browsing are in
+Status: **95 sounds in eight groups; 2026-12-25: twelve warm and glossy
+sounds took the place of thirteen** (below), the last pad free; the 16 sets
+of the 2026-12-14 pages kept as sets. The slots, store and browsing are in
 `sound-roadmap.md` ("Presets: 96 slots in 4 pages").
 
 ## The Sentia sound (proposal)
@@ -28,19 +28,47 @@ Owner: group the sounds one after another, a colour a group; the companion
 app can add the player's own groups (tags 16 and up). Each sound carries
 its group (`patch.tag`, saved in the record); the sound menu lights a pad
 in its sound's group colour and previews it on the group's note
-(`factory_presets.c`, `k_tags`). 60 curated sounds, 28 signature
-sounds and 8 ethereal pads (below), in slot order:
+(`factory_presets.c`, `k_tags`). In slot order:
 
 | Group | Pads | Note | Sounds |
 |---|---|---|---|
-| Bass (15) | magenta | E2 | gum plum punch acid rumble pound chug growl wobble neuro reese sub drop bass yawn |
-| Keys and chords (12) | violet | C4 | jelly organ dub stab gate future brass ember **glasstine brassorgan velvet dewkeys** |
-| Plucks and mallets (13) | blue | C4 | pluck stutter glass chime musicbox clang chop ping bleep **harp kalimba blossom marble** |
-| Leads (13) | teal | C5 | bubble flute alarm swoop screech yoi siren laser pure whistle **vowel fiddle sparkle** |
-| Strings (5) | orange | C4 | violin cello **bowpluck glassbow drone** |
-| Pads (16) | periwinkle | A3 | silk choir tunnel doom air drift warble **halo haze chapel snowfall hush inhale flicker starlight feather** |
-| Textures and effects (11) | lime | A3 | shimmer cloud fog ritual riser void blast fall whisper frost **tide** |
-| Bubbles (11) | pink | C5 | **pop fizz droplet boil beads soda lagoon gulp jellyfish seltzer lava** |
+| Bass (15) | magenta | E2 | gum punch acid rumble pound chug growl wobble neuro reese sub drop bass yawn walnut |
+| Keys and chords (15) | violet | C4 | organ dub stab gate future brass ember brassorgan velvet dewkeys sunrise honey lacquer mirror porcelain |
+| Plucks and mallets (13) | blue | C4 | pluck stutter glass chime musicbox clang ping bleep harp kalimba blossom marble twig |
+| Leads (13) | teal | C5 | flute alarm swoop screech siren laser pure whistle vowel fiddle sparkle anthem beacon |
+| Strings (6) | orange | C4 | violin cello bowpluck glassbow drone ribbon |
+| Pads (15) | periwinkle | A3 | silk tunnel doom air drift halo haze chapel snowfall hush inhale flicker starlight wool sheer |
+| Textures and effects (9) | lime | A3 | shimmer cloud fog ritual riser void whisper frost tide |
+| Bubbles (9) | pink | C5 | fizz droplet boil beads soda lagoon gulp seltzer lava |
+
+## Warm and glossy, 2026-12-25
+
+Owner: not enough robust, warm sounds, nor glossy, produced ones, for
+playing live. Heard beside the closest ones (`tools/sound_clips/candidates/`),
+all twelve stay, and the owner chose what goes: plum, jelly, glasstine,
+chop, bubble, yoi, choir, warble, feather, blast, fall, pop, jellyfish.
+Thirteen for twelve: slot 96 is empty, its pad dark, free for the player.
+How the twelve are made: `warm-sounds-research.md`.
+
+| Sound | Is | Lean |
+|---|---|---|
+| walnut | round, woody bass | growls |
+| sunrise | brass that swells open | blares |
+| honey | the all-round soft chord | glows |
+| lacquer | shining electric piano (FM) | a chord swells behind |
+| mirror | bright pop chord | lifts |
+| porcelain | a bell in a soft chord | the chord comes forward |
+| twig | clean muted pluck | rings |
+| anthem | big stacked lead | opens and shakes |
+| beacon | tearing sync lead | climbs and cries |
+| ribbon | moving strings | digs in |
+| wool | dark, heavy pad | light comes in |
+| sheer | airy sung pad | opens to the top |
+
+Slots moved, since the groups stay together: a sound saved over a slot, and
+an order of the sound menu's pads set in the companion app, go by slot
+number. A removed sound's layer stays in `g_factory_layers`: saved copies
+name layers by number.
 
 ## The signature sounds (2026-12-21)
 
@@ -53,7 +81,6 @@ played a note at a time or few: a hybrid note is two voices.
 
 | Sound | Is | Lean | Tilt / other |
 |---|---|---|---|
-| glasstine | FM tine | turns to glass (wavetable) | glass's morph |
 | brassorgan | organ | saws open into brass | a hard strike grits it (drive) |
 | velvet | soft saw chords | into an FM piano | the piano's brightness |
 | dewkeys | FM piano + bubbles | more bubbles, louder | bubbles glide up |
@@ -69,11 +96,10 @@ played a note at a time or few: a hybrid note is two voices.
 | drone | bowed drone | the bow digs in | strings in key answer it |
 | halo | glass pad | opens | a physics mode's motion opens it |
 | tide | swell | the water comes in (bubbles) | motion brings the water in |
-| pop ... lava | bubbles (engine 4) | more bubbles | bubbles glide up a fifth, smaller, brighter |
+| fizz ... lava | bubbles (engine 4) | more bubbles | bubbles glide up a fifth, smaller, brighter |
 | soda | pluck | fizzes | the fizz glides |
 | lagoon | glass pad | a slow boil rises | the boil glides |
 | gulp | round sub + a bubble | louder | the bubble glides; a hard strike brighter |
-| jellyfish | glassy bubbles | a bow takes over (glass) | the bow's place |
 
 Glass and grit only on a few (brassorgan, vowel). The in-key strings
 (`fx.resonator`, a send a track) on harp, kalimba, drone, halo, hush and
@@ -88,7 +114,7 @@ band by band over time; of the closest pairs the plainer one went: wonk
 (near reese), coo (vowel), cellobell (cello), breath (choir), aurora
 (warble), comet (cloud), raindrop (droplet), and bloom, close to five pads
 at once. In their place, eight pads for chords, each further from every
-other sound than those pairs were:
+other sound than those pairs were (one, feather, left on 2026-12-25):
 
 | Sound | Is | Lean | Tilt |
 |---|---|---|---|
@@ -99,10 +125,8 @@ other sound than those pairs were:
 | inhale | drawn in like breath to a peak, then let go | it stays open | opens |
 | flicker | glass trembling in time | it trembles faster | the glass's place |
 | starlight | far bells (FM), a warm chord rising behind | the chord swallows the bells | brighter |
-| feather | weightless, no lows at all | it catches the light | opens |
 
-Two sets changed with them: Bubbly 3 is gulp, stutter, sparkle, choir (gulp
-3 dB up for it); Dream 4's chords are feather's.
+Bubbly 3 is gulp, stutter, sparkle and a pad: gulp is 3 dB up for it.
 
 ## The sets (2026-12-14)
 
@@ -113,20 +137,20 @@ set (page - 1) x 4 + column, a row a track, wherever the sounds sit.
 
 | Sets | Track | Set 1 | Set 2 | Set 3 | Set 4 |
 |---|---|---|---|---|---|
-| 1-4 Bubbly | bass | gum | plum | gulp | punch |
-| | chords | jelly | glass | stutter | pluck |
-| | lead | bubble | flute | sparkle | musicbox |
-| | air | silk | shimmer | choir | cloud |
+| 1-4 Bubbly | bass | gum | walnut | gulp | punch |
+| | chords | honey | glass | stutter | pluck |
+| | lead | anthem | flute | sparkle | musicbox |
+| | air | silk | shimmer | sheer | cloud |
 | 5-8 Club | bass | acid | rumble | pound | chug |
 | | chords | organ | dub | stab | gate |
 | | lead | bleep | ping | alarm | swoop |
 | | air | tunnel | fog | ritual | riser |
 | 9-12 Heavy | bass | growl | wobble | neuro | reese |
-| | chords | future | chop | clang | brass |
-| | lead | screech | yoi | siren | laser |
-| | air | doom | void | blast | fall |
+| | chords | future | mirror | clang | brass |
+| | lead | screech | beacon | siren | laser |
+| | air | doom | void | wool | ribbon |
 | 13-16 Dream | bass | sub | drop | bass | yawn |
-| | chords | warble | ember | chime | feather |
+| | chords | lacquer | ember | chime | porcelain |
 | | lead | pure | violin | whistle | cello |
 | | air | air | whisper | drift | frost |
 
@@ -141,15 +165,15 @@ leaned on.
 | 3 | warehouse | pound: rings on, grits | stab: rings open | alarm: screams | ritual: the voice opens |
 | 4 | rave | chug: the roll doubles | gate: opens bright and wide | swoop: churns | riser: floods the room |
 
-Page 3, Heavy, the same (2026-12-14, waiting on the owner's ear); growl,
-yoi and brass kept their jobs.
+Page 3, Heavy, the same (2026-12-14, waiting on the owner's ear); growl
+and brass kept their jobs.
 
 | Set | Style | Bass | Chords | Lead | Air |
 |---|---|---|---|---|---|
 | 1 | future | growl: speeds up and bites | future: wubs in triplets | screech: screams | doom: opens and sings |
-| 2 | wobble | wobble: roars open | chop: sings "ee" again | yoi: says "yoi" | void: stirs |
-| 3 | neuro | neuro: stutters | clang: rings like a bell | siren: speeds up | blast: holds |
-| 4 | reese | reese: churns faster, opens | brass: brighter | laser: echoes away | fall: falls into the room |
+| 2 | wobble | wobble: roars open | mirror: lifts | beacon: climbs and cries | void: stirs |
+| 3 | neuro | neuro: stutters | clang: rings like a bell | siren: speeds up | wool: light comes in |
+| 4 | reese | reese: churns faster, opens | brass: brighter | laser: echoes away | ribbon: digs in |
 
 Page 4, Dream, the same (2026-12-14, waiting on the owner's ear); the
 bowed strings (bow pressure is their job), chime, pure, whisper and frost
@@ -157,16 +181,18 @@ kept theirs.
 
 | Set | Style | Bass | Chords | Lead | Air |
 |---|---|---|---|---|---|
-| 1 | haze | sub: warms | warble: the tape warps | pure: turns to glass | air: shimmers |
+| 1 | haze | sub: warms | lacquer: a chord swells behind | pure: turns to glass | air: shimmers |
 | 2 | strings | drop: holds and growls | ember: glows on | violin: the bow digs in | whisper: the voices come closer |
 | 3 | chamber | bass: the bow digs in | chime: brighter | whistle: more breath | drift: drifts faster (struck harder, it opens) |
-| 4 | lullaby | yawn: says "aah" | feather: catches the light | cello: the bow digs in | frost: brightens |
+| 4 | lullaby | yawn: says "aah" | porcelain: the chord comes forward | cello: the bow digs in | frost: brightens |
 
-A bowed note costs as much as four others (~960-1,170 cycles on unit 4),
-so its sets' other sounds are light: ember and feather one copy, drift two.
+A bowed string costs ~360 cycles, a little over the average sound (~270;
+TILES-FE-01, 2026-12-26). Its sets' other sounds are light all the same,
+from when it cost twice as much: ember and porcelain one copy, drift two.
 
 **What a set must pass** (`test/test_sets.c`): its wavetables, layers' too,
-fit the slots (three besides classic); a bass note, a four-note chord, a
+fit the slots (three besides classic; a bowed string's memory takes one);
+a bass note, a four-note chord, a
 lead note and a three-note chord held together all sound, bass first or
 air first (every set on unit 4 too, struck together; all four tracks
 leaned on at once, load at most 83 %, no voice lost but one on Bubbly's

@@ -26,8 +26,8 @@
 #define TILES_PRESET_NAME_MAX 10u
 /* The factory sounds' slots, a group after another (factory_presets.c).
  * A record from the computer takes a slot's place; clearing it brings the
- * factory sound back. */
-#define TILES_PRESET_FACTORY_SLOTS 96u
+ * factory sound back. The last slot is free: the player's. */
+#define TILES_PRESET_FACTORY_SLOTS 95u
 
 _Static_assert(TILES_PRESET_GROUP_SLOTS * TILES_PRESET_RECORD_BYTES <= TILES_KV_MAX_PAYLOAD,
                "a group's records fit one kv_store payload");
@@ -96,7 +96,7 @@ extern const uint8_t g_factory_sets[TILES_FACTORY_SETS][4];
 /* TILES's own layers, heard only under another sound: patch.layer
  * TILES_PRESET_LAYER_FIRST and up. */
 #define TILES_PRESET_LAYER_FIRST (TILES_PRESET_SLOTS + 1u)
-#define TILES_PRESET_FACTORY_LAYERS 24u
+#define TILES_PRESET_FACTORY_LAYERS 25u
 extern const synth_patch_t g_factory_layers[TILES_PRESET_FACTORY_LAYERS];
 
 /* Core 0 at boot: the groups' flash ops (ops NULL, or any group's NULL:

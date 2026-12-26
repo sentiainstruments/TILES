@@ -33,7 +33,7 @@ static int s_failures;
 
 /* Over before a hand can lean in. */
 static const char *const k_hits[] = {
-    "pound", "blast",
+    "pound",
 };
 
 /* Short hits: a held slide can't reach their tone. */
@@ -45,7 +45,7 @@ static const char *const k_tone_exempt[] = {
  * is already open, and of hits whose envelope sets their tone; the bowed
  * strings' strike plucks (test_bowed.c). */
 static const char *const k_strike_exempt[] = {
-    "plum", "sub", "rumble", "glass", "pure", "pound", "organ", "screech", "drop", "void", "musicbox",
+    "sub", "rumble", "glass", "pure", "pound", "organ", "screech", "drop", "void", "musicbox",
     "chug", "ping", "bass", "cello", "violin", "drone",
 };
 

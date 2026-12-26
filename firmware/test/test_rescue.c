@@ -104,7 +104,7 @@ int main(void) {
             in[i] = bad[b];
         }
         for (uint32_t i = 0; i < 400u; i++) {
-            tiles_fx_busses(in, in, in, l, r, BLOCK_FRAMES, 2.0f);
+            tiles_fx_busses(in, in, in, in, l, r, BLOCK_FRAMES, 2.0f);
             tiles_fx_resonator(in, l, r, BLOCK_FRAMES);
         }
         check("the shared effects", normal);

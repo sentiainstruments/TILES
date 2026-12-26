@@ -521,7 +521,7 @@ static void test_thinning(void) {
 static void test_live_track_change(void) {
     tiles_audio_engine_init(12u, 307u, NULL);
     tiles_audio_engine_set_patch(0u, slot_of("gum"));  /* legato */
-    tiles_audio_engine_set_patch(1u, slot_of("plum")); /* legato */
+    tiles_audio_engine_set_patch(1u, slot_of("walnut")); /* legato */
     tiles_audio_engine_set_live_track(0u);
     tiles_audio_engine_midi(0x91, 40, 100);
     render(SECOND / 10u);
@@ -613,8 +613,8 @@ static uint32_t chord_alone(const char *sound, void (*helper)(void), uint32_t ev
 }
 
 static void test_help(void) {
-    /* strings, bars, supersaws, FM, a cloud, bubbles, a hybrid */
-    static const char *const k_sounds[] = {"drone", "glass", "silk", "ember", "future", "brass", "frost", "pop", "chapel"};
+    /* strings, bars, supersaws, FM, a cloud, bubbles, a hybrid, a pulse, a loose sound */
+    static const char *const k_sounds[] = {"drone", "glass", "silk", "ember", "future", "brass", "frost", "droplet", "chapel", "honey", "sunrise"};
     for (uint32_t k = 0; k < sizeof(k_sounds) / sizeof(k_sounds[0]); k++) {
         for (int notes = 1; notes <= 6; notes++) {
             float never, always, half;

@@ -326,13 +326,13 @@ static void test_turn(void) {
     assert(tiles_audio_engine_patch(0u) == 21u);
     tiles_audio_engine_set_patch(0u, 0u);
     tiles_sound_menu_open(false, 0u);
-    tiles_sound_menu_turn(-1, g_now_ms); /* round to the last */
+    tiles_sound_menu_turn(-1, g_now_ms); /* round to the last, over the free slot */
     run(200);
-    assert(tiles_audio_engine_patch(0u) == TILES_PRESET_SLOTS - 1u);
+    assert(tiles_audio_engine_patch(0u) == TILES_PRESET_FACTORY_SLOTS - 1u);
     tiles_sound_menu_open(true, 0u);
     tiles_sound_menu_turn(1, g_now_ms); /* the effects: op_mode.c's track */
     run(200);
-    assert(tiles_audio_engine_patch(0u) == TILES_PRESET_SLOTS - 1u);
+    assert(tiles_audio_engine_patch(0u) == TILES_PRESET_FACTORY_SLOTS - 1u);
     tiles_sound_menu_close();
     printf("  the encoder scrolls the sounds, page after page\n");
 }

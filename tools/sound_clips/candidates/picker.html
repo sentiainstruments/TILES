@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TILES: which sounds go</title>
+<style>
+:root{color-scheme:dark;--ink:#171d3a;--text:#e6e9f6;--soft:#9ca3c6;--line:rgba(201,207,238,.16);--peri:#94abf9}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ink);color:var(--text);font:16px/1.35 "Exo 2","Exo 2.0",Sora,sans-serif;padding:28px 28px 110px}
+main{max-width:1160px;margin:auto;display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:40px;align-items:start}
+@media (max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
+button{font:inherit;color:inherit;background:none;border:1px solid var(--line);cursor:pointer;padding:0}
+button:hover{border-color:var(--peri)}
+button:focus-visible{outline:2px solid var(--peri);outline-offset:3px}
+.keys{display:flex;gap:10px;align-items:center;margin-bottom:22px}
+.keys button{height:48px;width:60px;font-size:22px}
+#minus{border-radius:24px 0 0 24px}#plus{border-radius:0 24px 24px 0;margin-right:14px}
+#pages{display:flex;gap:8px}
+#pages button{width:48px;border-radius:9px;font-size:17px}
+#pages button[aria-current=true]{background:var(--text);color:var(--ink);border-color:var(--text)}
+.pads{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:22px 20px}
+.cell{position:relative;aspect-ratio:104/102;--c:#fff}
+.pad{width:100%;height:100%;border-radius:15%;border:2px solid var(--c);background:color-mix(in srgb,var(--c) 24%,var(--ink));font-size:15px;overflow:hidden;position:relative;display:block}
+.pad:hover{border-color:var(--text)}
+.pad.on{background:var(--c);color:var(--ink);font-weight:600;box-shadow:0 0 26px color-mix(in srgb,var(--c) 60%,transparent)}
+.pad.on.pale{color:#fff}
+.pad i{position:absolute;left:0;bottom:0;height:4px;width:100%;background:currentColor;transform-origin:left;transform:scaleX(0)}
+.go{position:absolute;right:-9px;top:-9px;width:32px;height:32px;border-radius:50%;background:var(--ink);color:var(--soft);display:grid;place-items:center}
+.go svg{width:12px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
+.go[aria-pressed=true]{background:var(--text);color:var(--ink);border-color:var(--text)}
+.cell.gone .pad{background:none;border-style:dashed;border-color:var(--soft);color:var(--soft);text-decoration:line-through}
+.cell.gone .pad.on{color:var(--text)}
+.cell.hint .pad{outline:2px dashed var(--text);outline-offset:4px}
+h1{font-weight:500;font-size:30px;margin:0;min-height:40px}
+h2{font-weight:500;font-size:17px;color:var(--peri);margin:0 0 12px}
+aside p{margin:0 0 14px;color:var(--soft)}
+#near{display:grid;gap:8px;min-height:104px;margin-bottom:28px}
+#near button{border-radius:9px;min-height:44px;padding:0 14px;display:flex;justify-content:space-between;align-items:center}
+#near span{color:var(--soft)}
+#new{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+#new .pad{border-radius:10px;font-size:14px}
+#new .cell{aspect-ratio:auto;height:46px}
+footer{position:fixed;left:0;right:0;bottom:0;background:var(--ink);border-top:1px solid var(--line);padding:14px 28px}
+footer div{max-width:1160px;margin:auto;display:flex;gap:12px;align-items:center}
+#status{flex:1;min-width:0}
+footer button{border-radius:9px;min-height:44px;padding:0 16px;white-space:nowrap}
+footer button[aria-pressed=true]{background:var(--text);color:var(--ink)}
+</style>
+<main>
+<section aria-label="Sounds on TILES">
+<div class="keys"><button id="minus" aria-label="Page back">−</button><button id="plus" aria-label="Page on">+</button><div id="pages"></div></div>
+<div class="pads" id="pads"></div>
+</section>
+<aside>
+<h1 id="name">Press a pad</h1>
+<p id="group">Its corner marks it to go</p>
+<h2>Closest to it</h2>
+<div id="near"></div>
+<h2>Coming in</h2>
+<div id="new"></div>
+</aside>
+</main>
+<footer><div><span id="status" role="status"></span><button id="hint" aria-pressed="false">Suggest</button><button id="clear">Clear</button><button id="copy">Copy</button></div></footer>
+<script>
+const D = /*DATA*/null, KEY = "tiles-sounds-go";
+const $ = id => document.getElementById(id), audio = new Audio();
+const tag = Object.fromEntries([...D.today, ...D.new]), order = D.today.map(s => s[0]), WANT = D.new.length;
+let page = 0, now = null, hints = false, gone = new Set();
+try { gone = new Set(JSON.parse(localStorage.getItem(KEY) || "[]").filter(n => order.includes(n))); } catch {}
+
+const el = (t, props, ...kids) => { const e = Object.assign(document.createElement(t), props); e.append(...kids); return e; };
+const pale = hex => { const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)); return 0.3 * r + 0.59 * g + 0.11 * b < 110; };
+
+function show() {
+  document.querySelectorAll(".cell").forEach(c => {
+    const n = c.dataset.name, out = gone.has(n);
+    c.classList.toggle("gone", out);
+    c.classList.toggle("hint", hints && D.suggested.includes(n));
+    c.firstChild.classList.toggle("on", n === now);
+    if (n !== now) c.firstChild.lastChild.style.transform = "";
+    if (c.children[1]) c.children[1].setAttribute("aria-pressed", out);
+  });
+  [...$("pages").children].forEach((b, i) => b.setAttribute("aria-current", i === page));
+  $("status").textContent = `${gone.size} of ${WANT} to go` + (gone.size ? ": " + order.filter(n => gone.has(n)).join(", ") : "");
+  try { localStorage.setItem(KEY, JSON.stringify([...gone])); } catch {}
+}
+function cell(n, pick) {
+  const colour = D.colours[tag[n]], c = el("div", { className: "cell" });
+  c.dataset.name = n;
+  c.style.setProperty("--c", colour);
+  const pad = el("button", { type: "button", className: "pad" + (pale(colour) ? " pale" : "") }, n, el("i", {}));
+  pad.onclick = () => now === n && !audio.paused ? audio.pause() : play(n);
+  c.append(pad);
+  if (pick) {
+    const x = el("button", { type: "button", className: "go", innerHTML: '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8"/></svg>' });
+    x.setAttribute("aria-label", n + " goes");
+    x.onclick = () => { gone.has(n) ? gone.delete(n) : gone.add(n); show(); };
+    c.append(x);
+  }
+  return c;
+}
+function turn(p) {
+  page = (p + 4) % 4;
+  $("pads").replaceChildren(...order.slice(page * 24, page * 24 + 24).map(n => cell(n, true)));
+  show();
+}
+function play(n) {
+  now = n;
+  audio.src = "data:audio/mpeg;base64," + D.clips[n];
+  audio.play().catch(() => {});
+  $("name").textContent = n;
+  const at = order.indexOf(n);
+  $("group").textContent = tag[n].toLowerCase() + (at < 0 ? ", new" : `, page ${1 + Math.floor(at / 24)}`);
+  $("near").replaceChildren(...D.near[n].map(([m, d]) => {
+    const b = el("button", { type: "button" }, m, el("span", { textContent: d < 4.5 ? "nearly the same" : d < 6 ? "close" : "different" }));
+    b.onclick = () => { if (order.includes(m)) turn(Math.floor(order.indexOf(m) / 24)); play(m); };
+    return b;
+  }));
+  show();
+}
+(function tick() {
+  if (now && audio.duration) document.querySelectorAll(".pad.on i").forEach(i => { i.style.transform = `scaleX(${audio.currentTime / audio.duration})`; });
+  requestAnimationFrame(tick);
+})();
+for (let i = 0; i < 4; i++) $("pages").append(el("button", { type: "button", textContent: i + 1, onclick: () => turn(i), ariaLabel: "Page " + (i + 1) }));
+$("minus").onclick = () => turn(page - 1);
+$("plus").onclick = () => turn(page + 1);
+$("new").append(...D.new.map(([n]) => cell(n, false)));
+$("hint").onclick = () => { hints = !hints; $("hint").setAttribute("aria-pressed", hints); show(); };
+$("clear").onclick = () => { gone.clear(); show(); };
+$("copy").onclick = async () => {
+  try { await navigator.clipboard.writeText("Goes: " + order.filter(n => gone.has(n)).join(", ")); $("copy").textContent = "Copied"; }
+  catch { $("copy").textContent = "Couldn't copy"; }
+  setTimeout(() => { $("copy").textContent = "Copy"; }, 1500);
+};
+turn(0);
+</script>
+</html>

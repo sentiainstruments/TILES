@@ -1317,7 +1317,7 @@ static void handle_synth(void) {
         }
         /* The effects share core 1's state: only while it isn't rendering. */
         static const char *const k_fx_bench_names[TILES_FX_BENCH_COUNT] = {"chorus", "delay", "reverb", "drive",
-                                                                          "crush",  "pump",  "resample"};
+                                                                          "crush",  "pump",  "resample", "clear"};
         for (uint32_t f = 0; f < TILES_FX_BENCH_COUNT && !tiles_usb_audio_get_info().streaming; f++) {
             uint32_t irq = save_and_disable_interrupts();
             uint32_t c = tiles_fx_bench(f, 2400u, bench_cycles);

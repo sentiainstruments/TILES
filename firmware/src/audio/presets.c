@@ -24,9 +24,11 @@
 #define ENGINE_BYTES 164u
 /* Version 2's own: tag, layer, the resonator send, a pad; the layer's
  * balance, pressure and tilt (signed bytes), a pad; the 8 routes (source,
- * destination, amount as a little-endian int16); 32 bytes spare. */
+ * destination, amount as a little-endian int16); A's form (12 bytes); 20
+ * bytes spare. */
 #define OFF_V2 352u
 #define OFF_ROUTES 360u
+#define OFF_FORM 392u /* 8 signed bytes (k_form), the chorus's kind (127 clear), flags (1: the pitch envelope moves A only), 2 pads */
 #define OFF_EXTRA 424u  /* sub shape, LFO 2 shape and flags, a pad byte; 7 floats */
 #define OFF_SHAPING 456u /* 9 floats: envelope to drive, fold, resonance; the high-pass; body; holds */
 #define OFF_PRESSURE 492u /* 3 floats: Macro 1's resonance, drive, fold */
@@ -128,6 +130,15 @@ static const byte_field_t k_jobs[4] = {
     {(uint16_t)offsetof(synth_patch_t, pressure_hold), 1.0f / 127.0f, -1.0f},
     {(uint16_t)offsetof(synth_patch_t, pressure_space), 1.0f / 32.0f, -1.0f},
 };
+/* Bytes in the patch too, 0 at least where `floor0`. */
+#define F(f, floor0) {(uint16_t)offsetof(synth_patch_t, f), floor0}
+static const struct {
+    uint16_t at;
+    bool floor0;
+} k_form[8] = {F(pulse, true),     F(pulse_lfo, false),     F(pulse_env, false),  F(sync, true),
+               F(sync_env, false), F(sync_pressure, false), F(sync_slide, false), F(loose, true)};
+#undef F
+#define N_FORM 8u
 #undef P
 #define N_SHAPING (sizeof(k_shaping) / sizeof(k_shaping[0]))
 #define N_PRESSURE (sizeof(k_pressure) / sizeof(k_pressure[0]))
@@ -137,7 +148,7 @@ static const byte_field_t k_jobs[4] = {
 #define N_OSC_B (sizeof(k_osc_b) / sizeof(k_osc_b[0]))
 _Static_assert(4u + 4u * N_OSC_B <= ENGINE_BYTES, "B's block fits the engine's bytes");
 _Static_assert(TILES_DX7_VOICE_BYTES + 1u + 8u == ENGINE_BYTES, "the DX7 voice fills the engine's bytes");
-_Static_assert(OFF_ENGINE + ENGINE_BYTES == OFF_V2 && OFF_ROUTES + 4u * SYNTH_ROUTES <= OFF_EXTRA, "version 2's own bytes");
+_Static_assert(OFF_ENGINE + ENGINE_BYTES == OFF_V2 && OFF_ROUTES + 4u * SYNTH_ROUTES == OFF_FORM && OFF_FORM + 12u <= OFF_EXTRA, "version 2's own bytes");
 _Static_assert(OFF_COMMON + 4u * N_COMMON == OFF_GRAIN, "the common floats end where the grain block starts");
 _Static_assert(OFF_GRAIN + 4u + 4u * N_GRAIN == OFF_FM_V1, "version 1: the grain block ends where the FM block starts");
 _Static_assert(OFF_FM_V1 + ENGINE_BYTES == OFF_EXTRA, "version 1: the FM block's end");
@@ -313,9 +324,13 @@ static void encode_parts(const synth_patch_t *p, const void *own, const char *na
         put_f32(&out[OFF_PRESSURE + 4u * i], *(const float *)((const uint8_t *)p + k_pressure[i].at));
     }
     for (uint32_t i = 0; i < 4u; i++) {
-        float v = roundf(*(const float *)((const uint8_t *)p + k_jobs[i].at) / k_jobs[i].unit);
-        out[OFF_JOBS + i] = (uint8_t)(int8_t)(v < -127.0f ? -127.0f : v > 127.0f ? 127.0f : v);
+        out[OFF_JOBS + i] = (uint8_t)to_s8(*(const float *)((const uint8_t *)p + k_jobs[i].at), k_jobs[i].unit);
     }
+    for (uint32_t i = 0; i < N_FORM; i++) {
+        out[OFF_FORM + i] = *((const uint8_t *)p + k_form[i].at);
+    }
+    out[OFF_FORM + N_FORM] = (uint8_t)to_s8(synth_clamp(p->fx.clear, 0.0f, 1.0f), 1.0f / 127.0f);
+    out[OFF_FORM + N_FORM + 1u] = p->pitch_env_a ? 1u : 0u;
 }
 
 void tiles_preset_encode(const tiles_sound_t *s, uint8_t out[TILES_PRESET_RECORD_BYTES]) {
@@ -374,6 +389,15 @@ static bool take_patch(const uint8_t *in, synth_patch_t *p) {
         for (uint32_t i = 0; i < 4u; i++) {
             float v = (float)(int8_t)in[OFF_JOBS + i] * k_jobs[i].unit;
             *(float *)((uint8_t *)p + k_jobs[i].at) = v < k_jobs[i].lo ? k_jobs[i].lo : v;
+        }
+        if (in[2] != 1u) { /* version 1's grain and FM blocks lie here */
+            for (uint32_t i = 0; i < N_FORM; i++) {
+                int8_t v = (int8_t)in[OFF_FORM + i];
+                *((int8_t *)p + k_form[i].at) = k_form[i].floor0 && v < 0 ? 0 : v;
+            }
+            float clear = (float)(int8_t)in[OFF_FORM + N_FORM] * (1.0f / 127.0f);
+            p->fx.clear = clear < 0.0f ? 0.0f : clear;
+            p->pitch_env_a = (in[OFF_FORM + N_FORM + 1u] & 1u) != 0u;
         }
     }
     static const struct {

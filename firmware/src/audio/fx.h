@@ -2,7 +2,7 @@
 
 /* TILES's effects on core 1 (docs/architecture/synth-engines.md, "Effects"):
  * per track, overdrive and bit-crush inserts and the sidechain pump; shared
- * by every track through sends, an ensemble, a ping-pong delay and a plate
+ * by every track through sends, two choruses, a ping-pong delay and a plate
  * reverb. Plain C, tested on the computer (test/test_fx.c). */
 
 #include <stdbool.h>
@@ -20,6 +20,7 @@ typedef struct {
     float dark;                  /* overdrive's tone: 0 open, 1 dark */
     float crush;                 /* bit-crush: fewer bits, then past half a lower rate too */
     float pump;                  /* ducked by the kick, or by the beat */
+    float clear;                 /* the chorus's kind: 0 the ensemble, 1 the clear one */
 } tiles_fx_amounts_t;
 
 /* The shared effects' settings. */
@@ -93,8 +94,8 @@ void tiles_fx_pump_beat(void);
 void tiles_fx_set_scale(uint16_t pitch_classes);
 void tiles_fx_resonator(const float *in, float *l, float *r, uint32_t n);
 
-void tiles_fx_busses(const float *chorus_in, const float *delay_in, const float *reverb_in, float *l, float *r,
-                     uint32_t n, float beats_per_second);
+void tiles_fx_busses(const float *chorus_in, const float *clear_in, const float *delay_in, const float *reverb_in,
+                     float *l, float *r, uint32_t n, float beats_per_second);
 
 /* A test: cycles per sample of one effect on noise (TILES_FX_BENCH_*),
  * on the effects' own state: only while core 1 isn't rendering. */
@@ -106,6 +107,7 @@ enum {
     TILES_FX_BENCH_CRUSH,
     TILES_FX_BENCH_PUMP,
     TILES_FX_BENCH_RESAMPLE, /* the plate's and delay's half-band down and up */
+    TILES_FX_BENCH_CLEAR,
     TILES_FX_BENCH_COUNT,
 };
 uint32_t tiles_fx_bench(uint32_t which, uint32_t frames, uint32_t (*cycles)(void));

@@ -199,7 +199,7 @@ typedef struct {
  * Three taps on one line, each moved by a slow and a fast LFO 120 degrees
  * apart, as the string ensembles' bucket-brigade lines were. */
 
-#define CHORUS_LEN 1024u /* 21 ms */
+#define CHORUS_LEN 512u /* 10.7 ms */
 #define CHORUS_BASE 360.0f /* 7.5 ms */
 
 typedef struct {
@@ -210,6 +210,27 @@ typedef struct {
     uint32_t quiet;
 } chorus_t;
 
+/* ---- Clear chorus ---------------------------------------------------------
+ * One triangle LFO moves two taps opposite ways, one a side, under the dry
+ * sound: each side a steady few cents off, wide and bright where the
+ * ensemble is thick. The lows stay out of it, so the middle keeps its
+ * weight. */
+
+#define CLEAR_LEN 512u
+#define CLEAR_MID 168.0f  /* 3.5 ms */
+#define CLEAR_MOVE 88.0f  /* +-1.8 ms */
+#define CLEAR_LEVEL 0.85f
+#define CLEAR_LOWS 0.0233f /* one pole at ~180 Hz */
+
+typedef struct {
+    float *buf;
+    uint32_t wp;
+    float phase; /* turns */
+    float d[2];  /* each side's delay at the end of the last block */
+    float low;
+    uint32_t quiet;
+} clear_t;
+
 /* A bus asleep after this many blocks of silence in and out (~0.5 s). */
 #define QUIET_BLOCKS 1500u
 #define QUIET_LEVEL 1e-5f
@@ -218,6 +239,7 @@ static tiles_fx_bus_t s_bus;
 static reverb_t s_rv;
 static delay_t s_dl;
 static chorus_t s_ch;
+static clear_t s_cl;
 static bool s_bypass = true;
 static bool s_ready;
 static bool s_delay_lent; /* the granular tape has the delay's line */
@@ -280,6 +302,9 @@ TILES_AUDIO_COLD void tiles_fx_init(void *memory) {
     for (uint32_t i = 0; i < 3u; i++) {
         s_ch.d[i] = CHORUS_BASE;
     }
+    memset(&s_cl, 0, sizeof(s_cl));
+    s_cl.buf = s_ch.buf + CHORUS_LEN;
+    s_cl.d[0] = s_cl.d[1] = CLEAR_MID;
     apply_bus();
     s_dl.time = -1.0f; /* takes the tempo's at once */
     memset(s_down_delay, 0, sizeof(s_down_delay));
@@ -291,7 +316,7 @@ TILES_AUDIO_COLD void tiles_fx_init(void *memory) {
     s_generation++;
 }
 
-_Static_assert((REVERB_TANK + REVERB_FRONT + DELAY_RING) * 2u + CHORUS_LEN * 4u <= TILES_FX_MEMORY_BYTES, "fx memory");
+_Static_assert((REVERB_TANK + REVERB_FRONT + DELAY_RING) * 2u + (CHORUS_LEN + CLEAR_LEN) * 4u <= TILES_FX_MEMORY_BYTES, "fx memory");
 _Static_assert(DAT(908) == 732u && DAT(3163) == 2551u, "the plate's lengths");
 /* FRONT_END and TANK_END fit their rings: test_fx.c. */
 TILES_AUDIO_COLD uint32_t tiles_fx_reverb_extent(bool tank) {
@@ -533,6 +558,48 @@ TILES_AUDIO_FAST static void chorus_run(const float *in, float *l, float *r, uin
         peak = synth_clamp(__builtin_fabsf(yl) + __builtin_fabsf(yr), peak, 1e9f);
         c->wp = (c->wp - 1u) & mask;
     }
+    note_output(&c->quiet, peak);
+}
+
+/* A line's sample `d` back, by a cubic through four: straight lines
+ * between samples would dull the highs, more or less as the tap moves. */
+static inline __attribute__((always_inline)) float tap4(const float *buf, uint32_t wp, float d) {
+    const uint32_t k = (uint32_t)d, mask = CLEAR_LEN - 1u;
+    const float f = d - (float)k;
+    const float xm = buf[(wp + k - 1u) & mask], x0 = buf[(wp + k) & mask], x1 = buf[(wp + k + 1u) & mask],
+                x2 = buf[(wp + k + 2u) & mask];
+    const float c1 = 0.5f * (x1 - xm), v = x0 - x1, w = c1 + v, a = w + v + 0.5f * (x2 - x0);
+    return ((a * f - (w + a)) * f + c1) * f + x0;
+}
+
+static __attribute__((noinline)) void clear_run(const float *in, float *l, float *r, uint32_t n) {
+    clear_t *c = &s_cl;
+    if (!awake(&c->quiet, in, n)) {
+        return;
+    }
+    c->phase += (0.16f + 0.7f * synth_clamp(s_bus.chorus_rate, 0.0f, 1.0f)) * (float)n * (1.0f / FS); /* 0.16 .. 0.86 Hz */
+    c->phase -= (float)(int32_t)c->phase;
+    const float swing = CLEAR_MOVE * synth_clamp(s_bus.chorus_depth * (1.0f / 0.6f), 0.0f, 1.0f) *
+                        (4.0f * __builtin_fabsf(c->phase - 0.5f) - 1.0f);
+    float low = c->low, peak = 0.0f;
+    for (uint32_t s = 0; s < n; s++) {
+        low += CLEAR_LOWS * (in[s] - low);
+        c->buf[(c->wp - s) & (CLEAR_LEN - 1u)] = in[s] - low;
+    }
+    c->low = low;
+    for (uint32_t side = 0; side < 2u; side++) {
+        const float to = side == 0u ? CLEAR_MID + swing : CLEAR_MID - swing;
+        float d = c->d[side], *out = side == 0u ? l : r;
+        const float step = (to - d) / (float)n;
+        for (uint32_t s = 0; s < n; s++) {
+            float y = CLEAR_LEVEL * tap4(c->buf, c->wp - s, d);
+            out[s] += y;
+            peak = __builtin_fmaxf(peak, __builtin_fabsf(y));
+            d += step;
+        }
+        c->d[side] = to;
+    }
+    c->wp = (c->wp - n) & (CLEAR_LEN - 1u);
     note_output(&c->quiet, peak);
 }
 
@@ -848,8 +915,8 @@ TILES_AUDIO_COLD void tiles_fx_rescue(void) {
     }
 }
 
-void tiles_fx_busses(const float *chorus_in, const float *delay_in, const float *reverb_in, float *l, float *r,
-                     uint32_t n, float beats_per_second) {
+void tiles_fx_busses(const float *chorus_in, const float *clear_in, const float *delay_in, const float *reverb_in,
+                     float *l, float *r, uint32_t n, float beats_per_second) {
     if (s_bypass || n > TILES_FX_BLOCK_MAX || (n & 1u) != 0u) {
         return;
     }
@@ -876,6 +943,7 @@ void tiles_fx_busses(const float *chorus_in, const float *delay_in, const float 
         up(or_, half, r, s_up_r);
     }
     chorus_run(chorus_in, l, r, n);
+    clear_run(clear_in, l, r, n);
 }
 
 TILES_AUDIO_COLD uint32_t tiles_fx_bench(uint32_t which, uint32_t frames, uint32_t (*cycles)(void)) {
@@ -903,6 +971,9 @@ TILES_AUDIO_COLD uint32_t tiles_fx_bench(uint32_t which, uint32_t frames, uint32
         switch (which) {
         case TILES_FX_BENCH_CHORUS:
             chorus_run(in, l, r, TILES_FX_BLOCK_MAX);
+            break;
+        case TILES_FX_BENCH_CLEAR:
+            clear_run(in, l, r, TILES_FX_BLOCK_MAX);
             break;
         case TILES_FX_BENCH_DELAY: /* at its half rate: a block's half */
             delay_run(in, l, r, rev, TILES_FX_BLOCK_MAX / 2u, 2.0f);
