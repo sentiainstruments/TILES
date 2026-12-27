@@ -57,7 +57,7 @@ static synth_patch_t bubble_patch(const tiles_bubble_params_t *b) {
     return p;
 }
 
-/* Renders n frames of one bubble voice held at `pressure`, released at `off`. */
+/* Renders n frames of one bubble voice held at `pressure`, released at `off`, with no tempo or key. */
 static void bubbles(const synth_patch_t *p, float note, float pressure, uint32_t n, uint32_t off) {
     static tiles_bubble_voice_t v;
     synth_input_t in = {note, 0.8f, pressure, 0.0f, 0.0f, 0.0f, 0.0f};
@@ -68,7 +68,7 @@ static void bubbles(const synth_patch_t *p, float note, float pressure, uint32_t
         if (i == off) {
             tiles_bubble_voice_release(&v, SYNTH_LIFT_NONE);
         }
-        tiles_bubble_voice_render(&v, p, &in, &s_l[i], &s_r[i], 16u);
+        tiles_bubble_voice_render(&v, p, NULL, (uint8_t)note, &in, &s_l[i], &s_r[i], 16u);
     }
 }
 
@@ -96,6 +96,102 @@ static void test_bubbles(void) {
     double leaned = energy(&s_l[12000], 36000u);
     CHECK(leaned > 3.0 * light, "fizz: leaning %.6f, light %.6f", leaned, light);
     printf("  bubbles: on the note and rising, gone when let go; pressure brings more\n");
+}
+
+#define C_MINOR 0x5ADu
+#define STEP_120 (8.0f / 48000.0f) /* sixteenths a sample at 120 BPM */
+
+/* The bubbles of note `key` of the held ones over 8 s at `pressure`: how
+ * many come after the strike, and the worst of them: cents off a note the
+ * chord (the key, with one note held) allows, ms after a step. */
+typedef struct {
+    uint32_t count, astray;
+    float cents, late_ms;
+} stream_t;
+
+static stream_t stream_of(const tiles_bubble_params_t *b, const uint8_t *held, uint32_t n, uint8_t key, float pressure,
+                          float tilt, uint32_t beats_off) {
+    static tiles_bubble_voice_t v;
+    synth_patch_t p = bubble_patch(b);
+    tiles_bubble_world_t w = {.scale = C_MINOR, .step = STEP_120};
+    for (uint32_t i = 0; i < n; i++) {
+        w.low[held[i] >> 3] |= (uint8_t)(1u << (held[i] & 7u));
+        w.held |= (uint16_t)(1u << (held[i] % 12u));
+    }
+    synth_input_t in = {(float)key, 0.7f, pressure, tilt, 0.0f, 0.0f, 0.0f};
+    tiles_bubble_voice_start(&v, &p, &in, 77u + key, false);
+    stream_t s = {0};
+    const uint16_t mask = n > 1u ? w.held : w.scale;
+    for (uint32_t block = 0; block < 48000u * 8u / 16u; block++) {
+        float l[16] = {0}, r[16] = {0}, before[TILES_BUBBLES_MAX];
+        for (uint32_t k = 0; k < TILES_BUBBLES_MAX; k++) {
+            before[k] = v.b[k].amp;
+        }
+        w.at = 4.0f * (float)beats_off + (float)block * 16.0f * w.step;
+        tiles_bubble_voice_render(&v, &p, &w, key, &in, l, r, 16u);
+        for (uint32_t k = 0; k < TILES_BUBBLES_MAX; k++) {
+            if (v.b[k].amp <= before[k] + 0.005f) {
+                continue;
+            }
+            float semis = 69.0f + 12.0f * log2f(v.b[k].inc * 48000.0f / 440.0f), note = roundf(semis);
+            float late = (w.at - floorf(w.at / b->grid) * b->grid) / w.step / 48.0f;
+            s.count++;
+            s.astray += ((mask >> ((uint32_t)note % 12u)) & 1u) == 0u ? 1u : 0u;
+            s.cents = fmaxf(s.cents, 100.0f * fabsf(semis - note));
+            s.late_ms = fmaxf(s.late_ms, late);
+        }
+    }
+    return s;
+}
+
+static void test_grid(void) {
+    static const uint8_t k_chord[4] = {53, 60, 63, 67};
+    static const uint8_t k_kinds[3] = {TILES_BUBBLE_PEBBLE, TILES_BUBBLE_ICICLE, TILES_BUBBLE_PUDDLE};
+    for (uint32_t i = 0; i < 3u; i++) {
+        const tiles_bubble_params_t *b = &g_bubble_factory[k_kinds[i]];
+        for (uint32_t k = 0; k < 4u; k++) {
+            stream_t still = stream_of(b, k_chord, 4u, k_chord[k], 0.0f, 0.0f, 0u);
+            /* Tilted, one that climbs goes higher in key; the others glide. */
+            float tilt = b->reach > 0.0f ? 1.0f : 0.0f;
+            stream_t chord = stream_of(b, k_chord, 4u, k_chord[k], 1.0f, 0.5f * tilt, 0u);
+            stream_t alone = stream_of(b, &k_chord[k], 1u, k_chord[k], 1.0f, tilt, 200u);
+            CHECK(still.count == 0u, "kind %u: %u bubbles unpressed", k_kinds[i], still.count);
+            CHECK(chord.count > 20u && alone.count > 20u, "kind %u: %u and %u in 8 s", k_kinds[i], chord.count, alone.count);
+            CHECK(chord.late_ms <= b->loose_ms + 1.0f && alone.late_ms <= b->loose_ms + 1.0f, "kind %u: %.1f, %.1f ms late",
+                  k_kinds[i], (double)chord.late_ms, (double)alone.late_ms);
+            CHECK(chord.cents < 3.0f && alone.cents < 3.0f, "kind %u: %.1f, %.1f cents off", k_kinds[i], (double)chord.cents,
+                  (double)alone.cents);
+            CHECK(b->reach <= 0.0f || chord.astray + alone.astray == 0u, "kind %u: %u and %u off the chord and the key",
+                  k_kinds[i], chord.astray, alone.astray);
+        }
+    }
+    /* The extremes a record may hold stay finite and bounded. */
+    static const tiles_bubble_params_t k_wild[2] = {
+        {.rate = 200.0f, .rate_pressure = 400.0f, .rise = 4.0f, .decay_ms = 5000.0f, .pitch_spread = 24.0f, .tone = 1.0f,
+         .burst = 6.0f, .settle = 0.5f, .settle_ms = 500.0f, .shine = 1.0f, .ratio = 16.0f, .shine_life = 1.0f,
+         .shine_rest = 1.0f, .reach = 4.0f, .climb = -1.0f, .stride = 7.0f, .from = 4.0f, .grid = 0.001f, .hits = 16.0f,
+         .hits_pressure = 16.0f, .weave = 8.0f, .loose_ms = 100.0f},
+        {.rise = -2.0f, .decay_ms = 5.0f, .burst = 1.0f, .settle = 1.0f, .shine = 1.0f, .from = -2.0f, .reach = 0.01f,
+         .grid = 16.0f, .hits_pressure = -16.0f}};
+    for (uint32_t i = 0; i < 2u; i++) {
+        static tiles_bubble_voice_t v;
+        synth_patch_t p = bubble_patch(&k_wild[i]);
+        tiles_bubble_world_t w = {.scale = 0u, .step = STEP_120};
+        synth_input_t in = {120.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0.0f, 0.0f};
+        tiles_bubble_voice_start(&v, &p, &in, 3u, false);
+        float peak = 0.0f;
+        for (uint32_t block = 0; block < 6000u; block++) {
+            float l[16] = {0}, r[16] = {0};
+            w.at += 16.0f * w.step;
+            in.note = 60.0f + 60.0f * sinf((float)block * 0.01f);
+            tiles_bubble_voice_render(&v, &p, &w, 120u, &in, l, r, 16u);
+            for (uint32_t s = 0; s < 16u; s++) {
+                peak = isfinite(l[s]) && isfinite(r[s]) ? fmaxf(peak, fabsf(l[s]) + fabsf(r[s])) : 1e9f;
+            }
+        }
+        CHECK(peak > 0.0f && peak < 12.0f, "extremes %u: peak %.2f", i, (double)peak);
+    }
+    printf("  grid: quiet until leaned on, then in time and on the chord's notes, or the key's\n");
 }
 
 static void test_resonators(void) {
@@ -221,6 +317,7 @@ static void test_hybrid(void) {
 
 int main(void) {
     test_bubbles();
+    test_grid();
     test_resonators();
     test_routes();
     test_hybrid();

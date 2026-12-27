@@ -96,6 +96,12 @@ static const field_t k_bubble[] = {
     U(size_spread, 0.0f, 1.0f),   U(size_velocity, -1.0f, 1.0f),  U(rise, -2.0f, 4.0f),
     U(decay_ms, 5.0f, 5000.0f),   U(pitch_spread, 0.0f, 24.0f),   U(scale_lock, 0.0f, 1.0f),
     U(spread, 0.0f, 1.0f),        U(tone, 0.0f, 1.0f),            U(burst, 1.0f, 6.0f),
+    /* 0 in a record from before them: a plain bubble, coming freely. */
+    U(settle, 0.0f, 1.0f),        U(settle_ms, 0.0f, 500.0f),     U(shine, 0.0f, 1.0f),
+    U(ratio, 0.0f, 16.0f),        U(shine_life, 0.0f, 1.0f),      U(shine_rest, 0.0f, 1.0f),
+    U(reach, 0.0f, 4.0f),         U(climb, -1.0f, 1.0f),          U(stride, 0.0f, 7.0f),
+    U(from, -2.0f, 4.0f),         U(grid, 0.0f, 16.0f),           U(hits, 0.0f, 16.0f),
+    U(hits_pressure, -16.0f, 16.0f), U(weave, 0.0f, 8.0f),        U(loose_ms, 0.0f, 100.0f),
 };
 #undef U
 #define N_BUBBLE (sizeof(k_bubble) / sizeof(k_bubble[0]))

@@ -92,6 +92,7 @@ void tiles_fx_pump_beat(void);
  * sympathy as a sitar's or a piano's open strings do; added into l, r.
  * The scale is a 12-bit pitch-class mask (bit 0 C), from any core. */
 void tiles_fx_set_scale(uint16_t pitch_classes);
+uint16_t tiles_fx_scale(void);
 void tiles_fx_resonator(const float *in, float *l, float *r, uint32_t n);
 
 void tiles_fx_busses(const float *chorus_in, const float *clear_in, const float *delay_in, const float *reverb_in,

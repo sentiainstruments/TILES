@@ -829,6 +829,10 @@ void tiles_fx_set_scale(uint16_t pitch_classes) {
     s_scale_want = pitch_classes & 0xFFFu;
 }
 
+uint16_t tiles_fx_scale(void) {
+    return (uint16_t)s_scale_want;
+}
+
 /* The bank on the scale's notes, rings kept (a key change glides). */
 TILES_AUDIO_COLD static void res_tune(uint32_t mask, float decay) {
     float t60 = 0.6f + 5.4f * synth_clamp(decay, 0.0f, 1.0f);

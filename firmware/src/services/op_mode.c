@@ -3540,9 +3540,6 @@ static void deck_keys(uint32_t now_ms) {
                                  : mode_is_shown(OP_MODE_DECK) && !tiles_sound_menu_is_open() ? TILES_DECK_KEYS_SCREEN
                                                                                               : TILES_DECK_KEYS_OFF);
     follow_song();
-    if (tiles_deck_mode_take_idle()) {
-        stop_clock_if_idle(); /* the Deck's last tape stopped */
-    }
     if (tiles_deck_mode_take_show_request()) {
         nav_play(); /* a take: its track, in its layout */
     }
@@ -3766,9 +3763,13 @@ void tiles_op_mode_scan(void) {
                          : s_active_mode == OP_MODE_ARP                 ? OP_PLAY_STATE_ARP
                                                                         : (uint8_t)s_active_mode;
     tiles_ov_service(ov_mode_of(s_active_mode)); /* a mode's own scale, lighting, expression */
-    tiles_play_state_service(now_ms, saved_mode, tiles_midi_clock_is_running() || !tiles_usb_audio_is_quiet(),
-                             !any_pad_touched());
+    /* Any write pauses the sound, a page too: none while TILES is heard. */
+    tiles_play_state_service(now_ms, saved_mode, tiles_midi_clock_is_running(),
+                             !any_pad_touched() && tiles_usb_audio_is_quiet());
     tiles_deck_mode_service(now_ms);
+    if (tiles_deck_mode_take_idle()) {
+        stop_clock_if_idle(); /* the Deck's last tape stopped: asleep or in a menu too */
+    }
 
     /* Boot guard: keep triangle's LED off for a moment (see
      * s_boot_relight_guard_until_ms). A no-op while a menu owns the LED. */
@@ -3899,12 +3900,14 @@ void tiles_op_mode_scan(void) {
     tiles_midi_clock_state_t step_clock = clock;
     step_clock.start_edge = fresh_start_edge;
     advance_playback(step_clock);
-    /* Right after the advance: they save just after a step starts. An
-     * erase waits for the clock to stop and TILES's own sound to fall
-     * silent (it pauses core 1 for tens of ms). */
+    /* Right after the advance: they save just after a step starts. Only
+     * while TILES's own sound is silent (a write pauses core 1), and an
+     * erase, tens of ms, once the clock has stopped too. */
     bool quiet = tiles_usb_audio_is_quiet();
-    tiles_drum_seq_persist_service(now_ms, clock.running || !quiet);
-    seq_autosave_service(now_ms, clock.running || !quiet, any_pad_touched());
+    if (quiet) {
+        tiles_drum_seq_persist_service(now_ms, clock.running);
+        seq_autosave_service(now_ms, clock.running, any_pad_touched());
+    }
     /* Pattern bank saves (erases), once stopped and silent. */
     if (!clock.running && quiet && !any_pad_touched()) {
         if (s_pattern_store_pending) {

@@ -1,11 +1,13 @@
 #include "sample_stream.h"
 
+#include "audio_hot.h"
 #include "flash_map.h"
 #include "i2s_out.h"
 #include "sample_store.h"
 #include "wt_store.h"
 #include "sampler.h"
 #include "storage_flash.h"
+#include "usb_audio.h"
 
 #include "hardware/dma.h"
 #include "hardware/regs/addressmap.h"
@@ -49,7 +51,8 @@ static const tiles_sampler_fetch_t FETCH = {fetch_busy, fetch_start};
 
 /* Core 0, core 1 paused: silence the stereo out, let the chunk in flight
  * land, then stop. */
-static void before_flash_write(void) {
+TILES_AUDIO_COLD static void before_flash_write(void) {
+    tiles_usb_audio_flash_write();
     tiles_i2s_out_silence();
     s_paused = true;
     uint32_t t0 = time_us_32();
@@ -61,7 +64,7 @@ static void before_flash_write(void) {
     stop_stream();
 }
 
-static void after_flash_write(void) {
+TILES_AUDIO_COLD static void after_flash_write(void) {
     s_paused = false;
 }
 

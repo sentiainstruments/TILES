@@ -154,8 +154,11 @@ uint8_t tiles_audio_engine_patch(uint8_t track);
 /* The track's sound's name (its preset's, or the bank voice's). */
 const char *tiles_audio_engine_track_name(uint8_t track);
 
-/* The tempo synced LFOs, the delay and the pump follow (120 until set). */
+/* The tempo synced LFOs, the delay, the pump and the bubbles follow (120 until set). */
 void tiles_audio_engine_set_tempo(float beats_per_minute);
+/* The song reaches beat `beat` now: the bubbles' grid lines up with it
+ * (between beats, and with the clock stopped, it runs at the tempo). Core 1. */
+void tiles_audio_engine_beat(uint32_t beat);
 
 /* The track live play goes to (the Deck's selected one, 0-3), the MPE
  * channels and the chord channel both; TILES_AUDIO_TRACKS: each its own
@@ -166,9 +169,20 @@ void tiles_audio_engine_set_live_track(uint8_t track);
  * core. */
 void tiles_audio_engine_set_world_track(uint8_t track);
 
+/* Nothing has been heard for 50 ms, a reverb's tail included. Any core. */
+bool tiles_audio_engine_faint(void);
+
+typedef enum {
+    TILES_CLICK_PLAY = 0,
+    TILES_CLICK_RECORD,   /* tight */
+    TILES_CLICK_COUNT_IN, /* soft: until the take begins */
+    TILES_CLICK_COUNT,
+} tiles_click_t;
+
 /* The metronome: a short click after the effects, beat 1 (`accent`) higher
- * and louder. Core 1. */
-void tiles_audio_engine_click(bool accent);
+ * and louder, a sound of its own for playing, a take and the beats before
+ * one. Core 1. */
+void tiles_audio_engine_click(tiles_click_t kind, bool accent);
 
 /* A track's level, 0-1 (the Deck's mixer: its level, mute and solo), track
  * 0-3 or TILES_AUDIO_TRACK_DRUMS; ramped over a block. Core 1. */

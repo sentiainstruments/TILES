@@ -105,6 +105,7 @@ static uint32_t s_pulse_us; /* when the last pulse did */
 static uint8_t s_rec;
 static uint8_t s_rec_tape = TILES_DECK_NONE;
 static bool s_show_request; /* a take: its track in its layout, please */
+static bool s_played; /* a tape, at the last pulse */
 static bool s_went_idle; /* the last tape stopped: the clock may stop */
 static tiles_deck_song_t s_song_key;
 
@@ -389,9 +390,11 @@ static void pulse(uint32_t song) {
         }
     }
     if (beat && (s_rec == REC_COUNT_IN || clicking())) {
-        tiles_usb_audio_click(song % bar == 0u);
+        tiles_usb_audio_click(s_rec == REC_IDLE ? TILES_CLICK_PLAY
+                              : s_rec == REC_ON ? TILES_CLICK_RECORD
+                                                : TILES_CLICK_COUNT_IN, /* or waiting for the bar */
+                              song % bar == 0u);
     }
-    bool was_playing = tiles_deck_any_playing();
     tiles_deck_pulse(song);
     if (s_rec == REC_ON && s_early_count > 0u) {
         take_early_notes(); /* after the first pulse: they've sounded already */
@@ -399,9 +402,10 @@ static void pulse(uint32_t song) {
     if (s_rec == REC_ON && tiles_deck_recording() == TILES_DECK_NONE) {
         s_rec = REC_IDLE; /* the take closed at its bar */
     }
-    if (was_playing && !tiles_deck_any_playing() && s_rec == REC_IDLE) {
-        s_went_idle = true;
-    }
+    /* Stopped since the last pulse, or deleted, copied over or undone. */
+    bool plays = tiles_deck_any_playing();
+    s_went_idle |= s_played && !plays && s_rec == REC_IDLE;
+    s_played = plays;
 }
 
 void tiles_deck_mode_advance(tiles_midi_clock_state_t clock) {
@@ -410,10 +414,12 @@ void tiles_deck_mode_advance(tiles_midi_clock_state_t clock) {
         tiles_deck_halt(); /* from the top: heads back, what played starts again */
         s_running = true;
         s_last_pulse = clock.pulse_count;
+        s_played = false;
         pulse(0u);
         return;
     }
     if (!clock.running) {
+        s_played = false;
         if (s_running) {
             tiles_deck_halt();
             s_running = false;

@@ -1,8 +1,8 @@
 # Factory presets: the sound design (planning)
 
-Status: **95 sounds in eight groups; 2026-12-25: twelve warm and glossy
-sounds took the place of thirteen** (below), the last pad free; the 16 sets
-of the 2026-12-14 pages kept as sets. The slots, store and browsing are in
+Status: **96 sounds in eight groups; 2026-12-26: three bubble sounds that
+play in time** (below), after 2026-12-25's twelve warm and glossy ones; the
+16 sets of the 2026-12-14 pages kept as sets. The slots, store and browsing are in
 `sound-roadmap.md` ("Presets: 96 slots in 4 pages").
 
 ## The Sentia sound (proposal)
@@ -39,7 +39,23 @@ in its sound's group colour and previews it on the group's note
 | Strings (6) | orange | C4 | violin cello bowpluck glassbow drone ribbon |
 | Pads (15) | periwinkle | A3 | silk tunnel doom air drift halo haze chapel snowfall hush inhale flicker starlight wool sheer |
 | Textures and effects (9) | lime | A3 | shimmer cloud fog ritual riser void whisper frost tide |
-| Bubbles (9) | pink | C5 | fizz droplet boil beads soda lagoon gulp seltzer lava |
+| Bubbles (10) | pink | C5 | fizz droplet boil pebble soda lagoon puddle seltzer lava icicle |
+
+## Bubbles in time, 2026-12-26
+
+Owner: TILES must stand apart by its playing style and a sound of its own,
+glassy and bubbly. Trial sounds were heard beside the closest ones, one
+question a screen; the owner's picks: quiet until leaned on, then on the
+beat; bubbles that bounce in octaves; softer glass. Lagoon, seltzer and
+the other bubbles stayed as they were. In: pebble (for beads), puddle (for
+gulp, also in Bubbly 3) and icicle, on slot 96. How they are made:
+`synth-engines.md`, "Bubbles".
+
+| Sound | Is | Lean | Tilt |
+|---|---|---|---|
+| pebble | a soft glass note | bubbles bounce in octaves and fifths, in time | they glide up a fifth |
+| icicle | an icy pluck | climbs the held chord, or the key by thirds | climbs higher |
+| puddle | a round bass, a wet drop on every note | drops bounce off it, in time | they climb higher; the bass opens |
 
 ## Warm and glossy, 2026-12-25
 
@@ -47,7 +63,7 @@ Owner: not enough robust, warm sounds, nor glossy, produced ones, for
 playing live. Heard beside the closest ones (`tools/sound_clips/candidates/`),
 all twelve stay, and the owner chose what goes: plum, jelly, glasstine,
 chop, bubble, yoi, choir, warble, feather, blast, fall, pop, jellyfish.
-Thirteen for twelve: slot 96 is empty, its pad dark, free for the player.
+Thirteen for twelve: that left slot 96 free until icicle.
 How the twelve are made: `warm-sounds-research.md`.
 
 | Sound | Is | Lean |
@@ -96,10 +112,9 @@ played a note at a time or few: a hybrid note is two voices.
 | drone | bowed drone | the bow digs in | strings in key answer it |
 | halo | glass pad | opens | a physics mode's motion opens it |
 | tide | swell | the water comes in (bubbles) | motion brings the water in |
-| fizz ... lava | bubbles (engine 4) | more bubbles | bubbles glide up a fifth, smaller, brighter |
+| fizz, droplet, boil, seltzer, lava | bubbles (engine 4) | more bubbles | bubbles glide up a fifth, smaller, brighter |
 | soda | pluck | fizzes | the fizz glides |
 | lagoon | glass pad | a slow boil rises | the boil glides |
-| gulp | round sub + a bubble | louder | the bubble glides; a hard strike brighter |
 
 Glass and grit only on a few (brassorgan, vowel). The in-key strings
 (`fx.resonator`, a send a track) on harp, kalimba, drone, halo, hush and
@@ -126,7 +141,7 @@ other sound than those pairs were (one, feather, left on 2026-12-25):
 | flicker | glass trembling in time | it trembles faster | the glass's place |
 | starlight | far bells (FM), a warm chord rising behind | the chord swallows the bells | brighter |
 
-Bubbly 3 is gulp, stutter, sparkle and a pad: gulp is 3 dB up for it.
+Bubbly 3 is puddle, stutter, sparkle and a pad.
 
 ## The sets (2026-12-14)
 
@@ -137,7 +152,7 @@ set (page - 1) x 4 + column, a row a track, wherever the sounds sit.
 
 | Sets | Track | Set 1 | Set 2 | Set 3 | Set 4 |
 |---|---|---|---|---|---|
-| 1-4 Bubbly | bass | gum | walnut | gulp | punch |
+| 1-4 Bubbly | bass | gum | walnut | puddle | punch |
 | | chords | honey | glass | stutter | pluck |
 | | lead | anthem | flute | sparkle | musicbox |
 | | air | silk | shimmer | sheer | cloud |

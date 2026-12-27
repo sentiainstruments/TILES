@@ -764,8 +764,24 @@ companion app, never on TILES.
   octave and more up); pressure sets the stream's rate, which grows
   denser more than louder (the overlap's fourth root); tilt glides the
   ringing ones up to a fifth and makes new ones smaller and brighter.
-  `scale_lock` lands stray bubbles on octaves and fifths. Seven kinds
-  (`bubble_patches.c`): pop, fizz, drop, boil, glass, lava, seltzer.
+  `scale_lock` lands stray bubbles on octaves and fifths. Since 2026-12-26
+  a sound may also set (all 0: none of it):
+  - *what a bubble is*: `settle`, the rise done at once, so it lands on
+    its note and rings there in tune, following the bend; `shine`, glass (a
+    small FM pair a bubble, brighter struck hard or leaned on, mostly gone
+    as it rings, less near the top so it doesn't fold back);
+  - *where it lands*: `reach` octaves up through the held notes of its
+    track, or, one note held, up the key by `stride`; in steps, down or
+    anywhere (`climb`); tilt reaches higher and nothing glides out of key;
+  - *when it comes*: `grid`, `hits` in 16 steps spread evenly and
+    `hits_pressure` more, each held note's pattern `weave` steps behind the
+    one below. `hits` 0 is quiet until leaned on. The grid runs at the
+    tempo, lined up with the song's beat while the clock runs
+    (`tiles_audio_engine_beat()`; on TILES-FE-01 2-3 ms after the
+    metronome's click).
+
+  Nine kinds (`bubble_patches.c`): pop, fizz, drop, boil, pebble, lava,
+  seltzer, icicle, puddle.
 - **In-key strings** (`fx.resonator`, a send a track; `resonator_decay` on
   the bus, 0.6-6 s): 14 resonators tuned to the scale's notes from C3
   (26 notes), at 24 kHz, alternating left and right. Any note played rings
@@ -778,8 +794,10 @@ companion app, never on TILES.
   still load (their layer at 191, FM and B at 260; their tilt 1).
   `shared/` gets the contract in its own pull request.
 - **Cost** (SYNTH BENCH, TILES-FE-01): a bubble voice ~50 cycles and ~60 a
-  bubble (pop 174, seltzer 319); the estimate counts the strike's, a splash
-  and the stream over a bubble's life, at most 6. Bowed hybrids cost the
+  bubble (pop 174, seltzer 319), ~105 a glass one (2026-12-26); the estimate
+  counts the strike's, a splash and the stream over a bubble's life, at most
+  6. Pebble, icicle and puddle leaned on with every track and the drums
+  playing (20 notes): at most 84 %, 0 late blocks, up to 3 notes let go. Bowed hybrids cost the
   most (drone ~880). On the board, each new sound over three
   playing tracks, everything leaned and tilted: 0 underruns, at most 84 %;
   only tide (a bubble layer under a 4-note chord) loses

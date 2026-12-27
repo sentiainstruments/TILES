@@ -108,12 +108,13 @@ enum {
     S_FIZZ,
     S_DROPLET,
     S_BOIL,
-    S_BEADS,
+    S_PEBBLE,
     S_SODA,
     S_LAGOON,
-    S_GULP,
+    S_PUDDLE,
     S_SELTZER,
     S_LAVA,
+    S_ICICLE,
     S_COUNT
 };
 _Static_assert(S_COUNT == TILES_PRESET_FACTORY_SLOTS, "the sounds");
@@ -145,6 +146,7 @@ enum {
     L_JELLY_GLASSES,
     L_KALIMBA_HUM,
     L_LACQUER_CHORD,
+    L_PUDDLE_DROPS,
     L_COUNT
 };
 _Static_assert(L_COUNT == TILES_PRESET_FACTORY_LAYERS, "the layers");
@@ -1351,13 +1353,13 @@ const synth_patch_t g_factory_presets[TILES_PRESET_FACTORY_SLOTS] = {
         .level = 1.459f, .velocity_level = 0.3f, .pressure_level = 0.6f,
         .fx = {.reverb = 0.5f, .chorus = 0.2f},
     },
-    [S_BEADS] = { /* glassy bubbles that ring like bells */
-        .name = "beads", .tag = TILES_TAG_BUBBLES,
-        .engine = SYNTH_ENGINE_BUBBLE, .bubble = &g_bubble_factory[TILES_BUBBLE_GLASS],
-        .amp = {1.0f, 500.0f, 1.0f, 1200.0f, 0.0f},
+    [S_PEBBLE] = { /* soft glass, still until leaned on: bubbles bounce in octaves, in time */
+        .name = "pebble", .tag = TILES_TAG_BUBBLES,
+        .engine = SYNTH_ENGINE_BUBBLE, .bubble = &g_bubble_factory[TILES_BUBBLE_PEBBLE],
+        .amp = {4.0f, 500.0f, 1.0f, 1200.0f, 0.0f},
         .voice_mode = SYNTH_POLY,
-        .level = 1.601f, .velocity_level = 0.5f, .pressure_level = 0.6f,
-        .fx = {.reverb = 0.45f, .delay = 0.2f, .resonator = 0.3f},
+        .level = 1.5f, .velocity_level = 0.5f, .pressure_level = 0.4f,
+        .fx = {.reverb = 0.45f, .delay = 0.2f, .chorus = 0.3f, .resonator = 0.2f, .clear = 1.0f},
     },
     [S_SODA] = { /* a pluck that fizzes as you lean */
         .name = "soda", .tag = TILES_TAG_BUBBLES,
@@ -1383,17 +1385,17 @@ const synth_patch_t g_factory_presets[TILES_PRESET_FACTORY_SLOTS] = {
         .layer = TILES_PRESET_LAYER_FIRST + L_LAGOON_BOIL, .layer_balance = -1.0f, .layer_pressure = 2.0f, .layer_tilt = 1.0f,
         .fx = {.reverb = 0.6f, .chorus = 0.3f, .resonator = 0.25f},
     },
-    [S_GULP] = { /* a round sub with a bubble on every note */
-        .name = "gulp", .tag = TILES_TAG_BUBBLES,
-        .bank = TILES_WT_BANK_CLASSIC, .wave = 0.0f, .wave_pressure = F(1), .wave_slide = 0.15f,
-        .unison = 1, .phase_reset = true,
-        .filter = SYNTH_FILTER_LP12, .cutoff_hz = 1800.0f, .velocity_oct = 0.5f, .pressure_oct = 1.5f, .slide_oct = 1.0f,
-        .amp = {2.0f, 300.0f, 0.9f, 150.0f, 0.0f}, .mod = {1.0f, 100.0f, 1.0f, 100.0f, 0.0f},
-        .voice_mode = SYNTH_LEGATO, .glide_ms = 40.0f,
-        .level = 1.300f, .velocity_level = 0.3f, .pressure_level = 0.3f,
-        .layer = TILES_PRESET_LAYER_FIRST + L_GULP_POP, .layer_tilt = 1.0f,
-        .routes = {{SYNTH_SRC_VELOCITY, SYNTH_DST_WAVE, 200}},
-        .fx = {.pump = 0.4f},
+    [S_PUDDLE] = { /* a round bass; leaned on, wet drops bounce off it in time */
+        .name = "puddle", .tag = TILES_TAG_BUBBLES,
+        .bank = TILES_WT_BANK_CLASSIC, .wave = F(2), .wave_slide = 0.2f,
+        .unison = 1, .phase_reset = true, .drive = 1.2f, .sub = 0.15f,
+        .filter = SYNTH_FILTER_LADDER24, .cutoff_hz = 620.0f, .resonance = 0.15f, .key_track = 0.5f,
+        .env_oct = 2.0f, .velocity_oct = 1.0f, .pressure_oct = 0.8f, .slide_oct = 1.0f,
+        .amp = {2.0f, 500.0f, 0.8f, 120.0f, 0.0f}, .mod = {1.0f, 130.0f, 0.1f, 100.0f, 0.0f},
+        .voice_mode = SYNTH_POLY,
+        .level = 1.17f, .velocity_level = 0.3f, .pressure_level = 0.1f,
+        .layer = TILES_PRESET_LAYER_FIRST + L_PUDDLE_DROPS, .layer_balance = -0.3f, .layer_pressure = 0.3f, .layer_tilt = 1.0f,
+        .fx = {.reverb = 0.12f, .delay = 0.08f, .chorus = 0.15f, .clear = 1.0f},
     },
     [S_SELTZER] = { /* a hiss of tiny bubbles in key */
         .name = "seltzer", .tag = TILES_TAG_BUBBLES,
@@ -1410,6 +1412,14 @@ const synth_patch_t g_factory_presets[TILES_PRESET_FACTORY_SLOTS] = {
         .voice_mode = SYNTH_POLY,
         .level = 1.102f, .velocity_level = 0.3f, .pressure_level = 0.6f,
         .fx = {.reverb = 0.3f, .pump = 0.3f},
+    },
+    [S_ICICLE] = { /* an icy pluck; leaned on, it climbs the held chord, in time */
+        .name = "icicle", .tag = TILES_TAG_BUBBLES,
+        .engine = SYNTH_ENGINE_BUBBLE, .bubble = &g_bubble_factory[TILES_BUBBLE_ICICLE],
+        .amp = {1.0f, 500.0f, 1.0f, 500.0f, 0.0f},
+        .voice_mode = SYNTH_POLY,
+        .level = 2.0f, .velocity_level = 0.6f, .pressure_level = 0.2f,
+        .fx = {.reverb = 0.32f, .delay = 0.22f, .chorus = 0.35f, .clear = 1.0f},
     },
 };
 
@@ -1547,7 +1557,7 @@ const synth_patch_t g_factory_layers[TILES_PRESET_FACTORY_LAYERS] = {
         .amp = {100.0f, 500.0f, 1.0f, 1500.0f, 0.0f},
         .level = 1.760f, .velocity_level = 0.3f, .pressure_level = 0.6f,
     },
-    [L_GULP_POP] = { /* gulp's bubble */
+    [L_GULP_POP] = { /* a removed sound's too */
         .engine = SYNTH_ENGINE_BUBBLE, .bubble = &g_bubble_factory[TILES_BUBBLE_POP],
         .amp = {1.0f, 100.0f, 1.0f, 300.0f, 0.0f},
         .level = 2.200f, .velocity_level = 0.6f, .pressure_level = 0.5f,
@@ -1573,6 +1583,11 @@ const synth_patch_t g_factory_layers[TILES_PRESET_FACTORY_LAYERS] = {
         .loose = SYNTH_SHARE(0.5f),
         .level = 0.3f, .velocity_level = 0.1f, .pressure_hold = -1.0f,
     },
+    [L_PUDDLE_DROPS] = { /* puddle's drops */
+        .engine = SYNTH_ENGINE_BUBBLE, .bubble = &g_bubble_factory[TILES_BUBBLE_PUDDLE],
+        .amp = {1.0f, 500.0f, 1.0f, 200.0f, 0.0f}, .voice_mode = SYNTH_POLY,
+        .level = 1.17f, .velocity_level = 0.5f, .pressure_level = 0.3f,
+    },
 };
 
 const uint8_t g_factory_track_default[4] = {S_GUM, S_HONEY, S_ANTHEM, S_SILK}; /* the first set */
@@ -1581,7 +1596,7 @@ const uint8_t g_factory_track_default[4] = {S_GUM, S_HONEY, S_ANTHEM, S_SILK}; /
 const uint8_t g_factory_sets[TILES_FACTORY_SETS][4] = {
     {S_GUM, S_HONEY, S_ANTHEM, S_SILK},
     {S_WALNUT, S_GLASS, S_FLUTE, S_SHIMMER},
-    {S_GULP, S_STUTTER, S_SPARKLE, S_SHEER},
+    {S_PUDDLE, S_STUTTER, S_SPARKLE, S_SHEER},
     {S_PUNCH, S_PLUCK, S_MUSICBOX, S_CLOUD},
     {S_ACID, S_ORGAN, S_BLEEP, S_TUNNEL},
     {S_RUMBLE, S_DUB, S_PING, S_FOG},

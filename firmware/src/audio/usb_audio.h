@@ -65,7 +65,7 @@ void tiles_usb_audio_service(void);
 void tiles_usb_audio_set_tempo(float beats_per_minute);
 
 /* The metronome's click, in order with the notes (beat 1: `accent`). */
-void tiles_usb_audio_click(bool accent);
+void tiles_usb_audio_click(tiles_click_t kind, bool accent);
 /* A track's level, 0-1 (0-3, or 4: the drums), in order with the notes. */
 bool tiles_usb_audio_set_level(uint8_t track, float level);
 /* A track's Macro 2, -1..1 (tiles_audio_engine_set_macro()), in order
@@ -109,9 +109,20 @@ typedef struct {
 tiles_usb_audio_info_t tiles_usb_audio_get_info(void);
 
 /* True while nothing TILES plays itself can be heard: no host has the
- * input open, or no voice sounds. Flash erases (tens of ms, core 1
- * paused) wait for this. */
+ * input open, or no voice sounds and no tail rings. Flash writes (core 1
+ * paused, up to tens of ms) wait for this. */
 bool tiles_usb_audio_is_quiet(void);
+/* What was last heard as a pop (INFO audio.last_pop): a late block, to the
+ * second, or a flash write over a sound. */
+typedef struct {
+    uint32_t ms; /* since boot; 0: never */
+    uint8_t load_pct, voices;
+    bool cut;
+} tiles_audio_pop_t;
+tiles_audio_pop_t tiles_usb_audio_last_pop(void);
+uint32_t tiles_usb_audio_out_cuts(void);
+/* Core 0, as a flash write begins. */
+void tiles_usb_audio_flash_write(void);
 
 /* The volume knob's position, 0-1 (core 0): what you hear's level, the
  * jack on the First Edition (from -3 dB at the top), USB on Rev A0. */

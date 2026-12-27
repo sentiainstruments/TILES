@@ -61,6 +61,14 @@ int main(void) {
     /* A pause on silence isn't late. */
     tiles_out_queue_restart(&q, TILES_OUT_QUEUE_BLOCKS - 1u);
     assert(tiles_out_queue_due(&q, TILES_OUT_QUEUE_BLOCKS - 1u) == 0 && q.late == 1u); /* round again */
+    tiles_out_queue_done(&q, 0u); /* the first one after it, reached while being filled */
+    assert(q.late == 1u && q.filling && tiles_out_queue_due(&q, 0u) == 1);
+    tiles_out_queue_done(&q, 0u);
+    assert(q.filling && tiles_out_queue_due(&q, 0u) == 2);
+    tiles_out_queue_done(&q, 0u);
+    assert(!q.filling && q.late == 1u);
+    (void)tiles_out_queue_due(&q, 5u); /* playing again: past all that's ready */
+    assert(q.late > 1u);
     printf("out queue: all checks passed\n");
     return 0;
 }

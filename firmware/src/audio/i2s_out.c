@@ -170,7 +170,8 @@ void TILES_AUDIO_HOT(tiles_i2s_out_done)(int32_t *block, float gain) {
     if (s_dma < 0 || block == NULL) {
         return;
     }
-    float to = gain;
+    /* The knob moves in small steps: ~5 ms to follow one, or they'd be heard. */
+    float to = __builtin_fabsf(gain - s_gain) < 1e-5f ? gain : s_gain + (gain - s_gain) * 0.06f;
     float g = s_gain, step = (to - g) * (1.0f / (float)TILES_I2S_OUT_BLOCK_FRAMES);
     int32_t any = 0;
 #pragma GCC unroll 1 /* 16 of them written out would take 1 KB of RAM */

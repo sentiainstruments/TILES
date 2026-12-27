@@ -305,7 +305,7 @@ Four settings, from the computer (owner, 2026-12-23):
 |---|---|---|
 | `record.count_in` | 0-4 bars (1) | before a take from stopped; 0: at once |
 | `record.time_signature` | 4/4 (default), 3/4, 5/8, 6/8, 7/8 | the bar everywhere in the recorder: count-in, launches, takes, pages |
-| `record.metronome` | on (default), off | clicks through a take; the count-in clicks either way |
+| `record.metronome` | on (default), off | clicks through a take; the count-in clicks either way. Three clicks (owner, 2026-12-26): a beep while playing, a tight tick through a take, a soft low one until it begins (counting in, or waiting for the bar) |
 | `record.quantize` | 0-100 % (80) | how much of a played note's distance from its step is taken off |
 
 **A page is one bar**, so in 3/4 and 6/8 it plays its first 12 steps, in
@@ -322,6 +322,9 @@ A new signature waits until nothing plays.
   closes. A double click of the encoder's push, or its pad on Clock: on or
   off, in a take that take's only; otherwise it clicks as long as the clock
   runs, off again after a restart.
+- The clock stops with the last tape, however it went: stopped, deleted,
+  copied over or undone, TILES asleep or not. The metronome alone keeps
+  running until "-".
 - To the phones / line out and USB audio; never onto a tape (tapes keep
   notes, not sound). A level of its own (proposed): not built.
 

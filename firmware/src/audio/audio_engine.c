@@ -97,6 +97,11 @@ typedef struct {
 
 static voice_t s_voice[TILES_AUDIO_VOICES];
 
+/* What each track's bubbles follow; the song's beat, and sixteenths into it. */
+static tiles_bubble_world_t s_bubbles[TILES_AUDIO_TRACKS];
+static uint32_t s_beat;
+static float s_in_beat;
+
 /* Notes with room in the budget but no slot yet: they start as the voices
  * giving way fade out, 5 ms at most. */
 typedef struct {
@@ -631,10 +636,11 @@ TILES_AUDIO_COLD uint8_t tiles_audio_engine_service(uint32_t budget_us) {
 }
 
 /* Builds until every wanted bank is in RAM: at init, on the computer, for
- * the bench (core 1 may be rendering: up to 1 s). */
+ * the bench (core 1 may be rendering). It gives up before the loop's 1 s
+ * watchdog would restart TILES. */
 TILES_AUDIO_COLD static void build_all_now(void) {
     uint32_t t0 = s_now_us != NULL ? s_now_us() : 0u;
-    for (uint32_t i = 0; i < 100000u && elapsed_us(t0) < 1000000u; i++) {
+    for (uint32_t i = 0; i < 100000u && elapsed_us(t0) < 700000u; i++) {
         uint32_t want = wanted(-1);
         bool all = s_build.slot < 0 && s_build.retire < 0;
         for (int32_t b = 0; all && b < (int32_t)BANKS_ALL; b++) {
@@ -689,16 +695,19 @@ TILES_AUDIO_COLD static float patch_cost(const synth_patch_t *p) {
         return p->bowed != NULL ? tiles_bowed_cost(p->bowed) : 100.0f;
     }
     if (p->engine == SYNTH_ENGINE_BUBBLE) {
-        /* SYNTH BENCH on TILES-FE-01 (2026-12-21): ~50 a voice, ~60 a bubble
-         * (pop 174 with two, seltzer 319 with four); a held note's bubbles:
+        /* SYNTH BENCH on TILES-FE-01 (2026-12-26): ~50 a voice, ~60 a bubble
+         * (seltzer 334 with four), ~105 a glass one (icicle 148 with one,
+         * pebble 270 with two); a held note's bubbles:
          * the strike's, a splash, and the stream over a bubble's life. */
         const tiles_bubble_params_t *b = p->bubble;
         if (b == NULL) {
             return 50.0f;
         }
         float life_s = b->decay_ms * 0.001f * (0.4f + 1.2f * b->size);
-        float n = b->burst + 1.0f + (b->rate + 0.5f * b->rate_pressure) * life_s;
-        return 50.0f + 60.0f * (n < (float)TILES_BUBBLES_MAX ? n : (float)TILES_BUBBLES_MAX);
+        float rate = b->grid > 0.0f ? (b->hits + 0.5f * b->hits_pressure) * 0.5f / b->grid /* at 120 BPM */
+                                    : b->rate + 0.5f * b->rate_pressure;
+        float n = b->burst + 1.0f + rate * life_s;
+        return 50.0f + (b->shine > 0.0f ? 105.0f : 60.0f) * (n < (float)TILES_BUBBLES_MAX ? n : (float)TILES_BUBBLES_MAX);
     }
     if (p->engine == SYNTH_ENGINE_GRAIN) {
         /* SYNTH BENCH on unit 4 (2026-12-14): ~100 a voice with its
@@ -755,6 +764,8 @@ TILES_AUDIO_COLD void tiles_audio_engine_init(uint8_t bend_range_semitones, uint
     tiles_drum_synth_init();
     s_fx_cost = 0.0f;
     s_ctx.beats_per_second = 2.0f; /* 120 BPM until told */
+    s_beat = 0u;
+    s_in_beat = 0.0f;
     memset(s_voice, 0, sizeof(s_voice));
     s_waiting = 0u;
     memset(s_rings, 0, sizeof(s_rings));
@@ -1222,16 +1233,36 @@ void tiles_audio_engine_set_world_track(uint8_t track) {
     s_world_track = track < TILES_AUDIO_TRACKS ? track : 3u;
 }
 
-/* The click: a sine burst, ~12 ms to -9 dB. */
-#define CLICK_DECAY 0.99826f
+/* Nothing is heard, tails and clicks included: under -86 dB on average for 50 ms. */
+#define FAINT 5e-5f
+#define FAINT_FRAMES (TILES_AUDIO_RATE_HZ / 20u)
+static volatile uint32_t s_faint_frames = FAINT_FRAMES;
+
+TILES_AUDIO_COLD bool tiles_audio_engine_faint(void) {
+    return s_faint_frames >= FAINT_FRAMES;
+}
+
+/* The clicks: a sine burst each. `in`: what a sample leaves of its fade in. */
+static const struct {
+    float hz, hz_1, amp, amp_1, decay, in; /* _1: on beat 1 */
+} k_click[TILES_CLICK_COUNT] = {
+    [TILES_CLICK_PLAY] = {1050.0f, 1600.0f, 0.2f, 0.35f, 0.99826f, 0.0f},      /* 12 ms to -9 dB */
+    [TILES_CLICK_RECORD] = {2500.0f, 3400.0f, 0.32f, 0.5f, 0.9935f, 0.0f},     /* a tick: 3 ms */
+    [TILES_CLICK_COUNT_IN] = {440.0f, 660.0f, 0.24f, 0.32f, 0.9992f, 0.992f}, /* soft and round: 27 ms */
+};
 static struct {
-    float phase, inc, amp;
+    float phase, inc, amp, decay;
+    float under, in; /* what the fade in still holds back */
 } s_click;
 
-void tiles_audio_engine_click(bool accent) {
+TILES_AUDIO_COLD void tiles_audio_engine_click(tiles_click_t kind, bool accent) {
+    kind = kind < TILES_CLICK_COUNT ? kind : TILES_CLICK_PLAY;
     s_click.phase = 0.0f;
-    s_click.inc = (accent ? 1600.0f : 1050.0f) / (float)TILES_AUDIO_RATE_HZ;
-    s_click.amp = accent ? 0.35f : 0.2f;
+    s_click.inc = (accent ? k_click[kind].hz_1 : k_click[kind].hz) / (float)TILES_AUDIO_RATE_HZ;
+    s_click.amp = accent ? k_click[kind].amp_1 : k_click[kind].amp;
+    s_click.decay = k_click[kind].decay;
+    s_click.in = k_click[kind].in;
+    s_click.under = s_click.in > 0.0f ? s_click.amp : 0.0f;
 }
 
 void tiles_audio_engine_set_tempo(float beats_per_minute) {
@@ -1240,10 +1271,16 @@ void tiles_audio_engine_set_tempo(float beats_per_minute) {
     }
 }
 
+void tiles_audio_engine_beat(uint32_t beat) {
+    s_beat = beat;
+    s_in_beat = 0.0f;
+}
+
 /* The bench's sound and its voice, in the caller's area (main RAM is full). */
 typedef struct {
     tiles_sound_t sound;
     voice_t v;
+    tiles_bubble_world_t bubbles;
     int16_t string[TILES_STRING_UNIT];
 } bench_area_t;
 
@@ -1287,6 +1324,7 @@ TILES_AUDIO_COLD uint32_t tiles_audio_engine_bench(uint8_t slot, uint32_t frames
         tiles_bowed_voice_start(&v->u.bw, p, &in, 12345u, false, b->string);
     } else if (p->engine == SYNTH_ENGINE_BUBBLE) {
         tiles_bubble_voice_start(&v->u.bb, p, &in, 12345u, false);
+        b->bubbles = (tiles_bubble_world_t){.step = 8.0f / (float)TILES_AUDIO_RATE_HZ, .scale = 0x5ADu}; /* 120 BPM, C minor */
     } else {
         synth_voice_start(&v->u.sv, p, NULL, &in, 12345u, false);
     }
@@ -1308,7 +1346,8 @@ TILES_AUDIO_COLD uint32_t tiles_audio_engine_bench(uint8_t slot, uint32_t frames
         } else if (p->engine == SYNTH_ENGINE_BOWED) {
             tiles_bowed_voice_render(&v->u.bw, &in, l, r, BLOCK_FRAMES);
         } else if (p->engine == SYNTH_ENGINE_BUBBLE) {
-            tiles_bubble_voice_render(&v->u.bb, p, &in, l, r, BLOCK_FRAMES);
+            tiles_bubble_voice_render(&v->u.bb, p, &b->bubbles, 48u, &in, l, r, BLOCK_FRAMES);
+            b->bubbles.at += (float)BLOCK_FRAMES * b->bubbles.step;
         } else {
             synth_voice_render(&v->u.sv, &s_ctx, &in, l, r, BLOCK_FRAMES);
         }
@@ -2281,7 +2320,8 @@ static SMALL float jobs_collect(uint32_t track, float *bl, float *br, float *l, 
 static bool TILES_AUDIO_HOT(engine_run)(voice_t *v, const synth_input_t *inp, float *l, float *r, uint32_t n) {
     synth_input_t in = *inp;
     if (engine_of(v) == SYNTH_ENGINE_BUBBLE) {
-        tiles_bubble_voice_render(&v->u.bb, v->patch, &in, l, r, n);
+        const tiles_bubble_world_t *world = v->track < TILES_AUDIO_TRACKS ? &s_bubbles[v->track] : NULL;
+        tiles_bubble_voice_render(&v->u.bb, v->patch, world, v->note, &in, l, r, n);
         return tiles_bubble_voice_active(&v->u.bb);
     }
     if (engine_of(v) == SYNTH_ENGINE_GRAIN) {
@@ -2530,13 +2570,13 @@ static void TILES_AUDIO_HOT(render_block)(int32_t *out_lr, uint32_t n) {
 
     if (s_click.amp > 1e-4f) { /* after the effects: never in a reverb */
         for (uint32_t i = 0; i < n; i++) {
-            float c = s_click.amp * synth_sin_turns(s_click.phase);
+            float c = (s_click.amp - s_click.under) * synth_sin_turns(s_click.phase);
             mix_l[i] += c;
             mix_r[i] += c;
             s_click.phase += s_click.inc;
-            s_click.amp *= CLICK_DECAY;
+            s_click.amp *= s_click.decay;
+            s_click.under *= s_click.in;
         }
-        s_click.phase -= (float)(int32_t)s_click.phase;
     }
 
     float peak = s_master.peak, level = 0.0f;
@@ -2552,6 +2592,7 @@ static void TILES_AUDIO_HOT(render_block)(int32_t *out_lr, uint32_t n) {
         peak = s_master.peak;
         clips = 0u;
     }
+    s_faint_frames = level > FAINT * (float)(2u * n) ? 0u : s_faint_frames + n;
     uint32_t limited = tiles_master_limited();
     tiles_master_process(mix_l, mix_r, n);
     for (uint32_t i = 0; i < n; i++) {
@@ -2603,11 +2644,49 @@ uint32_t tiles_audio_engine_tape_frames(void) {
     return s_ctx.tape_frames;
 }
 
+/* A track's sound, or its layer, has bubbles on the grid. */
+static SMALL bool in_time(const synth_patch_t *p) {
+    return p != NULL && p->engine == SYNTH_ENGINE_BUBBLE && p->bubble != NULL && p->bubble->grid > 0.0f;
+}
+
+/* What the bubbles follow in the next n frames, for the tracks that have any in time. */
+static SMALL void bubbles_follow(uint32_t n) {
+    const float at = 4.0f * (float)(s_beat & 255u) + s_in_beat; /* 256 beats: whole 16-step patterns */
+    const float step = s_ctx.beats_per_second * (4.0f / (float)TILES_AUDIO_RATE_HZ);
+    uint32_t tracks = 0;
+    for (uint32_t t = 0; t < TILES_AUDIO_TRACKS; t++) {
+        const synth_patch_t *p = __atomic_load_n(&s_track_sound[t], __ATOMIC_ACQUIRE);
+        if (in_time(p) || (p != NULL && in_time(__atomic_load_n(&p->under, __ATOMIC_ACQUIRE)))) {
+            tracks |= 1u << t;
+            tiles_bubble_world_t *w = &s_bubbles[t];
+            memset(w, 0, sizeof(*w));
+            w->at = at;
+            w->step = step;
+            w->scale = tiles_fx_scale();
+        }
+    }
+    for (uint32_t i = 0; i < TILES_AUDIO_VOICES && tracks != 0u; i++) {
+        const voice_t *v = &s_voice[i];
+        if ((v->state == VOICE_ON || v->state == VOICE_HELD) && !v->layer && v->track < TILES_AUDIO_TRACKS &&
+            (tracks >> v->track & 1u) != 0u) {
+            tiles_bubble_world_t *w = &s_bubbles[v->track];
+            w->low[(v->note & 127u) >> 3] |= (uint8_t)(1u << (v->note & 7u));
+            w->held |= (uint16_t)(1u << (v->note % 12u));
+        }
+    }
+    s_in_beat += (float)n * step;
+    if (s_in_beat >= 4.0f) {
+        s_in_beat -= 4.0f;
+        s_beat++;
+    }
+}
+
 void tiles_audio_engine_render(int32_t *out_lr, uint32_t frames) {
     __atomic_store_n(&s_rendering, true, __ATOMIC_SEQ_CST); /* before any bank pointer is read */
     tape_service();
     while (frames > 0u) {
         uint32_t n = frames < BLOCK_FRAMES ? frames : BLOCK_FRAMES;
+        bubbles_follow(n);
         render_block(out_lr, n);
         out_lr += 2u * n;
         frames -= n;

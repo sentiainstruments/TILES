@@ -65,7 +65,7 @@ static void test_round_trip(void) {
         CHECK(strcmp(a.name, b.name) == 0 && b.patch.name == b.name, "%s's name", a.name);
         CHECK((b.patch.engine == SYNTH_ENGINE_FM) == (b.patch.fm == &b.fm), "%s's FM pointer", a.name);
     }
-    CHECK(n == TILES_PRESET_FACTORY_SLOTS, "%u factory sounds, want every slot but the last", n);
+    CHECK(n == TILES_PRESET_FACTORY_SLOTS, "%u factory sounds, want every slot", n);
     /* A group after another, every group there; the sets name real sounds. */
     for (uint8_t slot = 0; slot < TILES_PRESET_FACTORY_SLOTS; slot++) {
         uint8_t tag = g_factory_presets[slot].tag;
@@ -84,7 +84,7 @@ static void test_round_trip(void) {
         char name[TILES_PRESET_NAME_MAX + 1u];
         CHECK(tiles_preset_name(TILES_PRESET_FACTORY_SLOTS, name) == TILES_TAG_NONE && name[0] == '\0' &&
                   !tiles_preset_get(TILES_PRESET_FACTORY_SLOTS, &a),
-              "the free slot isn't empty");
+              "a slot past the last isn't empty");
         CHECK(tiles_preset_name(slot_of("droplet"), name) == TILES_TAG_BUBBLES && strcmp(name, "droplet") == 0,
               "a name's group");
     }

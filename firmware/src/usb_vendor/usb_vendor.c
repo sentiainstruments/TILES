@@ -1680,6 +1680,17 @@ static void handle_line(char *line) {
         reply(text);
         snprintf(text, sizeof(text), "audio.out_underruns=%lu", (unsigned long)tiles_usb_audio_out_underruns());
         reply(text);
+        snprintf(text, sizeof(text), "audio.out_cuts=%lu", (unsigned long)tiles_usb_audio_out_cuts());
+        reply(text);
+        tiles_audio_pop_t pop = tiles_usb_audio_last_pop();
+        if (pop.ms == 0u) {
+            snprintf(text, sizeof(text), "audio.last_pop=never");
+        } else {
+            snprintf(text, sizeof(text), "audio.last_pop=%lu s ago, %s, load %u %%, %u voices",
+                     (unsigned long)((to_ms_since_boot(get_absolute_time()) - pop.ms) / 1000u), pop.cut ? "a save over a sound" : "a late block",
+                     (unsigned)pop.load_pct, (unsigned)pop.voices);
+        }
+        reply(text);
         uint32_t slow, longest_us, between_us, low;
         tiles_usb_audio_out_slow(&slow, &longest_us, &between_us, &low);
         snprintf(text, sizeof(text), "audio.out_slow=%lu, longest %lu us, between %lu us, ready %lu", (unsigned long)slow,

@@ -19,7 +19,7 @@ built and what they measure:
 | `grain_voice.c/.h`, `grain_patches.c` | The granular voice: up to 8 grains a note from a wavetable bank (a frame a grain, band-limited) or the tape (a drum slot in the delay's line, `audio_engine.c`), each its own pitch, place and side; pressure and slide move size, density, spray and place; the factory sounds' grain settings. Tested on the computer (`test/test_grain.c`). |
 | `bowed_string.c/.h` | A string as two waves travelling between the bow, the bridge and the finger, every harmonic there, the bow's friction solved each sample; and the body's dense net, eight short lines fed back on each other. Their memory is one of the wavetable slots (`audio_engine.c`, `BANK_STRINGS`; `test/test_strings.c`). |
 | `bowed_voice.c/.h`, `bowed_patches.c` | The bowed voice: a string (`bowed_string.c`), or a bar or glass as up to 22 decaying modes, played by a bow that sticks and slips (a friction law each sample); a string's weight is a place inside its window of one slip a period, so it always bows cleanly; pressure is the bow's speed, weight and place nearer the bridge, slide its weight and place, both sharpen its edge; velocity sets how fast it starts, weight before speed; a held note wanders a little and grows the sound's vibrato; let go and it rings out. The body (eight resonances after a violin's measured modes and the dense net above them, all through the bridge's low-pass) is the track's, run once on all its notes (`tiles_bowed_body_render()`, from `audio_engine.c`). The factory sounds' strings and bows. Tested on the computer (`test/test_bowed.c`). |
-| `bubble_voice.c/.h`, `bubble_patches.c` | The bubble voice (engine 4): up to 6 bubbles a note, each a sine rising in pitch as it decays (after van den Doel 2005); the strike sets the first ones and a hard one splashes, pressure the stream, tilt and morph their size and a glide up to a fifth; strays land on octaves and fifths. The seven factory kinds. Tested on the computer (`test/test_signature.c`). |
+| `bubble_voice.c/.h`, `bubble_patches.c` | The bubble voice (engine 4): up to 6 bubbles a note, each a sine rising in pitch as it decays (after van den Doel 2005), or a glass one that rises onto its note and rings there; the strike sets the first ones and a hard one splashes, pressure the stream, tilt and morph their size and a glide up to a fifth; strays land on octaves and fifths. A sound's stream may climb the held notes or the key, and come in time (`tiles_bubble_world_t`: the song's place, the key, the track's held notes, filled each block by `audio_engine.c`). The nine factory kinds. Tested on the computer (`test/test_signature.c`). |
 | `synth_dsp.h` | The building blocks: filters, envelope, LFO, shapers, fast maths. |
 | `fx.c/.h` | The effects (`../../../docs/architecture/synth-engines.md`, "Effects"): per track overdrive (anti-aliased), bit-crush and the sidechain pump; shared plate reverb, ping-pong delay, ensemble, clear chorus and the in-key strings (14 resonators on the scale's notes, `tiles_fx_set_scale()`) fed by sends. The delay lends its line to the granular tape and rests meanwhile. Plain C, tested on the computer (`test/test_fx.c`). |
 | `fx_memory.c/.h` | The effects' 91 KB (the plate and the delay at 24 kHz), lent to the pad capture (`diagnostics/capture.c`): core 1 lets go between two blocks and the effects go quiet until `CAPTURE RELEASE`. |
@@ -34,7 +34,7 @@ built and what they measure:
 | `wt_store.c/.h` | Imported wavetables (`WAVETABLE PUT`): 8 slots of 8 single cycles, 1024 samples each, 16-bit mono (16 KB), 20 KB each in flash below the drum slots. They play as banks 16-23 (`TILES_WT_USER_FIRST`; 11-15 kept for factory banks): `wavetable_banks.c` reads a frame through the store's hook and analyses it like a drawn one, so they build and play exactly like the factory banks, in the wavetable and granular engines. An empty one plays the classic bank; one imported over or deleted is rebuilt or let go (`audio_engine.c`). Read back for the app's pictures (`WAVETABLE GET`). Tested in `test/test_wt_store.c`. |
 | `sample_stream.c/.h` | The board side: the drum and wavetable slots' flash ops, and streaming by DMA from the XIP stream FIFO (flash idle cycles, no cache pollution), stopped around every flash write. |
 | `audio_ring.h` | The lock-free single-producer/single-consumer ring the two cores talk through. |
-| `usb_audio.c/.h` | Starts core 1, feeds it TILES's MIDI, and answers TinyUSB's audio callbacks. The descriptor is in `midi/usb_descriptors.c`, the TinyUSB options in `midi/tusb_config.h`. |
+| `usb_audio.c/.h` | Starts core 1, feeds it TILES's MIDI, and answers TinyUSB's audio callbacks. The volume knob's curve is here: the turn to the 5/3, evenly louder all the way round (half way -10 dB, a tenth -33 dB). The descriptor is in `midi/usb_descriptors.c`, the TinyUSB options in `midi/tusb_config.h`. |
 | `i2s_out.c/.h`, `i2s_out.pio` | The First Edition's stereo out: PIO I2S to the PCM5102A (GP9/18/19), a ring of 8 blocks of 16 frames (0.33 ms each) that one DMA channel goes round for good and core 1 keeps filled ahead (`out_queue.h`, tested): 2.3-2.7 ms of output latency, and a block that takes longer than it lasts (chords, bass and drums on one step) isn't heard. `audio.out_underruns` counts blocks reached before they were filled, each a pop; `audio.out_slow` those that took longer than they last, then, since last asked, the longest, the longest between two (USB, notes starting) and the fewest ready ahead. `audio.out_stalls` counts times the DAC's clock stood still. Measured on TILES-FE-01 (2026-12-24), bass, chords and drums looping under drone and silk chords leaned on, slid and bent: none late, 0.45 ms the longest, 1 or more always ready. Test with a moving hand: still chords hid up to 158 late blocks in 8 s. A flash write, which pauses core 1, leaves it looping on silence. The volume knob's gain is ramped per block. It owns its pins: it starts (core 1) before board init, which leaves them alone. GP28 turns the DAC and amp on with a pad's touch (before its note, `main.c`) or a note, hit or click, the sound waiting 3 ms on zeros (the amp starts in 0.4 ms, the DAC unmutes over ~104 samples), and off after a second of exact zeros with nothing sounding, every tail done: off, the supply's LED noise doesn't reach the jack. While on, each sample carries 1 LSB of 24 (-138 dB): all zeros, the PCM5102A mutes itself with a click and can't be told not to. The amp's own turn-off still ticks faintly (one pin for both: they can't be sequenced). Not on Rev A0. |
 | `dsp_bench.c/.h` | The DSP stress test: high-quality prototypes of every planned engine, drum and effect, timed on core 1. Only in `-DTILES_DSP_BENCH=ON` builds (`tools/tiles_control.py bench`); results in `../../../docs/architecture/audio-engine.md`. |
 
@@ -44,9 +44,11 @@ built and what they measure:
 group, layer, resonator send, balance, lean and tilt at 352 and 8 routes at
 360; `docs/architecture/synth-engines.md`, "The signature"); from
 2026-12-25 bytes 392-401 hold A's form, looseness and the chorus's kind (0,
-as in older records: off). Version 1 records still load. The layout is the contract with the companion app, in
-`../../../shared/protocol/README.md` ("Presets", version 2 still to go in
-its own pull request). `presets.c` holds
+as in older records: off); from 2026-12-26 a bubble sound's block holds 15
+more floats after its first 12 (0, as in older records: a plain bubble,
+coming freely). Version 1 records still load. The layout is the contract
+with the companion app, in `../../../shared/protocol/README.md` ("Presets",
+version 2 still to go in its own pull request). `presets.c` holds
 each float's range (out of range: clamped) and refuses a record whose
 marker, version, name, enums or floats aren't valid. Commands: PRESET
 LIST / GET / PUT / CLEAR (`tools/tiles_control.py preset`); writes only
@@ -92,13 +94,13 @@ while TILES is quiet.
   programmed, so no core may run from flash. Every write goes through
   `tiles_flash_write_begin()/end()` (`storage/storage_flash.h`), which
   locks core 1 out (`multicore_lockout`) and masks interrupts; the USB
-  stream stops for that time too (an erase is tens of ms). So an erase
-  waits for the clock to stop and this sound to be silent
-  (`tiles_usb_audio_is_quiet()`: no host listening, or no voice
-  sounding): the autosaves, settings and pattern bank. Saves while
-  playing write one 256-byte page at a time, at least 8 ms apart (under
-  a millisecond each; core 1 refills the 3 ms ring between them, and a
-  late USB frame is made up).
+  stream stops for that time too (an erase is tens of ms), and the
+  stereo out plays silence: heard as a pop. So every save waits until this
+  sound is silent (`tiles_usb_audio_is_quiet()`: no voice, and no tail
+  over about -86 dB for 50 ms), and an erase until the clock has stopped
+  too: the autosaves, settings and pattern bank. With the sound made
+  elsewhere (controller mode) they still save as the clock runs, one
+  256-byte page at a time, at least 8 ms apart (under a millisecond each).
   Custom scales from the companion app still save at once.
 - **Latency** added by TILES: the 3 ms ring plus one packet, about 4 ms,
   on top of the host's own input buffer.
@@ -124,6 +126,10 @@ standalone mode with USB on core 1.
 | `audio.fx_cost` | the effects' cycles per sample, followed live (~500-800 while they ring) |
 | `audio.usb_gap_us` | core 1's longest stretch between `tud_task()` calls while streaming; ~200-300, under 1,000 or packets miss frames |
 | `audio.underruns` | 0 (core 1 never fell behind) |
+| `audio.last_pop` | `never`; else how long ago, whether a late block or a save over a sound, and the load and voices then. **Start here when someone hears a pop**: `never` means it wasn't core 1 or a save |
+| `audio.out_underruns` | 0: blocks the stereo out reached before they were filled, each a pop (not the refill after a save on silence) |
+| `audio.out_cuts` | 0: flash writes while something was heard, each a pop |
+| `audio.out_slow` | blocks that took longer than they last (333 us); then, since last asked, the longest, the longest wait between two, and the fewest ready ahead (of 7) |
 | `audio.midi_drops` | 0 |
 | `audio.load_pct` | core 1 time rendering in the last second |
 | `audio.load_peak_pct` | the busiest second since boot |

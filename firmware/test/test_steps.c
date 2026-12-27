@@ -38,7 +38,7 @@ static int s_sounding; /* notes on, not off yet */
 static uint8_t s_last_note, s_drum, s_last_drum, s_last_velocity;
 static bool s_shift, s_plus, s_diamond, s_square;
 static bool s_clock_on;
-static uint32_t s_clicks, s_accents;
+static uint32_t s_clicks, s_accents, s_kind[TILES_CLICK_COUNT];
 static float s_frame[24][3];
 
 bool tiles_button_is_pressed(uint8_t id) {
@@ -92,7 +92,9 @@ void tiles_midi_out_drums_begin(void) {}
 void tiles_midi_out_drums_end(void) {}
 void tiles_midi_out_parts_begin(void) {}
 void tiles_midi_out_parts_end(void) {}
-void tiles_usb_audio_click(bool accent) { s_clicks++, s_accents += accent ? 1u : 0u; }
+void tiles_usb_audio_click(tiles_click_t kind, bool accent) {
+    s_clicks++, s_accents += accent ? 1u : 0u, s_kind[kind]++;
+}
 void tiles_usb_audio_drum_hit(uint8_t slot, uint8_t v) { s_last_drum = slot, s_last_velocity = v, s_drum_hits++; }
 uint8_t tiles_usb_audio_drum_instrument(void) { return 0u; }
 bool tiles_usb_audio_is_quiet(void) { return true; }
@@ -207,16 +209,17 @@ static void test_takes(void) {
     tiles_deck_mode_select_track(0u);
     clock_stop();
 
-    /* Diamond alone: no take. Shift + diamond: a bar of clicks, the take on the next, clicking. */
+    /* Diamond alone: no take. Shift + diamond: a bar of the count-in's clicks, the take on the
+     * next with its own. */
     s_diamond = true, keys(), s_diamond = false, keys();
     assert(!waiting() && !rolling());
     s_clicks = s_accents = 0u;
     record();
     assert(waiting() && s_clock_on && tiles_deck_mode_take_show_request());
     clock_run(96);
-    assert(waiting() && s_clicks == 4u && s_accents == 1u);
+    assert(waiting() && s_clicks == 4u && s_accents == 1u && s_kind[TILES_CLICK_COUNT_IN] == 4u);
     clock_run(1);
-    assert(rolling() && tiles_deck_recording() == tape && s_clicks == 5u && s_accents == 2u);
+    assert(rolling() && tiles_deck_recording() == tape && s_clicks == 5u && s_accents == 2u && s_kind[TILES_CLICK_RECORD] == 1u);
     tiles_deck_mode_live_note(true, 0u, 60u, 100u);
     clock_run(12);
     tiles_deck_mode_live_note(false, 0u, 60u, 0u);
@@ -245,9 +248,44 @@ static void test_takes(void) {
     clock_run(86);
     assert(waiting());
     clock_run(1);
-    assert(rolling() && s_clicks == 7u + 4u);
+    assert(rolling() && s_clicks == 7u + 4u && s_kind[TILES_CLICK_COUNT_IN] == 4u + 3u);
+    assert(s_kind[TILES_CLICK_RECORD] == 3u + 1u && s_kind[TILES_CLICK_PLAY] == 0u);
     clock_stop();
     assert(!rolling());
+
+    /* The metronome already running: its own click, the count-in's until the take, the take's
+     * through it, and its own again from the bar the take closes on. */
+    memset(s_kind, 0, sizeof(s_kind));
+    tiles_deck_mode_toggle_metronome();
+    (void)tiles_midi_clock_restart();
+    clock_run(48);
+    assert(s_kind[TILES_CLICK_PLAY] == 2u);
+    record();
+    clock_run(48);
+    assert(waiting() && s_kind[TILES_CLICK_COUNT_IN] == 2u);
+    clock_run(95);
+    assert(rolling() && s_kind[TILES_CLICK_RECORD] == 4u && s_kind[TILES_CLICK_PLAY] == 2u);
+    record();
+    clock_run(2);
+    assert(!rolling() && s_kind[TILES_CLICK_RECORD] == 4u && s_kind[TILES_CLICK_PLAY] == 3u);
+    tiles_deck_mode_toggle_metronome();
+    clock_stop();
+
+    /* The last tape deleted while it plays: the clock may stop, once; not again as the metronome
+     * runs alone. */
+    record();
+    clock_run(97);
+    record();
+    clock_run(100);
+    assert(tiles_deck_mode_playing() && !tiles_deck_mode_take_idle());
+    tiles_deck_delete_tape(tape);
+    clock_run(1);
+    assert(!tiles_deck_mode_playing() && tiles_deck_mode_take_idle());
+    clock_stop();
+    (void)tiles_midi_clock_restart();
+    clock_run(200);
+    assert(!tiles_deck_mode_take_idle());
+    clock_stop();
 
     /* Hit just before the take: its first step, held as long as the key; any earlier isn't in it. */
     tiles_deck_clear_tape(tape);

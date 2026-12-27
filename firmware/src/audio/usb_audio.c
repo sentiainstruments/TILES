@@ -1,5 +1,6 @@
 #include "usb_audio.h"
 
+#include <math.h>
 #include <string.h>
 
 #include "audio_engine.h"
@@ -39,8 +40,8 @@
  * an effect setting (target 3 bits, param 5, value x 1000 in 16), a beat. */
 #define SOUND_WORD 0xF6u /* the track's next sound, filled by core 0 */
 #define FX_WORD 0xF4u
-#define BEAT_WORD 0xF9u
-#define CLICK_WORD 0xFDu /* the metronome; bit 8: beat 1 */
+#define BEAT_WORD 0xF9u  /* the song's beat, modulo 256 */
+#define CLICK_WORD 0xFDu /* the metronome; bit 8: beat 1, 9-10: tiles_click_t */
 #define LEVEL_WORD 0xFEu /* a track's level: track 3 bits, level x 1000 in 16 */
 #define MACRO_WORD 0xF5u /* a track's Macro 2: track 3 bits, (value + 1) x 1000 in 16 */
 #define WAKE_WORD 0xF3u  /* a pad touched: the First Edition's amp comes on before its note */
@@ -90,6 +91,9 @@ static uint32_t s_warmup;
 static uint32_t s_packets;
 static uint32_t s_late_frames;
 static uint32_t s_underruns;
+static uint32_t s_cuts;      /* flash writes over a sound */
+static uint32_t s_late_seen; /* core 1: the late blocks a second ago */
+static tiles_audio_pop_t s_pop;
 static uint32_t s_midi_drops;
 
 static volatile float s_tempo_bpm = 120.0f;
@@ -263,9 +267,10 @@ static void core1_main(void) {
                 break;
             case BEAT_WORD:
                 tiles_fx_pump_beat();
+                tiles_audio_engine_beat(word >> 8);
                 break;
             case CLICK_WORD:
-                tiles_audio_engine_click((word >> 8) & 1u);
+                tiles_audio_engine_click((tiles_click_t)((word >> 9) & 3u), (word >> 8) & 1u);
                 wake = true;
                 break;
             case WAKE_WORD:
@@ -364,6 +369,11 @@ static void core1_main(void) {
         if (now - window_start >= 1000000u) {
             s_load_pct = (uint8_t)(busy_us / 10000u);
             s_load_peak_pct = s_load_pct > s_load_peak_pct ? s_load_pct : s_load_peak_pct;
+            uint32_t late = tiles_i2s_out_underruns();
+            if (late != s_late_seen) {
+                s_late_seen = late;
+                s_pop = (tiles_audio_pop_t){to_ms_since_boot(get_absolute_time()), s_load_pct, s_voices, false};
+            }
             busy_us = 0;
             window_start = now;
         }
@@ -414,7 +424,7 @@ TILES_AUDIO_COLD void tiles_usb_audio_start(void) {
     s_started = true;
 }
 
-void tiles_usb_audio_set_drum_instrument(uint8_t instrument) {
+TILES_AUDIO_COLD void tiles_usb_audio_set_drum_instrument(uint8_t instrument) {
     s_drum_instrument = instrument == TILES_DRUMS_MACHINE ? TILES_DRUMS_MACHINE : TILES_DRUMS_SAMPLER;
 }
 
@@ -488,7 +498,7 @@ bool tiles_usb_audio_set_fm_voice(uint8_t track, const uint8_t voice[155], const
 }
 
 void tiles_usb_audio_service(void) {
-    tiles_fx_set_scale(tiles_note_map_pitch_classes()); /* the in-key resonators follow the scale and key */
+    tiles_fx_set_scale(tiles_note_map_pitch_classes()); /* the in-key resonators and the bubbles follow the scale and key */
     if (!s_started) {
         return;
     }
@@ -501,11 +511,11 @@ void tiles_usb_audio_service(void) {
     }
 }
 
-void tiles_usb_audio_click(bool accent) {
+TILES_AUDIO_COLD void tiles_usb_audio_click(tiles_click_t kind, bool accent) {
     if (!s_started) {
         return;
     }
-    uint32_t word = CLICK_WORD | (accent ? 1u << 8 : 0u);
+    uint32_t word = CLICK_WORD | (accent ? 1u << 8 : 0u) | (uint32_t)kind << 9;
     if (!tiles_spsc_push(&s_midi_ring, &word, 1u)) {
         s_midi_drops++;
     }
@@ -556,7 +566,7 @@ void tiles_usb_audio_follow_clock(bool running, uint32_t song_pulse) {
     }
     if (beat != s_beat) {
         s_beat = beat;
-        uint32_t word = BEAT_WORD;
+        uint32_t word = BEAT_WORD | ((beat & 0xFFu) << 8);
         if (!tiles_spsc_push(&s_midi_ring, &word, 1u)) {
             s_midi_drops++;
         }
@@ -570,22 +580,44 @@ TILES_AUDIO_COLD void tiles_usb_audio_wake(void) {
     }
 }
 
-bool tiles_usb_audio_started(void) {
+TILES_AUDIO_COLD bool tiles_usb_audio_started(void) {
     return s_started;
 }
 
-bool tiles_usb_audio_is_quiet(void) {
+TILES_AUDIO_COLD bool tiles_usb_audio_is_quiet(void) {
 #if TILES_BOARD_FIRST_EDITION
     if (s_i2s_ok) {
-        return s_voices == 0u; /* the jack is always listening */
+        return s_voices == 0u && tiles_audio_engine_faint(); /* the jack is always listening */
     }
 #endif
-    return !s_streaming || s_voices == 0u;
+    return !s_streaming || (s_voices == 0u && tiles_audio_engine_faint());
 }
 
-void tiles_usb_audio_set_output_level(float knob) {
+TILES_AUDIO_COLD void tiles_usb_audio_flash_write(void) {
+    if (!tiles_usb_audio_is_quiet()) {
+        s_cuts++;
+        s_pop = (tiles_audio_pop_t){to_ms_since_boot(get_absolute_time()), s_load_pct, s_voices, true};
+    }
+}
+
+TILES_AUDIO_COLD uint32_t tiles_usb_audio_out_cuts(void) {
+    return s_cuts;
+}
+
+TILES_AUDIO_COLD tiles_audio_pop_t tiles_usb_audio_last_pop(void) {
+    return s_pop;
+}
+
+TILES_AUDIO_COLD void tiles_usb_audio_set_output_level(float knob) {
+    static float s_last = -1.0f;
+    if (knob == s_last) {
+        return;
+    }
+    s_last = knob;
     knob = knob < 0.0f ? 0.0f : knob > 1.0f ? 1.0f : knob;
-    float gain = knob * knob * knob; /* a log-like taper from a linear knob: half way is -18 dB */
+    /* Evenly louder all the way round: loudness goes as the level to the
+     * 0.6, so half way sounds half as loud (-10 dB). */
+    float gain = powf(knob, 5.0f / 3.0f);
 #if TILES_BOARD_FIRST_EDITION
     /* -3 dB at the top: the master's -1 dBFS peaks reach ~1.3 Vrms, near
      * the PAM8908's ~1.4 Vrms into 32 ohm (datasheet; unmeasured here). */
@@ -594,7 +626,7 @@ void tiles_usb_audio_set_output_level(float knob) {
     s_out_gain = gain;
 }
 
-void tiles_usb_audio_out_slow(uint32_t *blocks, uint32_t *longest_us, uint32_t *between_us, uint32_t *low) {
+TILES_AUDIO_COLD void tiles_usb_audio_out_slow(uint32_t *blocks, uint32_t *longest_us, uint32_t *between_us, uint32_t *low) {
 #if TILES_BOARD_FIRST_EDITION
     *blocks = s_out_slow;
     *longest_us = s_out_slowest_us;
@@ -606,11 +638,11 @@ void tiles_usb_audio_out_slow(uint32_t *blocks, uint32_t *longest_us, uint32_t *
 #endif
 }
 
-uint32_t tiles_usb_audio_out_underruns(void) {
+TILES_AUDIO_COLD uint32_t tiles_usb_audio_out_underruns(void) {
     return tiles_i2s_out_underruns();
 }
 
-bool tiles_usb_audio_out_running(void) {
+TILES_AUDIO_COLD bool tiles_usb_audio_out_running(void) {
 #if TILES_BOARD_FIRST_EDITION
     return s_i2s_ok;
 #else
