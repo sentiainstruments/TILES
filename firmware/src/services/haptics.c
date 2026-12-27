@@ -254,6 +254,7 @@ static float kick_duty_from_velocity(uint8_t velocity_0_127) {
 }
 
 static float sustain_duty_from_aftertouch(uint8_t aftertouch_0_127) {
+    aftertouch_0_127 = aftertouch_0_127 > 127u ? 127u : aftertouch_0_127; /* past a full press */
     return MAX_SUSTAIN_DUTY * ((float)aftertouch_0_127 / 127.0f);
 }
 

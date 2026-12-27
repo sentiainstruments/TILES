@@ -62,7 +62,7 @@ void tiles_expression_set_tilt_away_gain(float gain);
 float tiles_expression_get_tilt_away_gain(void);
 
 /* What pressure by MIDI and CV follows (setting expression.pressure_mode).
- * TILES's own sounds always hear the whole press. */
+ * TILES's own sounds get the whole press and count it from the strike themselves. */
 typedef enum {
     TILES_PRESSURE_FULL_PRESS = 0, /* the whole press, the strike included */
     TILES_PRESSURE_AFTERTOUCH,     /* 0 as the note sounds, then what the hand adds (press_after.h) */

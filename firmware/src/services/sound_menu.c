@@ -5,6 +5,7 @@
 #include "buttons.h"
 #include "controls.h"
 #include "deck.h"
+#include "drum_kit.h"
 #include "hall.h"
 #include "haptics.h"
 #include "lighting.h"
@@ -33,6 +34,7 @@
  * guesses. */
 #define DIM 0.18f
 #define KEY_DIM 0.4f
+#define MIXED 0.4f /* the mix's drums */
 #define ROWS 4u
 #define COLS 6u
 #define PAGES (TILES_PRESET_SLOTS / (ROWS * COLS))
@@ -56,8 +58,12 @@ static const float k_fx_rgb[COLS][3] = {
 
 #define TRACKS 5u
 #define DRUMS TILES_AUDIO_TRACK_DRUMS
-/* The drum track's two sounds: the first two pads. */
-static const uint8_t k_drum_instrument[2] = {TILES_DRUMS_SAMPLER, TILES_DRUMS_MACHINE};
+#define NO_DRUM TILES_SOUND_MENU_NO_DRUM
+/* A drum's menu: what it takes from the kit, against its own. First guess. */
+#define FROM_KIT 0.3f
+/* The mix's drums: this row's and the next's first four pads. */
+#define MIX_ROW 2u
+#define MIX_COLS 4u
 
 /* A lane's channel plays its track (audio_engine.h). */
 static const uint8_t k_track_channel[4] = {TILES_MIDI_CH_SEQ_LANE_0, TILES_MIDI_CH_SEQ_LANE_1,
@@ -76,8 +82,11 @@ static uint32_t s_turned_ms;
 static float s_fx[COLS];               /* the track's amounts, as set here */
 static uint32_t s_fx_sent_ms[COLS];
 static bool s_fx_off[COLS];            /* its off pad is pressed */
+static uint8_t s_drum = NO_DRUM;       /* whose effects show; none: the track's */
+static uint8_t s_mix_held = NO_DRUM;   /* the mix's drum under a finger */
 static bool s_prev_touched[ROWS * COLS];
 static bool s_picked[ROWS * COLS]; /* this touch has picked already */
+static uint8_t s_fx_pad[COLS];     /* the pad setting a drum's effect; 0: none */
 static bool s_confirming, s_confirmed; /* the track's own sound pressed; and let go */
 static bool s_minus_was, s_plus_was;
 /* Previews, a bit a track: the picked sound's, or a set's four at once. */
@@ -166,6 +175,8 @@ void tiles_sound_menu_resync(void) {
     s_minus_was = tiles_button_is_pressed(1u);
     s_plus_was = tiles_button_is_pressed(2u);
     s_confirming = s_confirmed = false;
+    s_mix_held = NO_DRUM;
+    memset(s_fx_pad, 0, sizeof(s_fx_pad));
 }
 
 bool tiles_sound_menu_take_confirm(void) {
@@ -180,8 +191,19 @@ void tiles_sound_menu_open(bool effects, uint8_t track) {
     s_effects = effects;
     s_track = (uint8_t)(track % TRACKS);
     s_page_flash = false;
+    s_drum = NO_DRUM;
     load_track();
     tiles_sound_menu_resync();
+}
+
+void tiles_sound_menu_set_drum(uint8_t drum) {
+    if (s_open && s_effects && s_track == DRUMS && drum < TILES_DRUM_KIT_DRUMS) {
+        s_drum = drum;
+    }
+}
+
+uint8_t tiles_sound_menu_held_drum(void) {
+    return s_open && !s_effects ? s_mix_held : NO_DRUM;
 }
 
 void tiles_sound_menu_close(void) {
@@ -199,6 +221,7 @@ void tiles_sound_menu_set_track(uint8_t track) {
         s_track = (uint8_t)(track % TRACKS);
         s_page_flash = false;
         s_confirming = false;
+        s_drum = s_mix_held = NO_DRUM;
         load_track();
     }
 }
@@ -248,16 +271,33 @@ static void pick_sound(uint32_t row, uint32_t col, uint32_t now_ms) {
     s_preview_until = now_ms + PREVIEW_WAIT_MS;
 }
 
-/* The drum track's instrument, heard on its first drum. */
-static void pick_drums(uint32_t row, uint32_t col) {
-    if (row == 0u && col < 2u) {
-        if (k_drum_instrument[col] == tiles_usb_audio_drum_instrument()) {
-            s_confirming = true;
-            return;
-        }
-        tiles_usb_audio_set_drum_instrument(k_drum_instrument[col]);
-        tiles_usb_audio_drum_hit(0u, 100u);
+/* The mix's drum on a pad, while the mix plays; NO_DRUM: none. */
+static uint8_t mix_drum_at(uint32_t row, uint32_t col) {
+    return s_track == DRUMS && !s_effects && row >= MIX_ROW && col < MIX_COLS &&
+                   tiles_usb_audio_drum_instrument() == TILES_DRUMS_MIX
+               ? (uint8_t)((row - MIX_ROW) * MIX_COLS + col)
+               : NO_DRUM;
+}
+
+/* The drum track's kits, a pad each from pad 1 on, heard on its first drum;
+ * with a drum of the mix held, where that one comes from. */
+static void pick_kit(uint32_t kit) {
+    if (kit >= TILES_DRUMS_COUNT) {
+        return;
     }
+    if (s_mix_held != NO_DRUM) {
+        if (kit < TILES_DRUMS_MIX) {
+            tiles_drum_kit_set_mix(s_mix_held, (uint8_t)kit);
+            tiles_usb_audio_drum_hit(s_mix_held, 100u);
+        }
+        return;
+    }
+    if (kit == tiles_usb_audio_drum_instrument()) {
+        s_confirming = true;
+        return;
+    }
+    tiles_drum_kit_use((uint8_t)kit);
+    tiles_usb_audio_drum_hit(0u, 100u);
 }
 
 void tiles_sound_menu_turn(int16_t detents, uint32_t now_ms) {
@@ -265,9 +305,10 @@ void tiles_sound_menu_turn(int16_t detents, uint32_t now_ms) {
         return;
     }
     if (s_track == DRUMS) {
-        uint8_t next = k_drum_instrument[detents > 0 ? 1u : 0u];
-        if (next != tiles_usb_audio_drum_instrument()) {
-            pick_drums(0u, detents > 0 ? 1u : 0u);
+        int32_t kit = (tiles_usb_audio_drum_instrument() + detents) % (int32_t)TILES_DRUMS_COUNT; /* round, as the sounds */
+        kit += kit < 0 ? (int32_t)TILES_DRUMS_COUNT : 0;
+        if (kit != tiles_usb_audio_drum_instrument()) {
+            pick_kit((uint32_t)kit);
         }
         return;
     }
@@ -413,6 +454,35 @@ static void settle_off(uint32_t col) {
     }
 }
 
+/* A drum's own amount and the kit's it follows without one, 0-1. */
+static float drum_amount(uint32_t col, bool *own) {
+    uint8_t a = tiles_audio_engine_drum_fx(s_drum, (uint8_t)col);
+    *own = a != TILES_DRUM_FX_KIT;
+    return *own ? (float)(a - 1u) / (float)(TILES_DRUM_FX_FULL - 1u) : s_fx[col];
+}
+
+/* A press on a drum's effect: its row's amount, more as it goes deeper; on
+ * the row it is at already, the kit's again. */
+static void set_drum_effect(uint32_t row, uint32_t col, float depth, bool fresh) {
+    static bool s_gives_back[COLS];
+    uint32_t step = ROWS - 1u - row;
+    if (fresh) {
+        bool own;
+        float now = drum_amount(col, &own);
+        s_gives_back[col] = own && (uint32_t)(now * (float)(ROWS - 1u) + 0.02f) == step;
+        if (s_gives_back[col]) {
+            tiles_audio_engine_set_drum_fx(s_drum, (uint8_t)col, TILES_DRUM_FX_KIT);
+        }
+    }
+    if (s_gives_back[col]) {
+        return;
+    }
+    float extra = step == 0u ? 0.0f : (depth - PICK_DEPTH) / (FULL_DEPTH - PICK_DEPTH);
+    float v = ((float)step + (extra < 0.0f ? 0.0f : extra > 1.0f ? 1.0f : extra)) / (float)(ROWS - 1u);
+    v = v > 1.0f ? 1.0f : v;
+    tiles_audio_engine_set_drum_fx(s_drum, (uint8_t)col, (uint8_t)(1.5f + v * (float)(TILES_DRUM_FX_FULL - 1u)));
+}
+
 /* Row 1 (top) is full, row 4 off; pressing deeper adds up to a third more. */
 static void set_effect(uint32_t row, uint32_t col, float depth, uint32_t now_ms) {
     float level = (float)(ROWS - 1u - row) / (float)(ROWS - 1u);
@@ -456,24 +526,40 @@ static void handle_input(uint32_t now_ms) {
             }
             if (!touched) {
                 s_picked[i] = false;
+                s_fx_pad[col] = s_fx_pad[col] == pad ? 0u : s_fx_pad[col];
             }
             s_prev_touched[i] = touched;
             float depth = touched ? (float)tiles_hall_get_depth(pad) : 0.0f;
+            uint8_t mixed = mix_drum_at(row, col);
+            if (mixed != NO_DRUM && !touched && s_mix_held == mixed) {
+                s_mix_held = NO_DRUM;
+            }
             if (!touched || depth < PICK_DEPTH) {
                 if (s_effects && row == ROWS - 1u && s_fx_off[col]) {
                     settle_off(col);
                 }
                 continue;
             }
-            if (s_effects) {
+            if (s_effects && s_drum != NO_DRUM) {
+                /* The finger that opened it, still on its drum, sets nothing. */
+                if (has_effect(col) && (!s_picked[i] || s_fx_pad[col] == pad)) {
+                    set_drum_effect(row, col, depth, !s_picked[i]);
+                    s_fx_pad[col] = pad;
+                }
+                s_picked[i] = true;
+            } else if (s_effects) {
                 if (has_effect(col)) {
                     set_effect(row, col, depth, now_ms);
                 }
             } else if (!s_picked[i]) {
                 s_picked[i] = true;
                 s_confirming = false; /* the last press counts */
-                if (s_track == DRUMS) {
-                    pick_drums(row, col);
+                if (mixed != NO_DRUM) {
+                    s_mix_held = mixed;
+                    tiles_drum_kit_select(mixed);
+                    tiles_usb_audio_drum_hit(mixed, 100u);
+                } else if (s_track == DRUMS) {
+                    pick_kit(row * COLS + col);
                 } else if (tiles_controls_shift()) {
                     tiles_controls_shift_used();
                     pick_set(col, now_ms);
@@ -525,20 +611,27 @@ static void render(void) {
             const float *rgb;
             float level, drums[3];
             if (s_track == DRUMS && !s_effects) {
-                bool on = row == 0u && col < 2u;
-                uint8_t instrument = k_drum_instrument[on ? col : 0u];
-                tiles_deck_mode_drums_rgb(instrument, drums);
+                uint32_t kit = row * COLS + col;
+                uint8_t mixed = mix_drum_at(row, col), plays = tiles_usb_audio_drum_instrument();
+                bool on = kit < TILES_DRUMS_COUNT || mixed != NO_DRUM;
+                bool lit = mixed != NO_DRUM ? mixed == s_mix_held
+                                            : kit == plays || (s_mix_held != NO_DRUM && kit == tiles_drum_kit_mix(s_mix_held));
+                tiles_deck_mode_drums_rgb(mixed != NO_DRUM ? tiles_drum_kit_mix(mixed) : (uint8_t)(on ? kit : 0u), drums);
                 rgb = drums;
-                level = !on ? 0.0f : instrument == tiles_usb_audio_drum_instrument() ? 1.0f : DIM;
+                level = !on ? 0.0f : lit ? 1.0f : mixed != NO_DRUM ? MIXED : DIM;
             } else if (s_effects) {
                 /* The bottom row always shows the column; the rows above
                  * light as the amount reaches them. */
                 rgb = k_fx_rgb[col];
                 uint32_t step = ROWS - 1u - row; /* 0 = the off row .. 3 = full */
                 level = has_effect(col) ? DIM : 0.0f;
+                bool own = true;
+                float amount = s_drum != NO_DRUM && has_effect(col) ? drum_amount(col, &own) : s_fx[col];
                 if (step > 0u && has_effect(col)) {
-                    float reach = s_fx[col] * (float)(ROWS - 1u) - (float)(step - 1u);
-                    level = reach < 0.0f ? 0.0f : reach > 1.0f ? 1.0f : reach;
+                    float reach = amount * (float)(ROWS - 1u) - (float)(step - 1u);
+                    level = (reach < 0.0f ? 0.0f : reach > 1.0f ? 1.0f : reach) * (own ? 1.0f : FROM_KIT);
+                } else if (s_drum != NO_DRUM && has_effect(col) && own && amount == 0.0f) {
+                    level = 1.0f; /* its own off */
                 }
             } else if (s_page_flash && row == 0u) {
                 static const float white[3] = {1.0f, 1.0f, 1.0f};
@@ -556,7 +649,11 @@ static void render(void) {
     }
     tiles_lighting_set_standby_frame(frame, 6u);
     float t[3];
-    tiles_deck_mode_track_rgb(s_track, t);
+    if (s_effects && s_drum != NO_DRUM) {
+        tiles_deck_mode_selected_drum_rgb(t); /* as that drum's pad */
+    } else {
+        tiles_deck_mode_track_rgb(s_track, t);
+    }
     for (uint8_t i = 0; i < TILES_NUM_UNDERGLOW_ANCHORS; i++) {
         tiles_lighting_set_standby_underglow_rgb(i, t[0], t[1], t[2]);
     }

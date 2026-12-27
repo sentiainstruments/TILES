@@ -307,6 +307,7 @@ static inline float synth_voice_level(const synth_voice_t *v) {
     return v->amp.value;
 }
 
-/* Adds n (a multiple of SYNTH_CTRL) frames into l and r. */
+/* Adds n (a multiple of SYNTH_CTRL) frames into l and r; l NULL: it goes on
+ * (envelopes, pitch, phases) with nothing rendered. */
 void synth_voice_render(synth_voice_t *v, const synth_context_t *ctx, const synth_input_t *in, float *l, float *r,
                         uint32_t n);

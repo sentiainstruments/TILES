@@ -342,6 +342,20 @@ bool tiles_deck_toggle_pitch(uint8_t tape, uint8_t step, uint8_t pitch, uint8_t 
     return true;
 }
 
+bool tiles_deck_set_pitch_velocity(uint8_t tape, uint8_t step, uint8_t pitch, uint8_t velocity) {
+    bool changed = false;
+    for (uint16_t i = 0; tape < TILES_DECK_TAPES && i < TILES_DECK_NOTES; i++) {
+        if (s_note[i].tape == tape && s_note[i].step == step && s_note[i].pitch == pitch && s_note[i].velocity != velocity) {
+            s_note[i].velocity = velocity;
+            changed = true;
+        }
+    }
+    if (changed) {
+        touched(tape);
+    }
+    return changed;
+}
+
 uint8_t tiles_deck_page_pitches(uint8_t tape, uint8_t page, uint8_t first, uint16_t steps[8]) {
     uint8_t found = 0u;
     memset(steps, 0, 8u * sizeof(steps[0]));

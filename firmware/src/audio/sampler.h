@@ -43,9 +43,10 @@ void tiles_sampler_hit(uint8_t slot, uint8_t velocity);
  * recorded; below, down to 0.25, it fades out sooner), from its next hit. */
 void tiles_sampler_shape(uint8_t slot, float pitch, float decay);
 
-/* Core 1: adds n frames of the ringing voices to l and r (full scale 1.0),
- * and keeps the streaming going. */
-void tiles_sampler_render(float *l, float *r, uint32_t n);
+/* Core 1: adds n frames of the ringing voices to l and r (full scale 1.0):
+ * those of `slots` (a bit a slot), each slot once a block; keeps the
+ * streaming going. */
+void tiles_sampler_render(uint8_t slots, float *l, float *r, uint32_t n);
 
 /* Ringing, not counting those fading out. */
 uint8_t tiles_sampler_voices(void);

@@ -66,6 +66,7 @@ static volatile float s_out_gain = 1.0f;
 /* Core 0 sets it, core 1 reads it. The sampler has a kit built in
  * (sample_store.h), so a new unit starts there. */
 static volatile uint8_t s_drum_instrument = TILES_DRUMS_SAMPLER;
+static volatile uint8_t s_drum_source[TILES_DRUM_MODELS]; /* the kit each drum plays: the sampler until set */
 #if !TILES_BOARD_FIRST_EDITION
 static float s_usb_gain_now = 1.0f; /* core 1: where the USB copy's ramp is */
 #endif
@@ -295,8 +296,9 @@ static void core1_main(void) {
             if ((uint8_t)word == KICK_SLOT) {
                 tiles_fx_pump_kick();
             }
-            if (s_drum_instrument == TILES_DRUMS_MACHINE) {
-                tiles_drum_synth_hit((uint8_t)word, (uint8_t)(word >> 8));
+            uint8_t plays = (uint8_t)word < TILES_DRUM_MODELS ? s_drum_source[(uint8_t)word] : (uint8_t)TILES_DRUMS_SAMPLER;
+            if (plays != TILES_DRUMS_SAMPLER) {
+                tiles_drum_synth_hit((uint8_t)(plays - TILES_DRUMS_MACHINE), (uint8_t)word, (uint8_t)(word >> 8));
             } else {
                 tiles_sampler_hit((uint8_t)word, (uint8_t)(word >> 8));
             }
@@ -425,7 +427,13 @@ TILES_AUDIO_COLD void tiles_usb_audio_start(void) {
 }
 
 TILES_AUDIO_COLD void tiles_usb_audio_set_drum_instrument(uint8_t instrument) {
-    s_drum_instrument = instrument == TILES_DRUMS_MACHINE ? TILES_DRUMS_MACHINE : TILES_DRUMS_SAMPLER;
+    s_drum_instrument = instrument < TILES_DRUMS_COUNT ? instrument : (uint8_t)TILES_DRUMS_SAMPLER;
+}
+
+TILES_AUDIO_COLD void tiles_usb_audio_set_drum_source(uint8_t drum, uint8_t instrument) {
+    if (drum < TILES_DRUM_MODELS && instrument < TILES_DRUMS_MIX) {
+        s_drum_source[drum] = instrument;
+    }
 }
 
 uint8_t tiles_usb_audio_drum_instrument(void) {
@@ -659,6 +667,7 @@ TILES_AUDIO_COLD tiles_usb_audio_info_t tiles_usb_audio_get_info(void) {
         .midi_drops = s_midi_drops,
         .voices = s_voices,
         .load_pct = s_load_pct,
+        .resting = tiles_audio_engine_resting(),
         .shed = tiles_audio_engine_shed_count(),
         .drum_voices = s_drum_voices,
         .drum_underruns = tiles_sampler_underruns(),

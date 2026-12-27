@@ -173,12 +173,12 @@ static uint32_t play_out(uint32_t max_frames) {
     memset(s_r, 0, sizeof(s_r));
     uint32_t f = 0;
     while (tiles_sampler_voices() > 0u && f < max_frames) {
-        tiles_sampler_render(&s_l[f], &s_r[f], 16u);
+        tiles_sampler_render(0xFFu, &s_l[f], &s_r[f], 16u);
         f += 16u;
     }
     static float rest_l[1024], rest_r[1024];
     for (uint32_t i = 0; i < 1024u; i += 16u) { /* what the end cut off, dying away: not in the next one */
-        tiles_sampler_render(&rest_l[i], &rest_r[i], 16u);
+        tiles_sampler_render(0xFFu, &rest_l[i], &rest_r[i], 16u);
     }
     return f;
 }
@@ -245,7 +245,7 @@ static void test_store_and_stream(void) {
             if (b == 17u || b == 80u || b == 84u) { /* at a crest, elsewhere, twice in 1.3 ms */
                 tiles_sampler_hit(7u, 127u);
             }
-            tiles_sampler_render(l, r, 16u);
+            tiles_sampler_render(0xFFu, l, r, 16u);
             for (uint32_t i = 0; i < 16u; i++) {
                 most = fmaxf(most, fabsf(l[i] - last));
                 last = l[i];
@@ -271,7 +271,7 @@ static void test_store_and_stream(void) {
     memset(s_l, 0, sizeof(s_l));
     memset(s_r, 0, sizeof(s_r));
     for (uint32_t f = 0; f < 1600u; f += 16u) {
-        tiles_sampler_render(&s_l[f], &s_r[f], 16u);
+        tiles_sampler_render(0xFFu, &s_l[f], &s_r[f], 16u);
     }
     CHECK(tiles_sampler_underruns() > before, "a paused stream didn't count as running dry");
     g_paused = false;
@@ -282,7 +282,7 @@ static void test_store_and_stream(void) {
     tiles_sampler_hit(5u, 127u);
     CHECK(tiles_sample_store_delete(5u) == TILES_SAMPLE_OK, "delete");
     float l[16] = {0}, r[16] = {0};
-    tiles_sampler_render(l, r, 16u);
+    tiles_sampler_render(0xFFu, l, r, 16u);
     tiles_sampler_hit(5u, 127u);
     CHECK(l[0] == 0.0f && tiles_sampler_voices() == 0u, "a deleted slot still sounded");
     power_on();

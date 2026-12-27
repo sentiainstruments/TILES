@@ -26,10 +26,10 @@
 #define TILES_AUDIO_TARGET_PCT 85u
 #define TILES_AUDIO_CEILING_PCT 90u
 #define TILES_AUDIO_RESERVE_CYCLES 1050u
-/* When the effects measure more than the reserve plans for (four driven
- * tracks reach ~1,300), the reserve is their recent most plus this: the
- * master and 5 drums. */
-#define TILES_AUDIO_RESERVE_REST 410u
+/* When the effects and the kit measure more than the reserve plans for (four
+ * driven tracks reach ~1,300, a synthesized kit ~1,500), the reserve is
+ * their recent most plus this: the master and a margin. */
+#define TILES_AUDIO_RESERVE_REST 200u
 
 /* Wavetable banks in RAM at once (42 KB each), any of the library's
  * (wavetable.h), built on core 0 when a sound needs one
@@ -88,6 +88,8 @@ uint32_t tiles_audio_engine_track_cost(uint8_t track);
 
 /* Voices the load guard has ended since boot. */
 uint32_t tiles_audio_engine_shed_count(void);
+/* Voices sounding that nobody could hear now, so not rendered. */
+uint32_t tiles_audio_engine_resting(void);
 /* Notes that gave way to a new one. */
 uint32_t tiles_audio_engine_cut_count(void);
 /* Notes that started with fewer unison copies to fit the budget, since init. */
@@ -230,6 +232,17 @@ enum {
 #define TILES_FX_TARGET_BUS TILES_FX_TARGETS       /* the target for the shared ones */
 void tiles_audio_engine_set_fx(uint8_t target, uint8_t param, float value);
 float tiles_audio_engine_fx(uint8_t target, uint8_t param);
+
+/* A drum's own reverb, delay, chorus, drive or crush (TILES_FX_TRACK_*), in
+ * the kit's place: 0 the kit's, else 1 + its amount in 200ths. With any of
+ * its own a drum leaves the kit's effects for a path of its own; the rest
+ * still follow the kit's. Core 0. */
+#define TILES_DRUM_FX_COUNT 5u
+#define TILES_DRUM_FX_KIT 0u
+#define TILES_DRUM_FX_FULL 201u
+extern const uint8_t g_tiles_drum_fx[TILES_DRUM_FX_COUNT]; /* which, in the order kept */
+void tiles_audio_engine_set_drum_fx(uint8_t drum, uint8_t which, uint8_t amount);
+uint8_t tiles_audio_engine_drum_fx(uint8_t drum, uint8_t which);
 
 /* The effects' cycles per sample, followed live (0 before any). */
 uint32_t tiles_audio_engine_fx_cost(void);

@@ -137,6 +137,7 @@ the bench, factory presets, the docs.
    keep it): acceptable, or keep a short delay?
 5. The drum synth's models, and how a pad chooses sample or model.
    Owner, 2026-12-01: two instruments for the whole drum track, the
-   sampler and the drum machine, chosen in the layout menu (built:
-   `firmware/src/audio/drum_synth.c`, the eight models above, their four
-   parameters each and pressure still to come).
+   sampler and the drum machine, chosen in the sound menu. 2026-12-26: the
+   drum machine has six kits and a mix takes each drum from any of them
+   (built: `firmware/src/audio/drum_synth.c`, `services/drum_kit.c`; a
+   drum's own settings in the app and pressure still to come).

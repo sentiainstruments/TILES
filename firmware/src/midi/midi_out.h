@@ -69,8 +69,9 @@ void tiles_midi_out_set_live_note_hook(tiles_midi_live_note_hook_t hook);
  * note. Two data bytes, no note number. */
 void tiles_midi_send_channel_pressure(uint8_t channel, uint8_t pressure);
 
-/* The same with one value for TILES's own sound and another for USB and DIN,
- * each sent only when it changed. */
+/* The same with one value for TILES's own sound (over 127: past a full
+ * press, up to 254) and another for USB and DIN (127 at most), each sent
+ * only when it changed. */
 void tiles_midi_send_pressure(uint8_t channel, uint8_t own_sound, uint8_t out);
 
 /* A channel message on the USB main port only (not DIN, the sound engine or

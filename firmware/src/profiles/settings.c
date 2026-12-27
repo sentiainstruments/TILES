@@ -1,4 +1,5 @@
 #include "settings.h"
+#include "parse_float.h"
 
 #include <math.h>
 #include <stdarg.h>
@@ -102,7 +103,7 @@ bool tiles_settings_get_text(const char *key, char *out, size_t cap) {
     return true;
 }
 
-/* strtol()/strtof() leave *end at the first unconverted character; anything
+/* strtol() and tiles_parse_float() leave *end at the first unconverted character; anything
  * left over (or nothing consumed) is garbage, not "0". */
 tiles_settings_result_t tiles_settings_parse(const tiles_setting_def_t *def, const char *text,
                                               tiles_setting_value_t *out) {
@@ -146,7 +147,7 @@ tiles_settings_result_t tiles_settings_parse(const tiles_setting_def_t *def, con
         return TILES_SETTINGS_OK;
     }
     case TILES_SETTING_FLOAT: {
-        float v = strtof(text, &end);
+        float v = tiles_parse_float(text, &end);
         if (*end != '\0' || isnan(v)) {
             return TILES_SETTINGS_BAD_VALUE;
         }

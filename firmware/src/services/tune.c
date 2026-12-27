@@ -1,4 +1,5 @@
 #include "tune.h"
+#include "parse_float.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -175,7 +176,7 @@ tiles_tune_result_t tiles_tune_set(const char *key, const char *value) {
         return TILES_TUNE_UNKNOWN_KEY;
     }
     char *end = NULL;
-    float v = value != NULL ? strtof(value, &end) : 0.0f;
+    float v = value != NULL ? tiles_parse_float(value, &end) : 0.0f;
     if (value == NULL || end == value || *end != '\0' || !isfinite(v)) {
         return TILES_TUNE_BAD_VALUE;
     }

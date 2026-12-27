@@ -28,8 +28,8 @@ leaned on, tilted, an octave away), not heard: a guide for where to listen.
 - `sounds.inc`: the sounds (`//== sounds`), FM voices of their own
   (`//== fm`) and layers (`//== layers`).
 - `play.c`: plays a score from its input: `sound <track> <slot>`,
-  `level`, `tempo`, then `<seconds> midi a b c`, `<seconds> drum <model>
-  <velocity>`, `<seconds> end`; 48 kHz stereo floats out.
+  `level`, `tempo`, then `<seconds> midi a b c`, `<seconds> drum <drum>
+  <velocity> [kit]`, `<seconds> end`; 48 kHz stereo floats out.
 - `audition.py`: the pairs (`SOUNDS`), their phrases and short songs
   (`SONGS`); clips at -18 LUFS. `page.html`: the page.
 - `picker.py`, `picker.html`: the four pages.

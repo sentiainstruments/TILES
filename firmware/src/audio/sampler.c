@@ -338,10 +338,13 @@ static void TILES_AUDIO_HOT(render_shaped)(voice_t *v, float *l, float *r, uint3
     }
 }
 
-void TILES_AUDIO_HOT(tiles_sampler_render)(float *l, float *r, uint32_t n) {
+void TILES_AUDIO_HOT(tiles_sampler_render)(uint8_t slots, float *l, float *r, uint32_t n) {
     service_fetch();
     for (uint32_t vi = 0; vi < TILES_SAMPLER_VOICES; vi++) {
         voice_t *v = &s_voice[vi];
+        if (((slots >> v->slot) & 1u) == 0u) {
+            continue;
+        }
         if (v->rest_l != 0.0f || v->rest_r != 0.0f) {
             rest_out(v, l, r, n);
         }

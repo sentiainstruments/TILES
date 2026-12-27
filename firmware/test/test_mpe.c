@@ -248,10 +248,6 @@ static double crossings(uint32_t at) {
     return (double)z * (double)FS / (double)WIN;
 }
 
-static bool is_bowed(uint8_t slot) {
-    return g_factory_presets[slot].engine == SYNTH_ENGINE_BOWED;
-}
-
 int main(void) {
     tiles_presets_init(NULL);
     char name[TILES_PRESET_NAME_MAX + 1u];
@@ -273,8 +269,7 @@ int main(void) {
         touch_t plain = touch();
         play((uint8_t)slot, note, true, false, 0.0f, 0);
         touch_t hit = touch();
-        bool bow = name[0] != '\0' && is_bowed((uint8_t)slot);
-        CHECK(bow || fabs(hit.db - plain.db) < 0.5, "%s: a strike's own pressure moved it %+.1f dB", name, hit.db - plain.db);
+        CHECK(fabs(hit.db - plain.db) < 0.5, "%s: a strike's own pressure moved it %+.1f dB", name, hit.db - plain.db);
         play((uint8_t)slot, note, true, true, 0.0f, 0);
         touch_t leant = touch();
         double up = leant.db - hit.db, tone = leant.bright / hit.bright, moves = fabs(leant.moves - hit.moves);

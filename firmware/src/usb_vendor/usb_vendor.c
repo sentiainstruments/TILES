@@ -23,6 +23,7 @@
 #include "midi_clock.h"
 #include "note_map.h"
 #include "op_mode.h"
+#include "parse_float.h"
 #include "play_state.h"
 #include "power.h"
 #include "product_identity.h"
@@ -1014,7 +1015,8 @@ static void handle_synth_fx(void) {
     uint8_t count = target == TILES_FX_TARGET_BUS ? TILES_FX_BUS_PARAMS : TILES_FX_TRACK_PARAMS;
     for (uint8_t p = 0; p < count; p++) {
         if (strcmp(name, names[p]) == 0) {
-            float v = (float)atof(value_arg) * fx_unit(target, p);
+            char *end;
+            float v = tiles_parse_float(value_arg, &end) * fx_unit(target, p);
             tiles_usb_audio_set_fx(target, p, v) ? reply_ok() : reply_err("busy");
             return;
         }
@@ -1784,6 +1786,8 @@ static void handle_line(char *line) {
         snprintf(text, sizeof(text), "stack0_free=%lu", (unsigned long)stack0_free());
         reply(text);
         snprintf(text, sizeof(text), "audio.cut=%lu", (unsigned long)tiles_audio_engine_cut_count());
+        reply(text);
+        snprintf(text, sizeof(text), "audio.resting=%lu", (unsigned long)audio.resting);
         reply(text);
         snprintf(text, sizeof(text), "audio.shed=%lu", (unsigned long)audio.shed);
         reply(text);

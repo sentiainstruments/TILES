@@ -124,7 +124,7 @@ bool tiles_fm_voice_active(const tiles_fm_voice_t *v);
 /* The loudest carrier's gain now, 0..~2 (what the stealing order compares). */
 float tiles_fm_voice_level(const tiles_fm_voice_t *v);
 
-/* Adds n (<= 16) frames into l and r at `gain` (the sound's level, its
+/* Adds n (<= 16) frames into l and r (l NULL: it goes on with nothing rendered) at `gain` (the sound's level, its
  * velocity and pressure shares). */
 void tiles_fm_voice_render(tiles_fm_voice_t *v, const tiles_fm_input_t *in, float gain, float *l, float *r,
                            uint32_t n);

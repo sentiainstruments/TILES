@@ -1,7 +1,7 @@
 /* TILES's own engine playing a score from stdin, for auditions (README.md).
  *   sound <track 0-3> <slot 1-96>   level <track 0-4> <0-1>   tempo <bpm>
  *   <seconds> midi <status> <data1> <data2>
- *   <seconds> drum <model> <velocity>
+ *   <seconds> drum <drum 0-7> <velocity> [the drum machine's kit, 0 on]
  *   <seconds> end
  * in time order. Writes 48 kHz stereo floats to stdout. */
 #include "audio_engine.h"
@@ -44,9 +44,9 @@ int main(void) {
         } else if (sscanf(line, "%lf midi %u %u %u", &t, &a, &b, &c) == 4) {
             run_to(t);
             tiles_audio_engine_midi((uint8_t)a, (uint8_t)b, (uint8_t)c);
-        } else if (sscanf(line, "%lf drum %u %u", &t, &a, &b) == 3) {
+        } else if (c = 0u, sscanf(line, "%lf drum %u %u %u", &t, &a, &b, &c) >= 3) {
             run_to(t);
-            tiles_drum_synth_hit((uint8_t)a, (uint8_t)b);
+            tiles_drum_synth_hit((uint8_t)c, (uint8_t)a, (uint8_t)b);
         } else if (sscanf(line, "%lf %8s", &t, line) == 2) {
             run_to(t);
             return 0;

@@ -506,6 +506,13 @@ void TILES_AUDIO_HOT(tiles_grain_voice_render)(tiles_grain_voice_t *v, const syn
             any = true;
             float w0, w1;
             bool ends = window_step(g, fall_ratio, (float)steps, &w0, &w1);
+            if (l == NULL) { /* unheard: it moves on */
+                float by = synth_clamp(g->ratio * v->rate, tape ? -TAPE_STEP_MAX : -0.49f, tape ? TAPE_STEP_MAX : 0.49f);
+                g->phase += (uint32_t)((int32_t)(by * (tape ? 65536.0f : 2147483648.0f)) * (tape ? 1 : 2)) * len;
+                g->level = tape ? g->level : LEVEL_UNSET;
+                g->on = ends ? 0u : g->on;
+                continue;
+            }
             float sl = (float)g->gl * side_q14, sr = (float)g->gr * side_q14;
             float dw = (w1 - w0) * (steps == 2u ? 1.0f / (2.0f * SYNTH_CTRL) : 1.0f / (float)SYNTH_CTRL);
             uint32_t w = pack((int32_t)(w0 * sl + 0.5f), (int32_t)(w0 * sr + 0.5f));
@@ -521,8 +528,8 @@ void TILES_AUDIO_HOT(tiles_grain_voice_render)(tiles_grain_voice_t *v, const syn
             }
         }
         /* Between grains, once the filter has rung out, nothing to add. */
-        if (any || __builtin_fabsf(v->svf.ic[0]) + __builtin_fabsf(v->svf.ic[1]) + __builtin_fabsf(v->right[0]) +
-                           __builtin_fabsf(v->right[1]) > 1e-7f) {
+        if (l != NULL && (any || __builtin_fabsf(v->svf.ic[0]) + __builtin_fabsf(v->svf.ic[1]) + __builtin_fabsf(v->right[0]) +
+                           __builtin_fabsf(v->right[1]) > 1e-7f)) {
             filter_run(v, kind, mix, in_scale, len, &l[base], &r[base], &c);
         }
         base += len;

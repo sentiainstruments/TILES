@@ -7,6 +7,7 @@
 #include <stdint.h>
 
 #include "audio_engine.h"
+#include "drum_synth.h"
 
 /* Shared with the descriptor (midi/usb_descriptors.c). */
 #define TILES_AUDIO_ENTITY_INPUT 0x01u  /* the test voice, a "synthesizer" terminal */
@@ -34,11 +35,21 @@ void tiles_usb_audio_midi(uint8_t status, uint8_t data1, uint8_t data2);
  * velocity 1-127. Queued for core 1 like the messages above. */
 void tiles_usb_audio_drum_hit(uint8_t slot, uint8_t velocity);
 
-/* What the drum track plays its hits on: the sampler's slots or the drum
- * machine's models (drum_synth.h). Any core; a hit already ringing rings out. */
-enum { TILES_DRUMS_SAMPLER = 0, TILES_DRUMS_MACHINE };
+/* What the drum track plays its hits on: the sampler's slots, one of the
+ * drum machine's kits, or, in the mix, each drum on one of those
+ * (tiles_usb_audio_set_drum_source()). The drum machine's (drum_synth.h) run
+ * from TILES_DRUMS_MACHINE on, in their order. Any core; a hit already
+ * ringing rings out. */
+enum {
+    TILES_DRUMS_SAMPLER = 0,
+    TILES_DRUMS_MACHINE,
+    TILES_DRUMS_MIX = TILES_DRUMS_MACHINE + TILES_DRUM_SYNTH_KITS,
+    TILES_DRUMS_COUNT,
+};
 void tiles_usb_audio_set_drum_instrument(uint8_t instrument);
 uint8_t tiles_usb_audio_drum_instrument(void);
+/* The kit a drum's hits play from now on (below TILES_DRUMS_MIX). */
+void tiles_usb_audio_set_drum_source(uint8_t drum, uint8_t instrument);
 
 /* A track's sound (0-3, preset slot 0-95, presets.h), in order with the
  * notes around it: core 0 copies the preset, core 1 switches; a sound
@@ -93,6 +104,7 @@ typedef struct {
     uint32_t midi_drops;  /* messages lost to a full queue */
     uint8_t voices;       /* sounding now */
     uint8_t load_pct;     /* core 1 time spent rendering, last second */
+    uint32_t resting;     /* voices nobody could hear now, not rendered */
     uint32_t shed;        /* voices the load guard ended */
     uint16_t cost[4];     /* each track's measured cycles per voice-sample */
     uint8_t drum_voices;  /* drum samples ringing now */

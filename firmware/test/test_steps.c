@@ -67,6 +67,14 @@ uint8_t tiles_expression_drum_velocity(float peak) { return (uint8_t)(peak / 8.0
 float tiles_expression_drum_full_depth(void) { return 1000.0f; }
 void tiles_drum_kit_select(uint8_t drum) { s_drum = drum; }
 uint8_t tiles_drum_kit_selected(void) { return s_drum; }
+void tiles_drum_kit_use(uint8_t instrument) { (void)instrument; }
+static uint8_t s_step_velocity[8];
+void tiles_drum_kit_set_mix(uint8_t drum, uint8_t kit) { (void)drum, (void)kit; }
+uint8_t tiles_drum_kit_mix(uint8_t drum) { return (void)drum, 0u; }
+void tiles_drum_kit_set_step_velocity(uint8_t drum, uint8_t v) { s_step_velocity[drum] = v; }
+uint8_t tiles_drum_kit_step_velocity(uint8_t drum) { return s_step_velocity[drum] != 0u ? s_step_velocity[drum] : 100u; }
+void tiles_audio_engine_set_drum_fx(uint8_t drum, uint8_t which, uint8_t v) { (void)drum, (void)which, (void)v; }
+uint8_t tiles_audio_engine_drum_fx(uint8_t drum, uint8_t which) { return (void)drum, (void)which, 0u; }
 bool tiles_sound_menu_undo_set(uint32_t now) { return (void)now, false; }
 void tiles_sound_menu_forget_set(void) {}
 
@@ -151,6 +159,29 @@ static void test_drums(void) {
     up(11);
     assert(!tiles_deck_mode_drum_held());
     hits++;
+
+    /* A hit held while steps go in: they take its strength, and so do the drum's from then on. */
+    uint8_t v = 0u;
+    s_touch[11] = true, run(20), s_depth[11] = 960u, run(60);
+    assert(s_last_velocity == 120u && s_drum_hits == hits + 2u);
+    touch(1);
+    assert(tiles_deck_step_notes(beat, 0u, n, 4u, &v) == 1u && v == 120u);
+    up(11);
+    touch(2);
+    assert(tiles_deck_step_notes(beat, 1u, n, 4u, &v) == 1u && v == 120u);
+    /* A softer one held: a step that's on takes it, and at it already it goes. */
+    s_touch[11] = true, run(20), s_depth[11] = 640u, run(60);
+    touch(1);
+    assert(tiles_deck_step_notes(beat, 0u, n, 4u, &v) == 1u && v == 80u);
+    touch(1);
+    assert(!tiles_deck_step_on(beat, 0u));
+    up(11);
+    touch(2); /* without a hit held, a step only goes on and off */
+    assert(!tiles_deck_step_on(beat, 1u));
+    touch(5), touch(1);
+    assert(tiles_deck_step_notes(beat, 0u, n, 4u, &v) == 1u && v == 100u); /* another drum has its own */
+    touch(1), touch(11);
+    hits += 2u;
 
     /* Shift: the drums' pads are the pages; one held 2 s goes on. */
     s_shift = true, run(20);

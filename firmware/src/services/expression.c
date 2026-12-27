@@ -939,14 +939,15 @@ uint8_t tiles_expression_drum_velocity(float peak_depth) {
     return (uint8_t)(least + (127.0f - least) * x + 0.5f);
 }
 
+/* Over 127: past a full press (midi_out.h). */
 static uint8_t aftertouch_from_depth(uint16_t depth) {
     const tiles_curve_t *c = &s_curves[TILES_CURVE_AFTERTOUCH];
-    if (!tiles_curve_is_linear(c)) {
+    uint32_t scaled = ((uint32_t)depth * 127u) / s_depth_to_aftertouch_full_scale;
+    if (scaled < 127u && !tiles_curve_is_linear(c)) {
         float x = (float)depth / (float)s_depth_to_aftertouch_full_scale;
         return (uint8_t)(tiles_curve_apply(c, x) * 127.0f + 0.5f);
     }
-    uint32_t scaled = ((uint32_t)depth * 127u) / s_depth_to_aftertouch_full_scale;
-    return (uint8_t)(scaled > 127u ? 127u : scaled);
+    return (uint8_t)(scaled > 254u ? 254u : scaled);
 }
 
 /* Quarter tones (note_map.h): the pad's note sits `cents` up, so its bend
@@ -1336,6 +1337,7 @@ void tiles_expression_scan(void) {
 
         uint8_t at = aftertouch_from_depth((uint16_t)s->smoothed_depth);
         uint8_t out = aftertouch_from_depth((uint16_t)tiles_expression_pressure_depth(pad, s->smoothed_depth, now_ms));
+        out = out > 127u ? 127u : out;
         tiles_capture_pressure(pad, s->smoothed_depth, out);
         if (at != s->last_sent_aftertouch || out != s->last_out_pressure) {
             s->last_sent_aftertouch = at;

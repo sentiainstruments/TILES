@@ -123,6 +123,7 @@ uint8_t tiles_deck_mode_synth_track(void);
 /* A track's colour, the same on every screen; a drum instrument's. */
 void tiles_deck_mode_track_rgb(uint8_t track, float rgb[3]);
 void tiles_deck_mode_drums_rgb(uint8_t instrument, float rgb[3]);
+void tiles_deck_mode_selected_drum_rgb(float rgb[3]);
 /* A finger rests on a drum pad: the encoder tunes that drum. */
 bool tiles_deck_mode_drum_held(void);
 /* "-"'s or "+"'s light where they stop and play the song: "+" lit while it

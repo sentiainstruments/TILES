@@ -1,5 +1,11 @@
 # tools/drum_kit/
 
+- `make_kit.py`: the drum & bass kit built into the firmware, below.
+- `levels.py`, `render_kits.c`: loudness, peak and length of every drum of
+  the synthesized kits (`firmware/src/audio/drum_kits.h`); `--set` writes
+  the gains that match them, so a beat keeps its level from kit to kit
+  (within 2 dB). Run it twice after changing a drum's settings. Needs numpy.
+
 The drum & bass kit built into the firmware: 8 drums made by
 `make_kit.py` from sines, noise and filters, no recordings. The sampler
 plays them from any slot without a sample of its own.

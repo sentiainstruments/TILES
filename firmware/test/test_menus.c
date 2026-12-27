@@ -82,9 +82,15 @@ bool tiles_usb_audio_set_patch(uint8_t track, uint8_t slot, bool in_set) { retur
 bool tiles_usb_audio_set_fx(uint8_t track, uint8_t param, float v) { return tiles_audio_engine_set_fx(track, param, v), true; }
 void tiles_usb_audio_midi(uint8_t a, uint8_t b, uint8_t c) { (void)a, (void)b, (void)c; }
 static uint8_t s_drums;
-void tiles_usb_audio_set_drum_instrument(uint8_t i) { s_drums = i; }
+static uint8_t s_mix[8], s_selected_drum;
+void tiles_drum_kit_use(uint8_t i) { s_drums = i; }
+void tiles_drum_kit_set_mix(uint8_t drum, uint8_t kit) { s_mix[drum] = kit; }
+uint8_t tiles_drum_kit_mix(uint8_t drum) { return s_mix[drum]; }
+void tiles_drum_kit_select(uint8_t drum) { s_selected_drum = drum; }
+void tiles_deck_mode_selected_drum_rgb(float rgb[3]) { rgb[0] = rgb[1] = rgb[2] = 1.0f; }
 uint8_t tiles_usb_audio_drum_instrument(void) { return s_drums; }
-void tiles_usb_audio_drum_hit(uint8_t drum, uint8_t v) { (void)drum, (void)v; }
+static uint8_t s_heard_drum = 0xFFu;
+void tiles_usb_audio_drum_hit(uint8_t drum, uint8_t v) { (void)v, s_heard_drum = drum; }
 void tiles_deck_mode_drums_rgb(uint8_t i, float rgb[3]) { (void)i, rgb[0] = rgb[1] = rgb[2] = 1.0f; }
 void tiles_deck_mode_track_rgb(uint8_t t, float rgb[3]) { (void)t, rgb[0] = rgb[1] = rgb[2] = 1.0f; }
 float tiles_deck_mode_song_key_led(bool plus) { return (void)plus, 0.0f; }
@@ -311,6 +317,70 @@ static void test_effects(void) {
     printf("  effects: off is off; the drums have their own, all but the pump\n");
 }
 
+static float sum(uint8_t pad) { return s_frame[pad - 1u][0] + s_frame[pad - 1u][1] + s_frame[pad - 1u][2]; }
+
+/* A drum's own effects: the kit's, dim, until a press sets one; the same press gives it back. */
+static void test_drum_effects(void) {
+    tiles_audio_engine_init(12u, 307u, NULL);
+    const uint8_t DRUMS = TILES_AUDIO_TRACK_DRUMS;
+    uint8_t under = board_pad_for_row_col(2u, 1u), full = board_pad_for_row_col(1u, 1u), third = board_pad_for_row_col(3u, 1u),
+            off = board_pad_for_row_col(4u, 1u);
+    tiles_audio_engine_set_fx(DRUMS, TILES_FX_TRACK_REVERB, 1.0f);
+    s_touch[under] = true, s_depth[under] = 800u; /* still on the drum that opens it */
+    tiles_sound_menu_open(true, DRUMS);
+    tiles_sound_menu_set_drum(1u);
+    run(60);
+    s_touch[under] = false, s_depth[under] = 0u, run(20);
+    assert(tiles_audio_engine_drum_fx(1u, 0u) == TILES_DRUM_FX_KIT);
+    float dim = sum(full);
+    press(third, 460u);
+    uint8_t a = tiles_audio_engine_drum_fx(1u, 0u);
+    assert(a > 60u && a < 75u && sum(full) == 0.0f && sum(third) > 2.0f * dim);
+    assert(tiles_audio_engine_drum_fx(0u, 0u) == TILES_DRUM_FX_KIT && tiles_audio_engine_fx(DRUMS, TILES_FX_TRACK_REVERB) == 1.0f);
+    press(third, 460u); /* again: the kit's */
+    assert(tiles_audio_engine_drum_fx(1u, 0u) == TILES_DRUM_FX_KIT && sum(full) == dim);
+    press(off, 900u); /* an off of its own, deep or not */
+    assert(tiles_audio_engine_drum_fx(1u, 0u) == 1u && sum(full) == 0.0f && sum(off) > 1.0f);
+    press(off, 600u);
+    assert(tiles_audio_engine_drum_fx(1u, 0u) == TILES_DRUM_FX_KIT);
+    press(full, 900u), press(board_pad_for_row_col(1u, 4u), 900u), press(board_pad_for_row_col(1u, 6u), 900u);
+    assert(tiles_audio_engine_drum_fx(1u, 0u) == TILES_DRUM_FX_FULL && tiles_audio_engine_drum_fx(1u, 3u) == TILES_DRUM_FX_FULL);
+    press(full, 900u);
+    assert(tiles_audio_engine_drum_fx(1u, 0u) == TILES_DRUM_FX_KIT && tiles_audio_engine_drum_fx(1u, 3u) == TILES_DRUM_FX_FULL);
+    /* Another track ends it; the whole kit's menu leaves its own be. */
+    tiles_sound_menu_set_track(0u);
+    tiles_sound_menu_set_track(DRUMS);
+    press(off, 900u);
+    assert(tiles_audio_engine_fx(DRUMS, TILES_FX_TRACK_REVERB) == 0.0f && tiles_audio_engine_drum_fx(1u, 3u) == TILES_DRUM_FX_FULL);
+    tiles_sound_menu_close();
+    printf("  a drum's own effects: set by a press, given back by the same press\n");
+}
+
+/* The mix: its drums light below the kits; one held and a kit pressed is where it comes from. */
+static void test_mix(void) {
+    uint8_t mix = TILES_DRUMS_MIX + 1u, third = board_pad_for_row_col(3u, 3u), last = board_pad_for_row_col(4u, 4u);
+    s_drums = TILES_DRUMS_SAMPLER;
+    tiles_sound_menu_open(false, TILES_AUDIO_TRACK_DRUMS);
+    run(20);
+    assert(!lit(third) && !lit(last) && lit(mix));
+    press(mix, 600u);
+    assert(s_drums == TILES_DRUMS_MIX && lit(third) && lit(last) && !lit(board_pad_for_row_col(3u, 5u)));
+    s_touch[third] = true, s_depth[third] = 600u, run(40);
+    assert(s_heard_drum == 2u && s_selected_drum == 2u && tiles_sound_menu_held_drum() == 2u);
+    press(6u, 600u);
+    assert(s_mix[2] == 5u && s_drums == TILES_DRUMS_MIX && s_heard_drum == 2u);
+    press(mix, 600u); /* the mix isn't a kit to take from */
+    assert(s_mix[2] == 5u);
+    s_touch[third] = false, s_depth[third] = 0u, run(40);
+    assert(tiles_sound_menu_held_drum() == TILES_SOUND_MENU_NO_DRUM && !tiles_sound_menu_take_confirm());
+    press(last, 600u);
+    assert(s_heard_drum == 7u && s_mix[7] == 0u);
+    press(6u, 600u); /* a kit alone: all of it */
+    assert(s_drums == 5u && s_mix[7] == 0u && !lit(third));
+    tiles_sound_menu_close();
+    printf("  the mix: a drum held and a kit pressed\n");
+}
+
 /* The encoder: the highlight moves with it, the sound follows once it rests. */
 static void test_turn(void) {
     tiles_audio_engine_init(12u, 307u, NULL);
@@ -368,7 +438,7 @@ static void test_confirm(void) {
     s_touch[10] = false, s_depth[10] = 0u, run(40);
     assert(!tiles_sound_menu_take_confirm() && tiles_audio_engine_patch(0u) == 0u);
     tiles_sound_menu_close();
-    /* The effects have nothing to confirm; the drums have their two. */
+    /* The effects have nothing to confirm; the drums have their kits. */
     tiles_sound_menu_open(true, 0u);
     run(20);
     press(1, 600u), press(1, 600u);
@@ -379,14 +449,27 @@ static void test_confirm(void) {
     assert(s_drums == TILES_DRUMS_MACHINE && !tiles_sound_menu_take_confirm());
     press(2, 600u);
     assert(tiles_sound_menu_take_confirm());
+    /* A pad a kit, none past the last; the encoder goes round them. */
+    press(TILES_DRUMS_COUNT, 600u);
+    assert(s_drums == TILES_DRUMS_COUNT - 1u && !tiles_sound_menu_take_confirm());
+    press(TILES_DRUMS_COUNT + 1u, 600u);
+    assert(s_drums == TILES_DRUMS_COUNT - 1u && !tiles_sound_menu_take_confirm());
+    tiles_sound_menu_turn(1, g_now_ms);
+    assert(s_drums == TILES_DRUMS_SAMPLER);
+    tiles_sound_menu_turn(-1, g_now_ms);
+    assert(s_drums == TILES_DRUMS_COUNT - 1u);
+    tiles_sound_menu_turn(-2, g_now_ms);
+    assert(s_drums == TILES_DRUMS_COUNT - 3u);
     tiles_sound_menu_close();
-    printf("  a sound pressed twice is the pick\n");
+    printf("  a sound pressed twice is the pick; every drum kit has its pad\n");
 }
 
 int main(void) {
     test_settings();
     test_undo_set();
     test_effects();
+    test_drum_effects();
+    test_mix();
     test_turn();
     test_confirm();
     printf("test_menus: ok\n");

@@ -196,7 +196,7 @@ static void test_tracks(void) {
 
 /* A drum hit: its sound, and what is left half a second after it ended. */
 static void drum_hit(float *hit, float *tail) {
-    tiles_drum_synth_hit(1u, 120u); /* the snare */
+    tiles_drum_synth_hit(TILES_DRUM_KIT_MACHINE, 1u, 120u); /* the snare */
     render(SECOND / 10u);
     *hit = (float)rms(SECOND / 10u);
     render(SECOND / 2u);
@@ -229,6 +229,80 @@ static void test_drum_effects(void) {
     tiles_audio_engine_set_fx(TILES_FX_TARGET_BUS, TILES_FX_BUS_FEEDBACK, 0.38f);
     CHECK(tiles_audio_engine_fx(TILES_AUDIO_TRACK_DRUMS, TILES_FX_TRACK_DELAY) == 0.0f, "the shared settings reach the drums");
     CHECK(tiles_audio_engine_master().rescues == 0u, "rescues");
+}
+
+static float left(uint32_t i) {
+    return (float)s_buf[2u * i] / 2147483648.0f;
+}
+
+/* A tom against the last one: how much of it changed. */
+static float tom_change(uint32_t frames) {
+    static float s_was[SECOND];
+    tiles_drum_synth_rest();
+    tiles_drum_synth_hit(TILES_DRUM_KIT_MACHINE, 4u, 120u); /* little noise */
+    double diff = 0.0, all = 0.0;
+    render(frames);
+    for (uint32_t i = 0; i < frames; i++) {
+        double x = left(i), d = x - s_was[i];
+        diff += d * d, all += x * x;
+        s_was[i] = (float)x;
+    }
+    return all > 0.0 ? (float)sqrt(diff / all) : 1.0f;
+}
+
+/* A drum with effects of its own leaves the kit's, alone, and comes back. */
+static void test_one_drums_effects(void) {
+    float change, hit, tail, dry, dry_tail;
+    reset();
+    drum_hit(&dry, &dry_tail);
+    (void)tom_change(SECOND / 4u);
+    float usual = tom_change(SECOND / 4u); /* two hits are never quite alike */
+    for (uint32_t i = 0; i < 12u; i++) {
+        render(SECOND / 2u);
+    }
+    /* Its own, the same as the kit's: the same sound. */
+    for (uint8_t k = 0; k < TILES_DRUM_FX_COUNT; k++) {
+        tiles_audio_engine_set_drum_fx(4u, k, 1u);
+    }
+    render(SECOND / 10u);
+    change = tom_change(SECOND / 4u);
+    CHECK(change < 1.5f * usual, "a path of its own changed the drum: %f, usually %f", (double)change, (double)usual);
+    render(SECOND);
+    /* The snare's reverb: heard on it, not on the tom. */
+    tiles_audio_engine_set_drum_fx(1u, 0u, TILES_DRUM_FX_FULL);
+    render(SECOND / 10u);
+    change = tom_change(SECOND / 4u);
+    CHECK(change < 1.5f * usual, "the snare's reverb took the tom: %f, usually %f", (double)change, (double)usual);
+    drum_hit(&hit, &tail);
+    CHECK(hit > 0.8f * dry && tail > 10.0f * dry_tail, "the snare's own reverb: hit %f tail %f, dry %f %f", (double)hit,
+          (double)tail, (double)dry, (double)dry_tail);
+    /* The kit's reverb on: the snare's own off keeps it dry; given back, it follows. */
+    tiles_audio_engine_set_fx(TILES_AUDIO_TRACK_DRUMS, TILES_FX_TRACK_REVERB, 1.0f);
+    tiles_audio_engine_set_drum_fx(1u, 0u, 1u);
+    render(SECOND);
+    drum_hit(&hit, &tail);
+    CHECK(tail < 1.5f * dry_tail, "its own off: tail %f, dry %f", (double)tail, (double)dry_tail);
+    tiles_audio_engine_set_drum_fx(1u, 0u, TILES_DRUM_FX_KIT);
+    CHECK(tiles_audio_engine_drum_fx(1u, 0u) == TILES_DRUM_FX_KIT, "not given back");
+    render(SECOND);
+    drum_hit(&hit, &tail);
+    CHECK(tail > 10.0f * dry_tail, "given back, it doesn't follow the kit: tail %f", (double)tail);
+    /* Set and given back while it rings: no step. */
+    tiles_drum_synth_hit(TILES_DRUM_KIT_DEEP, 0u, 127u);
+    render(SECOND / 20u);
+    float last = left(SECOND / 20u - 1u), worst = 0.0f;
+    for (uint32_t i = 0; i < 20u; i++) {
+        tiles_audio_engine_set_drum_fx(0u, 3u, i % 2u == 0u ? 60u : TILES_DRUM_FX_KIT);
+        render(SECOND / 100u);
+        for (uint32_t k = 0; k < SECOND / 100u; k++) {
+            worst = fmaxf(worst, fabsf(left(k) - last));
+            last = left(k);
+        }
+    }
+    CHECK(worst < 0.05f, "a step of %f as a drum's drive goes on and off", (double)worst);
+    CHECK(tiles_audio_engine_master().rescues == 0u, "rescues");
+    reset();
+    CHECK(tiles_audio_engine_drum_fx(4u, 0u) == TILES_DRUM_FX_KIT, "kept over an init");
 }
 
 static void test_voices(void) {
@@ -343,6 +417,7 @@ static void test_voices(void) {
     tiles_audio_engine_midi(ON(DRUMS), 36, 100);
     CHECK(tiles_audio_engine_active_voices() == 0u, "a drum hit took a voice");
     test_drum_effects();
+    test_one_drums_effects();
 
     reset();
     tiles_audio_engine_midi(0x91, 60, 100);
@@ -377,9 +452,9 @@ static void test_guard(void) {
     CHECK(tiles_audio_engine_track_voices(1u) < 4u, "an ended voice still sounds");
 }
 
-/* Effects timed at 100 us a block (937 cycles a sample at 150 MHz): the
- * reserve becomes 937 + 410, so voices of 120 fit 10 (85 % of 3,125 is
- * 2,656, minus 1,347), not the fixed reserve's 13. */
+/* The effects and the kit timed at 100 us a block each (937 cycles a sample
+ * at 150 MHz): the reserve becomes 2 x 937 + 200, so voices of 120 fit 4
+ * (85 % of 3,125 is 2,656, minus 2,075), not the fixed reserve's 13. */
 static void test_reserve_follows_effects(void) {
     tiles_audio_engine_init(12u, 150u, slow_clock);
     pure_everywhere();
@@ -390,8 +465,63 @@ static void test_reserve_follows_effects(void) {
         tiles_audio_engine_midi(ON(CHORDS), (uint8_t)(60u + i), 100);
         tiles_audio_engine_midi(ON(PHYSICS), (uint8_t)(80u + i), 100);
     }
-    CHECK(tiles_audio_engine_active_voices() == 10u, "slow effects left room for %u voices, want 10",
+    CHECK(tiles_audio_engine_active_voices() == 4u, "slow effects and drums left room for %u voices, want 4",
           tiles_audio_engine_active_voices());
+}
+
+/* The left channel's slopes: how bright it is. */
+static double slopes(uint32_t frames) {
+    double sum = 0.0;
+    for (uint32_t i = 1; i < frames; i++) {
+        double d = ((double)s_buf[2u * i] - (double)s_buf[2u * (i - 1u)]) / 2147483648.0;
+        sum += d * d;
+    }
+    return sqrt(sum / frames);
+}
+
+/* A second sound at no level until a lean isn't rendered, and comes in with
+ * the lean; its note's end takes it along. */
+static void test_silent_layer_rests(void) {
+    reset();
+    tiles_audio_engine_set_patch(1u, slot_of("brassorgan"));
+    tiles_audio_engine_midi(ON(MELODIC), 60, 100);
+    render(SECOND / 5u);
+    CHECK(tiles_audio_engine_active_voices() == 2u && tiles_audio_engine_resting() == 1u, "%u voices, %u rest, want 2 and 1",
+          tiles_audio_engine_active_voices(), (unsigned)tiles_audio_engine_resting());
+    double before = slopes(SECOND / 5u);
+    for (uint32_t i = 0; i < 40u; i++) {
+        tiles_audio_engine_midi((uint8_t)(0xD0u | (ON(MELODIC) & 0x0Fu)), 127, 0);
+        render(SECOND / 100u);
+    }
+    render(SECOND / 5u);
+    CHECK(tiles_audio_engine_resting() == 0u, "leaned on, the second sound still rests");
+    CHECK(slopes(SECOND / 5u) > 1.15 * before, "leaned on, the second sound (brass) isn't heard");
+    tiles_audio_engine_midi((uint8_t)(0x80u | (ON(MELODIC) & 0x0Fu)), 60, 64);
+    for (uint32_t i = 0; i < 6u; i++) {
+        render(SECOND);
+    }
+    CHECK(tiles_audio_engine_active_voices() == 0u, "let go, %u voices stay", tiles_audio_engine_active_voices());
+}
+
+/* A long tail under a loud sound rests; the loud one gone, it is back. */
+static void test_buried_tail_rests(void) {
+    reset();
+    tiles_audio_engine_set_patch(2u, slot_of("halo"));
+    tiles_audio_engine_midi(ON(CHORDS), 72, 40);
+    render(SECOND);
+    tiles_audio_engine_midi((uint8_t)(0x80u | (ON(CHORDS) & 0x0Fu)), 72, 64);
+    render(SECOND / 5u);
+    CHECK(tiles_audio_engine_resting() == 0u, "a tail alone rests");
+    tiles_audio_engine_set_level(2u, 0.02f);
+    for (uint8_t i = 0; i < 4u; i++) {
+        tiles_audio_engine_midi(ON(LANE1), (uint8_t)(48u + 7u * i), 127);
+    }
+    render(SECOND / 2u);
+    CHECK(tiles_audio_engine_resting() == 1u, "%u voices rest under a loud chord, want the tail", (unsigned)tiles_audio_engine_resting());
+    tiles_audio_engine_midi(0xB0u | (ON(LANE1) & 0x0Fu), 120, 0);
+    render(SECOND);
+    CHECK(tiles_audio_engine_active_voices() == 1u && tiles_audio_engine_resting() == 0u, "bare again, %u of %u voices rest",
+          (unsigned)tiles_audio_engine_resting(), tiles_audio_engine_active_voices());
 }
 
 static void test_ring(void) {
@@ -718,6 +848,8 @@ int main(void) {
     test_voices();
     test_guard();
     test_reserve_follows_effects();
+    test_silent_layer_rests();
+    test_buried_tail_rests();
     test_ring();
     test_help();
     if (s_failures) {

@@ -87,7 +87,7 @@ static inline float tiles_grain_voice_level(const tiles_grain_voice_t *v) {
 /* Grains sounding now. */
 uint32_t tiles_grain_voice_grains(const tiles_grain_voice_t *v);
 
-/* Adds n (a multiple of SYNTH_CTRL) frames into l and r. */
+/* Adds n (a multiple of SYNTH_CTRL) frames into l and r; l NULL: it goes on with nothing rendered. */
 void tiles_grain_voice_render(tiles_grain_voice_t *v, const synth_patch_t *patch, const synth_context_t *ctx,
                               const synth_input_t *in, float *l, float *r, uint32_t n);
 

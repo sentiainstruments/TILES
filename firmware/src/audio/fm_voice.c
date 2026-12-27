@@ -632,7 +632,7 @@ void TILES_AUDIO_HOT(tiles_fm_voice_render)(tiles_fm_voice_t *v, const tiles_fm_
         uint32_t outb = flags & 3u, inb = (flags >> 4) & 3u;
         bool add = (flags & ADD) != 0u && full[outb];
         int32_t g0 = g_from[k];
-        if (g0 < LEVEL_THRESHOLD && o->gain < LEVEL_THRESHOLD) {
+        if (l == NULL || (g0 < LEVEL_THRESHOLD && o->gain < LEVEL_THRESHOLD)) {
             if (!add) {
                 full[outb] = false;
             }

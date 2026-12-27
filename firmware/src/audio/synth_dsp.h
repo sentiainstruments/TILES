@@ -361,34 +361,56 @@ static inline float synth_strike_attack(float velocity) {
 }
 
 /* Pressure after the strike. A struck pad's pressure starts well up (a
- * firm strike's at 60-75 % within 100 ms, test/captures), so a sound
- * hears what the hand adds from where the strike settled (`rest`). That
- * place only follows down: easing off and leaning in swells again. */
+ * firm strike's at 60-90 % of a full press within 100 ms), so a sound hears
+ * what the hand adds from where the strike settled (`rest`): 0 while the
+ * finger still lands and while it holds, then all of it over at most a
+ * SPAN, less than a full press after a gentle strike. `rest` only follows
+ * down after that: easing off and leaning in swells again. Times and sizes
+ * from the owner's recorded presses. */
 #define SYNTH_PRESS_STRIKE_S 0.09f
-#define SYNTH_PRESS_DEAD 0.03f
-#define SYNTH_PRESS_REST_MAX 0.75f /* a full strike held hard still presses */
+#define SYNTH_PRESS_LAND_S 0.2f    /* a slow landing's end at the latest */
+#define SYNTH_PRESS_LAG_S 0.04f
+#define SYNTH_PRESS_LANDING 0.01f  /* still landing: this far over where it was a LAG ago (0.25 a second) */
+#define SYNTH_PRESS_DEAD 0.06f
+#define SYNTH_PRESS_ROOM 0.25f     /* a hard strike's lean goes past full */
+#define SYNTH_PRESS_SPAN 0.45f
 #define SYNTH_PRESS_RISE_S 0.012f
 #define SYNTH_PRESS_FALL_S 0.045f  /* slower than a lifting finger: the tail keeps the swell */
 typedef struct {
     float press; /* 0..1, what the sound hears */
-    float rest, age_s;
+    float rest, age_s, lag;
 } synth_press_t;
 
 /* A new strike; `press` fades on (a legato step) unless cleared. */
 static inline void synth_press_start(synth_press_t *t) {
     t->rest = 0.0f;
     t->age_s = 0.0f;
+    t->lag = 0.0f;
+}
+
+/* `raw`: the whole press, 1 a full one, more past it. What it adds, 0..1. */
+static inline float synth_press_added(synth_press_t *t, float raw, float dt_s) {
+    if (t->age_s < SYNTH_PRESS_LAND_S) {
+        t->age_s += dt_s;
+        bool struck = t->age_s < SYNTH_PRESS_STRIKE_S - SYNTH_PRESS_LAG_S; /* the strike itself isn't a slow landing */
+        t->lag = struck ? raw : t->lag + (raw - t->lag) * (dt_s / (dt_s + SYNTH_PRESS_LAG_S));
+        if (t->age_s < SYNTH_PRESS_STRIKE_S) {
+            t->rest = raw;
+            return 0.0f;
+        }
+        if (raw - t->lag > SYNTH_PRESS_LANDING) {
+            t->rest = raw > t->rest ? raw : t->rest;
+            return 0.0f;
+        }
+        t->age_s = SYNTH_PRESS_LAND_S;
+    }
+    t->rest = raw < t->rest ? raw : t->rest;
+    float from = t->rest + SYNTH_PRESS_DEAD;
+    return synth_clamp((raw - from) / synth_clamp(1.0f - from, SYNTH_PRESS_ROOM, SYNTH_PRESS_SPAN), 0.0f, 1.0f);
 }
 
 static inline void synth_press_step(synth_press_t *t, float raw, float dt_s) {
-    float want = 0.0f;
-    if (t->age_s < SYNTH_PRESS_STRIKE_S) {
-        t->age_s += dt_s;
-        t->rest = synth_clamp(raw, 0.0f, SYNTH_PRESS_REST_MAX);
-    } else {
-        t->rest = raw < t->rest ? raw : t->rest;
-        want = synth_clamp((raw - t->rest - SYNTH_PRESS_DEAD) / (1.0f - t->rest - SYNTH_PRESS_DEAD), 0.0f, 1.0f);
-    }
+    float want = synth_press_added(t, raw, dt_s);
     float tau = want > t->press ? SYNTH_PRESS_RISE_S : SYNTH_PRESS_FALL_S;
     t->press += (want - t->press) * (dt_s / (dt_s + tau));
 }

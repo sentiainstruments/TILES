@@ -308,7 +308,19 @@ void TILES_AUDIO_HOT(tiles_bubble_voice_render)(tiles_bubble_voice_t *v, const s
                 q->dip *= q->dip_k;
                 under_step = (octaves(-q->dip) - under) * (1.0f / (float)SYNTH_CTRL);
             }
-            if (q->shine > 0.0004f && inc * b->ratio < 0.7f) {
+            if (l == NULL) {
+                bool shines = q->shine > 0.0004f && inc * b->ratio < 0.7f;
+                for (uint32_t s = 0; s < SYNTH_CTRL; s++) { /* unheard: it moves on */
+                    ph += inc * under;
+                    q->mod += shines ? inc * under * b->ratio : 0.0f;
+                    under += under_step;
+                    inc = inc * q->k < 0.45f ? inc * q->k : inc;
+                    q->shine = shines ? q->rest + (q->shine - q->rest) * q->shine_k : q->shine;
+                    a *= q->decay;
+                }
+                ph -= (float)(int32_t)ph;
+                q->mod -= (float)(int32_t)q->mod;
+            } else if (q->shine > 0.0004f && inc * b->ratio < 0.7f) {
                 float mod = q->mod, sh = q->shine;
                 const float rest = q->rest, ratio = b->ratio;
                 for (uint32_t s = 0; s < SYNTH_CTRL; s++) {

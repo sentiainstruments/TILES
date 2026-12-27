@@ -86,6 +86,9 @@ bool tiles_deck_toggle_pitch(uint8_t tape, uint8_t step, uint8_t pitch, uint8_t 
 /* The steps of a page that each of 8 pitches from `first` is on, a bit a
  * step; returns a bit for each pitch found anywhere on the tape. */
 uint8_t tiles_deck_page_pitches(uint8_t tape, uint8_t page, uint8_t first, uint16_t steps[8]);
+/* That pitch on the step at this velocity: false if it isn't there, or is
+ * at it already. */
+bool tiles_deck_set_pitch_velocity(uint8_t tape, uint8_t step, uint8_t pitch, uint8_t velocity);
 /* Every note on the step at this velocity. */
 void tiles_deck_set_step_velocity(uint8_t tape, uint8_t step, uint8_t velocity);
 /* What a new step plays: up to 4 pitches at one velocity. */

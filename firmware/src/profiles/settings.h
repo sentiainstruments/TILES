@@ -33,7 +33,7 @@ typedef union {
 } tiles_setting_value_t;
 
 /* Rows a table may have (their defaults are kept in RAM). */
-#define TILES_SETTINGS_MAX 400u
+#define TILES_SETTINGS_MAX 384u
 
 /* Setting flags. */
 #define TILES_SETTING_VOLATILE 0x01u /* never saved to or restored from flash: boots at its default every time */

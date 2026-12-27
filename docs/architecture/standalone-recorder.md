@@ -141,21 +141,28 @@ which shows only drum layouts on this track.
   (`firmware/src/services/drum_strike.h`).
 - **The left four are the selected drum's 16 steps.** A touch turns one on
   or off.
+- **A held hit sets the steps' strength** (owner, 2026-12-26): hit a drum,
+  keep the finger on it and touch steps, and they go in as strong as that
+  hit; the drum's steps stay that strong until another held hit. A step
+  that's already on takes the new strength; touched again at the same, it
+  goes off.
 - **Shift held** shows the 8 pages in the drums' place: tap one to show it,
   hold it 2 s to switch it on or off.
 - **The page shown follows what plays** (owner, 2026-12-23). Touching a step
   or picking a page holds it still for 4 s, so it can be edited.
-- Steps are in the instrument's colour (the sampler orange, the drum
-  machine amber), the drums in the other shade, brighter with steps, and
-  white as they sound.
+- Steps are in the kit's colour, the drums in amber (orange beside a kit
+  near it; in the mix, each its own kit's), brighter with steps, and white
+  as they sound.
 
-Two instruments, picked in the sound menu, play the same 8 drums (owner,
-2026-12-01): the **sampler**, which a new unit starts on, with a drum & bass
-kit built in that a loaded sample replaces drum by drum, and the **drum
-machine**, eight synthesized models. Both go
-through the track's own effects (owner, 2026-12-23): Diamond held, as on the
-other tracks, all but the pump. Each keeps its own settings, saved with
-the mode and scale.
+Eight kits, picked in the sound menu, play the same 8 drums (owner,
+2026-12-26): the **sampler**, which a new unit starts on, with a drum & bass
+kit built in that a loaded sample replaces drum by drum, the **drum
+machine's** six, synthesized, and the **mix**, each drum from any of the
+others (in the sound menu, hold a drum and press a kit). Each keeps its own
+tunes. All go through the track's own effects (owner, 2026-12-23): Diamond
+held, as on the other tracks, all but the pump. With a drum held too, the
+effects are that drum's alone (`firmware/src/services/README.md`, "Sound
+menus"). All of it is saved with the mode and scale.
 
 ## Controls and navigation (owner, 2026-11-29)
 
@@ -173,7 +180,7 @@ press away.
 | Triangle, click | Home (from a tape's steps too); on Home: the selected track in its layout | the scales (a page of Settings) |
 | Triangle, hold | the layout menu for the selected track; the drum track's: the drum layouts | - |
 | Diamond, click | the sound menu; with a menu of its open, closes it | - |
-| Diamond, hold 0.4 s | the effects menu (owner, 2026-12-23) | - |
+| Diamond, hold 0.4 s | the effects menu (owner, 2026-12-23); with a drum held, that drum's | - |
 | Sentia (square) | bend, on at every start (owner, 2026-12-23); held 0.4 s: Settings | held 2 s: MPE on or off |
 | "-" / "+" | octave; in Bouncing notes and the physics modes: stop / play; in a tape's steps: stop at once, keeping the place ("-" twice: back to the start) / play from the place on the next thirty-second (playing: start over from the start); on Home, Mix, Effects and Clock the same for the whole song | undo / record |
 | Pressure | **Macro 1** | - |
@@ -236,7 +243,7 @@ One rule each, so nothing has to be looked up:
   the song.
 - **The physics modes and Bouncing notes are layouts like the others:**
   they play the selected track's sound and a take keeps their notes.
-- **The drum track's sounds** are its two instruments, in the sound menu.
+- **The drum track's sounds** are its eight kits, in the sound menu.
 - **A new First Edition starts in this mode;** the mode chosen last is
   remembered.
 

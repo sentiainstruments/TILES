@@ -21,9 +21,9 @@
 
 /* The engines' side, as drum_kit.c sees it. */
 static uint8_t g_instrument;
-static float g_shape[2][TILES_DRUM_KIT_DRUMS][2]; /* sampler, machine: pitch, decay */
+static float g_shape[2][TILES_DRUM_KIT_DRUMS][2]; /* sampler, drum machine: pitch, decay */
 void tiles_usb_audio_set_drum_instrument(uint8_t instrument) {
-    g_instrument = instrument == TILES_DRUMS_MACHINE ? TILES_DRUMS_MACHINE : TILES_DRUMS_SAMPLER;
+    g_instrument = instrument < TILES_DRUMS_COUNT ? instrument : TILES_DRUMS_SAMPLER;
 }
 uint8_t tiles_usb_audio_drum_instrument(void) { return g_instrument; }
 void tiles_sampler_shape(uint8_t slot, float pitch, float decay) {
@@ -34,6 +34,15 @@ void tiles_drum_synth_shape(uint8_t model, float pitch, float decay) {
     g_shape[1][model][0] = pitch;
     g_shape[1][model][1] = decay;
 }
+static uint8_t g_source[TILES_DRUM_KIT_DRUMS], g_drum_fx[TILES_DRUM_KIT_DRUMS][TILES_DRUM_FX_COUNT];
+static float g_kit_fx[TILES_FX_TRACK_PARAMS];
+void tiles_usb_audio_set_drum_source(uint8_t drum, uint8_t instrument) { g_source[drum] = instrument; }
+const uint8_t g_tiles_drum_fx[TILES_DRUM_FX_COUNT] = {TILES_FX_TRACK_REVERB, TILES_FX_TRACK_DELAY, TILES_FX_TRACK_CHORUS,
+                                                      TILES_FX_TRACK_DRIVE, TILES_FX_TRACK_CRUSH};
+void tiles_audio_engine_set_drum_fx(uint8_t drum, uint8_t which, uint8_t amount) { g_drum_fx[drum][which] = amount; }
+uint8_t tiles_audio_engine_drum_fx(uint8_t drum, uint8_t which) { return g_drum_fx[drum][which]; }
+void tiles_audio_engine_set_fx(uint8_t target, uint8_t param, float v) { g_kit_fx[param] = target == TILES_AUDIO_TRACK_DRUMS ? v : g_kit_fx[param]; }
+float tiles_audio_engine_fx(uint8_t target, uint8_t param) { return target == TILES_AUDIO_TRACK_DRUMS ? g_kit_fx[param] : 0.0f; }
 static bool near(float a, float b) { return fabsf(a - b) < 1e-4f; }
 
 static uint8_t g_mem[TILES_KV_NUM_SLOTS][TILES_KV_SECTOR_SIZE];
@@ -150,7 +159,7 @@ int main(void) {
     tiles_drum_kit_turn_decay(-3);
     assert(tiles_drum_kit_decay(TILES_DRUMS_SAMPLER, 3) == -3);
     assert(near(g_shape[0][3][0], exp2f(5.0f / 12.0f)) && near(g_shape[0][3][1], exp2f(-0.5f)));
-    tiles_usb_audio_set_drum_instrument(TILES_DRUMS_MACHINE);
+    tiles_drum_kit_use(TILES_DRUMS_MACHINE);
     tiles_drum_kit_select(9);                                     /* no such drum: 3 stays */
     tiles_drum_kit_turn_tune(-40);
     tiles_drum_kit_turn_decay(40);
@@ -172,7 +181,75 @@ int main(void) {
     tiles_play_state_init(&OPS, true);
     assert(tiles_drum_kit_decay(TILES_DRUMS_MACHINE, 3) == 12 && tiles_note_map_get_scale() == TILES_SCALE_DORIAN);
 
+    /* the later kits: a tune each, no decay; the drum machine gets the picked kit's */
+    const uint8_t last = TILES_DRUMS_MIX - 1u;
+    tiles_drum_kit_use(last);
+    assert(near(g_shape[1][3][0], 1.0f) && near(g_shape[1][3][1], 1.0f));
+    tiles_drum_kit_select(7);
+    tiles_drum_kit_turn_tune(-6);
+    tiles_drum_kit_turn_decay(5);
+    assert(tiles_drum_kit_tune(last, 7) == -6 && tiles_drum_kit_decay(last, 7) == 0);
+    tiles_play_state_service(t += 100, 0, true, true);
+    tiles_play_state_service(t += 2100, 0, true, true);
+    power_cycle();
+    assert(g_instrument == last && tiles_drum_kit_tune(last, 7) == -6 && near(g_shape[1][7][0], exp2f(-0.5f)));
+    assert(tiles_drum_kit_tune(TILES_DRUMS_MACHINE, 3) == -12 && near(g_shape[1][3][0], 1.0f));
+    tiles_drum_kit_use(TILES_DRUMS_MACHINE);
+    assert(near(g_shape[1][3][0], 0.5f) && near(g_shape[1][3][1], 4.0f));
+    tiles_drum_kit_use(TILES_DRUMS_COUNT);                        /* no such kit */
+    assert(g_instrument == TILES_DRUMS_MACHINE);
+
+    /* the mix: each drum from any kit, its tune along; the kit it came from as it was */
+    tiles_drum_kit_use(TILES_DRUMS_MIX);
+    for (uint8_t d = 0; d < TILES_DRUM_KIT_DRUMS; d++) {
+        assert(tiles_drum_kit_mix(d) < TILES_DRUMS_MIX && g_source[d] == tiles_drum_kit_mix(d));
+    }
+    const uint8_t first = tiles_drum_kit_mix(0);
+    tiles_drum_kit_set_mix(3, TILES_DRUMS_SAMPLER);
+    tiles_drum_kit_set_mix(7, last);
+    tiles_drum_kit_set_mix(6, TILES_DRUMS_MIX);                   /* not a kit */
+    assert(g_source[3] == TILES_DRUMS_SAMPLER && near(g_shape[0][3][0], exp2f(5.0f / 12.0f)));
+    assert(g_source[7] == last && near(g_shape[1][7][0], exp2f(-0.5f)) && tiles_drum_kit_mix(6) != TILES_DRUMS_MIX);
+    tiles_drum_kit_select(7);
+    tiles_drum_kit_turn_tune(1);
+    assert(tiles_drum_kit_tune(TILES_DRUMS_MIX, 7) == -5 && tiles_drum_kit_tune(last, 7) == -6);
+    /* a drum's step velocity, its own effects and the whole kit's, kept with it */
+    assert(tiles_drum_kit_step_velocity(2) == TILES_DRUM_KIT_STEP_VELOCITY);
+    tiles_drum_kit_set_step_velocity(2, 121u);
+    tiles_audio_engine_set_drum_fx(1, 0, TILES_DRUM_FX_FULL);
+    tiles_audio_engine_set_drum_fx(4, 3, 1u);
+    tiles_audio_engine_set_fx(TILES_AUDIO_TRACK_DRUMS, TILES_FX_TRACK_DRIVE, 0.5f);
+    tiles_play_state_service(t += 100, 0, true, true);
+    tiles_play_state_service(t += 2100, 0, true, true);
+    power_cycle();
+    assert(g_instrument == TILES_DRUMS_MIX && g_source[0] == first && g_source[3] == TILES_DRUMS_SAMPLER && g_source[7] == last);
+    assert(near(g_shape[1][7][0], exp2f(-5.0f / 12.0f)));
+    assert(tiles_drum_kit_step_velocity(2) == 121u && tiles_drum_kit_step_velocity(3) == TILES_DRUM_KIT_STEP_VELOCITY);
+    assert(g_drum_fx[1][0] == TILES_DRUM_FX_FULL && g_drum_fx[4][3] == 1u && g_drum_fx[1][1] == TILES_DRUM_FX_KIT);
+    assert(near(g_kit_fx[TILES_FX_TRACK_DRIVE], 0.5f) && g_kit_fx[TILES_FX_TRACK_REVERB] == 0.0f);
+
+    /* a version 3 record that ends sooner: the rest as new */
+    uint8_t v3[4 + TILES_DRUM_KIT_V2_BYTES + 40] = {5, TILES_SCALE_DORIAN, 1, 7, 4};
+    v3[4 + TILES_DRUM_KIT_V2_BYTES + 8] = 3;                      /* the kit after it, drum 1, tune */
+    memset(g_mem, 0xFF, sizeof(g_mem));
+    tiles_log_init(&log, &OPS);
+    assert(tiles_log_append(&log, v3, sizeof(v3), 3, false) == TILES_LOG_OK);
+    power_cycle();
+    assert(g_instrument == 3u && g_source[5] == 3u && tiles_drum_kit_tune(3, 0) == 3 && tiles_drum_kit_mix(0) == first);
+    assert(tiles_drum_kit_step_velocity(2) == TILES_DRUM_KIT_STEP_VELOCITY && g_drum_fx[1][0] == TILES_DRUM_FX_KIT);
+
+    /* a version 2 record (two kits) still loads, the later kits as made */
+    memset(g_mem, 0xFF, sizeof(g_mem));
+    tiles_log_init(&log, &OPS);
+    uint8_t v2[4 + TILES_DRUM_KIT_V2_BYTES] = {5, TILES_SCALE_DORIAN, 1, 7, 2};
+    v2[4 + 1 + 2 * (TILES_DRUM_KIT_DRUMS + 3)] = 4;               /* the drum machine's drum 3, tune */
+    assert(tiles_log_append(&log, v2, sizeof(v2), 2, false) == TILES_LOG_OK);
+    power_cycle();
+    assert(g_instrument == TILES_DRUMS_MACHINE && tiles_drum_kit_tune(TILES_DRUMS_MACHINE, 3) == 4);
+    assert(tiles_drum_kit_tune(last, 7) == 0 && tiles_note_map_get_scale() == TILES_SCALE_DORIAN);
+
     /* 9. a version 1 record still loads; the kit stays as it is, unsaved */
+    tiles_drum_kit_load_bytes((const uint8_t[TILES_DRUM_KIT_BYTES]){0});
     memset(g_mem, 0xFF, sizeof(g_mem));
     tiles_log_init(&log, &OPS);
     const uint8_t v1[4] = {5, TILES_SCALE_DORIAN, 1, 7};

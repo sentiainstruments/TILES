@@ -27,7 +27,7 @@ before re-tuning a constant or reviving an approach that was dropped.
 | Module | Role |
 |---|---|
 | `expression` | Touch + Hall fusion: strike detection, velocity, pressure, release velocity, melodic harmonics, MPE channel allocation; feeds `bend_core`. Holds the five response curves (`expression.curve.*`: velocity, aftertouch, pitch bend, release, and slide: the tilt along the key), the Deck's pads use the velocity one too. |
-| `press_after` | Pressure counted from where the strike settled, for `expression.pressure_mode` = `aftertouch`: 0 as the note sounds, then only what the hand adds; easing off and leaning in swells again. MIDI and CV follow it (Melodic, Bass, Arp, Duet's chords, Prism); TILES's own sounds and the motors keep the whole press. `full_press`, the default: everything follows the whole press. |
+| `press_after` | Pressure counted from where the strike settled, by the rule TILES's own sounds follow (`../audio/synth_dsp.h`, `synth_press_added()`), for `expression.pressure_mode` = `aftertouch`: 0 while a finger lands and holds, then only what the hand adds; easing off and leaning in swells again. MIDI and CV follow it (Melodic, Bass, Arp, Duet's chords, Prism); the motors keep the whole press. `full_press`, the default: everything follows the whole press. |
 | `response_curve` | The app's two-point curve: the output at 1/3 and 2/3 of the input, the ends fixed, a monotone cubic Hermite between (the companion app's `ResponseCurveEditor`, the same maths). The straight line leaves every caller's old maths exact. Pure; tested against the app's drawing (`test_response_curve.c`). |
 | `tune` | The feel constants (sensor averaging, the automatic per-pad depth gain, strike, velocity, pressure, key and touch timing, bend, vibrato, press path learner) as one live table every mode reads. `TUNE` over USB changes them until power-off; the calibration studio (`tools/studio/`) drives it. Defaults and why: `tune.h`, and `bend_core.c` for bend. |
 | `bend_core` | Per-note pitch bend from sideways tilt (and slide from the tilt away), with its smoothing, baseline, deadzone and vibrato, in three modes (`expression.pitch_bend_mode`: `legacy`, `cosine`, `path`, the default), and each pad's press path learned from its strikes. No hardware; tested, and recorded captures replay through it in all three modes. |
@@ -51,7 +51,7 @@ before re-tuning a constant or reviving an approach that was dropped.
 | `drum_strike` | A drum pad's hits, for both drum sequencers (`drum_seq`, `deck`): the depth reached a fixed time after the strike depth is the velocity, and the key half way back up makes the pad ready again. Live tuning `drum.*`; `TEST DECK HITS <n>` shows the last hits as read. No hardware; tested. |
 | `strike_settle` | When a struck pad's note can go: as soon as its velocity is known (the key stopped going down, or the depth score is full), at most the 20 ms follow-through after the strike depth. Used by `expression` and `harmony`. No hardware; tested. |
 | `play_state` | Mode, scale, key, octave and the drum kit saved to flash (through `storage/log_store`, never erasing while the clock runs) and restored at power-up. Tested natively. |
-| `drum_kit` | The drum track's kit: the selected drum and each drum's tune and decay, per instrument (sampler, drum machine), sent to the engines (`tiles_sampler_shape()`, `tiles_drum_synth_shape()`) and saved by `play_state`. Tested natively (`test_play_state.c`). |
+| `drum_kit` | The drum track's kit: which one plays (the sampler, one of the drum machine's six, or the mix), the mix (each drum from any of those, `tiles_drum_kit_set_mix()`), the selected drum, each kit's own tune for each drum (the first two kits' decay too) and the velocity each drum's new steps take, sent to the engines (`tiles_sampler_shape()`, `tiles_drum_synth_shape()`) and saved by `play_state` with the drum track's effects, the whole kit's and each drum's own. Without the pads: `TEST DECK KIT <1-8>`, `TEST DECK MIX <drum> <kit>`, `TEST DECK DRUMFX <drum><effect> <0-201>` (0 the kit's, else 1 + its 200ths). Tested natively (`test_play_state.c`). |
 | `drum_seq` | Drum mode (and Volca mode: the same, each drum a C on its own MIDI channel 1-16, purple): 16 or 32 steps (two pages, diamond flips) on columns 1-4, 8 drums on columns 5-6 (tap selects, push plays, circle + push rolls), banks of 8 in Drum Rack order, MIDI channel 10, saved through `storage/log_store`. The first bank's 8 drums also play the sampler's 8 slots in TILES's own sound (`../audio/README.md`). The step engine, layout and save format are `drum_pattern` (no hardware; tested). |
 | `octave_control` | "-"/"+" octave shift and transpose mode. |
 | `arp`, `arp_core` | The Arp layout: the pads held play one at a time, lowest up and round again, an eighth apart, on the song's grid or at the tempo from the first press. `expression` hands it note-ons and note-offs; bend and pressure stay the pad's own. The order and the steps are `arp_core` (no hardware; tested). |
@@ -217,7 +217,7 @@ steps, its notes keeping their offset, length and velocity.
 |---|---|
 | Home | columns 1-4 the synth tracks, 5 the drums, 6 the scenes; rows are slots 1-4 (no control reaches 5-8 yet). Tap a tape: it starts or stops at the next bar (nothing playing: the clock starts with it). Hold 1/2 s: its steps. A press selects the slot, and so does the encoder, starting nothing. Scene pad: that row on every track. Circle + a tape, then another pad: copy. Circle + hold 2 s: delete. |
 | Steps | columns 1-4 the page's 16 steps , 5-6 the 8 pages (tap: show it; hold 2 s: on or off). **An empty step**, pressed, opens its note picker; one with notes is cleared by a tap and opens it held 1/3 s, its notes sounding. The picker is the tape's layout (melodic's grid, lit as melodic lights it; the step's notes white). A press there (past half travel, never a touch) picks the note, heard, and letting go goes back to the steps; pressed together, up to 4 notes are a chord (velocity: the deepest press). The step's own pad again: back, unchanged; still held, pressed deeper: its velocity. The encoder moves the step's notes in the scale, heard. `steps.hear_pitch` off: picked in silence. |
-| Drums | the drum track's sequencer, in its layout and in its steps alike: columns 5-6 the 8 drums (a touch selects one, blue, before any hit; a push plays it, into a take too; with a finger on it the encoder is its tune, `drum_kit`; its decay has no control yet), columns 1-4 the selected drum's 16 steps (a touch: on or off). Circle held: the 8 pages in the drums' place (tap: show it; hold 2 s: on or off). Steps in the instrument's colour (sampler orange, drum machine amber), the drums in the other shade. |
+| Drums | the drum track's sequencer, in its layout and in its steps alike: columns 5-6 the 8 drums (a touch selects one, blue, before any hit; a push plays it, into a take too; with a finger on it the encoder is its tune, `drum_kit`; its decay has no control yet), columns 1-4 the selected drum's 16 steps (a touch: on or off; with a drum's hit still held, at that hit's velocity, which the drum's new steps keep until another held hit sets it, and a step that's on takes it too). Circle held: the 8 pages in the drums' place (tap: show it; hold 2 s: on or off). Steps in the kit's colour, the drums in amber (orange beside a kit near it; in the mix, each its own kit's colour). |
 | Anywhere in standalone | circle + diamond: record into the selected (or open) tape: `record.count_in` bars of clicks when stopped, else from the next bar, the metronome on through the take (`record.metronome`); again: the take ends at that bar. `record.time_signature` is the bar: a page plays that many of its 16 steps, the rest dark. A take opens its track in its own layout; the drum track's is its sequencer. Only what the take's track plays goes into it, the physics modes' and Bouncing notes' notes included, and the encoder keeps to that track until it ends. Circle + "-": undo the last of these: a take, a tape deleted or copied over, a set of sounds. |
 
 **Controls and navigation in standalone** (owner, 2026-11-29; the design:
@@ -292,10 +292,14 @@ Standalone mode, every mode but the sequencer (whose diamond stays the
 pattern bank and capture): diamond opens the
 **sound menu**, held 0.4 s the **effects menu**; a click closes either. They set the selected track; the encoder
 changes it, the underglow in the
-track's colour as on Home. The drum track's sounds are its two
-instruments, the first two pads (the sampler orange, the drum machine
-amber, heard on the kick; a new unit starts on the sampler, whose empty
-slots play the built-in kit), and they share the track's effects. No DAW
+track's colour as on Home. The drum track's sounds are its eight kits, the
+first eight pads, each its own colour and heard on the kick: the sampler
+(orange; a new unit starts on it, and its empty slots play the built-in
+kit), the drum machine's six (`../audio/drum_kits.h`), then the **mix**
+(rose). While the mix plays, its eight drums light below the kits, on the
+first four pads of the lower rows, each in the colour of the kit it comes
+from: a press plays one; with one held, a kit pressed is where it comes
+from, the kit itself unchanged. All share the track's effects. No DAW
 transport here.
 
 - **Sounds:** the 96 preset slots (`../audio/presets.h`), 24 a page, in
@@ -325,6 +329,13 @@ transport here.
   (the off pad let go is exactly off). The drum track has them too (owner,
   2026-12-23), dry until set, but no pump: the kick that ducks it is one of
   its own drums, so that column is dark.
+- **One drum's effects** (owner, 2026-12-26): diamond held with a drum held
+  (its pad in the sequencer, or the mix's in the sound menu) opens the
+  effects menu for that drum, the underglow in the selected drum's blue.
+  What it takes from the kit shows dim. A press gives it its own amount,
+  bright, off included; pressing that same level again gives it back to the
+  kit. Each effect on its own: a snare can have its reverb and still
+  follow the kit's drive. They stay with the pad, whichever kit plays.
 - Planned: the First Edition's encoders (two, maybe three) assignable to
   any of these parameters while playing
   (`../../../docs/architecture/synth-engines.md`).

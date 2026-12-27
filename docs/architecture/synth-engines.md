@@ -590,12 +590,17 @@ pressure, tilt and the macros (`synth_dsp.h`, "Expression"; held by
   made, a quick one x2; a bowed string's quick lift takes the bow off. A
   note-off with none (sequencers, tapes) is as made.
 - **Pressure after the strike** (2026-12-14, `synth_press_t`): for the
-  first 90 ms a sound hears none; then what the hand adds over where the
-  strike settled, scaled to what is left (at least a quarter of the range).
-  That place only follows down, so easing off and leaning in swells again.
+  first 90 ms, and up to 200 while a slow finger still lands, a sound hears
+  none; then what the hand adds over where the strike settled, past 6 % of a
+  full press. All of it takes at most 45 % of a full press more, however
+  gently the note was struck, and at least 25 %: a hard strike's lean goes
+  past full. The place only follows down, so easing off and leaning in swells
+  again. On the owner's 76 recorded notes a finger held still moves nothing,
+  and leaning in reaches the top as often as before (2026-12-26).
   It rises in 12 ms and falls in 45, and a note let go keeps what it had,
-  so a tail doesn't drop. A bow takes half of it from the whole pressure:
-  it needs weight from the first touch. The MIDI TILES sends is unchanged.
+  so a tail doesn't drop. Every engine
+  hears the same pressure, the bow included; so does the `aftertouch` MIDI
+  mode (`services/press_after.c`).
 - **Vibrato widens with pressure** (x1 untouched to x1.5 at full; at x0.7
   untouched the violin's centroid fell under the expression rule:
   vibrato through its body's sharp low peaks), and **gives way to the

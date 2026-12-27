@@ -224,10 +224,11 @@ static uint8_t newest_held(uint8_t col) {
     return best;
 }
 
+/* Over 127: past a full press (midi_out.h). */
 static uint8_t pressure_from_depth(uint32_t depth) {
     uint32_t full = tiles_expression_get_aftertouch_sensitivity();
     uint32_t scaled = full != 0u ? depth * 127u / full : 0u;
-    return (uint8_t)(scaled > 127u ? 127u : scaled);
+    return (uint8_t)(scaled > 254u ? 254u : scaled);
 }
 
 static void chord_strike(uint8_t pad, uint8_t root_pc, uint8_t velocity) {

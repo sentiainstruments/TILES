@@ -64,7 +64,16 @@ static const float k_track_rgb[TILES_DECK_TRACKS][3] = {
 static const float k_white[3] = {1.0f, 1.0f, 1.0f};
 static const float k_red[3] = {1.0f, 0.0f, 0.0f};
 static const float k_page_rgb[3] = {0.55f, 0.55f, 1.0f};
-static const float k_machine_rgb[3] = {1.0f, 0.62f, 0.0f}; /* the drum machine: amber, as in the layout menu */
+/* The drum track's kits (TILES_DRUMS_*): the sampler the track's orange, the
+ * drum machine's first amber, as in the layout menu; none blue, white or
+ * red. The mix rose, its drums their own kits'. */
+static const float k_kit_rgb[TILES_DRUMS_COUNT][3] = {
+    {1.0f, 0.3f, 0.0f},  {1.0f, 0.62f, 0.0f}, {0.45f, 0.0f, 1.0f}, {1.0f, 0.0f, 0.5f},
+    {0.0f, 1.0f, 0.85f}, {0.1f, 1.0f, 0.15f}, {0.62f, 1.0f, 0.0f}, {1.0f, 0.4f, 0.65f},
+};
+static const float *drums_rgb(void) {
+    return k_kit_rgb[tiles_usb_audio_drum_instrument()];
+}
 static const float k_selected_rgb[3] = {0.0f, 0.3f, 1.0f}; /* the selected drum: drum mode's blue */
 static const uint8_t k_lane_channel[4] = {TILES_MIDI_CH_SEQ_LANE_0, TILES_MIDI_CH_SEQ_LANE_1,
                                           TILES_MIDI_CH_SEQ_LANE_2, TILES_MIDI_CH_SEQ_LANE_3};
@@ -935,6 +944,9 @@ static void drum_hit(uint8_t drum, uint8_t pad, uint8_t velocity) {
 /* The drum sequencer's pads. s_down: a drum has hit and its key isn't back
  * up, or the finger is a page's (s_used: that page's hold is spent). */
 static uint8_t s_page_pad = TILES_DECK_NONE;
+/* A drum's last hit while the finger is still on it (0: none): the steps
+ * put in meanwhile, and the drum's from then on, are that strong. */
+static uint8_t s_held_hit[TILES_DRUM_VOICES];
 static void drums_input(uint32_t now, bool shift) {
     s_drums_seen_ms = now;
     for (uint8_t pad = 1u; pad <= TILES_NUM_PADS; pad++) {
@@ -946,9 +958,15 @@ static void drums_input(uint32_t now, bool shift) {
         }
         if (tiles_drum_step_for_pad(pad, &local)) {
             if (t && !was && !shift && local < tiles_deck_page_steps()) {
-                uint8_t note = (uint8_t)(TILES_DRUM_FIRST_NOTE + tiles_drum_kit_selected());
-                (void)tiles_deck_toggle_pitch(drum_tape(), (uint8_t)(s_page * TILES_DECK_PAGE_STEPS + local), note,
-                                              TILES_DRUM_STEP_VELOCITY);
+                uint8_t sel = tiles_drum_kit_selected(), hit = s_held_hit[sel];
+                uint8_t note = (uint8_t)(TILES_DRUM_FIRST_NOTE + sel), step = (uint8_t)(s_page * TILES_DECK_PAGE_STEPS + local);
+                if (hit != 0u) {
+                    tiles_drum_kit_set_step_velocity(sel, hit);
+                }
+                /* With a hit held, a step that's on takes its strength; at it already, or without, it goes. */
+                if (hit == 0u || !tiles_deck_set_pitch_velocity(drum_tape(), step, note, hit)) {
+                    (void)tiles_deck_toggle_pitch(drum_tape(), step, note, tiles_drum_kit_step_velocity(sel));
+                }
                 s_page_stay_until = now + PAGE_STAY_MS;
                 tiles_haptics_trigger_touch_pulse(pad);
             }
@@ -957,6 +975,9 @@ static void drums_input(uint32_t now, bool shift) {
         }
         if (!tiles_drum_voice_for_pad(pad, &drum)) {
             continue;
+        }
+        if (!t) {
+            s_held_hit[drum] = 0u;
         }
         uint8_t page = (uint8_t)(i / COLS * 2u + (i % COLS - 4u));
         if (t && !was) {
@@ -984,6 +1005,7 @@ static void drums_input(uint32_t now, bool shift) {
             uint8_t velocity = tiles_expression_drum_velocity(peak);
             tiles_drum_strike_sent(drum, velocity);
             s_down[i] = true; /* its own feel, not a playing drum's */
+            s_held_hit[drum] = velocity;
             drum_hit(drum, pad, velocity);
         }
         s_down[i] = t && tiles_drum_strike_is_down(drum);
@@ -1225,16 +1247,11 @@ static void render_steps(float frame[][3], uint32_t now) {
     render_pages(frame, t->pages_on, head, now);
 }
 
-/* The drums' steps in their instrument's colour: the sampler orange, the
- * drum machine amber. */
-static const float *drums_rgb(void) {
-    return tiles_usb_audio_drum_instrument() == TILES_DRUMS_MACHINE ? k_machine_rgb : k_track_rgb[TILES_DECK_DRUMS];
-}
-
 /* The drum sequencer: the selected drum's steps (the head blue on one that
- * sounds), an empty one a faint glow; the drums in the other instrument's
- * colour so the two sides read apart, brighter with steps on the tape, the
- * selected one blue (held, the encoder tunes it), white as they sound. */
+ * sounds), an empty one a faint glow; the drums in amber (orange beside a kit
+ * near it; in the mix, each its own kit's colour) so the two sides read
+ * apart, brighter with steps on the tape, the selected one blue (held, the
+ * encoder tunes it), white as they sound. */
 static void render_drums(float frame[][3], uint32_t now, bool shift) {
     const tiles_deck_tape_t *t = tiles_deck_tape(drum_tape());
     bool mine = tiles_deck_playing(TILES_DECK_DRUMS) == s_row;
@@ -1247,7 +1264,7 @@ static void render_drums(float frame[][3], uint32_t now, bool shift) {
     uint16_t steps[TILES_DRUM_VOICES];
     uint8_t used = tiles_deck_page_pitches(drum_tape(), s_page, TILES_DRUM_FIRST_NOTE, steps);
     bool page_on = (t->pages_on >> s_page) & 1u;
-    uint8_t selected = tiles_drum_kit_selected();
+    uint8_t selected = tiles_drum_kit_selected(), kit = tiles_usb_audio_drum_instrument();
     for (uint8_t k = 0; k < tiles_deck_page_steps(); k++) {
         bool on = (steps[selected] >> k) & 1u, here = place == s_page * TILES_DECK_PAGE_STEPS + k;
         const float *rgb = !here ? drums_rgb() : on ? k_selected_rgb : k_white;
@@ -1258,12 +1275,13 @@ static void render_drums(float frame[][3], uint32_t now, bool shift) {
         render_pages(frame, t->pages_on, head, now);
         return;
     }
-    const float *side = tiles_usb_audio_drum_instrument() == TILES_DRUMS_MACHINE ? k_track_rgb[TILES_DECK_DRUMS]
-                                                                               : k_machine_rgb;
+    bool near_amber = kit == TILES_DRUMS_MACHINE || kit == TILES_DRUMS_MACHINE + TILES_DRUM_KIT_HARD;
+    const float *side = k_kit_rgb[near_amber ? TILES_DRUMS_SAMPLER : TILES_DRUMS_MACHINE];
     for (uint8_t d = 0; d < TILES_DRUM_VOICES; d++) {
         uint8_t i = (uint8_t)(tiles_drum_pad_for_voice(d) - 1u);
         bool lit = s_down[i] || (s_drum_ms[d] != 0u && now - s_drum_ms[d] < DRUM_FLASH_MS);
-        const float *rgb = lit ? k_white : d == selected ? k_selected_rgb : side;
+        const float *own = kit == TILES_DRUMS_MIX ? k_kit_rgb[tiles_drum_kit_mix(d)] : side;
+        const float *rgb = lit ? k_white : d == selected ? k_selected_rgb : own;
         set_px(frame, i / COLS, i % COLS, rgb, lit ? 0.8f : d == selected ? 1.0f : (used >> d) & 1u ? 0.4f : 0.12f);
     }
 }
@@ -1452,9 +1470,12 @@ void tiles_deck_mode_track_rgb(uint8_t track, float rgb[3]) {
     memcpy(rgb, k_track_rgb[track < TILES_DECK_TRACKS ? track : TILES_DECK_DRUMS], sizeof(k_track_rgb[0]));
 }
 
+void tiles_deck_mode_selected_drum_rgb(float rgb[3]) {
+    memcpy(rgb, k_selected_rgb, sizeof(k_selected_rgb));
+}
+
 void tiles_deck_mode_drums_rgb(uint8_t instrument, float rgb[3]) {
-    memcpy(rgb, instrument == TILES_DRUMS_MACHINE ? k_machine_rgb : k_track_rgb[TILES_DECK_DRUMS],
-           sizeof(k_machine_rgb));
+    memcpy(rgb, k_kit_rgb[instrument < TILES_DRUMS_COUNT ? instrument : 0u], sizeof(k_kit_rgb[0]));
 }
 
 float tiles_deck_mode_song_key_led(bool plus) {
@@ -1578,6 +1599,30 @@ bool tiles_deck_mode_test(const char *what, char *const args[3], char *out, uint
     if (strcmp(what, "NOTE") == 0 && a >= 0 && a <= 127) {
         tiles_deck_mode_live_note(b > 0, 0u, (uint8_t)a, (uint8_t)(b > 0 ? b : 0));
         snprintf(out, size, "OK");
+        return true;
+    }
+    if (strcmp(what, "KIT") == 0) { /* the drum track's kit, by its pad in the sound menu; none: which */
+        if (a >= 1 && a <= (int)TILES_DRUMS_COUNT) {
+            tiles_drum_kit_use((uint8_t)(a - 1));
+        }
+        snprintf(out, size, "OK kit=%u", (unsigned)tiles_usb_audio_drum_instrument() + 1u);
+        return true;
+    }
+    if (strcmp(what, "MIX") == 0 && a >= 1 && a <= (int)TILES_DRUM_KIT_DRUMS) { /* a drum's kit in the mix */
+        if (b >= 1 && b <= (int)TILES_DRUMS_MIX) {
+            tiles_drum_kit_set_mix((uint8_t)(a - 1), (uint8_t)(b - 1));
+        }
+        snprintf(out, size, "OK kit=%u", (unsigned)tiles_drum_kit_mix((uint8_t)(a - 1)) + 1u);
+        return true;
+    }
+    /* A drum's own effect: DRUMFX <drum><effect>, two digits from 1; 0 the kit's, else 1 + its 200ths. */
+    if (strcmp(what, "DRUMFX") == 0 && a >= 11 && a / 10 <= (int)TILES_DRUM_KIT_DRUMS && a % 10 >= 1 &&
+        a % 10 <= (int)TILES_DRUM_FX_COUNT) {
+        uint8_t drum = (uint8_t)(a / 10 - 1), which = (uint8_t)(a % 10 - 1);
+        if (args[1] != NULL && b >= 0 && b <= (int)TILES_DRUM_FX_FULL) {
+            tiles_audio_engine_set_drum_fx(drum, which, (uint8_t)b);
+        }
+        snprintf(out, size, "OK fx=%u", (unsigned)tiles_audio_engine_drum_fx(drum, which));
         return true;
     }
     if (strcmp(what, "STOP") == 0) {

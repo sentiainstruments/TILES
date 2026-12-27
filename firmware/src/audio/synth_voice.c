@@ -1150,7 +1150,7 @@ void TILES_AUDIO_HOT(synth_voice_render)(synth_voice_t *v, const synth_context_t
     for (uint32_t base = 0; base < n; base += SYNTH_CTRL) {
         ctrl_t c, cb;
         control(v, ctx, in, bank, copies, &c, bank_b, &cb);
-        if (c.level_from < SILENT && v->level < SILENT) {
+        if (l == NULL || (c.level_from < SILENT && v->level < SILENT)) {
             for (uint32_t u = 0; u < copies + bc; u++) {
                 v->phase[u] += v->inc[u] * SYNTH_CTRL;
             }

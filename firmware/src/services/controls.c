@@ -22,6 +22,10 @@
 
 static tiles_quadrature_t s_enc_q;
 static float s_knob_smooth;
+/* Where the knob stood when the computer set the volume: that holds until
+ * the knob is turned. Under 0: the knob's. */
+static float s_knob_left = -1.0f;
+#define KNOB_TAKES 0.03f
 static int32_t s_enc_total;
 static bool s_enc_ok;
 #endif
@@ -83,8 +87,11 @@ void tiles_controls_poll(void) {
     }
     adc_select_input(TILES_VOLUME_ADC_CHANNEL);
     s_knob_smooth += ((float)adc_read() / 4095.0f - s_knob_smooth) * KNOB_SMOOTHING;
+    float moved = s_knob_smooth - s_knob_left;
+    bool holds = s_knob_left >= 0.0f && moved < KNOB_TAKES && moved > -KNOB_TAKES;
+    s_knob_left = holds ? s_knob_left : -1.0f;
     float d = s_knob_smooth - s_volume;
-    if (d > KNOB_DEADBAND || d < -KNOB_DEADBAND || s_knob_smooth < 0.005f || s_knob_smooth > 0.995f) {
+    if (!holds && (d > KNOB_DEADBAND || d < -KNOB_DEADBAND || s_knob_smooth < 0.005f || s_knob_smooth > 0.995f)) {
         s_volume = s_knob_smooth < 0.005f ? 0.0f : s_knob_smooth > 0.995f ? 1.0f : s_knob_smooth;
     }
 #endif
@@ -123,6 +130,9 @@ void tiles_controls_press(uint8_t control, bool down) {
 
 void tiles_controls_set_volume(float knob) {
     s_volume = knob < 0.0f ? 0.0f : knob > 1.0f ? 1.0f : knob;
+#if TILES_BOARD_FIRST_EDITION
+    s_knob_left = s_knob_smooth;
+#endif
 }
 
 int16_t tiles_controls_take_turns(uint8_t control) {

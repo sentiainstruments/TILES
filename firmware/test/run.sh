@@ -191,7 +191,7 @@ cc -std=c11 -Wall -Wextra -Wpedantic -Isrc/storage test/test_log_store.c src/sto
 cc -std=c11 -Wall -Wextra -Wpedantic -Itest/stubs -Isrc/storage -Isrc/services -Isrc/board -Isrc/audio -Isrc/profiles test/test_play_state.c src/services/play_state.c src/services/drum_kit.c src/profiles/mode_overrides.c src/services/note_map.c src/board/pad_config.c src/storage/log_store.c src/storage/kv_store.c -lm -o /tmp/sentia_tiles_test_play_state
 /tmp/sentia_tiles_test_play_state
 
-cc -std=c11 -Wall -Wextra -Wpedantic -Isrc/profiles -Isrc/storage test/test_settings.c src/profiles/settings.c src/profiles/settings_persist.c src/storage/kv_store.c -lm -o /tmp/sentia_tiles_test_settings
+cc -std=c11 -Wall -Wextra -Wpedantic -Isrc/profiles -Isrc/storage -Isrc/services test/test_settings.c src/profiles/settings.c src/profiles/settings_persist.c src/storage/kv_store.c -lm -o /tmp/sentia_tiles_test_settings
 /tmp/sentia_tiles_test_settings
 
 # Content store (custom scales) on its own simulated flash region, into the real note map.

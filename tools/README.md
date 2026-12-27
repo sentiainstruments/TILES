@@ -5,7 +5,7 @@ Host-side helper scripts: `flash.sh` (flash a running board),
 studio), `controls/` (the First Edition's encoder and volume knob,
 played from a page until that board exists, and TILES's USB audio heard
 there), `sound_clips/` (the factory sounds rendered as audio files by
-TILES's own engine), `drum_kit/` (makes the built-in drum & bass kit),
+TILES's own engine), `drum_kit/` (makes the built-in drum & bass kit, levels the synthesized ones),
 `current_test.py` (guided current measurement),
 `bringup.py` (a First Edition board's first test) and
 `bootloader_watchdog.sh`. Planned: codegen from `shared/board-map/` and

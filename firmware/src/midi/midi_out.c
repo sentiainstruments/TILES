@@ -267,9 +267,10 @@ static bool pressure_changed(uint8_t *last, uint8_t now) {
 }
 
 void tiles_midi_send_pressure(uint8_t channel, uint8_t own_sound, uint8_t out) {
+    out = out > 127u ? 127u : out;
     uint8_t msg[2] = {(uint8_t)(0xD0u | channel), out};
     if (pressure_changed(&s_last_own_pressure[channel & 0x0Fu], own_sound)) {
-        to_audio(msg[0], own_sound, 0u);
+        to_audio(msg[0], own_sound > 127u ? 127u : own_sound, own_sound > 127u ? (uint8_t)(own_sound - 127u) : 0u);
     }
     if (pressure_changed(&s_last_pressure[channel & 0x0Fu], out)) {
         tiles_din_midi_send(msg, sizeof(msg));

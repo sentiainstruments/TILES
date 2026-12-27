@@ -473,13 +473,14 @@ static void chord_pad_note_off(uint8_t pad) {
  * held pad, scaled by Feel's pressure; each pad's buzz follows its press. */
 static uint8_t s_chord_last_pressure;
 
+/* Over 127: past a full press (midi_out.h). */
 static uint8_t chord_pressure_from(uint32_t depth) {
     uint32_t full = tiles_expression_get_aftertouch_sensitivity();
     if (full == 0u) {
         return 0u;
     }
     uint32_t scaled = depth * 127u / full;
-    return (uint8_t)(scaled > 127u ? 127u : scaled);
+    return (uint8_t)(scaled > 254u ? 254u : scaled);
 }
 
 static bool any_chord_pad_sounding(void) {
@@ -2966,7 +2967,8 @@ static void sound_menu_close(void) {
 }
 
 /* Standalone mode outside the sequencer: diamond's click is the sound menu,
- * held the effects menu (services/sound_menu.h), no DAW transport. */
+ * held the effects menu (services/sound_menu.h; with a drum held, that
+ * drum's), no DAW transport. */
 static bool diamond_opens_sound_menus(void) {
     return tiles_device_mode_is_standalone() && s_active_mode != OP_MODE_SEQUENCER && !s_ableton_capture_active;
 }
@@ -3001,7 +3003,13 @@ static void handle_diamond_transport(uint32_t now_ms) {
         !s_diamond_press_had_conflict && now_ms - s_diamond_press_start_ms >= KEY_HOLD_MS) {
         s_diamond_held_fired = true;
         if (!tiles_sound_menu_is_effects()) {
+            /* With a drum held, that drum's own. */
+            uint8_t drum = tiles_sound_menu_held_drum();
+            if (!tiles_sound_menu_is_open() && s_active_mode == OP_MODE_DECK && tiles_deck_mode_drum_held()) {
+                drum = tiles_drum_kit_selected();
+            }
             nav_go(NAV_EFFECTS);
+            tiles_sound_menu_set_drum(drum);
         }
     }
     /* Record arm only outside the sequencer. */
@@ -3449,10 +3457,10 @@ static void render_scene_launch(uint32_t now_ms);
  * From the TILES DISPLAY Max for Live device. Channel 2 = layer 1 (soft
  * red), others = layer 0 (green), independent. Tracked in every mode,
  * shown only in melodic. */
-static bool s_incoming_note_sounding[TILES_OP_MODE_ECHO_LAYERS][128];
-/* Time of each note's latest Note-On (for lighting's onset flash). Valid
- * while the note is sounding. */
-static uint32_t s_incoming_note_on_ms[TILES_OP_MODE_ECHO_LAYERS][128];
+static uint32_t s_incoming_note_sounding[TILES_OP_MODE_ECHO_LAYERS][128u / 32u]; /* a bit a note */
+/* Each note's latest Note-On, in 8 ms steps (for lighting's onset flash).
+ * Valid while the note is sounding. */
+static uint16_t s_incoming_note_on[TILES_OP_MODE_ECHO_LAYERS][128];
 
 /* MIDI channel 2 (nibble 1) = the second TILES DISPLAY. */
 #define OP_ECHO_SECONDARY_CHANNEL 1u
@@ -3461,18 +3469,17 @@ static void melodic_echo_on_midi_note(uint8_t channel, uint8_t note, uint8_t vel
                                        uint32_t now_ms) {
     (void)velocity;
     uint8_t layer = (channel == OP_ECHO_SECONDARY_CHANNEL) ? 1u : 0u;
+    uint32_t *word = &s_incoming_note_sounding[layer][(note & 127u) / 32u], bit = 1u << (note & 31u);
     if (note_on) {
-        s_incoming_note_on_ms[layer][note] = now_ms;
+        s_incoming_note_on[layer][note & 127u] = (uint16_t)(now_ms / 8u);
+        *word |= bit;
+    } else {
+        *word &= ~bit;
     }
-    s_incoming_note_sounding[layer][note] = note_on;
 }
 
 static void melodic_echo_init(void) {
-    for (uint8_t layer = 0; layer < TILES_OP_MODE_ECHO_LAYERS; layer++) {
-        for (uint16_t i = 0; i < 128u; i++) {
-            s_incoming_note_sounding[layer][i] = false;
-        }
-    }
+    memset(s_incoming_note_sounding, 0, sizeof(s_incoming_note_sounding));
     tiles_midi_in_register_note_callback(melodic_echo_on_midi_note);
 }
 
@@ -3480,12 +3487,12 @@ static void melodic_echo_init(void) {
  * exporting a separate accessor. */
 bool tiles_op_mode_incoming_note_is_sounding(uint8_t layer, uint8_t note) {
     return (s_active_mode == OP_MODE_MELODIC || s_active_mode == OP_MODE_ARP) && layer < TILES_OP_MODE_ECHO_LAYERS &&
-           s_incoming_note_sounding[layer][note];
+           note < 128u && ((s_incoming_note_sounding[layer][note / 32u] >> (note & 31u)) & 1u) != 0u;
 }
 
 /* Unsigned subtraction wraps correctly. */
 uint32_t tiles_op_mode_incoming_note_age_ms(uint8_t layer, uint8_t note) {
-    return to_ms_since_boot(get_absolute_time()) - s_incoming_note_on_ms[layer][note];
+    return (uint16_t)(to_ms_since_boot(get_absolute_time()) / 8u - s_incoming_note_on[layer][note]) * 8u;
 }
 
 static bool mode_is_shown(tiles_op_mode_t mode); /* below */

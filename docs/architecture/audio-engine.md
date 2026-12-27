@@ -79,10 +79,11 @@ never breaks up.
    plate and delay run at 24 kHz, plus ~120 a driven track; drum samples
    ~65 each; at most 644 live in a soak with four driven tracks). Voices never take it,
    so the effects stay at full quality. The sampler rings 5 at most
-   (`TILES_AUDIO_DRUM_VOICES`). The reserve follows the effects' live
-   timing when they measure more: their recent most plus 410 for the
-   master and drums (`TILES_AUDIO_RESERVE_REST`), up at once, down 200
-   cycles a second. The overnight soak of 2026-11-29 measured the
+   (`TILES_AUDIO_DRUM_VOICES`). The reserve follows the live timing of
+   the effects and the drums when they measure more: their recent most
+   plus 200 for the master and a margin (`TILES_AUDIO_RESERVE_REST`), up
+   at once, down 200 cycles a second. The drums are timed because a
+   synthesized kit costs several times the sampled one. The overnight soak of 2026-11-29 measured the
    effects up to 1,279 with four driven tracks; voices filled the fixed
    reserve's room, core 1 peaked at 94 % and fell behind 8 times in
    2.5 hours (`audio.underruns`). The same arrangement for 2 hours with
@@ -141,10 +142,30 @@ never breaks up.
    **A note's slow part is done when its sound is picked**
    (`synth_voice_prepare()`): the copies' tuning, levels and places, the
    LFO steps. The rest of a start runs from RAM.
-6. **Saves never break the sound.** No erase while the clock runs or the
+6. **Unheard voices rest** (2026-12-26). Detail follows what can be heard:
+   a resting voice's envelopes, pitch and phases go on, but nothing is
+   rendered, so it costs about a fifth and comes back in place.
+   - A second sound at no level (it waits for a lean or a tilt) rests
+     until its level leaves zero. Nothing is lost, and the budget still
+     holds its full cost, so a lean can't overload.
+   - A tail let go rests once it is 40 dB under the mix, in its whole
+     energy and in its slopes' (the highs) both. It fades out over 5 ms
+     and comes back when the mix leaves it within 34 dB, or on a lean, if
+     there is room. Grains and bubbles are measured 0.7 s first, the rest
+     0.1 s. A held note never rests this way, nor a bowed string.
+
+   Checked against the same engine with every voice rendered, by a model of
+   hearing (masking by Bark band): nothing over hearing in the 96 sounds
+   alone or in 24 arrangements of four tracks (playing, stopping at once,
+   leaning). On TILES (FE-01, a line over ringing tails, both cores'
+   voice work): 2,747 to 2,140 cycles a sample with gum, honey, anthem and
+   silk, 3,087 to 2,040 with four layered sounds. Bowed strings gain
+   nothing. What it saves shows on the second core first
+   (`audio.load_pct` is the first one's). `audio.resting`.
+7. **Saves never break the sound.** No erase while the clock runs or the
    sound rings; pages go out at least 8 ms apart, so at 90 % core 1
    refills its 3 ms of audio between them.
-7. **A bad number can't stick.** Each track, and the mix, is checked every
+8. **A bad number can't stick.** Each track, and the mix, is checked every
    block: a NaN, an infinity or a runaway is silenced and what made it
    starts over (`audio.rescues`), before the master could hold it at full
    level (`test/test_rescue.c`).

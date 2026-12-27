@@ -9,9 +9,11 @@
 #include <string.h>
 
 /* Record payload: mode, scale, octave (int8), key; version 2 adds the
- * drum kit after them (version 1 records still load). */
-#define PLAY_STATE_VERSION 2u
+ * drum kit after them, 3 what drum_kit.h lists past it. A shorter record
+ * still loads, the rest 0. */
+#define PLAY_STATE_VERSION 3u
 #define PLAY_STATE_V1_BYTES 4u
+#define PLAY_STATE_V2_BYTES (PLAY_STATE_V1_BYTES + TILES_DRUM_KIT_V2_BYTES)
 #define PLAY_STATE_BYTES (PLAY_STATE_V1_BYTES + TILES_DRUM_KIT_BYTES)
 /* First guesses: long enough that stepping through scales or octaves saves
  * once, at the end; a failed write retries a few seconds later. */
@@ -49,11 +51,11 @@ void tiles_play_state_init(const tiles_kv_ops_t *ops, bool crash_recovered) {
     s_saves = 0u;
     memset(s_seen, 0, sizeof(s_seen));
     tiles_log_init(&s_log, ops);
-    uint8_t buf[64];
-    _Static_assert(sizeof(buf) >= PLAY_STATE_BYTES, "a record fits");
+    uint8_t buf[PLAY_STATE_BYTES] = {0};
     uint16_t len = 0u, version = 0u;
     if (!s_storage || !tiles_log_read(&s_log, buf, sizeof(buf), &len, &version) ||
-        !((version == 1u && len >= PLAY_STATE_V1_BYTES) || (version == PLAY_STATE_VERSION && len >= PLAY_STATE_BYTES))) {
+        !((version == 1u && len >= PLAY_STATE_V1_BYTES) ||
+          (version >= 2u && version <= PLAY_STATE_VERSION && len >= PLAY_STATE_V2_BYTES))) {
         return;
     }
     if (version == 1u) {

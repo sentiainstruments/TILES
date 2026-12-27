@@ -90,6 +90,6 @@ void tiles_bubble_voice_start(tiles_bubble_voice_t *v, const synth_patch_t *patc
 void tiles_bubble_voice_release(tiles_bubble_voice_t *v, float lift);
 bool tiles_bubble_voice_active(const tiles_bubble_voice_t *v);
 float tiles_bubble_voice_level(const tiles_bubble_voice_t *v);
-/* Adds n frames into l and r; `key`: the note as played, `world`: its track's (NULL: none). */
+/* Adds n frames into l and r (l NULL: it goes on with nothing rendered); `key`: the note as played, `world`: its track's (NULL: none). */
 void tiles_bubble_voice_render(tiles_bubble_voice_t *v, const synth_patch_t *patch, const tiles_bubble_world_t *world,
                                uint8_t key, const synth_input_t *in, float *l, float *r, uint32_t n);
