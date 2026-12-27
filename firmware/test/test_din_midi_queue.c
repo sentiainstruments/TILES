@@ -165,6 +165,43 @@ int main(void) {
     n = drain(out, 64);
     assert(n == 3 && !memcmp(out, (uint8_t[]){0x93, 30, 100}, 3));
 
+    /* the computer's packets: messages like TILES's own, System Common as it is and no running status after it */
+#define P(...) tiles_din_queue_push_packet((uint8_t[4]){__VA_ARGS__})
+    tiles_din_queue_init();
+    assert(P(0x39, 0x90, 60, 1) && P(0x33, 0xF2, 1, 2) && P(0x39, 0x90, 61, 1) && P(0x3F, 0xF8, 0, 0) && P(0x35, 0xF6, 0, 0) && P(0x3E, 0xE0, 1, 2));
+    n = drain(out, 64);
+    assert(n == 11 && !memcmp(out, (uint8_t[]){0xF8, 0x90, 60, 1, 0xF2, 1, 2, 0x90, 61, 1, 0xF6}, 11));
+    assert(tiles_din_queue_service() && drain(out, 64) == 3);
+    /* a SysEx stays whole: TILES's notes wait for its end, Real-Time doesn't, bends come as their last value */
+    tiles_din_queue_init();
+    assert(P(0x34, 0xF0, 1, 2)); push(0x91, 60, 100); push(0xE1, 9, 9); push1(0xFA); assert(!tiles_din_queue_service());
+    assert(P(0x34, 3, 4, 5) && tiles_din_queue_sysex_open()); push(0x81, 60, 0); assert(P(0x36, 6, 0xF7, 0) && !tiles_din_queue_sysex_open());
+    n = drain(out, 64);
+    assert(n == 18 && !memcmp(out, (uint8_t[]){0xFA, 0xF0, 1, 2, 3, 4, 5, 6, 0xF7, 0xE1, 9, 9, 0x91, 60, 100, 0x81, 60, 0}, 18));
+    /* the player before the dump: 32 messages wait, the next ends the SysEx; its rest is dropped, no note lost */
+    tiles_din_queue_init();
+    assert(P(0x34, 0xF0, 1, 2));
+    for (int i = 0; i < 33; i++) push((uint8_t)(0x90 | (i & 1)), (uint8_t)(40 + i), 100);
+    assert(!tiles_din_queue_sysex_open() && P(0x39, 0x9F, 1, 1) == false);
+    n = drain(out, 1024);
+    assert(n == 4 + 33 * 3 && out[3] == 0xF7 && out[4] == 0x90 && out[n - 2] == 72);
+    assert(P(0x34, 3, 4, 5) && P(0x36, 6, 0xF7, 0) && drain(out, 64) == 0);
+    assert(P(0x37, 0xF0, 9, 0xF7) && drain(out, 64) == 3 && out[2] == 0xF7);
+    /* room for 64 bytes of the computer's, no more; abandoned SysEx ended by the next message or by the timeout */
+    tiles_din_queue_init(); assert(P(0x34, 0xF0, 1, 2));
+    int took = 0; while (P(0x34, 7, 7, 7)) took++;
+    assert(took == 21 && tiles_din_queue_tx_pending_bytes() == 66 && !P(0x39, 0x90, 60, 1) && P(0x3F, 0xF8, 0, 0));
+    (void)drain(out, 64); assert(P(0x39, 0x90, 60, 1)); n = drain(out, 64);
+    assert(n == 7 && !memcmp(out, (uint8_t[]){7, 7, 7, 0xF7, 0x90, 60, 1}, 7));
+    tiles_din_queue_init(); assert(P(0x34, 0xF0, 1, 2)); tiles_din_queue_end_sysex(); tiles_din_queue_end_sysex(); assert(drain(out, 64) == 4 && out[3] == 0xF7);
+    /* bytes one to a packet: in a SysEx, its end, and a note made of them */
+    tiles_din_queue_init(); assert(P(0x34, 0xF0, 1, 2) && P(0x3F, 3, 0, 0) && P(0x34, 4, 5, 6) && P(0x3F, 0xF7, 0, 0) && !tiles_din_queue_sysex_open());
+    assert(P(0x3F, 0x90, 0, 0) && P(0x3F, 60, 0, 0) && P(0x3F, 1, 0, 0) && P(0x3F, 61, 0, 0) && P(0x3F, 1, 0, 0));
+    n = drain(out, 64); assert(n == 13 && !memcmp(out, (uint8_t[]){0xF0, 1, 2, 3, 4, 5, 6, 0xF7, 0x90, 60, 1, 61, 1}, 13));
+    assert(P(0x3F, 0xF0, 0, 0) && P(0x3F, 1, 0, 0) && P(0x3F, 2, 0, 0) && P(0x3F, 0xF7, 0, 0)); n = drain(out, 64); assert(n == 4 && out[3] == 0xF7);
+    /* nonsense never reaches the wire */
+    tiles_din_queue_init(); assert(P(0x39, 0x80, 1, 1) && P(0x39, 0x90, 0x90, 1) && P(0x34, 1, 2, 3) && P(0x34, 0xF0, 0x91, 3) && P(0x30, 1, 2, 3) && P(0x3F, 0x40, 0, 0));
+    tiles_din_queue_end_sysex(); assert(drain(out, 64) == 0);
     printf("din_midi_queue: all tests pass\n");
     return 0;
 }

@@ -14,9 +14,9 @@ behind each part (why CCs rather than SysEx or Note-On, why a separate
 DAW port, the listener bugs). Read it before changing how the script or
 the device talks to TILES.
 
-## Two MIDI ports
+## The MIDI ports
 
-TILES shows up as three USB MIDI ports, like Launchkey, Push or KeyLab
+TILES shows up as four USB MIDI ports, like Launchkey, Push or KeyLab
 (`firmware/src/midi/midi_ports.h`). Each unit's name carries its unit
 number (`firmware/src/board/unit_id.h`); unit 2's are:
 
@@ -34,6 +34,10 @@ number (`firmware/src/board/unit_id.h`); unit 2's are:
   control surface script's own port. Transport and Ableton-mode
   messages go out on it; clip colors and the TILES DISPLAY notes come
   back on it. Never on DIN, never meant for a track.
+- **SENTIA TILES 2 (Jacks)**: TILES's two MIDI jacks, for the computer.
+  What gear sends into the IN jack arrives here, and what a track sends
+  here goes out of the OUT jack with TILES's own playing. TILES itself
+  doesn't play it.
 
 Drum mode plays on **MIDI channel 10** of the Parts port, in Drum Rack
 order (first bank C1-G1 = Live's first 8 pads, `firmware/src/services/
@@ -91,7 +95,7 @@ changed. In **Audio MIDI Setup -> Window -> Show MIDI Studio**:
   its unit number (`tools/tiles_control.py info` shows `unit=`). The name
   stays with that board, whichever USB port it's in.
 - Missing ports (one instead of two, or no **(Parts)** after updating to
-  0.9.3): quit Live, unplug TILES, delete every greyed-out **SENTIA
+  0.9.3, no **(Jacks)** after Alpha 7): quit Live, unplug TILES, delete every greyed-out **SENTIA
   TILES** icon, and plug TILES back in.
 
 ## Two units at once

@@ -12,7 +12,7 @@
 
 void tiles_midi_in_init(void);
 
-/* Reads and parses everything available from both USB cables and DIN,
+/* Reads and parses everything available from USB and DIN,
  * firing callbacks as messages complete. Call every main-loop pass, after
  * tud_task() and BEFORE tiles_midi_clock_scan() (which reacts to these
  * callbacks). */
@@ -49,6 +49,12 @@ void tiles_midi_in_set_song_position_callback(tiles_midi_in_song_position_callba
 bool tiles_midi_in_register_realtime_callback(tiles_midi_in_realtime_callback_t callback);
 bool tiles_midi_in_register_sysex_callback(tiles_midi_in_sysex_callback_t callback);
 bool tiles_midi_in_register_note_callback(tiles_midi_in_note_callback_t callback);
+
+/* The Jacks port's packets since boot (midi_ports.h). */
+typedef struct {
+    uint32_t to_computer, from_computer, dropped;
+} tiles_midi_in_jacks_t;
+tiles_midi_in_jacks_t tiles_midi_in_jacks(void);
 
 /* Count of MEANINGFUL events received: Note-On/Off and Real-Time
  * Clock/Start/Continue/Stop, i.e. a DAW playing or an echo running. Not

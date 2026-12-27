@@ -60,6 +60,18 @@ typedef tiles_midi_port_t midi_source_t;
 
 static midi_parser_t s_parsers[MIDI_SOURCE_COUNT];
 
+/* The Jacks port: what the IN jack receives on its way to the computer, and
+ * a packet of the computer's the OUT jack has no room for yet (USB is read
+ * no further until it has). */
+static tiles_usb_midi_collector_t s_from_jack;
+static uint8_t s_to_jack[4];
+static bool s_to_jack_waits;
+static tiles_midi_in_jacks_t s_jacks;
+
+tiles_midi_in_jacks_t tiles_midi_in_jacks(void) {
+    return s_jacks;
+}
+
 /* Only one source may drive the clock: USB and DIN both at 24 PPQN would
  * count double tempo (and fight over Start/Stop). The first source to send
  * Real-Time owns it while it keeps sending, and loses it after
@@ -85,6 +97,8 @@ void tiles_midi_in_init(void) {
         parser_reset(&s_parsers[i]);
     }
     s_rt_owner = -1;
+    s_from_jack = (tiles_usb_midi_collector_t){0};
+    s_to_jack_waits = false;
 }
 
 void tiles_midi_in_set_song_position_callback(tiles_midi_in_song_position_callback_t callback) {
@@ -261,6 +275,41 @@ static void feed_byte(midi_source_t source, uint8_t byte, uint32_t now_ms) {
     }
 }
 
+static void jack_to_computer(uint8_t byte) {
+    uint8_t packet[4];
+    if (tiles_usb_midi_collect(&s_from_jack, TILES_USB_MIDI_CABLE_JACKS, byte, packet) && tud_midi_mounted()) {
+        /* Never waits: at 31,250 baud it falls behind only if nobody reads. */
+        if (tud_midi_n_packet_write(0, packet)) {
+            s_jacks.to_computer++;
+        } else {
+            s_jacks.dropped++;
+        }
+    }
+}
+
+/* The next packet from the computer; none while one waits for the OUT jack. */
+static bool next_packet(uint8_t packet[4]) {
+    for (;;) {
+        if (s_to_jack_waits) {
+            if (!tiles_din_midi_send_packet(s_to_jack)) {
+                return false;
+            }
+            s_to_jack_waits = false;
+            s_jacks.from_computer++;
+        }
+        if (!tud_midi_n_packet_read(0, packet)) {
+            return false;
+        }
+        if (packet[0] >> 4 != TILES_USB_MIDI_CABLE_JACKS) {
+            return true;
+        }
+        for (uint8_t i = 0; i < 4u; i++) {
+            s_to_jack[i] = packet[i];
+        }
+        s_to_jack_waits = true;
+    }
+}
+
 void tiles_midi_in_scan(void) {
     uint32_t now_ms = to_ms_since_boot(get_absolute_time());
 
@@ -269,7 +318,7 @@ void tiles_midi_in_scan(void) {
      * which port it came from (midi/usb_midi_packet.h). Unknown cables are
      * ignored. */
     uint8_t packet[4];
-    while (tud_midi_n_packet_read(0, packet)) {
+    while (next_packet(packet)) {
         uint8_t cable = (uint8_t)(packet[0] >> 4);
         if (cable >= TILES_USB_MIDI_NUM_CABLES || cable == TILES_USB_MIDI_CABLE_PARTS) {
             continue; /* PARTS is output only (midi/midi_ports.h) */
@@ -286,9 +335,11 @@ void tiles_midi_in_scan(void) {
      * status byte re-syncs. */
     if (tiles_din_midi_rx_take_loss()) {
         parser_reset(&s_parsers[TILES_MIDI_PORT_DIN]);
+        s_from_jack = (tiles_usb_midi_collector_t){0};
     }
     uint8_t din_byte;
     while (tiles_din_midi_rx_read_byte(&din_byte)) {
         feed_byte(TILES_MIDI_PORT_DIN, din_byte, now_ms);
+        jack_to_computer(din_byte);
     }
 }

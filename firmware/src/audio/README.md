@@ -185,7 +185,7 @@ audio there, and its core 1 isn't started.
 | `fault` | `none`; else the last boot ended in a panic or hard fault (`fault.message`, `fault.callers`; `diagnostics/fault.h`); `fault.saved` keeps the last one across power cycles |
 
 On a Mac: Audio MIDI Setup shows "SENTIA TILES N" with 2 inputs at
-48 kHz. In Live, pick it as the audio input device, arm an audio track
+48 kHz (none in controller mode) and, the First Edition, 2 outputs. In Live, pick it as the audio input device, arm an audio track
 with input 1/2, and play. If macOS shows the old device without audio
 after flashing, delete the greyed SENTIA TILES in Audio MIDI Setup >
 MIDI Studio and replug (the same cache as the Parts port).

@@ -21,6 +21,7 @@
 #include "lighting.h"
 #include "menu_order.h"
 #include "midi_clock.h"
+#include "midi_in.h"
 #include "note_map.h"
 #include "op_mode.h"
 #include "parse_float.h"
@@ -1773,6 +1774,10 @@ static void handle_line(char *line) {
         snprintf(text, sizeof(text), "audio.fx=%s", audio.fx_lent ? "lent" : "on");
         reply(text);
         snprintf(text, sizeof(text), "audio.fx_cost=%lu", (unsigned long)audio.fx_cost);
+        reply(text);
+        tiles_midi_in_jacks_t jacks = tiles_midi_in_jacks();
+        snprintf(text, sizeof(text), "midi.jacks=%lu to the computer, %lu from it, %lu dropped",
+                 (unsigned long)jacks.to_computer, (unsigned long)jacks.from_computer, (unsigned long)jacks.dropped);
         reply(text);
         snprintf(text, sizeof(text), "audio.midi_drops=%lu", (unsigned long)audio.midi_drops);
         reply(text);

@@ -1,7 +1,5 @@
 #include "usb_midi_packet.h"
 
-#include <stdbool.h>
-
 /* Code Index Numbers (USB MIDI 1.0, Table 4-1). */
 #define CIN_SYSCOMMON_2 0x2u
 #define CIN_SYSCOMMON_3 0x3u
@@ -87,4 +85,53 @@ size_t tiles_usb_midi_pack(uint8_t cable, const uint8_t *msg, size_t len, uint8_
     }
     put(packets[0], cable, cin, msg, len);
     return 1u;
+}
+
+static void collect_from(tiles_usb_midi_collector_t *c, uint8_t status) {
+    bool alone = status >= 0xF4u; /* no data: undefined, Tune Request, a stray F7 */
+    c->status = alone ? 0u : status;
+    c->data[0] = status;
+    c->count = 1u;
+}
+
+/* In a SysEx: F7 ends it, and so does any other status byte. */
+static bool collect_sysex(tiles_usb_midi_collector_t *c, uint8_t cable, uint8_t byte, uint8_t packet[4]) {
+    bool ends = byte >= 0x80u;
+    c->data[c->count++] = ends ? 0xF7u : byte;
+    if (!ends && c->count < 3u) {
+        return false;
+    }
+    put(packet, cable, ends ? (uint8_t)(CIN_SYSEX_END_1 + c->count - 1u) : CIN_SYSEX_START, c->data, c->count);
+    c->count = 0u;
+    if (ends) {
+        collect_from(c, byte);
+    }
+    return true;
+}
+
+bool tiles_usb_midi_collect(tiles_usb_midi_collector_t *c, uint8_t cable, uint8_t byte, uint8_t packet[4]) {
+    if (byte >= 0xF8u) {
+        put(packet, cable, CIN_SINGLE_BYTE, &byte, 1u);
+        return byte != 0xFEu && byte != 0xF9u && byte != 0xFDu;
+    }
+    if (c->status == 0xF0u) {
+        return collect_sysex(c, cable, byte, packet);
+    }
+    if (byte >= 0x80u) {
+        collect_from(c, byte);
+        put(packet, cable, CIN_SYSEX_END_1, &byte, 1u);
+        return byte == 0xF6u;
+    }
+    if (c->status == 0u) {
+        return false;
+    }
+    c->data[c->count++] = byte;
+    uint8_t cin = c->status < 0xF0u ? (uint8_t)(c->status >> 4) : c->status == 0xF2u ? CIN_SYSCOMMON_3 : CIN_SYSCOMMON_2;
+    if (c->count < CIN_LENGTH[cin]) {
+        return false;
+    }
+    put(packet, cable, cin, c->data, c->count);
+    c->count = 1u; /* its status stays: running status, but for System Common */
+    c->status = c->status < 0xF0u ? c->status : 0u;
+    return true;
 }

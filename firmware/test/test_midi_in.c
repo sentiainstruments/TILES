@@ -16,6 +16,12 @@ static bool din_loss;
 bool tud_midi_n_packet_read(uint8_t itf, uint8_t packet[4]) { (void)itf; if (usb_t >= usb_h) return false; memcpy(packet, usb_q[usb_t++], 4); return true; }
 bool tiles_din_midi_rx_read_byte(uint8_t *b) { if (din_t < din_h) { *b = din_q[din_t++]; return true; } return false; }
 bool tiles_din_midi_rx_take_loss(void) { bool l = din_loss; din_loss = false; return l; }
+/* The Jacks port: what went back to the computer, and the OUT jack with room for `room` packets. */
+static uint8_t back[256][4]; static int nback; static bool mounted = true, back_full;
+static uint8_t jack[256][4]; static int njack, room = 1000;
+bool tud_midi_mounted(void) { return mounted; }
+bool tud_midi_n_packet_write(uint8_t itf, const uint8_t packet[4]) { (void)itf; if (back_full) return false; memcpy(back[nback++], packet, 4); return true; }
+bool tiles_din_midi_send_packet(const uint8_t packet[4]) { if (room == 0) return false; room--; memcpy(jack[njack++], packet, 4); return true; }
 static void usb_on(uint8_t cable, const uint8_t *b, int n) {
     size_t k = tiles_usb_midi_pack(cable, b, (size_t)n, &usb_q[usb_h], TILES_USB_MIDI_MAX_PACKETS);
     assert(k > 0); usb_h += (int)k;
@@ -147,6 +153,29 @@ int main(void) {
     assert(spp_count == 0);
     DAW(0xF2, 0x07, 0x00); tiles_midi_in_scan();
     assert(spp_count == 1 && spp_last == 7);
+
+    /* the Jacks port: what the IN jack hears goes to the computer too, and TILES hears it as before */
+    reset(); nback = njack = 0;
+    DIN(0x90, 60, 100, 62, 90, 0xF8, 0xFE, 0xF0, 1, 2, 3, 4, 0xF7);
+    tiles_midi_in_scan();
+    assert(nnotes == 2 && nrt == 1 && nsx == 1 && nback == 5);
+    static const uint8_t want[5][4] = {{0x39, 0x90, 60, 100}, {0x39, 0x90, 62, 90}, {0x3F, 0xF8, 0, 0}, {0x34, 0xF0, 1, 2}, {0x37, 3, 4, 0xF7}};
+    assert(!memcmp(back, want, sizeof want));
+    /* what the computer sends there goes to the OUT jack alone; TILES doesn't play it */
+    usb_on(3, (uint8_t[]){0x90, 50, 100}, 3); usb_on(3, (uint8_t[]){0xF8}, 1); USB(0x90, 40, 100);
+    tiles_midi_in_scan();
+    assert(njack == 2 && jack[0][2] == 50 && jack[1][1] == 0xF8 && nnotes == 3 && notes[2].note == 40 && nrt == 1);
+    /* a full OUT jack holds the packet, and what comes after it, in order; nothing is lost */
+    room = 1; usb_on(3, (uint8_t[]){0x90, 51, 1}, 3); usb_on(3, (uint8_t[]){0x90, 52, 1}, 3); USB(0x90, 41, 100);
+    tiles_midi_in_scan(); assert(njack == 3 && nnotes == 3);
+    tiles_midi_in_scan(); assert(njack == 3 && nnotes == 3);
+    room = 1000; tiles_midi_in_scan(); assert(njack == 4 && jack[2][2] == 51 && jack[3][2] == 52 && nnotes == 4);
+    /* bytes lost at the jack: the half-built message isn't joined to the next */
+    nback = 0; DIN(0x90, 60); tiles_midi_in_scan(); din_loss = true; DIN(61, 100, 0x80, 60, 0); tiles_midi_in_scan();
+    assert(nback == 1 && back[0][1] == 0x80);
+    /* nobody there, or not reading: dropped, never waited for */
+    nback = 0; mounted = false; DIN(0x90, 60, 1); tiles_midi_in_scan(); mounted = true; back_full = true; DIN(0x90, 61, 1); tiles_midi_in_scan(); back_full = false;
+    assert(nback == 0 && tiles_midi_in_jacks().dropped == 1 && tiles_midi_in_jacks().from_computer == 4);
 
     printf("midi_in (USB MAIN + DAW + DIN): all tests pass\n");
     return 0;

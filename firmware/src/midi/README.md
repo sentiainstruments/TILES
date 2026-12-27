@@ -1,14 +1,14 @@
 # midi/
 
-Musical I/O and the USB device itself: USB-MIDI (two ports), DIN MIDI in
+Musical I/O and the USB device itself: USB-MIDI (four ports), DIN MIDI in
 and out, and the MPE wire protocol. Configuration and calibration traffic
 never goes over MIDI; that's `usb_vendor/`.
 
 | File | What it is |
 |---|---|
-| `usb_device`, `usb_descriptors.c`, `tusb_config.h` | The composite USB device: CDC console, MIDI (3 cables), vendor (settings), picotool reset interface, and USB audio, in and on the First Edition out (last, so the others keep their interface numbers; `../audio/README.md`). MS OS 2.0 descriptors give Windows WinUSB for the vendor and reset interfaces. |
+| `usb_device`, `usb_descriptors.c`, `tusb_config.h` | The composite USB device: CDC console, MIDI (4 cables), vendor (settings), picotool reset interface, and USB audio, in and on the First Edition out (last, so the others keep their interface numbers; `../audio/README.md`). MS OS 2.0 descriptors give Windows WinUSB for the vendor and reset interfaces. |
 | `product_identity.h` | USB VID/PID, firmware version, SysEx manufacturer ID, all in one place. **The USB ID is a test ID and must be replaced before any unit ships.** |
-| `midi_ports.h` | The ports: MAIN (cable 0, "MIDI"), DAW (cable 1, "DAW"), DIN. |
+| `midi_ports.h` | The ports: MAIN (cable 0, "MIDI"), DAW (cable 1, "DAW"), PARTS (cable 2, "Parts"), JACKS (cable 3, "Jacks"), DIN. |
 | `midi_out` | Every outgoing message, including the MPE zone setup (RPN 6 + RPN 0), per-note setup, panic, DAW-only CCs and SysEx. Channel messages are also copied to TILES's own sound (`../audio/`). |
 | `midi_in` | The one reader of all MIDI input. It parses each source with its own parser (running status, SysEx, Real-Time) and fires callbacks. |
 | `usb_midi_packet` | USB-MIDI 1.0 packet packing, used instead of TinyUSB's byte-stream API. Pure, tested. |
@@ -21,11 +21,35 @@ never goes over MIDI; that's `usb_vendor/`.
 |---|---|---|
 | MAIN | Notes, MPE, pedals, clock and transport Start/Stop, Identity; show-link SysEx in (`../services/README.md`, "Show link") | "SENTIA TILES 2 MIDI" / "SENTIA TILES 2 (MIDI)" (unit 2) |
 | DAW | Only the Ableton control surface script: Scene Launch and transport CCs out; clip/scene SysEx and TILES DISPLAY echo notes in | "SENTIA TILES 2 DAW" / "SENTIA TILES 2 (DAW)" (unit 2) |
-| DIN | Everything MAIN carries | TRS jack |
+| JACKS | The TRS jacks as the computer's MIDI interface, below | "SENTIA TILES 2 Jacks" / "SENTIA TILES 2 (Jacks)" (unit 2) |
+| DIN | Everything MAIN and PARTS carry, and what the computer sends to JACKS | TRS jack |
 
 The DAW port exists so script traffic never reaches an instrument track,
 the same way Launchkey, Push and KeyLab do it. Setup in Live:
 `../../../daw-integration/README.md`.
+
+## TILES as a MIDI interface
+
+The Jacks port gives the computer the two TRS jacks, both boards, both
+modes. TILES keeps using them itself at the same time.
+
+- **IN jack to the computer:** every message as it came (channel
+  messages, SysEx of any length, System Common, clock); Active Sensing
+  stays behind. TILES still follows it as before (clock, notes).
+- **Computer to OUT jack:** joined with what TILES plays. Bend, pressure
+  and the continuous CCs are coalesced like TILES's own when the wire is
+  behind; everything else goes out in order. TILES itself doesn't play
+  what arrives on this port.
+- **A SysEx stays whole.** TILES's notes wait for its end (32 messages; if
+  more come the SysEx is cut there, F7, so playing wins). One that stops
+  half way is ended after 300 ms.
+- **Pace:** the computer's messages wait in USB once 64 bytes (20 ms) are
+  ahead of them on the wire. USB has one pipe for all four ports, so
+  while a long SysEx goes out, the other ports' input waits behind it.
+- **Checked** on a board with the OUT queue fed back into the IN queue:
+  45 KB of random messages and SysEx back byte for byte at the wire's
+  full 3.1 KB/s, a note there and back in 1-1.5 ms. Not yet through a cable.
+  `midi.jacks` in `tools/tiles_control.py info` counts the packets.
 
 ## MPE
 
@@ -73,7 +97,8 @@ channel map is `../services/midi_channels.h` and per-note allocation is
   `midi.din_trs_type` setting; it is never auto-detected. Type A = GP0
   is inferred from the handoff docs, so check it first if a Type A
   device hears nothing.
-- SysEx is not sent to DIN.
+- TILES sends no SysEx or System Common of its own to DIN; the computer
+  may, through the Jacks port.
 
 ## Tests
 

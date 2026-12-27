@@ -6,7 +6,8 @@
  *     Note-Off is a stuck note.
  *   - COALESCED (bend, pressure, continuous CCs): latest per channel and
  *     kind, flushed before any reliable message on that channel.
- *   - Real-Time jumps the queue. No SysEx or System Common.
+ *   - Real-Time jumps the queue. TILES sends no SysEx or System Common
+ *     here; the computer may, through the Jacks port.
  * One producer and one consumer per ring, so no locks. */
 
 #include <stdbool.h>
@@ -30,6 +31,17 @@ void tiles_din_queue_init(void);
  * False if not accepted (SysEx/System Common, or no room for a reliable
  * message, which is counted). Coalesced messages always return true. */
 bool tiles_din_queue_push_message(const uint8_t *msg, uint8_t len);
+
+/* A USB-MIDI packet from the computer (the Jacks port), after TILES's own
+ * messages. False: no room yet, offer it again (its messages wait in USB,
+ * never TILES's behind more than TILES_DIN_TX_COMPUTER_BYTES of them).
+ * While a SysEx of its is open TILES's own notes wait in a short list; if
+ * that fills the SysEx is ended there and its rest dropped. */
+#define TILES_DIN_TX_COMPUTER_BYTES 64u
+bool tiles_din_queue_push_packet(const uint8_t packet[4]);
+bool tiles_din_queue_sysex_open(void);
+/* Ends it (F7) if its sender gave up; TILES's waiting notes go out. */
+void tiles_din_queue_end_sysex(void);
 
 /* Moves pending coalesced values into the TX ring while it's shallow (see
  * TILES_DIN_TX_FLUSH_THRESHOLD_BYTES). Call every main-loop pass. True if

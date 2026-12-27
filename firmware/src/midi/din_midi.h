@@ -36,6 +36,10 @@ tiles_din_midi_trs_type_t tiles_din_midi_get_trs_type(void);
  * coalesced. */
 void tiles_din_midi_send(const uint8_t *msg, uint8_t len);
 
+/* A packet the computer sent to the Jacks port. False: no room yet, offer
+ * it again (din_midi_queue.h). */
+bool tiles_din_midi_send_packet(const uint8_t packet[4]);
+
 /* Call every main-loop pass: flushes coalesced values, keeps the
  * transmitter running, and sends Active Sensing (0xFE) after ~250 ms of
  * silence (DIN only; see din_midi.c). */

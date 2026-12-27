@@ -188,11 +188,31 @@ void tiles_din_midi_send(const uint8_t *msg, uint8_t len) {
     tx_kick();
 }
 
+/* A SysEx from the computer with nothing more for this long is over. */
+#define DIN_SYSEX_TIMEOUT_MS 300u
+static uint32_t s_packet_ms;
+
+bool tiles_din_midi_send_packet(const uint8_t packet[4]) {
+    if (!s_ready) {
+        return true;
+    }
+    if (!tiles_din_queue_push_packet(packet)) {
+        return false;
+    }
+    s_packet_ms = to_ms_since_boot(get_absolute_time());
+    din_note_activity(s_packet_ms);
+    tx_kick();
+    return true;
+}
+
 void tiles_din_midi_service(void) {
     if (!s_ready) {
         return;
     }
     uint32_t now_ms = to_ms_since_boot(get_absolute_time());
+    if (tiles_din_queue_sysex_open() && now_ms - s_packet_ms >= DIN_SYSEX_TIMEOUT_MS) {
+        tiles_din_queue_end_sysex();
+    }
     if (tiles_din_queue_service()) {
         din_note_activity(now_ms);
     } else if ((uint32_t)(now_ms - s_din_last_activity_ms) >= DIN_ACTIVE_SENSE_INTERVAL_MS) {
