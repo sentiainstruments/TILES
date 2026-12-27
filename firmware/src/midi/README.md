@@ -6,7 +6,7 @@ never goes over MIDI; that's `usb_vendor/`.
 
 | File | What it is |
 |---|---|
-| `usb_device`, `usb_descriptors.c`, `tusb_config.h` | The composite USB device: CDC console, MIDI (3 cables), vendor (settings), picotool reset interface, and a USB audio input (last, so the others keep their interface numbers; `../audio/README.md`). MS OS 2.0 descriptors give Windows WinUSB for the vendor and reset interfaces. |
+| `usb_device`, `usb_descriptors.c`, `tusb_config.h` | The composite USB device: CDC console, MIDI (3 cables), vendor (settings), picotool reset interface, and USB audio, in and on the First Edition out (last, so the others keep their interface numbers; `../audio/README.md`). MS OS 2.0 descriptors give Windows WinUSB for the vendor and reset interfaces. |
 | `product_identity.h` | USB VID/PID, firmware version, SysEx manufacturer ID, all in one place. **The USB ID is a test ID and must be replaced before any unit ships.** |
 | `midi_ports.h` | The ports: MAIN (cable 0, "MIDI"), DAW (cable 1, "DAW"), DIN. |
 | `midi_out` | Every outgoing message, including the MPE zone setup (RPN 6 + RPN 0), per-note setup, panic, DAW-only CCs and SysEx. Channel messages are also copied to TILES's own sound (`../audio/`). |
@@ -52,7 +52,7 @@ channel map is `../services/midi_channels.h` and per-note allocation is
 
 - `tud_task()` must run every pass (linking `tinyusb_device` turns off
   the SDK's background task): core 0 calls `tiles_usb_task()`, which runs
-  it in controller mode; in standalone mode core 1 owns it
+  it in Rev A0's controller mode; otherwise core 1 owns it
   (`../audio/README.md`) and the call does nothing. Never call
   `tud_task()` directly on core 0.
 - USB writes wait for FIFO room for up to 5 ms, pumping `tiles_usb_task()`,

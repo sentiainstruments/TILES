@@ -205,6 +205,10 @@ cc -std=c11 -Wall -Wextra -Wpedantic -Itest/stubs -Isrc/storage -Isrc/services -
 cc -std=c11 -Wall -Wextra -Wpedantic -Isrc/midi test/test_identity.c -o /tmp/sentia_tiles_test_identity
 /tmp/sentia_tiles_test_identity
 
+# The computer's sound into the jack's: exact alone, no clipping together, the buffer against two clocks.
+cc -std=gnu11 -O2 -Wall -Wextra -Isrc/audio test/test_host_audio.c src/audio/host_audio.c -lm -o /tmp/sentia_tiles_test_host_audio
+/tmp/sentia_tiles_test_host_audio
+
 # The assembled PIO programs: DIN OUT decoded as 8N1 @ 31250 baud, the encoder's steps. Needs a firmware build first
 # (pioasm produces the header it reads); skipped with a note if there isn't one yet.
 if [ -n "$(find build -name din_midi_tx.pio.h 2>/dev/null | head -1)" ]; then

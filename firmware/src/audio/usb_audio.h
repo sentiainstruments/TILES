@@ -1,7 +1,8 @@
 #pragma once
 
-/* USB audio: TILES as a stereo 48 kHz / 24-bit input on the computer, the
- * test voice (audio_engine.h) rendered on core 1. README.md has the design. */
+/* USB audio: TILES as a stereo 48 kHz / 24-bit input on the computer, its
+ * sound (audio_engine.h) rendered on core 1, and on the First Edition as an
+ * output, the computer's sound to the jack. README.md has the design. */
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -17,15 +18,21 @@
 #define TILES_AUDIO_CHANNELS 2u
 #define TILES_AUDIO_BYTES_PER_SAMPLE 4u /* 24 bits in a 4-byte subslot */
 #define TILES_AUDIO_BITS_PER_SAMPLE 24u
+#define TILES_AUDIO_ENTITY_HOST 0x05u /* the computer's sound, from USB */
+#define TILES_AUDIO_ENTITY_JACK 0x06u /* where it goes */
+#define TILES_AUDIO_EP_OUT 0x05u      /* it, 24 bits in 3 bytes */
+#define TILES_AUDIO_EP_FEEDBACK 0x86u /* the rate TILES's clock asks for */
+#define TILES_AUDIO_ITF_HOST 7u       /* its streaming interface */
 /* Packets are 48 frames; the endpoint allows the 49 an asynchronous
  * 48 kHz endpoint may send. */
 #define TILES_AUDIO_MAX_PACKET_FRAMES 49u
 #define TILES_AUDIO_EP_SIZE (TILES_AUDIO_MAX_PACKET_FRAMES * TILES_AUDIO_CHANNELS * TILES_AUDIO_BYTES_PER_SAMPLE)
 
-/* Standalone mode, first thing at boot (services/device_mode.h): starts core
- * 1, which brings up USB with the audio input and runs tud_task() every
- * pass (~0.2 ms) next to the engine. Returns once USB is up. */
-void tiles_usb_audio_start(void);
+/* First thing at boot (services/device_mode.h): starts core 1, which brings
+ * up USB and runs tud_task() every pass (~0.2 ms), next to the engine in
+ * standalone mode (`synth`); without it (controller mode, First Edition
+ * only) the jack plays just the computer's sound. Returns once USB is up. */
+void tiles_usb_audio_start(bool synth);
 
 /* A channel message TILES sends (midi_out.c), queued for core 1. Never
  * waits: a full queue drops the message and counts it. */
@@ -109,6 +116,9 @@ typedef struct {
     uint16_t cost[4];     /* each track's measured cycles per voice-sample */
     uint8_t drum_voices;  /* drum samples ringing now */
     uint32_t drum_underruns; /* blocks a drum voice ran out of streamed data */
+    bool host_on;         /* the computer is playing through the jack */
+    uint32_t host_gaps;   /* times its sound ran dry */
+    uint32_t host_low, host_high; /* frames of it ready after a packet, since last asked */
     uint32_t usb_gap_us;  /* core 1's longest tud_task() to tud_task(), streaming */
     uint32_t fx_cost;     /* the effects' cycles per sample */
     bool fx_lent;         /* their memory lent to the pad capture: quiet */

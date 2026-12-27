@@ -8,7 +8,7 @@
 #include "pico/stdio_usb.h"
 #include "tusb.h"
 
-static bool s_audio;
+static bool s_synth;
 static volatile bool s_task_on_core1;
 
 /* picotool's reset requests run in tud_task(): on core 1 in standalone
@@ -64,13 +64,13 @@ static void take_reboot_requests(void) {
     }
 }
 
-void tiles_usb_device_init(bool audio) {
-    s_audio = audio;
+void tiles_usb_device_init(bool synth) {
+    s_synth = synth;
     tusb_init();
 }
 
-bool tiles_usb_device_has_audio(void) {
-    return s_audio;
+bool tiles_usb_device_has_synth(void) {
+    return s_synth;
 }
 
 void tiles_usb_task(void) {
@@ -83,6 +83,10 @@ void tiles_usb_task(void) {
 
 void tiles_usb_task_on_core1(void) {
     s_task_on_core1 = true;
+}
+
+bool tiles_usb_task_is_on_core1(void) {
+    return s_task_on_core1;
 }
 
 static void console_out(const char *buf, int len) {

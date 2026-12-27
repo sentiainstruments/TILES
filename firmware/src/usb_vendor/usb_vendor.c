@@ -1765,6 +1765,9 @@ static void handle_line(char *line) {
         reply(text);
         snprintf(text, sizeof(text), "audio.underruns=%lu", (unsigned long)audio.underruns);
         reply(text);
+        snprintf(text, sizeof(text), "audio.host=%s, %lu gaps, %lu-%lu frames ready", audio.host_on ? "playing" : "off",
+                 (unsigned long)audio.host_gaps, (unsigned long)audio.host_low, (unsigned long)audio.host_high);
+        reply(text);
         snprintf(text, sizeof(text), "audio.usb_gap_us=%lu", (unsigned long)audio.usb_gap_us);
         reply(text);
         snprintf(text, sizeof(text), "audio.fx=%s", audio.fx_lent ? "lent" : "on");

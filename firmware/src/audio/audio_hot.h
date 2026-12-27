@@ -4,6 +4,8 @@
  * "Rules the test settled": from flash it is ~2x slower); plain on the
  * computer. */
 #if defined(PICO_ON_DEVICE) && PICO_ON_DEVICE
+#include <sys/cdefs.h> /* __STRING */
+
 #include "pico/platform/sections.h"
 #define TILES_AUDIO_HOT(f) __no_inline_not_in_flash_func(f)
 /* Rare code (setup, settings) in a file the link places in RAM

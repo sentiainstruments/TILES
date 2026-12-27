@@ -3,7 +3,8 @@
 TILES's own sound, streamed to the computer over the same USB-C cable as
 MIDI: a stereo 48 kHz / 24-bit USB audio input (UAC2, class compliant on
 macOS, Windows 10+, Linux and iPadOS) that a DAW records like any
-interface input. A sound is the **wavetable**, **FM**, **granular** or
+interface input. The First Edition is an output too: the computer's
+sound at its jack ("TILES as a sound card"). A sound is the **wavetable**, **FM**, **granular** or
 **bowed engine** (a sound per track, the factory sounds in the 96 preset slots); how they are
 built and what they measure:
 `../../../docs/architecture/synth-engines.md`.
@@ -34,6 +35,7 @@ built and what they measure:
 | `wt_store.c/.h` | Imported wavetables (`WAVETABLE PUT`): 8 slots of 8 single cycles, 1024 samples each, 16-bit mono (16 KB), 20 KB each in flash below the drum slots. They play as banks 16-23 (`TILES_WT_USER_FIRST`; 11-15 kept for factory banks): `wavetable_banks.c` reads a frame through the store's hook and analyses it like a drawn one, so they build and play exactly like the factory banks, in the wavetable and granular engines. An empty one plays the classic bank; one imported over or deleted is rebuilt or let go (`audio_engine.c`). Read back for the app's pictures (`WAVETABLE GET`). Tested in `test/test_wt_store.c`. |
 | `sample_stream.c/.h` | The board side: the drum and wavetable slots' flash ops, and streaming by DMA from the XIP stream FIFO (flash idle cycles, no cache pollution), stopped around every flash write. |
 | `audio_ring.h` | The lock-free single-producer/single-consumer ring the two cores talk through. |
+| `host_audio.c/.h` | The computer's sound on its way to the jack: when to take a block from USB's buffer, and its sum with TILES's own. Tested on the computer (`test/test_host_audio.c`). |
 | `usb_audio.c/.h` | Starts core 1, feeds it TILES's MIDI, and answers TinyUSB's audio callbacks. The volume knob's curve is here: the turn to the 5/3, evenly louder all the way round (half way -10 dB, a tenth -33 dB). The descriptor is in `midi/usb_descriptors.c`, the TinyUSB options in `midi/tusb_config.h`. |
 | `i2s_out.c/.h`, `i2s_out.pio` | The First Edition's stereo out: PIO I2S to the PCM5102A (GP9/18/19), a ring of 8 blocks of 16 frames (0.33 ms each) that one DMA channel goes round for good and core 1 keeps filled ahead (`out_queue.h`, tested): 2.3-2.7 ms of output latency, and a block that takes longer than it lasts (chords, bass and drums on one step) isn't heard. `audio.out_underruns` counts blocks reached before they were filled, each a pop; `audio.out_slow` those that took longer than they last, then, since last asked, the longest, the longest between two (USB, notes starting) and the fewest ready ahead. `audio.out_stalls` counts times the DAC's clock stood still. Measured on TILES-FE-01 (2026-12-24), bass, chords and drums looping under drone and silk chords leaned on, slid and bent: none late, 0.45 ms the longest, 1 or more always ready. Test with a moving hand: still chords hid up to 158 late blocks in 8 s. A flash write, which pauses core 1, leaves it looping on silence. The volume knob's gain is ramped per block. It owns its pins: it starts (core 1) before board init, which leaves them alone. GP28 turns the DAC and amp on with a pad's touch (before its note, `main.c`) or a note, hit or click, the sound waiting 3 ms on zeros (the amp starts in 0.4 ms, the DAC unmutes over ~104 samples), and off after a second of exact zeros with nothing sounding, every tail done: off, the supply's LED noise doesn't reach the jack. While on, each sample carries 1 LSB of 24 (-138 dB): all zeros, the PCM5102A mutes itself with a click and can't be told not to. The amp's own turn-off still ticks faintly (one pin for both: they can't be sequenced). Not on Rev A0. |
 | `dsp_bench.c/.h` | The DSP stress test: high-quality prototypes of every planned engine, drum and effect, timed on core 1. Only in `-DTILES_DSP_BENCH=ON` builds (`tools/tiles_control.py bench`); results in `../../../docs/architecture/audio-engine.md`. |
@@ -105,14 +107,45 @@ while TILES is quiet.
 - **Latency** added by TILES: the 3 ms ring plus one packet, about 4 ms,
   on top of the host's own input buffer.
 
-## Only in standalone mode
+## TILES as a sound card
 
-All of this runs in standalone mode only (`services/device_mode.h`); in
-controller mode USB has no audio input and core 1 isn't started. The
-first build, with USB serviced from core 0's ~2 ms loop, was found on
-2026-11-12 (unit 2, ffmpeg on macOS) to lose a third of its frames and
-have macOS stop the stream within 0.2 s. Not yet checked on a board:
-standalone mode with USB on core 1.
+The First Edition is a stereo 48 kHz / 24-bit output on the computer as
+well, "SENTIA TILES n" like its input, in both modes: what the computer
+plays comes out of the jack, through the volume knob, mixed with TILES's
+own sound. Rev A0 has no stereo out and stays an input only.
+
+- **TILES's clock is the master**, for both directions. The jack's DAC
+  can't follow the computer, so the endpoint is asynchronous with a
+  feedback endpoint: TinyUSB keeps its 288-frame buffer half full by
+  asking for a little more or less than 48 frames a packet. Nothing is
+  resampled. 3 ms of buffer and 2.7 ms of the out's blocks: about 6 ms
+  after the computer's own.
+- **Bit for bit** when alone and while the two sounds fit together; past
+  full scale both are turned down for a moment instead of clipping
+  (`host_audio.c`). Checked on a board with the output looped into the
+  input: 42 s of noise came back as sent, but for 4-8 frames in a
+  recording's first second that the Mac read from its buffer too early.
+- **Only to the jack.** The USB input stays TILES's own sound, so a DAW
+  that monitors it hears no loop. Monitoring TILES's track in the DAW
+  plays TILES twice at the jack: turn the monitor off.
+- **macOS opens both directions** as soon as an app opens one, so the
+  output costs time even when it only carries silence. Hence the reading
+  straight from TinyUSB's buffer, the way out for silence, and the USB
+  driver's copy loop compiled for speed (`src/CMakeLists.txt`): both
+  directions open take 3.4 % of core 1, 3.8 % with sound.
+- **Feedback comes in two formats**: macOS wants 10.14 in a 3-byte
+  endpoint polled every ms (it won't start with 8 ms), Windows 16.16 in 4
+  bytes. The computer that asks for a string before the configuration is
+  a Mac (`usb_descriptors.c`). Checked on macOS only so far.
+- **Saves wait for it** like for TILES's own sound, but 30 s at most
+  (`HOST_SAVE_WAIT_MS`); then it's cut for the tens of ms a save takes.
+
+## The two modes
+
+In standalone mode (`services/device_mode.h`) core 1 runs the engine and
+USB. In controller mode the First Edition's core 1 runs USB and the sound
+card, no engine (its effects' memory holds the patterns); Rev A0 has no
+audio there, and its core 1 isn't started.
 
 ## Checking it
 
@@ -124,6 +157,7 @@ standalone mode with USB on core 1.
 | `audio.late_frames` | 0: each one is a frame of lost audio (the stream's first few packets, before the host polls, aren't counted) |
 | `audio.fx` | `on`, or `lent` while the pad capture holds the effects' memory |
 | `audio.fx_cost` | the effects' cycles per sample, followed live (~500-800 while they ring) |
+| `audio.host` | the computer's sound to the jack: `playing` while its stream is open, 0 gaps, and the frames ready after a packet since last asked: 128-160 |
 | `audio.usb_gap_us` | core 1's longest stretch between `tud_task()` calls while streaming; ~200-300, under 1,000 or packets miss frames |
 | `audio.underruns` | 0 (core 1 never fell behind) |
 | `audio.last_pop` | `never`; else how long ago, whether a late block or a save over a sound, and the load and voices then. **Start here when someone hears a pop**: `never` means it wasn't core 1 or a save |

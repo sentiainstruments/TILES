@@ -150,18 +150,24 @@ int main(void) {
 
     /* Before stdio_init_all(): with tinyusb_device linked, pico_stdio_usb
      * expects tusb_init() already done with our descriptors
-     * (midi/usb_device.h). In standalone mode core 1 does it. */
+     * (midi/usb_device.h). Core 1 does it where there is sound: in standalone
+     * mode, and on the First Edition in controller mode too, whose jack plays
+     * the computer's. */
     tiles_boot_stage("usb");
     if (tiles_device_mode_is_standalone()) {
-        tiles_usb_audio_start();
+        tiles_usb_audio_start(true);
     } else {
-        tiles_usb_device_init(false);
         tiles_fx_memory_controller_mode(); /* the sound's memory holds the patterns */
+#if TILES_BOARD_FIRST_EDITION && !TILES_DSP_BENCH
+        tiles_usb_audio_start(false);
+#else
+        tiles_usb_device_init(false);
+#endif
     }
 
     tiles_boot_stage("stdio");
     stdio_init_all();
-    if (tiles_device_mode_is_standalone()) {
+    if (tiles_usb_task_is_on_core1()) {
         tiles_usb_console_without_task();
     }
 
@@ -355,7 +361,7 @@ int main(void) {
     tiles_expression_announce_mpe_zone();
 
     /* The last caught crash into flash: last before the loop, with core 1
-     * (started with USB in standalone mode) able to be paused. */
+     * (started with USB) able to be paused. */
     tiles_boot_stage("fault_store");
     char firmware[16];
     if (TILES_FW_POINT == 0u) {
