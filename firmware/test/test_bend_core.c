@@ -382,6 +382,38 @@ static void test_curve(void) {
     assert(abs(abs((int)tilt_with(&cur, -45) - (int)TILES_BEND_CENTER) - part_cur) <= 1); /* the same both ways */
 }
 
+/* 18. a full tilt bends as many semitones as asked, whatever a full-scale
+ * bend means to the receiver; the vibrato's depth is its own. */
+static void test_range(void) {
+    static const float k_wire[] = {48.0f, 12.0f};
+    for (int w = 0; w < 2; w++) {
+        float low = 1e9f, high = 0.0f;
+        for (int n = 1; n <= 12; n++) {
+            tiles_bend_config_t cfg = CFG;
+            cfg.semitones = (float)n;
+            cfg.wire_semitones = k_wire[w];
+            float down = ((float)tilt_with(&cfg, 400) - 8192.0f) / 8191.0f * k_wire[w];
+            float up = ((float)tilt_with(&cfg, -400) - 8192.0f) / 8191.0f * k_wire[w];
+            assert(fabsf(down + (float)n) < 0.01f && fabsf(up - (float)n) < 0.01f);
+
+            tiles_bend_config_t shake = {0.065f, (float)n, NULL, NULL, false, NULL, 0.0f, 0.0f, k_wire[w]};
+            tiles_bend_t b;
+            uint16_t out = TILES_BEND_CENTER;
+            float most = 0.0f;
+            tiles_bend_start(&b, TILES_BEND_MODE_PATH, NULL, 0, 0, 4000, 300.0f, TILES_BEND_CENTER, 0u);
+            for (uint32_t t = 0u; t < 2000u; t += 2u) {
+                int16_t x = (int16_t)lrintf(60.0f * sinf(2.0f * 3.14159f * 6.0f * (float)t / 1000.0f));
+                if (tiles_bend_step(&b, &shake, x, 0, 4000, 300.0f, t, &out)) {
+                    most = fmaxf(most, fabsf((float)out - 8192.0f) / 8191.0f * k_wire[w]);
+                }
+            }
+            low = fminf(low, most);
+            high = fmaxf(high, most);
+        }
+        assert(low > 0.05f && high < 0.23f && high - low < 0.01f);
+    }
+}
+
 /* Slide on (COSINE, PATH): the side tilt bends; a tilt away slides without
  * bending and springs back to 0; a tilt towards does nothing, held or let
  * go; a straight press does neither. */
@@ -441,6 +473,7 @@ int main(void) {
     test_slide();
     test_onset_release();
     test_curve();
+    test_range();
     test_tuning();
     for (int mode = 0; mode < TILES_BEND_MODE_COUNT; mode++) {
         s_mode = (tiles_bend_mode_t)mode;

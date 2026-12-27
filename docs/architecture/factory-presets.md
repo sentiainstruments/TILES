@@ -1,7 +1,8 @@
 # Factory presets: the sound design (planning)
 
-Status: **96 sounds in eight groups; 2026-12-26: three bubble sounds that
-play in time** (below), after 2026-12-25's twelve warm and glossy ones; the
+Status: **100 sounds: 96 in eight groups, then four pianos on page 5
+(2026-12-27, "The pianos"); 144 slots, six pages.** 2026-12-26: three
+bubble sounds that play in time (below), after 2026-12-25's twelve warm and glossy ones; the
 16 sets of the 2026-12-14 pages kept as sets. The slots, store and browsing are in
 `sound-roadmap.md` ("Presets: 96 slots in 4 pages").
 
@@ -21,6 +22,27 @@ play in time** (below), after 2026-12-25's twelve warm and glossy ones; the
   characters; never an instrument, an artist, a track or a product. One
   factory name breaks this today and gets a new one in the preset pass:
   *reese* (an artist's alias); *hoover* (a brand) became *swoop*.
+
+## The pianos (2026-12-27)
+
+Owner: a realistic piano, electric pianos and tape keyboards, on two more
+pages, with nothing thrown out. Two takes of each on a listening page at
+equal loudness; the owner picked by ear:
+
+| Slot | Sound | What plays it | Leaned on, tilted |
+|---|---|---|---|
+| 97 | piano | a grand, recorded (`firmware/src/audio/README.md`, "The recorded piano") | sings on, louder; its top opens |
+| 98 | felt | wavetable bank 11, a soft hammer up close | the note is held; the felt lifts |
+| 99 | tines | bank 12, a tine past its pickup, sweet to barking | tremolo; brighter |
+| 100 | reeds | bank 13, a reed near its plate, hollow then growling | tremolo; brighter |
+
+The first piano, a modelled struck string, sounded bad to the owner on the
+instrument; the recorded one replaced it the same day, the most natural of
+three takes, with 17 recorded notes (picked without being told, against
+13).
+
+A chord at velocity 100 is -17 dB on all four, as the other keys. The first tape flutes, strings and choir
+(a wavetable held still) were turned down.
 
 ## The groups (2026-12-21)
 

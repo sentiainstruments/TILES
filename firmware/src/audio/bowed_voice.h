@@ -87,13 +87,13 @@ static inline bool tiles_bowed_is_string(const synth_patch_t *p) {
     return p != NULL && p->engine == SYNTH_ENGINE_BOWED && p->bowed != NULL && p->bowed->material == TILES_BOWED_STRING;
 }
 
-/* Units of line memory (TILES_STRING_UNIT samples each) a note needs: 0
- * for a bar or a glass. */
-uint32_t tiles_bowed_voice_units(const synth_patch_t *patch, float note);
-/* lines: that many units, the voice's until it ends (NULL: none; a string
+/* Units of line memory (TILES_STRING_UNIT samples each) a note needs to
+ * bend `down` semitones: 0 for a bar or a glass. */
+uint32_t tiles_bowed_voice_units(const synth_patch_t *patch, float note, uint32_t down);
+/* lines: that many `units`, the voice's until it ends (NULL: none; a string
  * stays silent). A legato note keeps the ones it has. */
 void tiles_bowed_voice_start(tiles_bowed_voice_t *v, const synth_patch_t *patch, const synth_input_t *in,
-                             uint32_t seed, bool legato, int16_t *lines);
+                             uint32_t seed, bool legato, int16_t *lines, uint32_t units);
 /* lift: 0..1, or SYNTH_LIFT_NONE. A quick lift takes the bow off and lets
  * the string ring; a slow one stops the bow on it. */
 void tiles_bowed_voice_release(tiles_bowed_voice_t *v, float lift);
@@ -112,6 +112,7 @@ void tiles_bowed_voice_render(tiles_bowed_voice_t *v, const synth_input_t *in, f
 
 /* Cycles a voice-sample before it's measured (the engine's guard). */
 float tiles_bowed_cost(const tiles_bowed_params_t *b);
+float tiles_bowed_body_cost(const tiles_bowed_params_t *b); /* once a track */
 
 /* The body: a string's (an instrument's plates and air) as the eight
  * resonances of a violin's below ~1.5 kHz, scaled to body_hz, and a dense

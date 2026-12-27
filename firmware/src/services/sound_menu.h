@@ -13,7 +13,7 @@
  * Its effects are the whole kit's, or, opened with a drum held, that drum's:
  * what it takes from the kit dim, its own bright (off too); a press sets
  * one, the same press again gives it back to the kit. The sounds come a page of
- * 24 at a time (the 96 preset slots), each pad in its sound's group colour
+ * 24 at a time (the 144 preset slots), each pad in its sound's group colour
  * (presets.h tags): "-"/"+" step through the pages holding any (the top
  * row shows the page's number for a moment); in the effects menu they stop
  * and play the song. Circle + "-"/"+" stay the Deck's undo and record. A

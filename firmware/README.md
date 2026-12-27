@@ -53,21 +53,22 @@ print-only steps and the boot animation.
 ## RAM
 
 512 KB, nearly all static (the cores' stacks sit in the two 4 KB scratch
-banks). Rev A0 build, 2026-12-24, from the link map
-(`build/src/sentia_tiles_firmware.elf.map`):
+banks). First Edition build, 2026-12-27, from the link map
+(`build-fe/src/sentia_tiles_firmware.elf.map`):
 
 | What | KB | Why |
 |---|---|---|
 | Wavetables, four banks loaded at once | 166 | only the ones the tracks' sounds read; a bank is 8 frames, mip-mapped, 16-bit (42 KB); `audio_engine.c` builds others on demand |
-| Code run from RAM | 103 | the voices, effects, engine and core 1's USB: from flash they stall behind core 0 (`src/link/`, `src/audio/README.md`); the audio files at `-O2`, but for what gains most from more (`src/CMakeLists.txt`) |
+| Code run from RAM | 107 | the voices, effects, engine and core 1's USB: from flash they stall behind core 0 (`src/link/`, `src/audio/README.md`); the audio files at `-O2`, but for what gains most from more (`src/CMakeLists.txt`) |
 | Effects memory | 91 | the plate, the ping-pong delay and the ensemble at 24 kHz (`audio/fx_memory.h`) |
-| Voices, samples, sounds | 68 | synth, FM, grain, bowed and sampler voices, the sounds and their prepared notes, the drum slots' first 1 KB, the 8 KB the saves and the wavetable building share, USB audio rings |
-| Settings, USB, MIDI | 27 | the settings reply, content, TinyUSB |
-| The Deck | 12 | the tapes' 1,536 notes, six bytes each (9 KB), the take's undo |
-| Modes | 15 | physics, the sequencer's state, Bounce, Prism |
-| Pads, lights, haptics | 11 | |
-| C library, stacks, heap | 11 | |
-| Free | ~7 | First Edition ~6 |
+| Voices, sounds, the engine | 44 | every engine's voices share their slots; the sounds and their prepared notes; the FM sine (8) |
+| Pads, lights, modes | 24 | physics, Bounce, Prism, haptics |
+| Drum samples playing | 19 | the drum slots' first 1 KB, their rings |
+| USB, the audio in and out | 17 | |
+| The Deck, sequencers | 17 | the tapes' 1,536 notes, six bytes each (9 KB), the take's undo |
+| Saving, settings | 16 | the 8 KB the saves and the wavetable building share, the settings reply; custom scales stay in flash |
+| C library, stacks, heap | 10 | |
+| Free | ~2.7 | |
 
 Controller mode never starts the sound, and switching modes restarts
 TILES, so controller mode's sequencer and drum-mode patterns (22 KB) live

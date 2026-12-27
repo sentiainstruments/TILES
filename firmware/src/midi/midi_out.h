@@ -35,17 +35,17 @@ void tiles_midi_out_batch_end(void);
 /* The zone is 0-8 channels (10-16 are fixed, 2-9 shared with Song);
  * tiles_midi_mpe_init() takes the size. */
 
-/* Bend range per Member Channel (RPN 0). 12, not MPE's 48 (48 made tilts
- * swoop octaves); expression.c also scales the wire value for receivers
- * that ignore RPN 0. Change both together. */
-#define TILES_MIDI_MPE_PITCH_BEND_RANGE_SEMITONES 12u
+/* What a full-scale bend means, declared with RPN 0: MPE's own 48 in the
+ * zone, so receivers that ignore RPN 0 are right too; an octave on channel
+ * 1 with MPE off. How far a tilt goes inside it: expression.pitch_bend_range. */
+#define TILES_MIDI_MPE_PITCH_BEND_RANGE_SEMITONES 48u
+#define TILES_MIDI_PITCH_BEND_RANGE_SEMITONES 12u
 
 /* Zone setup: RPN 6 (member count) on the Master, then RPN 0 on the Master
  * and every Member (for receivers that don't apply it zone-wide). At boot
  * after settings load, and on every USB mount. */
 /* `member_channel_count` = the zone's size (0-8); RPN 0 only inside it.
- * 0 withdraws the zone (MPE off). RPN 0 always follows a non-zero RPN 6
- * (JUCE receivers reset to 48 on it). Only expression.c calls this. */
+ * 0 withdraws the zone (MPE off). RPN 0 always follows RPN 6. Only expression.c calls this. */
 void tiles_midi_mpe_init(uint8_t member_channel_count);
 
 /* MPE per-note setup, right before a Note-On: centre bend, zero pressure

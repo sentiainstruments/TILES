@@ -517,8 +517,8 @@ static void handle_menu_drums(char *at) {
 }
 
 /* MENU MODES: the mode menu by pad rows, a mode's name or "-" a pad;
- * MENU SOUNDS: the sound menu by pages, a preset slot (1-96) or "-" a pad.
- * MENU MODES <pad 1-24> <name|->, MENU SOUNDS <position 1-96> <slot|->: put
+ * MENU SOUNDS: the sound menu by pages, a preset slot (1-144) or "-" a pad.
+ * MENU MODES <pad 1-24> <name|->, MENU SOUNDS <position 1-144> <slot|->: put
  * one there (what was there takes its old place); MENU DRUMS likewise for
  * the drum pads; MENU RESET MODES|SOUNDS|DRUMS. Saved before OK (the
  * content store). */
@@ -1089,7 +1089,7 @@ static void handle_synth_bank(bool voice) {
 /* PRESET LIST (the slots holding a sound: `<slot> <name> factory|stored`) |
  * GET <slot> (`bytes=508`, the record in hex lines) | PUT <slot> <crc32
  * hex> (OK 508, the record as raw bytes, then OK or ERR) | CLEAR <slot>
- * (back to its factory sound, or empty). Slots 1-96; writes only while
+ * (back to its factory sound, or empty). Slots 1-144; writes only while
  * TILES is quiet (an erase pauses the sound). */
 static void handle_preset(void) {
     char *what = strtok(NULL, " ");
@@ -1110,7 +1110,7 @@ static void handle_preset(void) {
     }
     int slot = slot_arg != NULL ? atoi(slot_arg) : 0;
     if (what == NULL || slot < 1 || slot > (int)TILES_PRESET_SLOTS) {
-        reply_err("slot-1-96");
+        reply_err("slot-1-144");
         return;
     }
     uint8_t s = (uint8_t)(slot - 1);
@@ -1256,7 +1256,7 @@ static void handle_synth(void) {
             }
         }
         if (patch < 0 && patch_arg[0] >= '0' && patch_arg[0] <= '9') {
-            patch = atoi(patch_arg) - 1; /* slots 1-96, as PRESET */
+            patch = atoi(patch_arg) - 1; /* slots 1-144, as PRESET */
         }
         if (patch >= 0 && patch < (int)TILES_PRESET_SLOTS) {
             tiles_preset_name((uint8_t)patch, name);

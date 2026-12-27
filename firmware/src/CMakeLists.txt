@@ -98,8 +98,10 @@ add_executable(sentia_tiles_firmware
     audio/bowed_patches.c
     audio/bowed_string.c
     audio/bowed_voice.c
+
     audio/bubble_patches.c
     audio/bubble_voice.c
+    audio/piano_voice.c
     audio/presets.c
     audio/sample_slot.c
     audio/sample_store.c
@@ -109,6 +111,7 @@ add_executable(sentia_tiles_firmware
     audio/sampler.c
     audio/drum_synth.c
     audio/factory_kit.S
+    audio/piano_set.S
     audio/fx.c
     audio/fx_memory.c
     audio/master.c
@@ -121,6 +124,7 @@ add_executable(sentia_tiles_firmware
 )
 
 set_source_files_properties(audio/factory_kit.S PROPERTIES OBJECT_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/audio/factory_kit.bin)
+set_source_files_properties(audio/piano_set.S PROPERTIES OBJECT_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/audio/piano_set.bin)
 
 pico_generate_pio_header(sentia_tiles_firmware ${CMAKE_CURRENT_SOURCE_DIR}/drivers/sk6805.pio)
 pico_generate_pio_header(sentia_tiles_firmware ${CMAKE_CURRENT_SOURCE_DIR}/midi/din_midi_tx.pio)
@@ -319,7 +323,7 @@ set_source_files_properties(${PICO_SDK_PATH}/lib/tinyusb/src/portable/raspberryp
 # cycles a sample), so GCC mustn't fuse them. It runs from RAM: at -O2 it
 # takes 23 KB less than at -O3 for 3 % more cycles a voice; the two options
 # below and TILES_AUDIO_FAST win a quarter of that back for 7 KB.
-set_source_files_properties(audio/synth_voice.c audio/fm_voice.c audio/grain_voice.c audio/bowed_string.c audio/bowed_voice.c audio/bubble_voice.c audio/audio_engine.c
+set_source_files_properties(audio/synth_voice.c audio/fm_voice.c audio/grain_voice.c audio/bowed_string.c audio/bowed_voice.c audio/bubble_voice.c audio/piano_voice.c audio/audio_engine.c
     audio/sampler.c audio/drum_synth.c audio/fx.c audio/master.c audio/host_audio.c PROPERTIES COMPILE_OPTIONS "-ffp-contract=off;-O2")
 set_source_files_properties(audio/synth_voice.c PROPERTIES COMPILE_OPTIONS "-ffp-contract=off;-O2;-funswitch-loops")
 set_source_files_properties(audio/fm_voice.c PROPERTIES COMPILE_OPTIONS "-ffp-contract=off;-O2;-fpeel-loops")

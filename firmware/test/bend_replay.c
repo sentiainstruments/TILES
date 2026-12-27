@@ -33,7 +33,7 @@
 #define NOTE_MAX_STEPS 20000
 
 /* Semitones per wire unit at the declared 12-semitone range. */
-#define SEMITONES_PER_UNIT (12.0 / (8191.0 * 12.0 / TILES_BEND_RECEIVER_DEFAULT_RANGE_SEMITONES))
+#define SEMITONES_PER_UNIT (12.0 / (8191.0 * 12.0 / TILES_BEND_MPE_RANGE_SEMITONES))
 
 typedef struct {
     unsigned long t;

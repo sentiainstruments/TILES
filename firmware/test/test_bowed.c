@@ -52,7 +52,7 @@ static tiles_bowed_voice_t play(const synth_patch_t *p, float note, float pressu
     memset(s_l, 0, sizeof(s_l));
     memset(s_r, 0, sizeof(s_r));
     synth_input_t in = {note, 0.8f, pressure, slide, 0.0f, 0.0f, 0.0f};
-    tiles_bowed_voice_start(&v, p, &in, 7u, false, s_lines);
+    tiles_bowed_voice_start(&v, p, &in, 7u, false, s_lines, 4u);
     for (uint32_t i = 0; i + BLOCK <= (uint32_t)(total_s * RATE); i += BLOCK) {
         if (i == (uint32_t)(bow_s * RATE)) {
             tiles_bowed_voice_release(&v, SYNTH_LIFT_NONE);
@@ -189,7 +189,7 @@ static void test_one_slip_a_period(void) {
                 in.note = k_strings[s].notes[n];
                 in.velocity = k_touch[t][0];
                 in.pressure = k_touch[t][1];
-                tiles_bowed_voice_start(&v, &p, &in, 11u + t, false, s_lines);
+                tiles_bowed_voice_start(&v, &p, &in, 11u + t, false, s_lines, 4u);
                 float l[BLOCK], r[BLOCK];
                 for (uint32_t i = 0; i < RATE / 2; i += BLOCK) {
                     tiles_bowed_voice_render(&v, &in, l, r, BLOCK);
@@ -242,7 +242,7 @@ static void test_low_notes(void) {
             for (uint32_t t = 0; t < 9u; t++) {
                 synth_input_t in = {note, k_velocity[t % 3u], k_pressure[t / 3u], 0.0f, 0.0f, 0.0f, 0.0f};
                 static tiles_bowed_voice_t v;
-                tiles_bowed_voice_start(&v, &p, &in, 7u + t, false, s_lines);
+                tiles_bowed_voice_start(&v, &p, &in, 7u + t, false, s_lines, 4u);
                 run(&v, &in, 0u, RATE / 2u);
                 float per = slips_a_period(&v, &in);
                 good += per > 0.93f && per < 1.07f ? 1u : 0u;
@@ -282,7 +282,7 @@ static void test_pizzicato(void) {
         for (uint32_t quick = 0; quick < 2u; quick++) {
             memset(s_l, 0, sizeof(s_l));
             synth_input_t in = {notes[k], 1.0f, 0.2f, 0.0f, 0.0f, 0.0f, 0.0f};
-            tiles_bowed_voice_start(&v, &p, &in, 5u, false, s_lines);
+            tiles_bowed_voice_start(&v, &p, &in, 5u, false, s_lines, 4u);
             g_bowed_probe_slips = 0;
             run(&v, &in, 0u, RATE / 20u); /* 50 ms */
             tiles_bowed_voice_release(&v, quick ? 0.9f : 0.05f);
@@ -296,7 +296,7 @@ static void test_pizzicato(void) {
         CHECK(ring[1] > 4.0f * ring[0], "string %u: a slow lift damps no sooner (%.3f, quick %.3f)", strings[k],
               (double)ring[0], (double)ring[1]);
         synth_input_t in = {notes[k] + 7.0f, 1.0f, 0.4f, 0.0f, 0.0f, 0.0f, 0.0f};
-        tiles_bowed_voice_start(&v, &p, &in, 9u, false, s_lines);
+        tiles_bowed_voice_start(&v, &p, &in, 9u, false, s_lines, 4u);
         (void)slips_a_period(&v, &in);
         float per = slips_a_period(&v, &in);
         CHECK(per > 0.9f && per < 1.1f, "string %u struck hard and held: %.2f slips a period", strings[k], (double)per);
@@ -308,7 +308,7 @@ static void test_bow_change(void) {
     synth_patch_t p = patch_of(TILES_BOWED_VIOLIN);
     static tiles_bowed_voice_t v;
     synth_input_t in = {67.0f, 0.6f, 0.5f, 0.0f, 0.0f, 0.0f, 0.0f};
-    tiles_bowed_voice_start(&v, &p, &in, 3u, false, s_lines);
+    tiles_bowed_voice_start(&v, &p, &in, 3u, false, s_lines, 4u);
     float l[BLOCK], r[BLOCK];
     uint32_t changes = 0;
     bool up = v.up;
@@ -339,7 +339,7 @@ static void test_wheel(void) {
             static tiles_bowed_voice_t v;
             synth_input_t in = {k[s].note, 0.6f, 0.4f, 0.0f, 0.1f * (float)m, 0.0f, 0.0f};
             memset(s_l, 0, sizeof(s_l));
-            tiles_bowed_voice_start(&v, &p, &in, 13u, false, s_lines);
+            tiles_bowed_voice_start(&v, &p, &in, 13u, false, s_lines, 4u);
             run(&v, &in, 0u, 2u * RATE);
             if (m == -10 || m == 10) {
                 bright[m > 0] = brightness_to(RATE, f0, 40);

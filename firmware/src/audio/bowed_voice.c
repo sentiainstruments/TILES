@@ -223,19 +223,19 @@ static TILES_AUDIO_COLD void string_loss(tiles_bowed_voice_t *v, const tiles_bow
     tiles_string_loss(&v->str, hz, ring, top > 0.01f ? top : 0.01f);
 }
 
-TILES_AUDIO_COLD uint32_t tiles_bowed_voice_units(const synth_patch_t *patch, float note) {
+TILES_AUDIO_COLD uint32_t tiles_bowed_voice_units(const synth_patch_t *patch, float note, uint32_t down) {
     if (!tiles_bowed_is_string(patch)) {
         return 0u;
     }
-    /* Room to bend four semitones down; a gliding sound's for its low notes. */
-    float period = RATE / hz_of(note - 4.0f);
+    /* Room to bend `down` semitones; a gliding sound's for its low notes. */
+    float period = RATE / hz_of(note - (float)down);
     uint32_t units = 1u + (uint32_t)(period * (1.0f / (float)TILES_STRING_UNIT_PERIOD));
     uint32_t least = patch->voice_mode == SYNTH_POLY ? 1u : 2u;
     return units < least ? least : units > 4u ? 4u : units;
 }
 
 TILES_AUDIO_COLD void tiles_bowed_voice_start(tiles_bowed_voice_t *v, const synth_patch_t *patch, const synth_input_t *in,
-                                              uint32_t seed, bool legato, int16_t *lines) {
+                                              uint32_t seed, bool legato, int16_t *lines, uint32_t units) {
     const tiles_bowed_params_t *b = params_of(patch);
     if (b == NULL) {
         v->sounding = false;
@@ -251,10 +251,11 @@ TILES_AUDIO_COLD void tiles_bowed_voice_start(tiles_bowed_voice_t *v, const synt
     }
     memset(v, 0, sizeof(*v));
     v->patch = patch;
-    v->units = (uint8_t)tiles_bowed_voice_units(patch, in->note);
-    if (v->units != 0u && lines == NULL) {
-        v->units = 0u;
-        return; /* no room for its string: silent */
+    if (b->material == TILES_BOWED_STRING) {
+        if (lines == NULL) {
+            return; /* no room for its string: silent */
+        }
+        v->units = (uint8_t)units;
     }
     v->sounding = true;
     v->rng = seed | 1u;
@@ -690,9 +691,13 @@ TIGHT void TILES_AUDIO_HOT(tiles_bowed_voice_render)(tiles_bowed_voice_t *v, con
     }
 }
 
+TILES_AUDIO_COLD float tiles_bowed_body_cost(const tiles_bowed_params_t *b) {
+    return b->material == TILES_BOWED_STRING ? 600.0f : 120.0f;
+}
+
 float tiles_bowed_cost(const tiles_bowed_params_t *b) {
     uint32_t modes = b->modes >= 1u && b->modes <= TILES_BOWED_MODES ? b->modes : TILES_BOWED_MODES;
-    return b->material == TILES_BOWED_STRING ? 300.0f : 230.0f + 21.0f * (float)modes; /* learned live */
+    return b->material == TILES_BOWED_STRING ? 370.0f : 230.0f + 21.0f * (float)modes; /* learned live */
 }
 
 /* A violin's body over its lowest resonance (A0, the air): its CBR, the

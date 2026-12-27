@@ -302,10 +302,10 @@ from: a press plays one; with one held, a kit pressed is where it comes
 from, the kit itself unchanged. All share the track's effects. No DAW
 transport here.
 
-- **Sounds:** the 96 preset slots (`../audio/presets.h`), 24 a page, in
+- **Sounds:** the 144 preset slots (`../audio/presets.h`), 24 a page, in
   the order the companion app sets (`menu_order`, `MENU SOUNDS`); a sound
   keeps its group's colour and preview note wherever it sits. By default slot by slot: eight groups one after another, bass, keys,
-  plucks, leads, strings, pads, textures, bubbles, each its own colour
+  plucks, leads, strings, pads, textures, bubbles, each its own colour, then the pianos on page 5
   (`../../../docs/architecture/factory-presets.md`, "The groups").
   "-"/"+" step through the pages holding a sound, the top row showing the
   page's number (a pad a page) for half a second. The menu opens on the page of the track's
@@ -393,6 +393,10 @@ at most every 20 ms and only on a change of 3.
 - CV/gate and the DAC80502 driver are not yet verified on hardware.
 - Per-pad Hall calibration curves, and Hall-depth wake from standby,
   are not built (see `../diagnostics/README.md`).
+- **How far a side tilt bends** is `expression.pitch_bend_range`, 1-12
+  semitones (3), the same in TILES's own sound and in a receiver
+  (`../midi/README.md`); `expression.pitch_bend_sensitivity` is how far
+  the key leans for it. The vibrato keeps its own depth.
 - **Slide** (CC74) from the tilt away is built (2026-12-21,
   `bend_core`, docs/architecture/synth-engines.md "Slide from the key"): 0
   at rest, up as the key leans away and back to 0 with it, nothing towards

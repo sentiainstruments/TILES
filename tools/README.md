@@ -6,6 +6,7 @@ studio), `controls/` (the First Edition's encoder and volume knob,
 played from a page until that board exists, and TILES's USB audio heard
 there), `sound_clips/` (the factory sounds rendered as audio files by
 TILES's own engine), `drum_kit/` (makes the built-in drum & bass kit, levels the synthesized ones),
+`piano/` (makes the recorded piano),
 `current_test.py` (guided current measurement),
 `bringup.py` (a First Edition board's first test) and
 `bootloader_watchdog.sh`. Planned: codegen from `shared/board-map/` and
@@ -300,6 +301,15 @@ Makes the drum & bass kit the firmware ships with, from maths alone. See
 
 ```
 python3 tools/drum_kit/make_kit.py --wav /tmp/kit
+```
+
+## piano/
+
+Makes the firmware's recorded piano from recordings of a grand, which are
+not in the repo. See `piano/README.md`.
+
+```
+python3 -I tools/piano/make_piano.py RECORDINGS
 ```
 
 ## current_test.py

@@ -19,16 +19,17 @@
 
 /* The guardrails (docs/architecture/audio-engine.md, "Guardrails"): every
  * voice together stays under TARGET % of core 1, after the reserve for the
- * effects and drums (measured on unit 2, cycles per sample: plate 242 and
+ * effects, the drums and the rest of a pass (measured on unit 2, cycles per sample: plate 242 and
  * delay 71 at 24 kHz, ensemble 102, overdrive 122 a driven track, drum
  * samples ~65 each; all the effects live at most 644 in a soak with four
  * driven tracks); the live guard ends voices above CEILING %. */
-#define TILES_AUDIO_TARGET_PCT 85u
-#define TILES_AUDIO_CEILING_PCT 90u
+#define TILES_AUDIO_TARGET_PCT 90u
+#define TILES_AUDIO_CEILING_PCT 95u
 #define TILES_AUDIO_RESERVE_CYCLES 1050u
 /* When the effects and the kit measure more than the reserve plans for (four
  * driven tracks reach ~1,300, a synthesized kit ~1,500), the reserve is
- * their recent most plus this: the master and a margin. */
+ * their recent most plus the rest of a pass: the master, USB, the notes
+ * coming in (tiles_audio_engine_pass()), this at least. */
 #define TILES_AUDIO_RESERVE_REST 200u
 
 /* Wavetable banks in RAM at once (42 KB each), any of the library's
@@ -39,17 +40,25 @@
 
 /* Builds the wavetables the tracks' sounds need and fills the other slots
  * (~50 ms a bank, the first time) and clears the effects; call once before anything else. bend_range is the
- * semitones a full pitch bend means (what TILES announces to receivers).
+ * semitones a full pitch bend means (what TILES announces to receivers),
+ * tiles_audio_engine_set_bend_range() one channel's.
  * clk_mhz sets the budget; now_us (NULL: none) times each track's voices
  * live, to learn their cost and run the load guard. */
 void tiles_audio_engine_init(uint8_t bend_range_semitones, uint32_t clk_mhz, uint32_t (*now_us)(void));
+void tiles_audio_engine_set_bend_range(uint8_t channel, uint8_t semitones);
+/* How far down the player's tilt may bend a note: a bowed string's line
+ * memory is made long enough for it, if there is room (at least 4). */
+void tiles_audio_engine_set_bend_reach(uint8_t semitones);
+
+/* Core 1, after a block of n frames: all the pass took, its waits left out. */
+void tiles_audio_engine_pass(uint32_t us, uint32_t n);
 /* Another core's help with the dearest notes: `ring` asks it to call
  * tiles_audio_engine_help() soon (NULL: none). Late or never, the notes are
  * rendered here: the sound is the same. */
 void tiles_audio_engine_set_helper(void (*ring)(void));
 void tiles_audio_engine_help(void);
-/* Hand it no MIDI just now: a note is being started, or the ones cut for
- * the last few still fade (a few ms). */
+/* Hand it no MIDI just now: a note is being started, or as many as it can
+ * hold wait for the ones cut to fade (a few ms). */
 bool tiles_audio_engine_busy(void);
 /* How much of what was offered it took lately, 0..1. */
 float tiles_audio_engine_helped(void);

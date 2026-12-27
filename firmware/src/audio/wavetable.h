@@ -114,6 +114,9 @@ enum {
     TILES_WT_BANK_ORGAN,       /* drawbar registrations, soft to full: keys, organ stabs */
     TILES_WT_BANK_NEURO,       /* fed-back FM, synced saws, folds, rings: neuro, tearout */
     TILES_WT_BANK_HARD,        /* saws and squares driven into clipping, rings: heavy techno */
+    TILES_WT_BANK_PIANO,       /* a struck string: frames 0-3 its low partials by key, 4-7 the high ones */
+    TILES_WT_BANK_TINE,        /* a tine swinging wider past its pickup: electric piano, bells to bark */
+    TILES_WT_BANK_REED,        /* a reed swinging nearer its plate: the other electric piano */
     TILES_WT_BANK_COUNT,
 };
 #define TILES_WT_NAME_MAX 7u
@@ -123,7 +126,7 @@ void tiles_wt_design(uint32_t bank, uint32_t frame, tiles_wt_spectrum_t *spectru
 const char *tiles_wt_bank_name(uint32_t bank);
 
 /* Imported wavetables (audio/wt_store.c) are banks TILES_WT_USER_FIRST
- * and up; 11-15 are kept for factory banks to come. An empty one plays
+ * and up; 14 and 15 are kept for factory banks to come. An empty one plays
  * as the classic bank. Bank numbers stay under 32 (the engine's masks). */
 #define TILES_WT_USER_FIRST 16u
 #define TILES_WT_USER_BANKS 8u

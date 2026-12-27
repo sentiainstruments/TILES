@@ -84,6 +84,11 @@ static tiles_setting_value_t get_mpe(void) { return U(tiles_expression_is_mpe_en
 static void set_mpe(tiles_setting_value_t v) { tiles_expression_set_mpe_enabled(v.u != 0u); }
 static tiles_setting_value_t raw_get_bend(void) { return F(tiles_expression_get_pitch_bend_sensitivity()); }
 static void raw_set_bend(tiles_setting_value_t v) { tiles_expression_set_pitch_bend_sensitivity(v.f); }
+static tiles_setting_value_t get_bend_range(void) { return U(tiles_expression_get_pitch_bend_range()); }
+static void set_bend_range(tiles_setting_value_t v) {
+    tiles_expression_set_pitch_bend_range((uint8_t)v.u);
+    tiles_usb_audio_set_bend_reach((uint8_t)v.u);
+}
 static tiles_setting_value_t get_tilt(void) { return F(tiles_expression_get_tilt_sensitivity()); }
 static void set_tilt(tiles_setting_value_t v) { tiles_expression_set_tilt_sensitivity(v.f); }
 static tiles_setting_value_t get_tilt_away(void) { return F(tiles_expression_get_tilt_away_gain()); }
@@ -421,6 +426,8 @@ static const tiles_setting_def_t TABLE[] = {
                   set_pressure_mode),
     TILES_SETTING(0x0210, "expression.tilt_away_gain", TILES_SETTING_FLOAT, {.f = 0.5f}, {.f = 3.0f}, NULL,
                   get_tilt_away, set_tilt_away),
+    TILES_SETTING(0x0211, "expression.pitch_bend_range", TILES_SETTING_UINT, {.u = 1}, {.u = TILES_BEND_RANGE_MAX}, NULL,
+                  get_bend_range, set_bend_range),
     /* CV / gate (calibration limited to what the jack can use). The enable
      * switch is volatile: CV/gate boots OFF every time (services/cv_gate.h);
      * the calibration is saved. */

@@ -13,9 +13,11 @@ static tiles_kv_t s_kv;
 static bool s_storage;
 static bool s_newer_format;
 
-/* What flash holds (and what's applied). Static, not on the stack: one kv
- * payload is ~4 KB. work() builds the next version of the blob. */
-static uint8_t s_blob[TILES_KV_MAX_PAYLOAD];
+/* What's applied, read in place: the current payload in the region's
+ * memory-mapped flash (a save goes to the other slot, so it holds until the
+ * new one is good). work() builds the next version of the blob. */
+static const uint8_t *s_flash; /* the region's first slot */
+static const uint8_t *s_blob;
 static uint16_t s_len;
 _Static_assert(TILES_KV_MAX_PAYLOAD <= TILES_FLASH_STAGING_BYTES, "a blob fits the staging buffer");
 
@@ -167,7 +169,11 @@ static void apply_menus(void) {
     if (!menu_record(TILES_CONTENT_MENU_MODES, modes, sizeof(modes)) || !tiles_menu_order_modes_valid(modes)) {
         tiles_menu_order_default_modes(modes);
     }
-    if (!menu_record(TILES_CONTENT_MENU_SOUNDS, sounds, sizeof(sounds)) || !tiles_menu_order_sounds_valid(sounds)) {
+    /* A shorter order from before pages 5 and 6: those follow as they ship. */
+    tiles_menu_order_default_sounds(sounds);
+    if ((!menu_record(TILES_CONTENT_MENU_SOUNDS, sounds, sizeof(sounds)) &&
+         !menu_record(TILES_CONTENT_MENU_SOUNDS, sounds, TILES_MENU_ORDER_SOUNDS_V1)) ||
+        !tiles_menu_order_sounds_valid(sounds)) {
         tiles_menu_order_default_sounds(sounds);
     }
     if (!menu_record(TILES_CONTENT_MENU_DRUMS, drums, sizeof(drums)) || !tiles_menu_order_drums_valid(drums)) {
@@ -178,16 +184,24 @@ static void apply_menus(void) {
     (void)tiles_menu_order_set_drums(drums);
 }
 
-void tiles_content_init(const tiles_kv_ops_t *ops) {
+static const uint8_t *payload_at(uint8_t slot) {
+    return s_flash + (uint32_t)slot * TILES_KV_SECTOR_SIZE + TILES_KV_HEADER_SIZE;
+}
+
+void tiles_content_init(const tiles_kv_ops_t *ops, const uint8_t *flash) {
+    s_flash = flash;
+    s_blob = NULL;
     s_len = 0u;
     s_newer_format = false;
-    s_storage = ops != NULL;
-    tiles_kv_init(&s_kv, ops);
+    s_storage = ops != NULL && flash != NULL;
+    tiles_kv_init(&s_kv, s_storage ? ops : NULL);
     if (s_storage) {
+        uint8_t slot = 0u;
         uint16_t len = 0u;
         uint16_t version = 0u;
-        if (tiles_kv_read(&s_kv, s_blob, sizeof(s_blob), &len, &version)) {
+        if (tiles_kv_find(&s_kv, &slot, &len, &version)) {
             if (version == TILES_CONTENT_BLOB_VERSION) {
+                s_blob = payload_at(slot);
                 s_len = len;
             } else {
                 s_newer_format = true; /* not ours to read, and not ours to overwrite */
@@ -206,7 +220,7 @@ static tiles_content_result_t commit(uint16_t len) {
     if (tiles_kv_write(&s_kv, work(), len, TILES_CONTENT_BLOB_VERSION) != TILES_KV_OK) {
         return TILES_CONTENT_SAVE_FAILED;
     }
-    memcpy(s_blob, work(), len);
+    s_blob = payload_at((uint8_t)tiles_kv_get_info(&s_kv).newest);
     s_len = len;
     s_newer_format = false;
     apply_scales();
@@ -369,7 +383,7 @@ tiles_content_info_t tiles_content_get_info(void) {
     info.storage = s_storage;
     info.newer_format = s_newer_format;
     info.used_bytes = s_len;
-    info.capacity_bytes = (uint16_t)sizeof(s_blob);
+    info.capacity_bytes = (uint16_t)TILES_KV_MAX_PAYLOAD;
     tiles_content_record_t r;
     while (tiles_content_record_at(info.records, &r)) {
         info.records++;

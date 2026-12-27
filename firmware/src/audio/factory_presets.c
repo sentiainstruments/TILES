@@ -115,6 +115,10 @@ enum {
     S_SELTZER,
     S_LAVA,
     S_ICICLE,
+    S_PIANO, /* page 5 */
+    S_FELT,
+    S_TINES,
+    S_REEDS,
     S_COUNT
 };
 _Static_assert(S_COUNT == TILES_PRESET_FACTORY_SLOTS, "the sounds");
@@ -147,6 +151,8 @@ enum {
     L_KALIMBA_HUM,
     L_LACQUER_CHORD,
     L_PUDDLE_DROPS,
+    L_KEY_KNOCK,
+    L_FELT_KNOCK,
     L_COUNT
 };
 _Static_assert(L_COUNT == TILES_PRESET_FACTORY_LAYERS, "the layers");
@@ -1421,6 +1427,62 @@ const synth_patch_t g_factory_presets[TILES_PRESET_FACTORY_SLOTS] = {
         .level = 2.0f, .velocity_level = 0.6f, .pressure_level = 0.2f,
         .fx = {.reverb = 0.32f, .delay = 0.22f, .chorus = 0.35f, .clear = 1.0f},
     },
+    /* ---- Page 5: pianos ---- */
+    [S_PIANO] = { /* a recorded grand: struck harder, brighter; leaned on, it sings on; tilted, its top opens */
+        .name = "piano", .tag = TILES_TAG_KEYS, .engine = SYNTH_ENGINE_PIANO, .wave = 0.63f,
+        .pressure_oct = 0.6f, .slide_oct = 2.4f, .amp = {0.3f, 100.0f, 1.0f, 300.0f, 0.0f},
+        .voice_mode = SYNTH_POLY,
+        .level = 1.64f, .velocity_level = 0.8f, .pressure_level = 0.35f, .pressure_hold = 0.85f, .pressure_space = 0.8f,
+        .fx = {.reverb = 0.14f, .clear = 1.0f},
+    },
+    [S_FELT] = { /* a soft hammer through felt, up close: soft, woody, slow to go; tilted, the felt lifts */
+        .name = "felt", .tag = TILES_TAG_KEYS,
+        .bank = TILES_WT_BANK_PIANO, .wave = 0.25f, .unison = 2, .detune_cents = 1.2f, .width = 0.7f, .phase_reset = true,
+        .b_bank = TILES_WT_BANK_PIANO, .b_wave = 0.58f, .b_unison = 1, .b_cents = 7.0f, .mix = 0.01f,
+        .filter = SYNTH_FILTER_LP12, .cutoff_hz = 1150.0f, .resonance = 0.0f, .key_track = 0.5f,
+        .velocity_oct = 1.0f, .slide_oct = 2.6f, .mix_slide = 0.25f, .pressure_oct = 0.4f,
+        .amp = {5.0f, 5200.0f, 0.0f, 420.0f, 0.0f}, .mod = {1.0f, 900.0f, 0.0f, 300.0f, 0.0f},
+        .routes = {{SYNTH_SRC_KEY, SYNTH_DST_WAVE, -64}, {SYNTH_SRC_KEY, SYNTH_DST_WAVE_B, -40},
+                   {SYNTH_SRC_KEY, SYNTH_DST_MIX, -60}, {SYNTH_SRC_MOD_ENV, SYNTH_DST_MIX, 60},
+                   {SYNTH_SRC_MOD_ENV, SYNTH_DST_LEVEL, 350}, {SYNTH_SRC_KEY, SYNTH_DST_RING, -450}},
+        .drift_cents = 2.0f,
+        .voice_mode = SYNTH_POLY,
+        .level = 0.56f, .velocity_level = 0.6f, .pressure_hold = 0.8f, .pressure_space = 1.0f,
+        .layer = TILES_PRESET_LAYER_FIRST + L_FELT_KNOCK,
+        .fx = {.reverb = 0.34f, .clear = 1.0f},
+    },
+    [S_TINES] = { /* an electric piano: a tine past its pickup, sweet to barking; leaned on, tremolo */
+        .name = "tines", .tag = TILES_TAG_KEYS,
+        .bank = TILES_WT_BANK_TINE, .wave = 0.0f, .wave_slide = 0.2f, .unison = 1, .phase_reset = true,
+        .b_bank = TILES_WT_BANK_TINE, .b_wave = 0.0f, .b_unison = 1, .b_semis = 31.8f, .mix = 0.001f,
+        .width = 0.0f, .drive = 0.15f,
+        .filter = SYNTH_FILTER_LP12, .cutoff_hz = 5200.0f, .resonance = 0.0f, .key_track = 0.3f, .velocity_oct = 0.7f,
+        .amp = {0.8f, 5600.0f, 0.0f, 170.0f, 0.0f}, .mod = {0.3f, 320.0f, 0.0f, 120.0f, 0.0f},
+        .routes = {{SYNTH_SRC_AMP_ENV, SYNTH_DST_WAVE, 260}, {SYNTH_SRC_VELOCITY, SYNTH_DST_WAVE, 360},
+                   {SYNTH_SRC_KEY, SYNTH_DST_WAVE, -90}, {SYNTH_SRC_MOD_ENV, SYNTH_DST_MIX, 90},
+                   {SYNTH_SRC_KEY, SYNTH_DST_RING, -380}, {SYNTH_SRC_MOD_ENV, SYNTH_DST_LEVEL, 200}},
+        .lfo2 = {SYNTH_LFO_SINE, false, 5.2f, false, 0.0f}, .pressure_gate = 0.85f,
+        .voice_mode = SYNTH_POLY,
+        .level = 0.67f, .velocity_level = 0.65f, .pressure_hold = 0.25f,
+        .layer = TILES_PRESET_LAYER_FIRST + L_KEY_KNOCK, .layer_balance = -0.7f,
+        .fx = {.reverb = 0.18f, .chorus = 0.45f, .clear = 1.0f},
+    },
+    [S_REEDS] = { /* the other electric piano, a reed near its plate: hollow, then it growls; leaned on, tremolo */
+        .name = "reeds", .tag = TILES_TAG_KEYS,
+        .bank = TILES_WT_BANK_REED, .wave = 0.05f, .wave_slide = 0.2f, .unison = 1, .phase_reset = true,
+        .drive = 0.5f,
+        .filter = SYNTH_FILTER_LP12, .cutoff_hz = 3000.0f, .resonance = 0.05f, .key_track = 0.35f, .velocity_oct = 1.0f,
+        .hp_hz = 90.0f,
+        .amp = {0.8f, 3400.0f, 0.0f, 120.0f, 0.0f}, .mod = {0.3f, 260.0f, 0.0f, 120.0f, 0.0f},
+        .routes = {{SYNTH_SRC_AMP_ENV, SYNTH_DST_WAVE, 330}, {SYNTH_SRC_VELOCITY, SYNTH_DST_WAVE, 380},
+                   {SYNTH_SRC_KEY, SYNTH_DST_WAVE, -110}, {SYNTH_SRC_MOD_ENV, SYNTH_DST_LEVEL, 450},
+                   {SYNTH_SRC_KEY, SYNTH_DST_RING, -550}, {SYNTH_SRC_MOD_ENV, SYNTH_DST_WAVE, 90}},
+        .lfo2 = {SYNTH_LFO_SINE, false, 5.8f, false, 0.0f}, .pressure_gate = 0.65f,
+        .voice_mode = SYNTH_POLY,
+        .level = 0.56f, .velocity_level = 0.6f, .pressure_hold = 0.25f,
+        .layer = TILES_PRESET_LAYER_FIRST + L_KEY_KNOCK, .layer_balance = -0.8f,
+        .fx = {.reverb = 0.16f, .drive = 0.12f, .clear = 1.0f},
+    },
 };
 
 /* Heard only under the sounds that name them (patch.layer). */
@@ -1587,6 +1649,18 @@ const synth_patch_t g_factory_layers[TILES_PRESET_FACTORY_LAYERS] = {
         .engine = SYNTH_ENGINE_BUBBLE, .bubble = &g_bubble_factory[TILES_BUBBLE_PUDDLE],
         .amp = {1.0f, 500.0f, 1.0f, 200.0f, 0.0f}, .voice_mode = SYNTH_POLY,
         .level = 1.17f, .velocity_level = 0.5f, .pressure_level = 0.3f,
+    },
+    [L_KEY_KNOCK] = { /* a key's and hammer's knock on the wood */
+        .bank = TILES_WT_BANK_CLASSIC, .wave = 0.0f, .noise = 1.0f, .unison = 1,
+        .filter = SYNTH_FILTER_BP12, .cutoff_hz = 340.0f, .resonance = 0.35f, .key_track = 0.2f, .velocity_oct = 0.6f,
+        .amp = {0.5f, 110.0f, 0.0f, 90.0f, 0.0f}, .mod = {1.0f, 100.0f, 1.0f, 100.0f, 0.0f},
+        .level = 0.35f, .velocity_level = 0.9f,
+    },
+    [L_FELT_KNOCK] = { /* the felt piano's, nearer the ear, with the action's breath */
+        .bank = TILES_WT_BANK_CLASSIC, .wave = 0.0f, .noise = 1.0f, .unison = 1,
+        .filter = SYNTH_FILTER_BP12, .cutoff_hz = 420.0f, .resonance = 0.15f, .key_track = 0.1f, .velocity_oct = 0.6f,
+        .amp = {1.5f, 170.0f, 0.0f, 140.0f, 0.0f}, .mod = {1.0f, 100.0f, 1.0f, 100.0f, 0.0f},
+        .level = 0.4f, .velocity_level = 0.5f,
     },
 };
 

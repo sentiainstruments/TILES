@@ -507,9 +507,15 @@ static bool take_params(const uint8_t *in, tiles_engine_params_t *prm) {
     return true;
 }
 
+/* A layer number TILES can play (presets.h). */
+static bool layer_valid(uint8_t id) {
+    return id < TILES_PRESET_LAYER_FIRST + TILES_PRESET_FACTORY_LAYERS ||
+           (id >= TILES_PRESET_LAYER_MORE && id < TILES_PRESET_LAYER_END);
+}
+
 bool tiles_preset_decode(const uint8_t in[TILES_PRESET_RECORD_BYTES], tiles_sound_t *out) {
     if (in[0] != MARK0 || in[1] != MARK1 || (in[2] != 1u && in[2] != VERSION) ||
-        in[3] > (in[2] == 1u ? SYNTH_ENGINE_BOWED : SYNTH_ENGINE_BUBBLE)) {
+        in[3] > (in[2] == 1u ? SYNTH_ENGINE_BOWED : SYNTH_ENGINE_PIANO)) {
         return false;
     }
     uint32_t name_len = 0;
@@ -524,7 +530,7 @@ bool tiles_preset_decode(const uint8_t in[TILES_PRESET_RECORD_BYTES], tiles_soun
     uint8_t layer = in[2] == 1u ? in[OFF_LAYER_V1] : in[OFF_V2 + 1u];
     if (name_len == 0u || !tiles_wt_bank_id_valid(b[0]) || b[1] > SYNTH_UNISON_MAX || b[2] > SYNTH_FILTER_LADDER24 ||
         b[3] > SYNTH_LEGATO || in[OFF_SHAPE] > SYNTH_LFO_RANDOM || in[OFF_EXTRA] > SYNTH_SUB_SQUARE ||
-        in[OFF_EXTRA + 1u] > SYNTH_LFO_RANDOM || layer >= TILES_PRESET_LAYER_FIRST + TILES_PRESET_FACTORY_LAYERS) {
+        in[OFF_EXTRA + 1u] > SYNTH_LFO_RANDOM || !layer_valid(layer)) {
         return false;
     }
     if (out != NULL) {
@@ -588,11 +594,11 @@ static void load_layer(tiles_sound_t *s) {
         return;
     }
     uint8_t id = s->patch.layer;
-    if (id >= TILES_PRESET_LAYER_FIRST) {
+    if (id >= TILES_PRESET_LAYER_FIRST && id < TILES_PRESET_LAYER_MORE) {
         set_under(s, &g_factory_layers[id - TILES_PRESET_LAYER_FIRST]);
         return;
     }
-    uint8_t slot = (uint8_t)(id - 1u);
+    uint8_t slot = (uint8_t)(id < TILES_PRESET_LAYER_MORE ? id - 1u : id - TILES_PRESET_LAYER_MORE + 96u);
     if (stored(slot) && read_record(slot)) {
         memset(&s->under, 0, sizeof(s->under));
         memset(&s->under_params, 0, sizeof(s->under_params));
@@ -600,7 +606,7 @@ static void load_layer(tiles_sound_t *s) {
             take_params(s_record, &s->under_params)) {
             set_under(s, &s->under);
         }
-    } else if (g_factory_presets[slot].name != NULL) {
+    } else if (slot < TILES_PRESET_FACTORY_SLOTS && g_factory_presets[slot].name != NULL) {
         set_under(s, &g_factory_presets[slot]);
     }
 }

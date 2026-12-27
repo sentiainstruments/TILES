@@ -68,7 +68,7 @@ static const tune_entry_t TABLE[] = {
     {"vibrato.full", "vibrato", F(bend.vibrato_full), 0.5f, 400.0f},
     {"vibrato.arm_ms", "vibrato", U(bend.vibrato_arm_ms), 0.0f, 1000.0f},
     {"vibrato.rate_hz", "vibrato", F(bend.vibrato_rate_hz), 1.0f, 15.0f},
-    {"vibrato.depth", "vibrato", F(bend.vibrato_depth), 0.0f, 2000.0f},
+    {"vibrato.depth", "vibrato", F(bend.vibrato_depth), 0.0f, 3.0f},
     {"path.min_z_range", "path", F(bend.path_min_z_range), 10.0f, 2000.0f},
     {"path.max_residual", "path", F(bend.path_max_residual), 5.0f, 2000.0f},
     {"path.max_slope", "path", F(bend.path_max_slope), 0.05f, 5.0f},

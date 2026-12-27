@@ -335,8 +335,59 @@ static void hard(uint32_t frame, tiles_wt_spectrum_t *s, float *scratch) {
     drawn(s, grit, f[frame].k, f[frame].sub, scratch);
 }
 
+/* A struck string's partials: two sets meeting around the sixth, for an
+ * oscillator each, so the high ones can sit a little sharp and die sooner
+ * as a stiff string's do. Fitted to a hammer-and-string model from C2 to
+ * G6 (about 2 dB off). 0-3: dB for partials 1-7 at C8, C6, C4, C2; 4-7:
+ * dB lost a partial, with the dips of a hammer 0.12 along the string. */
+static void piano(uint32_t frame, tiles_wt_spectrum_t *s) {
+    static const float low[4][7] = {
+        {0.0f, -26.0f, -42.0f, -60.0f, -70.0f, -80.0f, -90.0f},
+        {0.0f, -18.0f, -30.0f, -37.0f, -44.0f, -50.0f, -53.0f},
+        {0.0f, -3.5f, -13.0f, -14.0f, -17.0f, -23.0f, -20.0f},
+        {-14.0f, -1.0f, 0.0f, -2.0f, -4.0f, -3.5f, -5.0f},
+    };
+    static const float slope[4] = {3.6f, 1.75f, 0.85f, 0.38f};
+    for (uint32_t h = 1; h <= H; h++) {
+        float n = (float)h, x = n / 6.0f, x5 = x * x * x * x * x, split = 1.0f + x5 * x5, db, w;
+        if (frame < 4u) {
+            db = h <= 7u ? low[frame][h - 1u] : low[frame][6] - 3.0f * (n - 7.0f);
+            w = 1.0f / sqrtf(split);
+        } else {
+            db = -slope[frame - 4u] * (n - 7.0f);
+            w = (fabsf(sinf(PI_F * 0.12f * n)) + 0.1f) * sqrtf(1.0f - 1.0f / split);
+        }
+        s->amp[h - 1u] = db < -90.0f ? 0.0f : w * powf(10.0f, 0.05f * db);
+        s->phase[h - 1u] = spread_phase(h);
+    }
+}
+
+/* What a pickup gives for a tine swinging k[0] wide past it, its rest
+ * k[1] to the side: nearly a sine, then a bark. */
+static float tine_at(float t, const float *k) {
+    float y = k[0] * sin_turns(t) - k[1], d = 1.0f + y * y;
+    return y / (d * d * sqrtf(d)) * sin_turns(t + 0.25f);
+}
+
+static void tine(uint32_t frame, tiles_wt_spectrum_t *s, float *scratch) {
+    static const float swing[TILES_WT_FRAMES] = {0.08f, 0.2f, 0.35f, 0.55f, 0.8f, 1.1f, 1.5f, 2.0f};
+    const float k[2] = {swing[frame], 0.32f};
+    drawn(s, tine_at, k, 1u, scratch);
+}
+
+/* A reed charged against a plate: the nearer it swings, the sharper. */
+static float reed_at(float t, const float *k) {
+    return 1.0f / (1.0f - k[0] * sin_turns(t));
+}
+
+static void reed(uint32_t frame, tiles_wt_spectrum_t *s, float *scratch) {
+    static const float near[TILES_WT_FRAMES] = {0.25f, 0.45f, 0.62f, 0.75f, 0.85f, 0.92f, 0.96f, 0.98f};
+    drawn(s, reed_at, &near[frame], 1u, scratch);
+}
+
 static const char *const k_names[TILES_WT_BANK_COUNT] = {
     "classic", "glass", "voice", "talk", "growl", "fold", "bits", "sweep", "organ", "neuro", "hard",
+    "piano", "tine", "reed",
 };
 
 static const tiles_wt_user_source_t *s_user;
@@ -419,6 +470,15 @@ void tiles_wt_design(uint32_t bank, uint32_t frame, tiles_wt_spectrum_t *spectru
         break;
     case TILES_WT_BANK_HARD:
         hard(frame, spectrum, scratch);
+        break;
+    case TILES_WT_BANK_PIANO:
+        piano(frame, spectrum);
+        break;
+    case TILES_WT_BANK_TINE:
+        tine(frame, spectrum, scratch);
+        break;
+    case TILES_WT_BANK_REED:
+        reed(frame, spectrum, scratch);
         break;
     default:
         classic(frame, spectrum);

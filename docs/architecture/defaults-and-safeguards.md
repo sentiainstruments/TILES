@@ -22,7 +22,8 @@ sensor (TMAG5273) under a magnet on the key.
   away from the player is slide, CC74, a wheel that springs back to 0 (Y
   towards does nothing). Each has its full tilt
   (`expression.pitch_bend_sensitivity`, `expression.tilt_sensitivity`,
-  both 0.065); the tilt away counts `expression.tilt_away_gain` times (1).
+  both 0.065); a full side tilt bends `expression.pitch_bend_range`
+  semitones (3); the tilt away counts `expression.tilt_away_gain` times (1).
   A vibrato detector adds to the bend. Pitch bend is on at
   every start; square turns it off.
 - **Pressure** by MIDI and CV follows the whole press

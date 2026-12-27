@@ -51,6 +51,10 @@ void tiles_expression_announce_mpe_zone(void);
  * table. Defaults and meaning: see expression.c. */
 void tiles_expression_set_pitch_bend_sensitivity(float max_cosine_deviation);
 float tiles_expression_get_pitch_bend_sensitivity(void);
+/* How many semitones a full side tilt bends, 1..TILES_BEND_RANGE_MAX. */
+#define TILES_BEND_RANGE_MAX 12u
+void tiles_expression_set_pitch_bend_range(uint8_t semitones);
+uint8_t tiles_expression_get_pitch_bend_range(void);
 void tiles_expression_set_aftertouch_sensitivity(uint16_t depth_full_scale);
 uint16_t tiles_expression_get_aftertouch_sensitivity(void);
 /* The tilt away from the player for a full slide (CC 74), as the bend's;

@@ -351,7 +351,7 @@ int main(void) {
     /* Content store: custom scales the companion app pushed, into the note
      * map's CUSTOM_1..9 (after tiles_note_map_init()). */
     tiles_boot_stage("content");
-    tiles_content_init(tiles_storage_content_region_safe() ? tiles_storage_content_ops() : NULL);
+    tiles_content_init(tiles_storage_content_region_safe() ? tiles_storage_content_ops() : NULL, tiles_storage_content_flash());
 
     /* The DX7 bank, if one was loaded (SYNTH BANK PUT). */
     tiles_fm_bank_init(tiles_storage_fm_bank_region_safe() ? tiles_storage_fm_bank_ops() : NULL);

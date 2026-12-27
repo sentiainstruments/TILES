@@ -17,10 +17,10 @@ block, reading interleaved stereo floats from the returned pointer.
 
 | Call | Does |
 |---|---|
-| `te_set_patch(track, slot)` | track 0-3 plays factory slot 0-95 (its wavetable built at once) |
+| `te_set_patch(track, slot)` | track 0-3 plays factory slot 0-99 (its wavetable built at once) |
 | `te_midi(status, d1, d2)` | one channel message as TILES sends them: MPE notes on channels 2-9 (`0x91`...) with per-note pressure (`0xD_`) and bend (`0xE_`, 12 semitones), on the live track |
 | `te_name(slot)` | a pointer to the slot's name (empty: no sound) |
-| `te_engine(slot)` | its engine: 0 wavetable, 1 FM, 2 granular, 3 bowed, 4 bubble |
+| `te_engine(slot)` | its engine: 0 wavetable, 1 FM, 2 granular, 3 bowed, 4 bubble, 5 the recorded piano |
 | `te_frames(slot)` | its wavetable's 8 frames, 96 points each, -1..1 (the picture) |
 | `te_bank_frames(bank)` | a factory bank's 8 frames the same way (0-10; others: classic), for a saved sound's picture |
 | `te_wave(slot)` | {wave, wave_pressure}: where it plays in them, how far pressure moves it |

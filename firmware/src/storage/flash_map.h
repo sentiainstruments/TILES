@@ -1,10 +1,11 @@
 #pragma once
 
 /* Every flash region, in one place, at the end of flash (the image is
- * ~1.2 MB, ~510 KB of it the built-in drum kit; storage_flash.c refuses to write if it grows into them).
+ * ~1.9 MB, 723 KB of it the piano and 510 KB the built-in drum kit;
+ * storage_flash.c refuses to write if it grows into them).
  * picotool only writes the image, so saved data survives updates.
  *   top -1 sector   sequencer pattern bank      op_mode.c
- *       -4          free (Song's store until it was removed, 2026-11-23)
+ *       -4          the last preset group, in the first two; two free
  *       -2          settings                    settings_persist.c
  *       -2          content (custom scales)     content.c
  *       -2          drum pattern                drum_seq.c
@@ -12,8 +13,9 @@
  *       -2          sequencer autosave          op_mode.c
  *       -2          the last caught crash       diagnostics/fault.c
  *       -2          the DX7 bank (32 voices)    audio/fm_bank.c
- *       -24         96 presets, 12 x (8 + copy)  audio/presets.c
+ *       -24         presets 1-96, 12 x (8 + copy)  audio/presets.c
  *       -10         the Deck, a track a group    services/deck.c
+ *       -10         presets 97-136 (137-144 above)
  *   (the saved data keeps a 256 KB band at the top for what comes next)
  *   below the band  8 drum sample slots, 1.5 MB  audio/sample_store.c
  *   below them      8 imported wavetables, 160 KB  audio/wt_store.c
@@ -23,7 +25,7 @@
 
 #define TILES_FLASH_PATTERN_OFFSET (PICO_FLASH_SIZE_BYTES - FLASH_SECTOR_SIZE)
 
-/* Kept free: moving it would move every region below and lose their data. */
+/* Song's until it was removed. */
 #define TILES_FLASH_SONG_SECTORS 4u
 #define TILES_FLASH_SONG_OFFSET (TILES_FLASH_PATTERN_OFFSET - FLASH_SECTOR_SIZE * TILES_FLASH_SONG_SECTORS)
 
@@ -48,13 +50,24 @@
 #define TILES_FLASH_FM_BANK_SLOTS 2u
 #define TILES_FLASH_FM_BANK_OFFSET (TILES_FLASH_FAULT_OFFSET - FLASH_SECTOR_SIZE * TILES_FLASH_FM_BANK_SLOTS)
 
-/* The presets: 12 groups of 8, each group a kv_store's two sectors. */
-#define TILES_FLASH_PRESET_GROUPS 12u
-#define TILES_FLASH_PRESET_OFFSET (TILES_FLASH_FM_BANK_OFFSET - FLASH_SECTOR_SIZE * 2u * TILES_FLASH_PRESET_GROUPS)
+/* The presets: 18 groups of 8, each group a kv_store's two sectors: the
+ * first 12, then 5 below the Deck, then one in Song's old place, so nothing
+ * saved ever moved. */
+#define TILES_FLASH_PRESET_GROUPS 18u
+#define TILES_FLASH_PRESET_FIRST_GROUPS 12u
+#define TILES_FLASH_PRESET_MORE_GROUPS 5u
+#define TILES_FLASH_PRESET_OFFSET (TILES_FLASH_FM_BANK_OFFSET - FLASH_SECTOR_SIZE * 2u * TILES_FLASH_PRESET_FIRST_GROUPS)
 
 /* The Deck: a track's 8 tapes a kv_store group (two sectors), 5 tracks. */
 #define TILES_FLASH_DECK_GROUPS 5u
 #define TILES_FLASH_DECK_OFFSET (TILES_FLASH_PRESET_OFFSET - FLASH_SECTOR_SIZE * 2u * TILES_FLASH_DECK_GROUPS)
+
+#define TILES_FLASH_PRESET_MORE_OFFSET (TILES_FLASH_DECK_OFFSET - FLASH_SECTOR_SIZE * 2u * TILES_FLASH_PRESET_MORE_GROUPS)
+#define TILES_FLASH_PRESET_GROUP(g)                                                                                 \
+    ((g) < TILES_FLASH_PRESET_FIRST_GROUPS ? TILES_FLASH_PRESET_OFFSET + (g) * 2u * FLASH_SECTOR_SIZE                \
+     : (g) < TILES_FLASH_PRESET_GROUPS - 1u                                                                          \
+         ? TILES_FLASH_PRESET_MORE_OFFSET + ((g) - TILES_FLASH_PRESET_FIRST_GROUPS) * 2u * FLASH_SECTOR_SIZE         \
+         : TILES_FLASH_SONG_OFFSET)
 
 /* The drum sampler's slots: 192 KB each (three 64 KB blocks), below the
  * saved data's 256 KB band. */
@@ -71,8 +84,8 @@
 #define TILES_FLASH_WT_OFFSET (TILES_FLASH_SAMPLE_OFFSET - TILES_FLASH_WT_SLOTS * TILES_FLASH_WT_SLOT_BYTES)
 
 _Static_assert(TILES_FLASH_WT_OFFSET % FLASH_SECTOR_SIZE == 0u, "wavetable slots start on a sector");
-_Static_assert(TILES_FLASH_DECK_OFFSET >= PICO_FLASH_SIZE_BYTES - TILES_FLASH_SAVED_BAND,
-               "the Deck fits the saved-data band");
-_Static_assert(TILES_FLASH_PRESET_OFFSET >= PICO_FLASH_SIZE_BYTES - TILES_FLASH_SAVED_BAND,
+_Static_assert(TILES_FLASH_PRESET_FIRST_GROUPS + TILES_FLASH_PRESET_MORE_GROUPS + 1u == TILES_FLASH_PRESET_GROUPS,
+               "every preset group has a place");
+_Static_assert(TILES_FLASH_PRESET_MORE_OFFSET >= PICO_FLASH_SIZE_BYTES - TILES_FLASH_SAVED_BAND,
                "the saved data outgrew its band: move the sample slots down");
 _Static_assert(TILES_FLASH_SAMPLE_OFFSET % (64u * 1024u) == 0u, "sample slots start on a 64 KB block");

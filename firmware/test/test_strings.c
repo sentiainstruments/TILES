@@ -161,10 +161,32 @@ static unsigned take_the_slot(uint32_t *block) {
     return rang;
 }
 
+/* A tilt's reach: a low string bends that far down, never stopped by its
+ * memory; a bend means what its channel's range says. */
+static void check_reach(void) {
+    tiles_audio_engine_init(48u, 307u, NULL);
+    tiles_audio_engine_set_bend_range(0u, 12u);
+    tiles_audio_engine_midi(0xE0u, 0u, 80u); /* a quarter of the way up */
+    CHECK(fabsf(s_bend[0] - 3.0f) < 1e-3f, "channel 1 bends %.3f semitones, not 3", (double)s_bend[0]);
+    tiles_audio_engine_midi(0xE0u | k_channel[0], 85u, 64u); /* a quarter tone (expression.c) */
+    CHECK(fabsf(s_bend[k_channel[0]] - 0.5f) < 0.01f, "a quarter tone is %.3f semitones", (double)s_bend[k_channel[0]]);
+    const synth_patch_t *p = &g_factory_presets[slot_of("cello")];
+    for (uint32_t down = 4u; down <= 12u; down += 4u) {
+        for (uint32_t note = 28u; note < 90u; note++) {
+            float period = (float)TILES_AUDIO_RATE_HZ / (440.0f * powf(2.0f, ((float)(note - down) - 69.0f) / 12.0f));
+            uint32_t units = tiles_bowed_voice_units(p, (float)note, down);
+            CHECK((float)(units * TILES_STRING_UNIT_PERIOD) >= period, "note %u, %u down: %u units", (unsigned)note,
+                  (unsigned)down, (unsigned)units);
+        }
+    }
+    tiles_audio_engine_midi(0xE0u | k_channel[0], 0u, 64u);
+}
+
 int main(void) {
     static const char *const k_bowed[] = {"violin", "cello", "bass", "drone", "fiddle", "bowpluck"};
     static const char *const k_other[] = {"glassbow", "honey", "drop", "chime", "pure", "whisper"};
     tiles_presets_init(NULL);
+    check_reach();
     tiles_audio_engine_init(48u, 307u, NULL);
     uint8_t held[TILES_AUDIO_TRACKS][6] = {{0}};
     uint32_t block = 0, notes = 0, loads = 0;
@@ -181,6 +203,9 @@ int main(void) {
             }
             tiles_audio_engine_midi(0xE0u | k_channel[t], 0u, (uint8_t)(56u + pick(16u)));
             tiles_audio_engine_midi(0xD0u | k_channel[t], (uint8_t)pick(128u), 0u);
+        }
+        if (block % 3000u == 0u) {
+            tiles_audio_engine_set_bend_reach(block % 6000u == 0u ? 3u : 12u);
         }
         if (pick(1200u) == 0u) { /* ~2.5 a second: a track's sound, bowed or not */
             uint8_t slot = pick(3u) != 0u ? slot_of(k_bowed[pick(6u)]) : slot_of(k_other[pick(6u)]);

@@ -24,7 +24,7 @@ static bool sim_program(uint8_t s, uint32_t o, const uint8_t *b, uint32_t l) {
 static const tiles_kv_ops_t OPS = {sim_read, sim_erase, sim_program};
 
 static void blank(void) { memset(g_mem, 0xFF, sizeof(g_mem)); g_fail_erase = false; g_erases = 0; }
-static void reboot(void) { tiles_note_map_init(false); tiles_content_init(&OPS); }
+static void reboot(void) { tiles_note_map_init(false); tiles_content_init(&OPS, g_mem[0]); }
 
 static tiles_content_scale_t scale(uint8_t slot, const char *name, const int8_t *iv, uint8_t n) {
     tiles_content_scale_t s;
@@ -172,7 +172,7 @@ int main(void) {
     reboot(); assert(tiles_content_get_info().records == 0 && !tiles_note_map_scale_is_defined(TILES_SCALE_CUSTOM_4));
 
     /* 13. no flash region: starts empty, refuses changes */
-    tiles_note_map_init(false); tiles_content_init(NULL);
+    tiles_note_map_init(false); tiles_content_init(NULL, NULL);
     assert(tiles_content_put_scale(&one) == TILES_CONTENT_NO_STORAGE);
     assert(!tiles_content_get_info().storage && !tiles_note_map_scale_is_defined(TILES_SCALE_CUSTOM_4));
 

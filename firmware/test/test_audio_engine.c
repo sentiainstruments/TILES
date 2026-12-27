@@ -34,7 +34,7 @@ static int s_failures;
 #define SECOND TILES_AUDIO_RATE_HZ
 /* The smoothed load passes the ceiling on the 5th slow block; 3 more
  * over it end a voice. */
-#define GUARD_TEST_BLOCKS 7u
+#define GUARD_TEST_BLOCKS 8u
 static int32_t s_buf[2u * SECOND];
 
 static void render(uint32_t frames) {
@@ -61,8 +61,8 @@ static double rms(uint32_t frames) {
     return sqrt(sum / frames);
 }
 
-/* 141 MHz: the voices' budget is 85 % of 2,937 cycles minus the 1,050
- * reserve, 1,447 (the scenarios below: 12 voices of 120 fit, 13 don't). */
+/* 133 MHz: the voices' budget is 90 % of 2,771 cycles minus the 1,050
+ * reserve, 1,443 (the scenarios below: 12 voices of 120 fit, 13 don't). */
 static void pure_everywhere(void) {
     for (uint8_t p = 0; p < TILES_PRESET_SLOTS; p++) {
         char name[TILES_PRESET_NAME_MAX + 1u];
@@ -79,7 +79,7 @@ static void pure_everywhere(void) {
 }
 
 static void reset(void) {
-    tiles_audio_engine_init(12u, 141u, NULL);
+    tiles_audio_engine_init(12u, 133u, NULL);
     pure_everywhere();
 }
 
@@ -311,6 +311,7 @@ static void test_voices(void) {
     for (uint8_t i = 0; i < 10u; i++) {
         tiles_audio_engine_midi(ON(MELODIC), (uint8_t)(48u + i), 100);
     }
+    render(SECOND / 50u);
     CHECK(tiles_audio_engine_track_voices(1u) == TILES_AUDIO_TRACK_VOICES, "track 2 holds %u",
           tiles_audio_engine_track_voices(1u));
 
@@ -321,6 +322,7 @@ static void test_voices(void) {
         tiles_audio_engine_midi(ON(MELODIC), (uint8_t)(70u + i), 100);
     }
     tiles_audio_engine_midi(ON(MELODIC), 80, 100);
+    render(SECOND / 50u); /* the cut ones' fades */
     CHECK(tiles_audio_engine_track_voices(1u) == TILES_AUDIO_TRACK_VOICES, "track 2 holds %u",
           tiles_audio_engine_track_voices(1u));
     for (uint8_t i = 0; i < 4u; i++) {
@@ -398,7 +400,7 @@ static void test_voices(void) {
     for (uint8_t i = 0; i < 3u; i++) {
         tiles_audio_engine_midi(ON(MELODIC), (uint8_t)(60u + i), 100);
     }
-    tiles_audio_engine_midi(ON(MELODIC), 63, 100); /* 1,700 > 1,447: three light voices give way */
+    tiles_audio_engine_midi(ON(MELODIC), 63, 100); /* 1,700 > 1,443: three light voices give way */
     CHECK(tiles_audio_engine_track_voices(0u) == 2u && tiles_audio_engine_track_voices(1u) == 4u,
           "a heavy note took %u light voices", 5u - tiles_audio_engine_track_voices(0u));
 
@@ -427,7 +429,7 @@ static void test_voices(void) {
 
 /* A clock that makes every track's voices look slow: each timing takes
  * 100 us (15,000 cycles a track, ~234 a voice-sample for 4 voices; 60,000
- * a 16-frame block), over the 90 % ceiling but short of a pause. */
+ * a 16-frame block), over the 95 % ceiling but short of a pause. */
 static uint32_t s_fake_us;
 static uint32_t slow_clock(void) {
     s_fake_us += 100u;
@@ -453,8 +455,8 @@ static void test_guard(void) {
 }
 
 /* The effects and the kit timed at 100 us a block each (937 cycles a sample
- * at 150 MHz): the reserve becomes 2 x 937 + 200, so voices of 120 fit 4
- * (85 % of 3,125 is 2,656, minus 2,075), not the fixed reserve's 13. */
+ * at 150 MHz): the reserve becomes 2 x 937 + 200, so voices of 120 fit 6
+ * (90 % of 3,125 is 2,812, minus 2,075), not the fixed reserve's 14. */
 static void test_reserve_follows_effects(void) {
     tiles_audio_engine_init(12u, 150u, slow_clock);
     pure_everywhere();
@@ -465,8 +467,67 @@ static void test_reserve_follows_effects(void) {
         tiles_audio_engine_midi(ON(CHORDS), (uint8_t)(60u + i), 100);
         tiles_audio_engine_midi(ON(PHYSICS), (uint8_t)(80u + i), 100);
     }
-    CHECK(tiles_audio_engine_active_voices() == 4u, "slow effects and drums left room for %u voices, want 4",
+    CHECK(tiles_audio_engine_active_voices() == 6u, "slow effects and drums left room for %u voices, want 6",
           tiles_audio_engine_active_voices());
+}
+
+static uint32_t stopped_clock(void) {
+    return 0u;
+}
+
+/* What a pass takes besides (1,500 cycles a sample here) leaves the voices
+ * less: 10 of 120 fit. A flash write's pause isn't counted. */
+static void test_reserve_counts_the_pass(void) {
+    tiles_audio_engine_init(12u, 150u, stopped_clock);
+    pure_everywhere();
+    for (uint32_t i = 0; i < 600u; i++) {
+        render(16u);
+        tiles_audio_engine_pass(i % 50u == 49u ? 5000u : 160u, 16u);
+    }
+    costs(120u);
+    for (uint8_t i = 0; i < 5u; i++) {
+        tiles_audio_engine_midi(ON(LANE1), (uint8_t)(40u + i), 100);
+        tiles_audio_engine_midi(ON(CHORDS), (uint8_t)(60u + i), 100);
+        tiles_audio_engine_midi(ON(PHYSICS), (uint8_t)(80u + i), 100);
+    }
+    render(SECOND / 50u);
+    CHECK(tiles_audio_engine_active_voices() == 10u, "a long pass left room for %u voices, want 10",
+          tiles_audio_engine_active_voices());
+}
+
+/* With the core full, a chord over a held one waits for its cut notes to
+ * fade, all together; with room it starts at once. */
+static void test_fades_wait_when_full(void) {
+    for (uint32_t full = 0; full < 2u; full++) {
+        reset();
+        costs(240u);
+        for (uint8_t i = 0; i < 6u; i++) {
+            tiles_audio_engine_midi(ON(MELODIC), (uint8_t)(60u + i), 100);
+        }
+        uint32_t fades = 0, blocks = 0;
+        for (uint32_t i = 0; i < 100u; i++) {
+            render(16u);
+            tiles_audio_engine_pass(full ? 320u : 160u, 16u); /* of 333 us */
+        }
+        for (uint8_t i = 0; i < 3u; i++) {
+            tiles_audio_engine_midi(OFF(MELODIC), (uint8_t)(60u + i), 0);
+        }
+        for (uint8_t i = 0; i < 3u; i++) {
+            tiles_audio_engine_midi(ON(CHORDS), (uint8_t)(70u + i), 100);
+        }
+        CHECK(!tiles_audio_engine_busy(), "a chord of three filled the wait");
+        CHECK((tiles_audio_engine_track_voices(2u) == 0u) == (full != 0u), "core %s: %u notes of the chord began at once",
+              full ? "full" : "half free", tiles_audio_engine_track_voices(2u));
+        while (tiles_audio_engine_track_voices(2u) < 3u && blocks < 60u) {
+            render(16u);
+            uint32_t on = tiles_audio_engine_active_voices();
+            fades = on > fades ? on : fades;
+            tiles_audio_engine_pass(full ? 53u * on : 160u, 16u);
+            blocks++;
+        }
+        CHECK(blocks < 24u, "the chord took %u blocks to sound", blocks); /* 8 ms */
+        CHECK(!full || fades <= 7u, "%u voices at once in a full core", fades);
+    }
 }
 
 /* The left channel's slopes: how bright it is. */
@@ -628,7 +689,7 @@ static void test_try_wavetable(void) {
 }
 
 /* Wide unison notes leave room for the ones to come: of a four-note chord
- * of three-saw notes at 380 each (budget 1,447) the first are whole and the
+ * of three-saw notes at 380 each (budget 1,443) the first are whole and the
  * last starts thinner, so all four sound. */
 static void test_thinning(void) {
     reset();
@@ -848,6 +909,8 @@ int main(void) {
     test_voices();
     test_guard();
     test_reserve_follows_effects();
+    test_reserve_counts_the_pass();
+    test_fades_wait_when_full();
     test_silent_layer_rests();
     test_buried_tail_rests();
     test_ring();

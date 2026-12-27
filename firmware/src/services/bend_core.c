@@ -72,10 +72,9 @@ const char *const TILES_BEND_MODE_NAMES[TILES_BEND_MODE_COUNT] = {"legacy", "cos
  * stable estimate). 5.5 Hz is inside natural string/voice vibrato
  * (4-8 Hz). */
 #define VIBRATO_RATE_HZ 5.5f
-/* Peak added depth in wire units: ~0.9 semitone (after the wire
- * compensation, 12 semitones ~ 2047 units, ~171 per semitone). A design
- * choice; tune by ear. */
-#define VIBRATO_MAX_WIRE_DEPTH 150.0f
+/* Peak added depth, semitones, whatever the tilt's range. A design choice;
+ * tune by ear. */
+#define VIBRATO_MAX_DEPTH 0.22f
 /* Local pi: M_PI isn't guaranteed on this newlib target. */
 #define BEND_PI 3.14159265358979323846f
 
@@ -113,13 +112,17 @@ const tiles_bend_tuning_t TILES_BEND_TUNING_DEFAULT = {
     .vibrato_full = VIBRATO_ENERGY_FULL_SCALE,
     .vibrato_arm_ms = VIBRATO_ARM_MS,
     .vibrato_rate_hz = VIBRATO_RATE_HZ,
-    .vibrato_depth = VIBRATO_MAX_WIRE_DEPTH,
+    .vibrato_depth = VIBRATO_MAX_DEPTH,
     .path_min_z_range = PATH_STROKE_MIN_Z_RANGE,
     .path_max_residual = PATH_STROKE_MAX_RESIDUAL,
     .path_max_slope = PATH_MAX_SLOPE,
     .path_min_strokes = PATH_MIN_STROKES,
     .path_average_strokes = PATH_AVERAGE_STROKES,
 };
+
+static float units_per_semitone(const tiles_bend_config_t *cfg) {
+    return 8191.0f / (cfg->wire_semitones > 0.0f ? cfg->wire_semitones : TILES_BEND_MPE_RANGE_SEMITONES);
+}
 
 static const tiles_bend_tuning_t *tuning_of(const tiles_bend_config_t *cfg) {
     return cfg->tuning != NULL ? cfg->tuning : &TILES_BEND_TUNING_DEFAULT;
@@ -219,8 +222,7 @@ static uint16_t bend_14bit_from_cosine_delta(tiles_bend_t *b, const tiles_bend_c
     if (normalized < -1.0f) {
         normalized = -1.0f;
     }
-    float wire_compensation = cfg->wire_range_semitones / TILES_BEND_RECEIVER_DEFAULT_RANGE_SEMITONES;
-    int32_t bend = (int32_t)b->center + (int32_t)(normalized * 8191.0f * wire_compensation);
+    int32_t bend = (int32_t)b->center + (int32_t)(normalized * cfg->semitones * units_per_semitone(cfg));
     if (bend < 0) {
         bend = 0;
     }
@@ -231,7 +233,8 @@ static uint16_t bend_14bit_from_cosine_delta(tiles_bend_t *b, const tiles_bend_c
 }
 
 /* Adds the vibrato on top of an already computed bend. */
-static uint16_t apply_vibrato(tiles_bend_t *b, const tiles_bend_tuning_t *t, uint16_t bend, uint32_t now_ms) {
+static uint16_t apply_vibrato(tiles_bend_t *b, const tiles_bend_config_t *cfg, uint16_t bend, uint32_t now_ms) {
+    const tiles_bend_tuning_t *t = tuning_of(cfg);
     bool above_floor = b->wiggle_energy > t->vibrato_floor;
     if (above_floor) {
         if (!b->wiggle_active) {
@@ -267,7 +270,7 @@ static uint16_t apply_vibrato(tiles_bend_t *b, const tiles_bend_tuning_t *t, uin
     uint32_t phase_ms = now_ms % period_ms;
     float lfo = sinf(2.0f * BEND_PI * (float)phase_ms / (float)period_ms);
 
-    int32_t with_vibrato = (int32_t)bend + (int32_t)(depth * t->vibrato_depth * lfo);
+    int32_t with_vibrato = (int32_t)bend + (int32_t)(depth * t->vibrato_depth * units_per_semitone(cfg) * lfo);
     if (with_vibrato < 0) {
         with_vibrato = 0;
     }
@@ -451,7 +454,7 @@ bool tiles_bend_step(tiles_bend_t *b, const tiles_bend_config_t *cfg, int16_t x,
         b->delta = (delta_x >= 0.0f) ? combined : -combined;
     }
 
-    uint16_t bend = apply_vibrato(b, t, bend_14bit_from_cosine_delta(b, cfg, b->delta, now_ms), now_ms);
+    uint16_t bend = apply_vibrato(b, cfg, bend_14bit_from_cosine_delta(b, cfg, b->delta, now_ms), now_ms);
     if (b->mode != TILES_BEND_MODE_LEGACY && smoothed_depth < t->release_depth &&
         b->depth_rate < BEND_RELEASE_RATE) {
         bend = b->last_bend; /* coming up near rest: hold */

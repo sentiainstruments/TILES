@@ -10,9 +10,8 @@
 
 #define TILES_BEND_CENTER 8192u
 
-/* The MPE spec's default bend range: what a receiver uses if it ignores
- * RPN 0. */
-#define TILES_BEND_RECEIVER_DEFAULT_RANGE_SEMITONES 48.0f
+/* What a full-scale bend means in an MPE zone (midi_out.h). */
+#define TILES_BEND_MPE_RANGE_SEMITONES 48.0f
 
 /* How tilt is told apart from depth (expression.pitch_bend_mode); latched
  * per note. Measured against each other: services/HISTORY.md. */
@@ -44,7 +43,7 @@ typedef struct {
     float vibrato_full;
     uint32_t vibrato_arm_ms;
     float vibrato_rate_hz;
-    float vibrato_depth;       /* wire units; 0 = no vibrato */
+    float vibrato_depth;       /* semitones; 0 = no vibrato */
     float path_min_z_range;    /* press path stroke checks, raw units */
     float path_max_residual;
     float path_max_slope;
@@ -56,13 +55,14 @@ extern const tiles_bend_tuning_t TILES_BEND_TUNING_DEFAULT;
 
 typedef struct {
     float max_cosine_deviation; /* full bend; smaller = more sensitive */
-    float wire_range_semitones; /* the range declared with RPN 0 */
+    float semitones;            /* how far a full tilt bends */
     const tiles_bend_tuning_t *tuning; /* NULL: TILES_BEND_TUNING_DEFAULT */
     const tiles_curve_t *curve;        /* the bend's response; NULL: linear */
     bool slide;                        /* COSINE/PATH: bend from the side tilt; a tilt away slides */
     const tiles_curve_t *slide_curve;  /* NULL: linear */
     float slide_max_deviation;         /* full slide; 0 = as max_cosine_deviation */
     float slide_away_gain;             /* the tilt away counts this many times; 0 = 1 */
+    float wire_semitones;              /* a full-scale bend's; 0 = TILES_BEND_MPE_RANGE_SEMITONES */
 } tiles_bend_config_t;
 
 /* One pad's press path: how X and Y move with Z on a straight press,

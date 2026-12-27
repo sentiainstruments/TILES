@@ -19,7 +19,14 @@
 
 enum { SYNTH_FILTER_LP12 = 0, SYNTH_FILTER_BP12, SYNTH_FILTER_HP12, SYNTH_FILTER_LADDER24 };
 enum { SYNTH_POLY = 0, SYNTH_MONO, SYNTH_LEGATO };
-enum { SYNTH_ENGINE_WAVETABLE = 0, SYNTH_ENGINE_FM, SYNTH_ENGINE_GRAIN, SYNTH_ENGINE_BOWED, SYNTH_ENGINE_BUBBLE };
+enum {
+    SYNTH_ENGINE_WAVETABLE = 0,
+    SYNTH_ENGINE_FM,
+    SYNTH_ENGINE_GRAIN,
+    SYNTH_ENGINE_BOWED,
+    SYNTH_ENGINE_BUBBLE,
+    SYNTH_ENGINE_PIANO,
+};
 /* The sub's wave: CLASSIC frames 0 and 4. */
 enum { SYNTH_SUB_SINE = 0, SYNTH_SUB_SQUARE };
 
@@ -37,7 +44,7 @@ enum {
     SYNTH_SRC_VELOCITY, /* 0..1 */
     SYNTH_SRC_PRESSURE, /* 0..1, after the strike */
     SYNTH_SRC_TILT,     /* 0..1: the tilt that isn't bend (slide, CC74) */
-    SYNTH_SRC_BEND,     /* -1..1 of the bend range */
+    SYNTH_SRC_BEND,     /* -1..1: an octave down or up */
     SYNTH_SRC_LFO1,     /* -1..1 */
     SYNTH_SRC_LFO2,
     SYNTH_SRC_MOD_ENV,  /* 0..1 */
@@ -60,6 +67,7 @@ enum {
     SYNTH_DST_MIX,       /* B's share */
     SYNTH_DST_DRIVE,     /* 0..8 */
     SYNTH_DST_FOLD,      /* 0..1 */
+    SYNTH_DST_RING,      /* octaves on both envelopes' decays, as the note starts (velocity, random and key only) */
     SYNTH_DST_COUNT,
 };
 #define SYNTH_ROUTES 8u
@@ -81,7 +89,10 @@ typedef struct {
  * uses only voice_mode, glide, the levels and fx from here; a granular one
  * (SYNTH_ENGINE_GRAIN) adds its grain settings and reads `wave` as the
  * grains' place (grain_voice.h); a bowed one (SYNTH_ENGINE_BOWED) plays its
- * bowed settings with the level, velocity, glide and fx from here. */
+ * bowed settings with the level, velocity, glide and fx from here; the
+ * recorded piano (SYNTH_ENGINE_PIANO) reads `wave` as the velocity its loud
+ * recordings begin at (1: never) and plays the levels, the amp's attack and
+ * release, what moves the cutoff, pressure_hold and fx from here. */
 typedef struct synth_patch {
     const char *name;
     uint8_t engine;

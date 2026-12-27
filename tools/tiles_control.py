@@ -334,8 +334,8 @@ def dx7_bank(path):
 
 
 def preset(session, args):
-    """The 96 preset slots (firmware/src/audio/README.md, "Preset record"): list | get <slot> [file]
-    | put <slot> <file> | clear <slot>. Slots 1-96; a record is 508 bytes."""
+    """The 144 preset slots (firmware/src/audio/README.md, "Preset record"): list | get <slot> [file]
+    | put <slot> <file> | clear <slot>. Slots 1-144; a record is 508 bytes."""
     import zlib
     verb = args[0].lower() if args else ""
     if verb == "list" and len(args) == 1:
@@ -375,7 +375,7 @@ def preset(session, args):
 
 def synth(session, args):
     if len(args) == 1 and args[0].lower() in ("list", "bench"):
-        # The bench times all 96 slots, building their wavetables: seconds.
+        # The bench times every slot, building their wavetables: seconds.
         for line in session.command("SYNTH " + args[0].upper(), multi_line=True, timeout_ms=20000):
             print(line)
     elif len(args) == 1 and args[0].lower() == "bank":

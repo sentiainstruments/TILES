@@ -15,9 +15,9 @@ Agreed 2026-11-11. Cycle figures are **measured on unit 2** the same day
 
 | | Today | Notes |
 |---|---|---|
-| CPU | core 1 only: 3,125 cycles per sample at 150 MHz / 48 kHz; voices are let in up to 85 % and the live guard holds 90 % (Guardrails) | core 0 scans the pads and stays as it is (its loop measured the same, 2.2 ms, during the test; flash reads from core 1 slow it, see Drum samples) |
+| CPU | core 1 only: 3,125 cycles per sample at 150 MHz / 48 kHz; voices are let in up to 90 % and the live guard holds 95 % (Guardrails) | core 0 scans the pads and stays as it is (its loop measured the same, 2.2 ms, during the test; flash reads from core 1 slow it, see Drum samples) |
 | RAM | ~6 KB free of 512 KB (2026-12-24) | where it goes: `firmware/README.md`, "RAM" |
-| Flash | ~3.7 MB free of 4 MB (the image is ~330 KB) | 1.5 MB for the 8 drum sample slots, ~1 MB kept for code, the rest for wavetables; not a full sampled piano |
+| Flash | ~258 KB free of 4 MB (2026-12-27) | drum sample slots 1,536 KB, the recorded piano 723, code 537, the built-in drum kit 510, saved data 256, imported wavetables 160, the factory sounds and tables 115 |
 
 ## Tracks
 
@@ -81,8 +81,15 @@ never breaks up.
    so the effects stay at full quality. The sampler rings 5 at most
    (`TILES_AUDIO_DRUM_VOICES`). The reserve follows the live timing of
    the effects and the drums when they measure more: their recent most
-   plus 200 for the master and a margin (`TILES_AUDIO_RESERVE_REST`), up
-   at once, down 200 cycles a second. The drums are timed because a
+   plus the rest of a pass, up at once, down 200 cycles a second. The rest
+   (the master, USB, notes coming in) is what core 1's loop took beyond
+   all that was timed (`tiles_audio_engine_pass()`), 200 cycles at least.
+   It was once a fixed 200 and is really about 800 with four tracks
+   played: a cello or a piano on all four, chords changing at once, went
+   past the core's end while the guard read 90 % (FE-01, 2026-12-27: 50 to
+   340 late blocks in 18 s; none since). A string sound's body is counted
+   once a track (`s_body_cost`: 600 cycles bowed, then
+   measured), not in its notes' cost. The drums are timed because a
    synthesized kit costs several times the sampled one. The overnight soak of 2026-11-29 measured the
    effects up to 1,279 with four driven tracks; voices filled the fixed
    reserve's room, core 1 peaked at 94 % and fell behind 8 times in
@@ -93,8 +100,8 @@ never breaks up.
    from 63), most in pads and long tails (dust, gong, brass, whisper,
    halo, keys).
 2. **Voices share the rest by cost.** Every voice counts its engine's
-   cycles per sample, and all of them together stay under 85 % of core 1
-   (1,456 cycles for voices at 150 MHz). Each track's cost starts from
+   cycles per sample, and all of them together stay under 90 % of core 1
+   (1,762 cycles for voices at 150 MHz). Each track's cost starts from
    its engine's measured figure and then follows live timing: every
    block, core 1 times each track's voices. An engine people program
    needs no figure up front; it is measured as it plays.
@@ -121,7 +128,7 @@ never breaks up.
    sounding, a note waits the few milliseconds a fade takes. Levels, mutes
    and effect amounts glide, and a track's effects and a string's body ring
    on after its last voice.
-5. **The live guard holds 90 %.** The voices' load, smoothed over ~8
+5. **The live guard holds 95 %.** The voices' load, smoothed over ~8
    16-frame blocks (2.7 ms, so a USB interrupt in one block isn't an
    overload), over it three blocks running ends the quietest voice over
    5 ms: the worst case is a shortened tail, never a click in a
@@ -138,7 +145,9 @@ never breaks up.
    waits and the sound is the same bit for bit (`test_help()`). It works on
    a 2 KB stack of its own, with the stack limit at its end. Core 1 starts
    one note a pass, and none while the cut ones' fades take over a fifth of
-   the core.
+   the core or, with the core full (a pass over 92 % of its time), while
+   any fades: a chord's cut notes go out together, then its own start, at
+   most about 5 ms later (`fades_first()`).
    **A note's slow part is done when its sound is picked**
    (`synth_voice_prepare()`): the copies' tuning, levels and places, the
    LFO steps. The rest of a start runs from RAM.
@@ -199,8 +208,8 @@ What raises it, roughly a voice per ~105-215 cycles freed:
 The engines, their sound direction and techniques, and what they measure:
 `synth-engines.md`. The wavetable engine is built (2026-11-14), FM
 (2026-11-16) and granular (2026-11-21). The web
-player's sampled grand piano (hundreds of MB) doesn't fit; a modelled or
-FM piano takes its place. Sound names stay Sentia's own (no instrument or
+player's sampled grand piano (hundreds of MB) doesn't fit; 17 notes of
+one, looped, do (`firmware/src/audio/README.md`, "The recorded piano"). Sound names stay Sentia's own (no instrument or
 product names).
 
 ## Measured cost

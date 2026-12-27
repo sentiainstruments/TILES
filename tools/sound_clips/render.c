@@ -16,7 +16,7 @@
 
 #define RATE TILES_AUDIO_RATE_HZ
 #define BLOCK 32u                 /* frames a render call (a multiple of 8) */
-#define BEND_RANGE 12u            /* TILES_MIDI_MPE_PITCH_BEND_RANGE_SEMITONES */
+#define BEND_RANGE 12u            /* the scores' bends, semitones */
 #define CONTROL_S 0.01            /* pressure and bend are sent every 10 ms */
 #define TAIL_MAX_S 4.0            /* after the last note, at most */
 #define SILENT 0.00003            /* -90 dB: the tail has ended */
@@ -184,7 +184,7 @@ static void file_name(char *out, size_t size, const char *dir, uint8_t slot, con
 
 int main(int argc, char **argv) {
     if (argc != 3) {
-        fprintf(stderr, "usage: render <out dir> <slot 1-96 | all>\n");
+        fprintf(stderr, "usage: render <out dir> <slot 1-144 | all>\n");
         return 2;
     }
     const char *dir = argv[1];

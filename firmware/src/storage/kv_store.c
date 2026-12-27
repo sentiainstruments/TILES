@@ -105,21 +105,32 @@ void tiles_kv_init(tiles_kv_t *kv, const tiles_kv_ops_t *ops) {
     }
 }
 
-bool tiles_kv_read(tiles_kv_t *kv, uint8_t *out, uint16_t cap, uint16_t *len, uint16_t *payload_version) {
+bool tiles_kv_find(const tiles_kv_t *kv, uint8_t *slot, uint16_t *len, uint16_t *payload_version) {
     if (kv->ops == NULL || kv->info.newest < 0) {
         return false;
     }
-    uint8_t slot = (uint8_t)kv->info.newest;
-    slot_scan_t s = scan_slot(kv, slot); /* re-validated, not trusted from boot */
-    if (!s.valid || s.payload_len > cap) {
+    slot_scan_t s = scan_slot(kv, (uint8_t)kv->info.newest); /* re-validated, not trusted from boot */
+    if (!s.valid) {
         return false;
     }
-    if (s.payload_len > 0u && !kv->ops->read(slot, TILES_KV_HEADER_SIZE, out, s.payload_len)) {
-        return false;
-    }
+    *slot = (uint8_t)kv->info.newest;
     *len = s.payload_len;
+    *payload_version = s.payload_version;
+    return true;
+}
+
+bool tiles_kv_read(tiles_kv_t *kv, uint8_t *out, uint16_t cap, uint16_t *len, uint16_t *payload_version) {
+    uint8_t slot = 0u;
+    uint16_t n = 0u, version = 0u;
+    if (!tiles_kv_find(kv, &slot, &n, &version) || n > cap) {
+        return false;
+    }
+    if (n > 0u && !kv->ops->read(slot, TILES_KV_HEADER_SIZE, out, n)) {
+        return false;
+    }
+    *len = n;
     if (payload_version != NULL) {
-        *payload_version = s.payload_version;
+        *payload_version = version;
     }
     return true;
 }

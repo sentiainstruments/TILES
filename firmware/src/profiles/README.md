@@ -104,7 +104,8 @@ sits, `../services/menu_order.h`; the order TILES ships with is kept as no
 record). Its own two-sector flash region (`../storage/flash_map.h`),
 one blob of typed records, so layouts and other data join later as new record
 types. Unlike settings, a change is written to flash before it's applied or
-acknowledged (the app pushes deliberately; no debounce). Records of an unknown
+acknowledged (the app pushes deliberately; no debounce). The scales are
+read where they lie in flash, no copy in RAM. Records of an unknown
 type are kept; a blob from a newer format makes the store read-only until
 `CONTENT CLEAR`. Commands: `SCALES`, `SCALE GET/PUT/DELETE`, `MENU`, `CONTENT
 LIST/CLEAR` (`shared/protocol/README.md`). Where it's heading (layouts, paid

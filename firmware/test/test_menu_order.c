@@ -23,7 +23,7 @@ static bool sim_program(uint8_t s, uint32_t o, const uint8_t *b, uint32_t l) {
     return true;
 }
 static const tiles_kv_ops_t OPS = {sim_read, sim_erase, sim_program};
-static void reboot(void) { tiles_note_map_init(false); tiles_content_init(&OPS); }
+static void reboot(void) { tiles_note_map_init(false); tiles_content_init(&OPS, g_mem[0]); }
 
 #define E TILES_MENU_ORDER_EMPTY
 
@@ -54,7 +54,7 @@ int main(void) {
         assert(modes[i] == (i < (int)sizeof(k_order) ? k_order[i] : E));
     }
     tiles_menu_order_default_sounds(sounds);
-    assert(tiles_menu_order_sounds_valid(sounds) && sounds[0] == 0 && sounds[95] == 95);
+    assert(tiles_menu_order_sounds_valid(sounds) && sounds[0] == 0 && sounds[143] == 143);
 
     /* Show desk ships off the menu; placed, it's there */
     assert(tiles_menu_order_place_mode(modes, 14, TILES_MENU_ITEM_SHOW) && modes[14] == TILES_MENU_ITEM_SHOW);
@@ -89,14 +89,15 @@ int main(void) {
     tiles_menu_order_default_sounds(s2);
     s2[5] = 4;
     assert(!tiles_menu_order_sounds_valid(s2));
-    s2[5] = 96;
+    s2[5] = TILES_MENU_ORDER_SOUNDS;
     assert(!tiles_menu_order_sounds_valid(s2));
 
     /* 4. sounds: a swap, a sound off the menu, where a slot sits */
     assert(tiles_menu_order_place_sound(sounds, 0, 43));
     assert(sounds[0] == 43 && sounds[43] == 0);
     assert(tiles_menu_order_place_sound(sounds, 10, E) && sounds[10] == E);
-    assert(!tiles_menu_order_place_sound(sounds, 96, 1) && !tiles_menu_order_place_sound(sounds, 1, 96));
+    assert(!tiles_menu_order_place_sound(sounds, TILES_MENU_ORDER_SOUNDS, 1) &&
+           !tiles_menu_order_place_sound(sounds, 1, TILES_MENU_ORDER_SOUNDS));
 
     /* 5. saved in the content store, back after a reboot */
     memset(g_mem, 0xFF, sizeof(g_mem));
@@ -149,6 +150,30 @@ int main(void) {
     /* 9. CONTENT CLEAR puts every order back */
     assert(tiles_content_clear() == TILES_CONTENT_OK);
     assert(tiles_menu_order_sound_position(43) == 43 && tiles_menu_order_drum_at(0) == 0);
+
+    /* 10. an order of four pages, from before there were six: kept, and
+     * pages 5 and 6 as they ship */
+    {
+        uint8_t old[4u + 2u + TILES_MENU_ORDER_SOUNDS_V1] = {TILES_CONTENT_TYPE_MENU, TILES_CONTENT_MENU_SOUNDS,
+                                                             2u + TILES_MENU_ORDER_SOUNDS_V1, 0u, 1u, TILES_MENU_ORDER_SOUNDS_V1};
+        for (uint8_t i = 0; i < TILES_MENU_ORDER_SOUNDS_V1; i++) {
+            old[6u + i] = (uint8_t)(TILES_MENU_ORDER_SOUNDS_V1 - 1u - i);
+        }
+        old[6u + 7u] = E;
+        tiles_kv_t kv;
+        tiles_kv_init(&kv, &OPS);
+        assert(tiles_kv_write(&kv, old, sizeof(old), TILES_CONTENT_BLOB_VERSION) == TILES_KV_OK);
+        reboot();
+        const uint8_t *now = tiles_menu_order_sounds();
+        assert(memcmp(now, &old[6], TILES_MENU_ORDER_SOUNDS_V1) == 0);
+        assert(now[96] == 96 && now[143] == 143 && tiles_menu_order_sounds_valid(now));
+        /* and saved again as six */
+        memcpy(sounds, now, sizeof(sounds));
+        assert(tiles_menu_order_place_sound(sounds, 100, 0));
+        assert(tiles_content_put_menu(TILES_CONTENT_MENU_SOUNDS, sounds) == TILES_CONTENT_OK);
+        reboot();
+        assert(memcmp(tiles_menu_order_sounds(), sounds, sizeof(sounds)) == 0 && tiles_content_get_info().records == 1);
+    }
 
     printf("menu order: all tests pass\n");
     return 0;

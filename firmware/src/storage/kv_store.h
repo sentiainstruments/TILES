@@ -57,6 +57,10 @@ typedef struct {
 /* Scans both slots. Call once at boot; safe with blank (all-0xFF) flash. */
 void tiles_kv_init(tiles_kv_t *kv, const tiles_kv_ops_t *ops);
 
+/* Checks the current payload and says where it is: its slot, from
+ * TILES_KV_HEADER_SIZE on. False if there is none. */
+bool tiles_kv_find(const tiles_kv_t *kv, uint8_t *slot, uint16_t *len, uint16_t *payload_version);
+
 /* Copies the current payload into `out` (capacity `cap`). Returns false if
  * there is no valid payload or it doesn't fit. */
 bool tiles_kv_read(tiles_kv_t *kv, uint8_t *out, uint16_t cap, uint16_t *len, uint16_t *payload_version);

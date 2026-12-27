@@ -402,7 +402,7 @@ left is the table reads themselves, two per copy a sample.
 
 ## Wavetable library (built 2026-11-23)
 
-Eleven banks a preset can name, 8 frames each, dark to bright (or, for
+Fourteen banks a preset can name, 8 frames each, dark to bright (or, for
 talk, closed to open) so pressure sweeping the wave opens the sound:
 
 | # | Bank | Frames |
@@ -418,6 +418,9 @@ talk, closed to open) so pressure sweeping the wave opens the sound:
 | 8 | organ | drawbar registrations (8' to 1', 3 dB a step), flute to full |
 | 9 | neuro | fed-back FM, synced saws, folds and ring modulation, harsher by frame: neuro, tearout, riddim |
 | 10 | hard | saws and squares driven into clipping, then rings: heavy techno |
+| 11 | piano | a struck string: 0-3 its partials 1-7 at C8, C6, C4, C2, 4-7 the high ones, for an oscillator each |
+| 12 | tine | what a pickup gives for a tine swinging wider past it, 0.08 to 2: electric piano, bells to bark |
+| 13 | reed | a reed swinging nearer its plate, 0.25 to 0.98 of the gap: the other electric piano |
 
 Designs are code, ours (spectra, or one cycle drawn and analysed); a
 bank's number never moves, so a preset keeps its sound. The renders on
@@ -719,7 +722,7 @@ tracks share, the oldest note giving way first.
 - **Voices:** 20 slots (24 didn't fit the RAM); a track at most 6 notes (a layered note is one); a
   note takes a releasing tail first, then the oldest sequencer note, then
   the oldest played note on the busiest track, never a track's last held
-  note. The budget (85 % of core 1 after the effects' and drums' reserve:
+  note. The budget (90 % of core 1 after the reserve for all else:
   ~4,390 cycles a sample) decides how many sound.
 - **Hybrids:** any sound takes a layer of any engine (`patch.layer`, a
   preset slot): FM under a wavetable, strings under FM, granular under
@@ -963,7 +966,9 @@ the two on a page and chose this one.
   refused, as with a fifth wavetable. The slot holds the nets (1,024
   samples a track) and 20 units of 848: with room to bend four
   semitones down, a note from E2 up takes one, a lower one or a gliding
-  sound two, below E1 three; a note that finds none is silent.
+  sound two, below E1 three; a wider `expression.pitch_bend_range` asks for
+  its own room first, and four semitones' if there is none. A note that
+  finds none is silent.
   `test/test_strings.c` holds every string to lines of its own while
   sounds come and go. In RAM the string's loop is 1.2 KB, the net 0.5 KB;
   a note's start is in flash. The six sounds' settings stay in flash (a track plays its RAM copy). Built
@@ -984,6 +989,13 @@ moves 1-5 are built, and the waves and the dense body after them). Not
 done: two polarizations, the other strings ringing along.
 Needing the owner's word (new gesture meanings): a bow change on a
 pressure dip, slur or portamento chosen by velocity.
+
+## The piano (built 2026-12-27)
+
+Recorded, not modelled: `firmware/src/audio/README.md`, "The recorded
+piano". A struck string (a felt hammer on two stiff strings joined at the
+bridge, over a soundboard) was built first, measured within 2 dB of the
+clip the owner had picked, and turned down by ear on the instrument.
 
 ## Fidelity: the shapers anti-aliased (2026-11-24)
 
@@ -1054,7 +1066,7 @@ none (67 before).
   caught crash only in RAM, lost at the unplug). Thought to be the synth
   engine, maybe headroom; to look at first: core 1's 4 KB stack (its
   deepest use under the heaviest sounds and effects), the load near the
-  guard's 90 % ceiling. Caught crashes now pulse red and stay in flash
+  guard's 95 % ceiling. Caught crashes now pulse red and stay in flash
   (INFO `fault.saved`), so the next one says where; `boot.reset` and
   `uptime_s` tell a crash from a power dip (`bor`) or the reset pin
   (`run`). Not reproduced on 2026-11-17 (firmware with FM): 9.5 minutes

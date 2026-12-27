@@ -62,9 +62,9 @@ typedef struct {
 } tiles_content_info_t;
 
 /* Loads the store and pushes its scales into the note map. Call after
- * tiles_note_map_init(). ops NULL = no flash region: starts empty and
- * refuses changes. */
-void tiles_content_init(const tiles_kv_ops_t *ops);
+ * tiles_note_map_init(). `flash`: the region as memory, read in place. Either
+ * NULL = no flash region: starts empty and refuses changes. */
+void tiles_content_init(const tiles_kv_ops_t *ops, const uint8_t *flash);
 
 /* Validates, saves, then applies. Replaces whatever is in that slot. */
 tiles_content_result_t tiles_content_put_scale(const tiles_content_scale_t *scale);

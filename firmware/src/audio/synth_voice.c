@@ -155,6 +155,22 @@ TILES_AUDIO_COLD void synth_voice_prepare(synth_ready_t *s, const synth_patch_t 
     s->patch = patch;
 }
 
+/* The decays' scale from the routes that are settled as a note starts. */
+static __attribute__((noinline)) float ring_of(const synth_voice_t *v, const synth_input_t *in) {
+    float oct = 0.0f;
+    for (uint32_t i = 0; i < SYNTH_ROUTES; i++) {
+        const synth_route_t *rt = &v->patch->routes[i];
+        if (rt->dst == SYNTH_DST_RING) {
+            float src = rt->src == SYNTH_SRC_KEY        ? (in->note - 60.0f) * (1.0f / 12.0f)
+                        : rt->src == SYNTH_SRC_VELOCITY ? in->velocity
+                        : rt->src == SYNTH_SRC_RANDOM   ? v->random
+                                                        : 0.0f;
+            oct += src * (float)rt->amount * 0.001f;
+        }
+    }
+    return synth_exp2(synth_clamp(oct, -5.0f, 3.0f));
+}
+
 void synth_voice_start(synth_voice_t *v, const synth_patch_t *patch, const synth_ready_t *ready, const synth_input_t *in,
                        uint32_t seed, bool legato) {
     /* A voice still sounding keeps its phases, filter and level: a retrigger
@@ -243,11 +259,12 @@ void synth_voice_start(synth_voice_t *v, const synth_patch_t *patch, const synth
     v->level_base = patch->level * (1.0f - patch->velocity_level + patch->velocity_level * in->velocity * in->velocity);
     synth_adsr_t amp = patch->amp, mod = patch->mod;
     float attack = v->var_env * synth_strike_attack(in->velocity);
+    const float ring = v->var_env * ((v->route_dsts & (1u << SYNTH_DST_RING)) != 0u ? ring_of(v, in) : 1.0f);
     amp.attack_ms *= attack;
-    amp.decay_ms *= v->var_env;
+    amp.decay_ms *= ring;
     amp.release_ms *= v->var_env;
     mod.attack_ms *= attack;
-    mod.decay_ms *= v->var_env;
+    mod.decay_ms *= ring;
     mod.release_ms *= v->var_env;
     synth_env_start(&v->amp, &amp, !legato);
     synth_env_start(&v->mod, &mod, !legato);

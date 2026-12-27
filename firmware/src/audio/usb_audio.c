@@ -295,9 +295,7 @@ static void core1_main(void) {
     uint32_t busy_us = 0;
     for (;;) {
         g_tiles_core1_beat++;
-#if TILES_BOARD_FIRST_EDITION
         uint32_t pass_us = time_us_32();
-#endif
 #if TILES_DSP_BENCH
         if (s_bench_request) {
             s_bench_request = false;
@@ -408,6 +406,9 @@ static void core1_main(void) {
             }
             tiles_i2s_out_done(out, s_out_gain);
             uint32_t took = time_us_32() - t0;
+            if (s_started && !hold) {
+                tiles_audio_engine_pass(t0 + took - pass_us, TILES_I2S_OUT_BLOCK_FRAMES);
+            }
             busy_us += took;
             s_out_slow += took > OUT_BLOCK_US ? 1u : 0u;
             s_out_slowest_us = took > s_out_slowest_us ? took : s_out_slowest_us;
@@ -416,7 +417,7 @@ static void core1_main(void) {
         } else
 #endif
         if (streaming) {
-            uint32_t t0 = time_us_32();
+            uint32_t t0 = time_us_32(), blocks = 0u;
             while (AUDIO_RING_WORDS - tiles_spsc_space(&s_audio_ring) < 2u * TARGET_FRAMES) {
                 tiles_audio_engine_render(block, RENDER_FRAMES);
 #if !TILES_BOARD_FIRST_EDITION
@@ -431,12 +432,16 @@ static void core1_main(void) {
                 }
 #endif
                 (void)tiles_spsc_push(&s_audio_ring, (const uint32_t *)block, 2u * RENDER_FRAMES);
+                blocks++;
                 g_tiles_core1_beat++;
                 if (s_usb_on_core1) {
                     run_usb_task(); /* a block takes up to ~0.2 ms: never a frame without */
                 }
             }
             busy_us += time_us_32() - t0;
+            if (blocks != 0u) {
+                tiles_audio_engine_pass(time_us_32() - pass_us, blocks * RENDER_FRAMES);
+            }
         }
         if (s_started) {
             s_drum_voices = (uint8_t)(tiles_sampler_voices() + tiles_drum_synth_voices());
@@ -471,6 +476,7 @@ static void start_synth(void) {
     tiles_spsc_init(&s_drum_ring, s_drum_words, DRUM_RING_WORDS);
     tiles_audio_engine_init((uint8_t)TILES_MIDI_MPE_PITCH_BEND_RANGE_SEMITONES, clock_get_hz(clk_sys) / 1000000u,
                             engine_now_us);
+    tiles_audio_engine_set_bend_range(TILES_MIDI_MPE_MASTER_CHANNEL, (uint8_t)TILES_MIDI_PITCH_BEND_RANGE_SEMITONES);
     for (uint32_t i = 0; i < HELP_STACK_BYTES / 4u; i++) {
         tiles_help_stack[i] = STACK_PAINT;
     }
@@ -619,6 +625,10 @@ TILES_AUDIO_COLD bool tiles_usb_audio_set_level(uint8_t track, float level) {
     float v = level < 0.0f ? 0.0f : level > 1.0f ? 1.0f : level;
     uint32_t word = LEVEL_WORD | ((uint32_t)track << 8) | ((uint32_t)(v * 1000.0f + 0.5f) << 16);
     return tiles_spsc_push(&s_midi_ring, &word, 1u);
+}
+
+TILES_AUDIO_COLD void tiles_usb_audio_set_bend_reach(uint8_t semitones) {
+    tiles_audio_engine_set_bend_reach(semitones); /* a byte the next note reads */
 }
 
 /* Core 0's: in flash. */

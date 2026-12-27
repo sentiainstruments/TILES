@@ -60,8 +60,10 @@ channel map is `../services/midi_channels.h` and per-note allocation is
 `../services/mpe_alloc.h`. Conformance to MMA RP-053:
 
 - The zone is declared with RPN 6, always followed by RPN 0 (pitch bend
-  range 12, also sent on each member). JUCE receivers reset to 48 on
-  every RPN 6. The zone is re-declared only when idle, because a zone
+  range 48, also sent on each member: MPE's own default, so a receiver
+  that ignores RPN 0 bends as far as TILES does). MPE off: 12, on
+  channel 1. How far a full side tilt goes inside it is
+  `expression.pitch_bend_range`, 1-12 semitones (3). The zone is re-declared only when idle, because a zone
   change stops notes.
 - Before each Note-On the channel's bend is recentered and its pressure
   zeroed (only if needed). At Note-Off nothing is reset, so tails ring

@@ -357,8 +357,9 @@ void tiles_midi_mpe_init(uint8_t member_channel_count) {
      * MPE Lower Zone. */
     send_rpn(TILES_MIDI_MPE_MASTER_CHANNEL, 0x00u, 0x06u, member_channel_count, 0x00u);
     forget_channel_state();
-    if (member_channel_count == 0u) {
-        return; /* zone withdrawn: no members to configure */
+    if (member_channel_count == 0u) { /* zone withdrawn: channel 1 alone */
+        send_rpn(TILES_MIDI_MPE_MASTER_CHANNEL, 0x00u, 0x00u, (uint8_t)TILES_MIDI_PITCH_BEND_RANGE_SEMITONES, 0x00u);
+        return;
     }
 
     /* Pitch Bend Sensitivity: RPN 0, MSB = semitones, LSB = cents (0). On the

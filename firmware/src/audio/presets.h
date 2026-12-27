@@ -1,11 +1,11 @@
 #pragma once
 
-/* The 96 preset slots (docs/architecture/sound-roadmap.md, "Presets"): a
+/* The 144 preset slots (docs/architecture/sound-roadmap.md, "Presets"): a
  * slot written from the computer holds its record in flash; one never
  * written plays its factory sound (factory_presets.c, in flash too); the
  * rest are empty. A track plays a RAM copy of its sound (tiles_sound_t,
  * audio_engine.c), so core 1 never reads flash. Records live 8 to a
- * kv_store group (two sectors, power-cut safe), 12 groups. Plain C over
+ * kv_store group (two sectors, power-cut safe), 18 groups. Plain C over
  * the flash ops, tested on the computer (test/test_presets.c). The
  * record's byte layout is in README.md ("Preset record"). */
 
@@ -19,15 +19,16 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define TILES_PRESET_SLOTS 96u
+#define TILES_PRESET_SLOTS 144u
 #define TILES_PRESET_GROUP_SLOTS 8u
 #define TILES_PRESET_GROUPS (TILES_PRESET_SLOTS / TILES_PRESET_GROUP_SLOTS)
 #define TILES_PRESET_RECORD_BYTES 508u
 #define TILES_PRESET_NAME_MAX 10u
-/* The factory sounds' slots, a group after another (factory_presets.c).
+/* The factory sounds' slots (factory_presets.c): 96, a group after another,
+ * then what came later; the rest are free for the player's own.
  * A record from the computer takes a slot's place; clearing it brings the
  * factory sound back. */
-#define TILES_PRESET_FACTORY_SLOTS 96u
+#define TILES_PRESET_FACTORY_SLOTS 100u
 
 _Static_assert(TILES_PRESET_GROUP_SLOTS * TILES_PRESET_RECORD_BYTES <= TILES_KV_MAX_PAYLOAD,
                "a group's records fit one kv_store payload");
@@ -93,17 +94,21 @@ extern const uint8_t g_factory_track_default[4];
 #define TILES_FACTORY_SETS 16u
 extern const uint8_t g_factory_sets[TILES_FACTORY_SETS][4];
 
-/* TILES's own layers, heard only under another sound: patch.layer
- * TILES_PRESET_LAYER_FIRST and up. */
-#define TILES_PRESET_LAYER_FIRST (TILES_PRESET_SLOTS + 1u)
-#define TILES_PRESET_FACTORY_LAYERS 26u
+/* What plays under a sound (patch.layer): 1-96 those preset slots, then
+ * TILES's own layers, heard only there, then slots 97-144. Records hold
+ * these numbers, so they never move. */
+#define TILES_PRESET_LAYER_FIRST 97u
+#define TILES_PRESET_FACTORY_LAYERS 28u
+#define TILES_PRESET_LAYER_MORE 161u /* slot 97 */
+#define TILES_PRESET_LAYER_END (TILES_PRESET_LAYER_MORE + TILES_PRESET_SLOTS - 96u)
+_Static_assert(TILES_PRESET_LAYER_FIRST + TILES_PRESET_FACTORY_LAYERS <= TILES_PRESET_LAYER_MORE, "the layers' numbers");
 extern const synth_patch_t g_factory_layers[TILES_PRESET_FACTORY_LAYERS];
 
 /* Core 0 at boot: the groups' flash ops (ops NULL, or any group's NULL:
  * the factory sounds only). */
 void tiles_presets_init(const tiles_kv_ops_t *const ops[TILES_PRESET_GROUPS]);
 
-/* Slot 0-95 into `out`: its stored record, else its factory sound; false
+/* Slot 0-143 into `out`: its stored record, else its factory sound; false
  * if it is empty. */
 bool tiles_preset_get(uint8_t slot, tiles_sound_t *out);
 /* Its record (as a stored one, or its factory sound encoded); false if

@@ -16,7 +16,7 @@
 
 #define EXPORT(name) __attribute__((export_name(name)))
 #define MAX_FRAMES 128u /* an AudioWorklet's block */
-#define BEND_RANGE 12u  /* TILES_MIDI_MPE_PITCH_BEND_RANGE_SEMITONES */
+#define BEND_RANGE 12u  /* the page's bends, semitones */
 /* The voice budget's clock: a browser runs the engine ~100x faster than
  * the board, whose 230 MHz budget sheds releasing voices for new ones. */
 #define WEB_CLK_MHZ 2000u

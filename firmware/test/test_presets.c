@@ -26,7 +26,7 @@ static int s_failures;
         }                                               \
     } while (0)
 
-/* 12 groups x 2 sectors of simulated NOR flash. */
+/* 18 groups x 2 sectors of simulated NOR flash. */
 static uint8_t s_flash[TILES_PRESET_GROUPS][2][TILES_KV_SECTOR_SIZE];
 static uint8_t s_group;
 #define OPS(g)                                                                                          \
@@ -44,8 +44,10 @@ static uint8_t s_group;
     }                                                                                                   \
     static const tiles_kv_ops_t o##g = {r##g, e##g, p##g};
 OPS(0) OPS(1) OPS(2) OPS(3) OPS(4) OPS(5) OPS(6) OPS(7) OPS(8) OPS(9) OPS(10) OPS(11)
+OPS(12) OPS(13) OPS(14) OPS(15) OPS(16) OPS(17)
 static const tiles_kv_ops_t *const k_ops[TILES_PRESET_GROUPS] = {&o0, &o1, &o2, &o3, &o4, &o5,
-                                                                 &o6, &o7, &o8, &o9, &o10, &o11};
+                                                                 &o6, &o7, &o8, &o9, &o10, &o11,
+                                                                 &o12, &o13, &o14, &o15, &o16, &o17};
 
 static uint8_t s_staging[4096];
 static uint8_t s_rec[TILES_PRESET_RECORD_BYTES], s_rec2[TILES_PRESET_RECORD_BYTES];
@@ -66,15 +68,16 @@ static void test_round_trip(void) {
         CHECK((b.patch.engine == SYNTH_ENGINE_FM) == (b.patch.fm == &b.fm), "%s's FM pointer", a.name);
     }
     CHECK(n == TILES_PRESET_FACTORY_SLOTS, "%u factory sounds, want every slot", n);
-    /* A group after another, every group there; the sets name real sounds. */
+    /* Slots 1-96: a group after another, every group there; later ones came
+     * after, in any order. The sets name real sounds. */
     for (uint8_t slot = 0; slot < TILES_PRESET_FACTORY_SLOTS; slot++) {
         uint8_t tag = g_factory_presets[slot].tag;
         CHECK(tag > TILES_TAG_NONE && tag < TILES_TAG_FACTORY_COUNT, "%s has no group", g_factory_presets[slot].name);
-        CHECK(slot == 0u || tag >= g_factory_presets[slot - 1u].tag, "%s out of its group's run",
+        CHECK(slot == 0u || slot >= 96u || tag >= g_factory_presets[slot - 1u].tag, "%s out of its group's run",
               g_factory_presets[slot].name);
         CHECK(tiles_tag_name(tag)[0] != '\0', "group %u has no name", tag);
     }
-    CHECK(g_factory_presets[TILES_PRESET_FACTORY_SLOTS - 1u].tag == TILES_TAG_FACTORY_COUNT - 1u, "a group missing");
+    CHECK(g_factory_presets[95].tag == TILES_TAG_FACTORY_COUNT - 1u, "a group missing");
     for (uint32_t set = 0; set < TILES_FACTORY_SETS; set++) {
         for (uint32_t t = 0; t < 4u; t++) {
             CHECK(g_factory_sets[set][t] < TILES_PRESET_FACTORY_SLOTS, "set %u track %u", set + 1u, t + 1u);
@@ -239,6 +242,30 @@ static void test_store(void) {
     CHECK(strcmp(name, "acid") == 0 && tiles_preset_stored(60u), "after clear: '%s'", name);
     memset(s_rec, 0, sizeof(s_rec));
     CHECK(tiles_preset_put(40u, s_rec, s_staging) == TILES_PRESET_ERR_RECORD, "a blank record stored");
+    /* Pages 5 and 6: the first and last slot, each in its own group, and one
+     * of them under another sound (its layer number past TILES's own). */
+    tiles_preset_get(slot_of("pluck"), &s);
+    strcpy(s.name, "page six");
+    float cutoff = s.patch.cutoff_hz;
+    uint8_t bank = s.patch.bank;
+    tiles_preset_encode(&s, s_rec);
+    CHECK(tiles_preset_put(143u, s_rec, s_staging) == TILES_PRESET_OK && tiles_preset_put(130u, s_rec, s_staging) == TILES_PRESET_OK &&
+              tiles_preset_put(144u, s_rec, s_staging) == TILES_PRESET_ERR_SLOT, "slots 144, 131, 145");
+    tiles_preset_get(slot_of("silk"), &s);
+    s.patch.layer = TILES_PRESET_LAYER_MORE + (143u - 96u);
+    tiles_preset_encode(&s, s_rec);
+    CHECK(tiles_preset_put(142u, s_rec, s_staging) == TILES_PRESET_OK, "slot 143");
+    tiles_presets_init(k_ops);
+    tiles_preset_name(143u, name);
+    CHECK(strcmp(name, "page six") == 0 && tiles_preset_get(142u, &s) && s.patch.under == &s.under &&
+              s.under.cutoff_hz == cutoff && s.under.bank == bank,
+          "slot 144 after a restart: '%s'", name);
+    s.patch.layer = TILES_PRESET_LAYER_END;
+    tiles_preset_encode(&s, s_rec);
+    CHECK(!tiles_preset_decode(s_rec, NULL), "a layer past the last slot decoded");
+    s.patch.layer = TILES_PRESET_LAYER_FIRST + TILES_PRESET_FACTORY_LAYERS;
+    tiles_preset_encode(&s, s_rec);
+    CHECK(!tiles_preset_decode(s_rec, NULL), "a layer TILES doesn't have decoded");
     /* Through the engine: track 2 plays slot 61. */
     tiles_audio_engine_init(48u, 230u, NULL);
     tiles_audio_engine_set_patch(1u, 60u);

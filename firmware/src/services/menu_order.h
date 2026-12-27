@@ -12,7 +12,8 @@
 #include <stdint.h>
 
 #define TILES_MENU_ORDER_PADS 24u
-#define TILES_MENU_ORDER_SOUNDS 96u /* four pages of 24, one per preset slot */
+#define TILES_MENU_ORDER_SOUNDS 144u /* six pages of 24, one per preset slot */
+#define TILES_MENU_ORDER_SOUNDS_V1 96u /* an order saved before there were six */
 #define TILES_MENU_ORDER_DRUMS 8u   /* the drum pads, in reading order wherever they are */
 #define TILES_MENU_ORDER_EMPTY 0xFFu
 
@@ -43,7 +44,7 @@ int tiles_menu_item_from_name(const char *name);
 
 /* Pad 0-23 (pad 1 is the top left) -> item, or TILES_MENU_ORDER_EMPTY. */
 const uint8_t *tiles_menu_order_modes(void);
-/* Position 0-95 (page by page, row by row) -> preset slot 0-95, or EMPTY. */
+/* Position 0-143 (page by page, row by row) -> preset slot 0-143, or EMPTY. */
 const uint8_t *tiles_menu_order_sounds(void);
 /* Drum pad 0-7 (reading order: the Deck's 4 x 2, drum mode's 2 x 4) ->
  * drum 0-7: every drum on a pad, always. */

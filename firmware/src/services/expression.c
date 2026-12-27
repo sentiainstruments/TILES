@@ -122,6 +122,8 @@ static float s_pitch_bend_max_cosine_deviation = 0.065f;
 static float s_tilt_max_cosine_deviation = 0.065f;
 static float s_tilt_away_gain = 1.0f;
 
+/* How many semitones a full side tilt bends (expression.pitch_bend_range). */
+static uint8_t s_bend_semitones = 3u;
 /* tiles_bend_mode_t (bend_core.h), default PATH. */
 static uint8_t s_pitch_bend_mode = TILES_BEND_MODE_PATH;
 
@@ -686,10 +688,11 @@ void tiles_expression_init(void) {
     }
 }
 
-/* Max tilt = the declared range on the receiver's default 48-semitone
- * scale (bend_core.c). */
-#define PITCH_BEND_WIRE_RANGE_COMPENSATION \
-    ((float)TILES_MIDI_MPE_PITCH_BEND_RANGE_SEMITONES / TILES_BEND_RECEIVER_DEFAULT_RANGE_SEMITONES)
+/* What a full-scale bend means on the note's channel (midi_out.h). */
+static float wire_semitones(const pad_expr_t *s) {
+    return s->midi_channel == TILES_MIDI_MPE_MASTER_CHANNEL ? (float)TILES_MIDI_PITCH_BEND_RANGE_SEMITONES
+                                                           : (float)TILES_MIDI_MPE_PITCH_BEND_RANGE_SEMITONES;
+}
 
 /* Centers every pad that is bending (with MPE, several can be) and turns
  * their bend off. Used when pitch bend is switched off. */
@@ -734,8 +737,8 @@ float tiles_expression_get_pad_bend_amount(uint8_t logical_pad) {
     if (s->state != PAD_STATE_NOTE_ON || !s->pitch_bend_active) {
         return 0.0f;
     }
-    float amount = fabsf(((float)s->pitch_bend_last_sent - (float)s->bend_center) /
-                         (8191.0f * PITCH_BEND_WIRE_RANGE_COMPENSATION));
+    float semitones = ((float)s->pitch_bend_last_sent - (float)s->bend_center) / 8191.0f * wire_semitones(s);
+    float amount = fabsf(semitones) / (float)s_bend_semitones;
     return amount > 1.0f ? 1.0f : amount;
 }
 
@@ -743,6 +746,14 @@ void tiles_expression_set_pitch_bend_sensitivity(float max_cosine_deviation) {
     s_pitch_bend_max_cosine_deviation = max_cosine_deviation;
     printf("[expression] pitch bend sensitivity (max cosine deviation) now %.3f\n",
            (double)s_pitch_bend_max_cosine_deviation);
+}
+
+void tiles_expression_set_pitch_bend_range(uint8_t semitones) {
+    s_bend_semitones = semitones < 1u ? 1u : semitones > TILES_BEND_RANGE_MAX ? TILES_BEND_RANGE_MAX : semitones;
+}
+
+uint8_t tiles_expression_get_pitch_bend_range(void) {
+    return s_bend_semitones;
 }
 
 float tiles_expression_get_pitch_bend_sensitivity(void) {
@@ -951,14 +962,14 @@ static uint8_t aftertouch_from_depth(uint16_t depth) {
 }
 
 /* Quarter tones (note_map.h): the pad's note sits `cents` up, so its bend
- * is centred there, in the wire's 48-semitone scale. MPE only: with MPE
+ * is centred there, in the zone's scale. MPE only: with MPE
  * off the bend is channel 1's, every note's. */
 static uint16_t bend_center_for(uint8_t pad) {
     uint8_t cents = tiles_note_map_get_pad_cents(pad);
     if (cents == 0u || !s_mpe_enabled) {
         return PITCH_BEND_CENTER;
     }
-    float wire = 8192.0f * ((float)cents / 100.0f) / TILES_BEND_RECEIVER_DEFAULT_RANGE_SEMITONES;
+    float wire = 8192.0f * ((float)cents / 100.0f) / (float)TILES_MIDI_MPE_PITCH_BEND_RANGE_SEMITONES;
     return (uint16_t)((int32_t)PITCH_BEND_CENTER + (int32_t)(wire + 0.5f));
 }
 
@@ -1357,13 +1368,14 @@ void tiles_expression_scan(void) {
         if (s->pitch_bend_active || s->slide_active) {
             tiles_hall_sample_t hs = tiles_hall_get_sample(pad);
             const tiles_bend_config_t bend_cfg = {s_pitch_bend_max_cosine_deviation,
-                                                  (float)TILES_MIDI_MPE_PITCH_BEND_RANGE_SEMITONES,
+                                                  (float)s_bend_semitones,
                                                   &tiles_tune()->bend,
                                                   &s_curves[TILES_CURVE_BEND],
                                                   s->slide_active,
                                                   &s_curves[TILES_CURVE_TILT],
                                                   s_tilt_max_cosine_deviation,
-                                                  s_tilt_away_gain};
+                                                  s_tilt_away_gain,
+                                                  wire_semitones(s)};
             uint16_t bend = 0u;
             if (hs.valid) {
                 bool produced =
