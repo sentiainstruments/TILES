@@ -6,11 +6,12 @@ export type DeviceSetting = {
   options?: string[]
   min?: number
   max?: number
+  step?: number
   persist: boolean
   defaultValue?: string
 }
 
-export function DeviceControl({ setting, label, value, busy, onUpdate,   onReset, onLabelClick }: {
+export function DeviceControl({ setting, label, value, busy, onUpdate,   onReset, onLabelClick, ends, words }: {
   setting: DeviceSetting
   label: string
   value: string | undefined
@@ -18,6 +19,10 @@ export function DeviceControl({ setting, label, value, busy, onUpdate,   onReset
   onUpdate: (setting: DeviceSetting, next: string) => Promise<void>
   onLabelClick?: () => void
   onReset?: () => void | Promise<void>
+  /** What the slider's two ends mean. */
+  ends?: [string, string]
+  /** The slider's value in words, shown between its ends. */
+  words?: (value: string) => string | undefined
 }) {
   const id = useId()
   const [draft, setDraft] = useState(value ?? '')
@@ -83,9 +88,9 @@ export function DeviceControl({ setting, label, value, busy, onUpdate,   onReset
 
     </div>}
     {number && <div className="snt-number-control">
-      {bounded && <input aria-label={`${label} slider`} type="range"
+      {bounded && <input aria-label={`${label} slider`} type="range" aria-valuetext={words?.(draft)}
         min={setting.min} max={setting.max}
-        step={setting.type === 'float' ? Math.max(0.000001, (setting.max! - setting.min!) / 1000) : 1}
+        step={setting.step !== undefined ? setting.step : setting.type === 'float' ? Math.max(0.000001, (setting.max! - setting.min!) / 1000) : 1}
         disabled={disabled} value={numericValid ? draft : (value ?? setting.min)}
         onChange={event => setDraft(event.currentTarget.value)}
         onPointerUp={commit} onKeyUp={event => {
@@ -93,6 +98,7 @@ export function DeviceControl({ setting, label, value, busy, onUpdate,   onReset
         }} onBlur={commit} />}
 
     </div>}
+    {bounded && ends && <div className="snt-slider-ends" aria-hidden="true"><span>{ends[0]}</span>{words?.(draft) && <strong>{words(draft)}</strong>}<span>{ends[1]}</span></div>}
   </div>
 }
 

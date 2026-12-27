@@ -51,3 +51,6 @@
 .snt-mode-parameters .snt-schema-card { min-width:0; }
 .snt-mode-parameters .snt-schema-grid { margin-top:8px; }
 @media (max-width: 780px) { .snt-mode-parameters .snt-schema-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+
+.snt-schema-settings .snt-slider-ends { display: flex; justify-content: space-between; width: 100px; max-width: 100%; font-size: 11px; color: var(--tl-ink-2d); }
+.snt-schema-settings .snt-slider-ends strong { font-weight: 600; }

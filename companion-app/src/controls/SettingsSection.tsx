@@ -167,7 +167,7 @@ export function SettingsSection({ modesPopup = false, title, description, childr
 
 const GROUP_HELP: Record<string, string> = {
   pedal: 'Configure the connected pedal, its polarity, and sustain behavior.',
-  expression: 'Configure expressive MIDI behavior, pitch bend and pressure sensitivity.',
+  expression: 'How keys answer to tilt and pressure. A side tilt bends the note, by up to as many notes as you set; a forward tilt changes the tone. The distances are how far a key tilts for the full effect. They apply to every key.',
   cv_gate: 'Configure CV/gate output and voltage scaling and calibration.',
   look: 'Adjust LED brightness, resting illumination and playing effects.',
   midi: 'Configure MIDI routing, DIN connection type and clock timing.',
