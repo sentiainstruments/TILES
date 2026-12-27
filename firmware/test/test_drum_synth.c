@@ -65,7 +65,7 @@ static uint32_t crossings(uint32_t from, uint32_t to) {
     return n;
 }
 
-static bool finite(uint32_t len) {
+static bool all_finite(uint32_t len) {
     bool ok = true;
     for (uint32_t i = 0; i < len; i++) {
         ok &= isfinite(s_l[i]) && isfinite(s_r[i]);
@@ -79,7 +79,7 @@ static void test_every_drum(void) {
         for (uint8_t m = 0; m < TILES_DRUM_MODELS; m++) {
             uint32_t len = ring(m, 127);
             float loud = peak(0, len);
-            CHECK(finite(len), "kit %u drum %u: not a number", s_kit, m);
+            CHECK(all_finite(len), "kit %u drum %u: not a number", s_kit, m);
             CHECK(loud > 0.1f, "kit %u drum %u: too quiet (%.3f)", s_kit, m, (double)loud);
             CHECK(loud < 1.05f, "kit %u drum %u: past full scale (%.3f)", s_kit, m, (double)loud);
             CHECK(len < RATE * MAX_S, "kit %u drum %u: never rings out", s_kit, m);
@@ -191,7 +191,7 @@ static void test_shape(void) {
             for (uint32_t k = 0; k < 2u; k++) {
                 uint32_t len = ring_shaped(m, 127, k_pitch[k], 4.0f);
                 float p = peak(0, len);
-                CHECK(finite(len) && p > 0.05f && p < 1.6f, "kit %u drum %u at pitch %.1f: peak %.3f", s_kit, m,
+                CHECK(all_finite(len) && p > 0.05f && p < 1.6f, "kit %u drum %u at pitch %.1f: peak %.3f", s_kit, m,
                       (double)k_pitch[k], (double)p);
             }
         }

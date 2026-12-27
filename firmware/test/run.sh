@@ -63,11 +63,11 @@ cc -std=c11 -Wall -Wextra -Wpedantic -Itest/stubs -Isrc/services -Isrc/board -Is
 # TILES's own sound (USB audio): tracks, voices, the guard and the cross-core ring.
 SYNTH_SRC="src/audio/audio_engine.c src/audio/master.c src/audio/factory_presets.c src/audio/fm_patches.c src/audio/fm_voice.c src/audio/fx.c src/audio/fx_memory.c src/audio/grain_patches.c src/audio/grain_voice.c src/audio/bowed_patches.c src/audio/bowed_string.c src/audio/bowed_voice.c src/audio/bubble_patches.c src/audio/bubble_voice.c src/audio/piano_voice.c src/audio/piano_set.S src/audio/presets.c src/audio/sampler.c src/audio/drum_synth.c src/audio/synth_voice.c src/audio/wavetable.c src/audio/wavetable_banks.c src/storage/kv_store.c src/storage/flash_staging.c"
 # shellcheck disable=SC2086
-cc -std=c11 -Wall -Wextra -Wpedantic -Isrc/audio -Isrc/services -Isrc/storage test/test_audio_engine.c $SYNTH_SRC -lm -o /tmp/sentia_tiles_test_audio_engine
+cc -std=c11 -Wall -Wextra -Wpedantic -D_DEFAULT_SOURCE -Isrc/audio -Isrc/services -Isrc/storage test/test_audio_engine.c $SYNTH_SRC -lm -o /tmp/sentia_tiles_test_audio_engine
 /tmp/sentia_tiles_test_audio_engine
 
 # shellcheck disable=SC2086
-cc -std=c11 -O2 -Wall -Wextra -Wpedantic -Isrc/audio -Isrc/services -Isrc/storage test/test_rescue.c ${SYNTH_SRC#src/audio/audio_engine.c } -lm -o /tmp/sentia_tiles_test_rescue
+cc -std=c11 -O2 -Wall -Wextra -Wpedantic -D_DEFAULT_SOURCE -Isrc/audio -Isrc/services -Isrc/storage test/test_rescue.c ${SYNTH_SRC#src/audio/audio_engine.c } -lm -o /tmp/sentia_tiles_test_rescue
 /tmp/sentia_tiles_test_rescue
 # The wavetable engine's DSP: band-limiting, filters, envelopes, every factory sound.
 # shellcheck disable=SC2086
