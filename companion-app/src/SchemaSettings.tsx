@@ -2,6 +2,7 @@ import { ModeLibrary } from "./ModeLibrary";
 import { openModeEditor } from "./modeNavigation";
 import { PadColorSettings } from "./controls/PadColorSettings";
 import { DeviceControl } from "./controls/DeviceControl";
+import { TILT_KEYS, tiltEnds, tiltLabel, tiltRange, tiltValue } from "./controls/tiltRange";
 import { SettingsSection, settingGroupHelp } from "./controls/SettingsSection";
 import { createPortal } from "react-dom";
 import { WorkspaceIcon } from "./WorkspaceIcon";
@@ -264,11 +265,10 @@ export function SchemaSettings({
         "look.play_effect": "Play effect",
         "layout.melodic": "Note layout",
         "features.melodic_harmonics": "Melodic harmonics",
-        "expression.pitch_bend_sensitivity": "Pitch bend sensitivity",
         "expression.aftertouch_sensitivity": "Aftertouch sensitivity",
         "expression.pitch_bend_mode": "Pitch bend mode",
       };
-      return names[key] ?? title(key.replace(/\./g, " "));
+      return names[key] ?? tiltLabel(key) ?? title(key.replace(/\./g, " "));
     };
     const renderControl = (
       setting: Setting,
@@ -277,7 +277,9 @@ export function SchemaSettings({
     ) => (
       <div key={setting.key} className="snt-schema-card">
         <DeviceControl
-          setting={setting}
+          setting={tiltRange(setting, values[setting.key])}
+          ends={tiltEnds(setting)}
+          words={(value) => tiltValue(setting.key, value)}
           label={name}
           value={values[setting.key]}
           busy={locked || disabled}
@@ -684,7 +686,14 @@ export function SchemaSettings({
                 <div
                   className={`snt-schema-grid ${group === "modes" ? "snt-modes-grid" : ""}`}
                 >
-                  {settings.map((setting) => (
+                  {[
+                    ...TILT_KEYS.flatMap((key) =>
+                      settings.filter((setting) => setting.key === key),
+                    ),
+                    ...settings.filter(
+                      (setting) => !TILT_KEYS.includes(setting.key),
+                    ),
+                  ].map((setting) => (
                     <div
                       key={setting.key}
                       className={`snt-schema-card ${["int", "uint", "float"].includes(setting.type) ? "numeric" : ""}`}
@@ -696,11 +705,16 @@ export function SchemaSettings({
                             ? () => openModeEditor(setting.key)
                             : undefined
                         }
-                        setting={setting}
-                        label={title(
-                          setting.key.split(".").slice(1).join(" ") ||
-                            setting.key,
-                        )}
+                        setting={tiltRange(setting, values[setting.key])}
+                        ends={tiltEnds(setting)}
+                        words={(value) => tiltValue(setting.key, value)}
+                        label={
+                          tiltLabel(setting.key) ??
+                          title(
+                            setting.key.split(".").slice(1).join(" ") ||
+                              setting.key,
+                          )
+                        }
                         value={values[setting.key]}
                         busy={busy !== null || loading}
                         onUpdate={async (_, next) => {

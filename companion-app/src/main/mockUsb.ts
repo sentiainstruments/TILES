@@ -52,6 +52,8 @@ function addBringupSettings() {
   curves.forEach((curve, i) => ['low', 'high'].forEach((point, j) => {
     add(0x0204 + i * 2 + j, `expression.curve.${curve}.${point}`, 'float', (j + 1) / 3, {min: 0, max: 1})
   }))
+  add(0x020e, 'expression.tilt_sensitivity', 'float', 0.045, {min: 0.001, max: 1})
+  add(0x0211, 'expression.pitch_bend_range', 'uint', 3, {min: 1, max: 12})
   const modes = ['melodic','duet','bass','prism','bounce','ripples','sand','orbits','cradle','sequencer','drums','deck']
   modes.forEach((mode, i) => {
     const base = 0x1000 + i * 0x40
