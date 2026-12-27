@@ -518,6 +518,79 @@ static void test_thinning(void) {
 
 /* The live track changes under held keys (the encoder, while playing): each
  * note ends where it began, on mono sounds too, and nothing comes back. */
+static void test_chords(void) {
+    /* A chord on a one-note sound sounds whole, beside its one played note. */
+    static const char *const SOUNDS[] = {"gum", "anthem", "pound"};
+    for (uint32_t s = 0; s < 3u; s++) {
+        reset();
+        tiles_audio_engine_set_live_track(1u);
+        tiles_audio_engine_set_patch(1u, slot_of(SOUNDS[s]));
+        while (tiles_audio_engine_service(1000000u) != 0u) {
+        }
+        costs(20u);
+        uint8_t layers = 0u;
+        tiles_audio_engine_midi(ON(MELODIC), 72, 100);
+        render(SECOND / 10u);
+        layers = tiles_audio_engine_track_voices(1u); /* what one note takes */
+        for (uint8_t i = 0; i < 4u; i++) {
+            tiles_audio_engine_midi(ON(CHORDS), (uint8_t)(48u + 4u * i), 100);
+        }
+        render(SECOND / 10u);
+        CHECK(tiles_audio_engine_track_voices(1u) == 5u * layers, "%s: %u voices for a chord and a note, want %u", SOUNDS[s],
+              tiles_audio_engine_track_voices(1u), 5u * layers);
+        tiles_audio_engine_midi(ON(MELODIC), 74, 100); /* the one note moves, the chord stays */
+        tiles_audio_engine_midi(OFF(MELODIC), 74, 0);
+        tiles_audio_engine_midi(OFF(MELODIC), 72, 0);
+        render(SECOND);
+        render(SECOND);
+        CHECK(tiles_audio_engine_track_voices(1u) == 4u * layers, "%s: the note took %u of the chord", SOUNDS[s],
+              4u * layers - tiles_audio_engine_track_voices(1u));
+        for (uint8_t i = 0; i < 4u; i++) {
+            tiles_audio_engine_midi(OFF(CHORDS), (uint8_t)(48u + 4u * i), 0);
+        }
+        render(SECOND);
+        render(SECOND);
+        render(SECOND);
+        CHECK(tiles_audio_engine_track_voices(1u) == 0u, "%s: a chord note hangs", SOUNDS[s]);
+        tiles_audio_engine_set_live_track(TILES_AUDIO_TRACKS);
+
+        /* From a loop: notes that start together are a chord, a run isn't. */
+        for (uint32_t round = 0; round < 3u; round++) {
+            for (uint8_t i = 0; i < 4u; i++) {
+                tiles_audio_engine_midi(ON(LANE2), (uint8_t)(48u + 4u * i + round), 100);
+            }
+            render(SECOND / 10u);
+            CHECK(tiles_audio_engine_track_voices(1u) == 4u * layers, "%s: a loop's chord has %u voices, want %u", SOUNDS[s],
+                  tiles_audio_engine_track_voices(1u), 4u * layers);
+            for (uint8_t i = 0; i < 4u; i++) {
+                tiles_audio_engine_midi(OFF(LANE2), (uint8_t)(48u + 4u * i + round), 0);
+            }
+            render(SECOND);
+            render(SECOND);
+            render(SECOND);
+            CHECK(tiles_audio_engine_track_voices(1u) == 0u, "%s: a loop's chord hangs", SOUNDS[s]);
+        }
+        for (uint8_t i = 0; i < 4u; i++) {
+            tiles_audio_engine_midi(ON(LANE2), (uint8_t)(48u + 4u * i), 100);
+            render(SECOND / 50u);
+        }
+        CHECK(tiles_audio_engine_track_voices(1u) == layers, "%s: a run on a one-note sound has %u voices", SOUNDS[s],
+              tiles_audio_engine_track_voices(1u));
+    }
+
+    /* Past a track's voices the lowest held note stays, the oldest other goes. */
+    reset();
+    for (uint8_t i = 0; i < 10u; i++) {
+        tiles_audio_engine_midi(ON(CHORDS), (uint8_t)(36u + 5u * i), 100);
+        render(480u);
+    }
+    for (uint8_t i = 1; i < 10u; i++) {
+        tiles_audio_engine_midi(OFF(CHORDS), (uint8_t)(36u + 5u * i), 0);
+    }
+    render(SECOND);
+    CHECK(tiles_audio_engine_active_voices() == 1u, "the chord's lowest note gave way");
+}
+
 static void test_live_track_change(void) {
     tiles_audio_engine_init(12u, 307u, NULL);
     tiles_audio_engine_set_patch(0u, slot_of("gum"));  /* legato */
@@ -636,6 +709,7 @@ int main(void) {
     test_bank_voice();
     test_try_wavetable();
     test_thinning();
+    test_chords();
     test_silence_and_format();
     test_pitch_and_bend();
     test_release_and_sustain();

@@ -1,7 +1,8 @@
 #pragma once
 
 /* MPR121 12-electrode capacitive touch (datasheet Rev 4). Quickstart
- * baseline filters; thresholds 12/9 (mpr121.c). */
+ * baseline filters; each electrode charged as far as the chip can read, so
+ * a light or dry finger shows. */
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -13,9 +14,17 @@ typedef struct {
     uint8_t addr;
 } tiles_mpr121_t;
 
-/* Soft-resets, configures filtering and thresholds, then enters Run Mode
- * with all 12 electrodes (no proximity channel). False on I2C failure. */
-bool tiles_mpr121_init(tiles_mpr121_t *dev, i2c_inst_t *bus, uint8_t addr);
+/* Soft-resets, configures filtering and thresholds (counts below the
+ * baseline: touched past `touch`, let go under `release`), then enters Run
+ * Mode with all 12 electrodes (no proximity channel); the chip then finds
+ * each electrode's charge. `touch` 0: one fixed charge and its own
+ * thresholds, for a chip whose search fails. False on I2C failure. */
+bool tiles_mpr121_init(tiles_mpr121_t *dev, i2c_inst_t *bus, uint8_t addr, uint8_t touch, uint8_t release);
+
+/* False if the charge found no longer fits: an electrode the search
+ * couldn't set (*failed), or one charged with a finger on it that has
+ * lifted since. Two register reads; with no pad touched. */
+bool tiles_mpr121_charge_ok(tiles_mpr121_t *dev, bool *failed);
 
 /* Returns the 12-bit touch mask (bit N = electrode N). A plain register
  * read, safe to call continuously. On I2C failure returns 0 and sets

@@ -206,7 +206,7 @@ static void feel(uint8_t pad, uint8_t strength, uint32_t now) {
         tiles_haptics_trigger_kick(pad, strength);
         s_haptic_stop_ms[pad - 1u] = (now + PHYS_KICK_STOP_MS) | 1u;
     } else {
-        tiles_haptics_trigger_touch_pulse(pad);
+        tiles_haptics_trigger_tick(pad);
     }
 }
 

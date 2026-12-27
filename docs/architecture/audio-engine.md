@@ -34,7 +34,9 @@ over a track and borrows its lane's voices.
 | Drums | the drum lanes | drum mode and Volca mode: the sampler, 8 sample slots, 5 ringing at once |
 
 How many synth voices sound at once is set by what they cost, not by a
-count: see Guardrails. At most 8 on one track.
+count: see Guardrails. At most 6 on one track. A one-note sound still plays
+a chord whole: a chord pad's (Prism, Duet), or a loop's notes that start
+together.
 
 ## The master (2026-11-28)
 
@@ -103,10 +105,11 @@ never breaks up.
    timing divides by the shares, so thinned notes don't make a sound look
    cheaper than it is. `tiles_audio_engine_thinned_count()`.
 4. **A note that doesn't fit takes room**, as many voices as it needs: a
-   full track (8) gives from itself first, so a played note takes its
+   full track (6) gives from itself first, so a played note takes its
    lane's voice. Otherwise a releasing tail anywhere, this track's oldest
    sequencer note, the oldest sequencer note anywhere, then (for a played
-   note) the oldest played note on the busiest track. A sequencer note
+   note) the oldest played note on the busiest track, never its lowest
+   while others are held (a chord keeps its bass). A sequencer note
    never takes a played one; if it can't fit it is skipped and takes
    nothing. A heavy FM note may take two wavetable voices' room. A taken
    voice fades over 5 ms.

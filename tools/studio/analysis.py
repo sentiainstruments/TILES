@@ -37,7 +37,7 @@ def velocity_parts(tune, strike_ms, peak):
     """The firmware's velocity split into its two scores (expression.c), from the tuning in effect."""
     fast, slow = tune.get("velocity.time_fast_ms", 10), tune.get("velocity.time_slow_ms", 300)
     curve, weight = tune.get("velocity.curve", 1.0), tune.get("velocity.depth_weight", 0.85)
-    strike, over = tune.get("strike.depth", 150), tune.get("strike.overshoot_full", 550)
+    strike, over = tune.get("strike.depth", 150), tune.get("strike.overshoot_full", 850)
     if strike_ms <= fast:
         time_score = 1.0
     elif strike_ms >= slow:
@@ -311,7 +311,7 @@ def general(results, pads, tune, settings, board_mode):
     sugg, summary = [], {"test_pads": sorted(set(strikes) | set(straight) | set(lean) | set(vib))}
 
     peaks = [p for r in strikes.values() for p in r.get("peaks", [])]
-    strike, over = tune.get("strike.depth", 150), tune.get("strike.overshoot_full", 550)
+    strike, over = tune.get("strike.depth", 150), tune.get("strike.overshoot_full", 850)
     if len(peaks) >= 4:
         want = round(max(100, pct(peaks, 0.9) - strike))
         summary["strike_peak_p90"] = pct(peaks, 0.9)

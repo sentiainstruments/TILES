@@ -35,6 +35,11 @@ typedef struct {
 void tiles_harmony_voice_fixed(uint8_t root_pc, const int8_t *intervals, uint8_t count, uint8_t inversion,
                                bool open, uint8_t low, tiles_harmony_voicing_t *out);
 
+/* Notes left out so a chord fits `most`: the root where the bass already
+ * plays it, then the fifth (`fifth`, semitones above the root). `notes[0]`
+ * is the bass, never dropped. Returns the count. */
+uint8_t tiles_harmony_fit(uint8_t *notes, uint8_t count, uint8_t most, uint8_t fifth);
+
 /* Strum note `step` (0 = lowest): the step-th MIDI note at or above `from`
  * whose pitch class is in `pc_mask` (bit n = pitch class n), so a run of
  * steps climbs the chord like a harp. 0 if none fits below 128. */

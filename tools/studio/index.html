@@ -439,7 +439,7 @@ function drawKey() {
   g.fillRect(cx - 14, base - 7, 28, 7);
   label(g, 'Hall sensor · field lean ×4', cx, base + 20, C.ink2, 'center');
   const keyW = Math.min(w * 0.6, 300), keyH = 22, restBottom = base - 64, travelPx = 34;
-  const full = tv('expression.aftertouch_sensitivity', 1450);
+  const full = tv('expression.aftertouch_sensitivity', 1350);
   const pose = (press, angle, fill, stroke, dash) => {
     g.save();
     g.translate(cx, restBottom + press * travelPx - keyH / 2);
@@ -482,7 +482,7 @@ function drawPressure() {
     if (s[SD] > 0) line(g, x - 3, y(s[SD]), x + bw + 3, y(s[SD]), C.light, 1.5);
   }
   const strike = tv('strike.depth', 150);
-  for (const [v, name] of [[strike, 'strike'], [strike + tv('strike.overshoot_full', 550), 'full velocity'], [tv('expression.aftertouch_sensitivity', 1450), 'full pressure']]) {
+  for (const [v, name] of [[strike, 'strike'], [strike + tv('strike.overshoot_full', 850), 'full velocity'], [tv('expression.aftertouch_sensitivity', 1350), 'full pressure']]) {
     line(g, x + bw + 2, y(v), x + bw + 8, y(v), C.ink2, 1);
     label(g, name, x + bw + 12, y(v) + 4);
   }
@@ -629,7 +629,7 @@ function buildPads() {
 }
 function focusPad(p) { $('pad').value = p; post({ pad: p }); }
 function drawPads() {
-  const full = tv('expression.aftertouch_sensitivity', 1450);
+  const full = tv('expression.aftertouch_sensitivity', 1350);
   $('pads').querySelectorAll('g').forEach(el => {
     const p = +el.dataset.pad, cell = grid.find(r => r[0] === p), rect = el.firstChild;
     const lit = cell && cell[6] ? 0.25 + 0.75 * clamp(cell[4] / full, 0, 1) : 0;
@@ -768,8 +768,10 @@ const TUNE_NAMES = {
   'key.retrigger_depth': ['Retrigger below', 'depth, without lifting'],
   'key.retrigger_grace_ms': ['Retrigger grace', 'ms after a note'],
   'key.touch_dropout_ms': ['Touch dropout', 'ms bridged'],
-  'key.pressed_dropout_ms': ['Pressed dropout', 'ms a pressed key outlives touch'],
+  'key.pressed_dropout_ms': ['Pressed, not sensed', 'ms a key plays with no finger sensed; 0: never'],
   'key.strike_from_rest_ms': ['Strike from rest', 'ms since the key was up'],
+  'touch.threshold': ['Finger sensed', 'below an untouched pad (~720)'],
+  'touch.release': ['Finger gone', 'below an untouched pad'],
   'bend.deadzone': ['Deadzone', 'cosine delta'],
   'bend.settle_ms': ['Settle', 'ms before the baseline'],
   'bend.smoothing': ['Smoothing', 'per stage, higher = faster'],
@@ -810,6 +812,7 @@ const MACROS = {
   'key.retrigger_depth': ['tune.h', 'TILES_TUNE_DEFAULT_RETRIGGER_DEPTH', 'f'], 'key.retrigger_grace_ms': ['tune.h', 'TILES_TUNE_DEFAULT_RETRIGGER_GRACE_MS', 'u'],
   'key.touch_dropout_ms': ['tune.h', 'TILES_TUNE_DEFAULT_TOUCH_DROPOUT_MS', 'u'], 'key.pressed_dropout_ms': ['tune.h', 'TILES_TUNE_DEFAULT_PRESSED_DROPOUT_MS', 'u'],
   'key.strike_from_rest_ms': ['tune.h', 'TILES_TUNE_DEFAULT_STRIKE_FROM_REST_MS', 'u'],
+  'touch.threshold': ['tune.h', 'TILES_TUNE_DEFAULT_TOUCH_THRESHOLD', 'u'], 'touch.release': ['tune.h', 'TILES_TUNE_DEFAULT_RELEASE_THRESHOLD', 'u'],
   'bend.deadzone': ['bend_core.c', 'BEND_DEADZONE_COSINE_DELTA', 'f'], 'bend.settle_ms': ['bend_core.c', 'BEND_SETTLE_MS', 'u'],
   'bend.smoothing': ['bend_core.c', 'BEND_SMOOTHING_ALPHA', 'f'], 'bend.recenter_slow': ['bend_core.c', 'BEND_BASELINE_RECENTER_ALPHA_SLOW', 'f'],
   'bend.recenter_fast': ['bend_core.c', 'BEND_BASELINE_RECENTER_ALPHA_FAST', 'f'], 'bend.depth_activity_full': ['bend_core.c', 'BEND_DEPTH_ACTIVITY_FULL_SCALE', 'f'],

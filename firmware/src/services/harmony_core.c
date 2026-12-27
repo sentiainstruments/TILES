@@ -67,6 +67,20 @@ void tiles_harmony_voice_fixed(uint8_t root_pc, const int8_t *intervals, uint8_t
     out->count = count;
 }
 
+uint8_t tiles_harmony_fit(uint8_t *notes, uint8_t count, uint8_t most, uint8_t fifth) {
+    const uint8_t drop[2] = {0u, fifth};
+    for (uint8_t d = 0; d < 2u; d++) {
+        uint8_t k = 1u;
+        for (uint8_t i = 1; i < count; i++) {
+            if (count <= most || (notes[i] + 12u - notes[0] % 12u) % 12u != drop[d]) {
+                notes[k++] = notes[i];
+            }
+        }
+        count = count > 0u ? k : 0u;
+    }
+    return count;
+}
+
 uint8_t tiles_harmony_strum_note(uint16_t pc_mask, uint8_t from, uint8_t step) {
     if ((pc_mask & 0x0FFFu) == 0u) {
         return 0u;

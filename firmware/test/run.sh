@@ -38,6 +38,9 @@ cc -std=c11 -Wall -Wextra -Wpedantic -Isrc/services test/test_drum_pattern.c src
 # Harmony mode's chord colours, key fitting and glide voicing.
 cc -std=c11 -Wall -Wextra -Wpedantic -Isrc/services test/test_harmony_core.c src/services/harmony_core.c -o /tmp/sentia_tiles_test_harmony_core
 /tmp/sentia_tiles_test_harmony_core
+# Prism from the sensors to its notes: every chord, with fingers the electrodes sense, miss or lose for a moment.
+cc -std=c11 -Wall -Wextra -Itest/stubs -Isrc/services -Isrc/board -Isrc/drivers -Isrc/midi test/test_prism.c src/services/bend_core.c src/services/response_curve.c src/services/harmony.c src/services/harmony_core.c src/services/touch.c src/services/hall.c src/services/rest_guard.c src/services/tune.c src/services/strike_settle.c src/services/note_map.c src/board/pad_config.c -lm -o /tmp/sentia_tiles_test_prism
+/tmp/sentia_tiles_test_prism
 
 # Bouncing notes' balls: drop, landings, polyrhythm.
 cc -std=c11 -Wall -Wextra -Wpedantic -Isrc/services test/test_bounce_core.c src/services/bounce_core.c -lm -o /tmp/sentia_tiles_test_bounce_core

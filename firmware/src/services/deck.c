@@ -186,7 +186,7 @@ static void drum_sounds(uint8_t drum) {
     uint8_t pad = tiles_drum_pad_for_voice(drum);
     s_drum_ms[drum] = now_ms() | 1u;
     if (now_ms() - s_drums_seen_ms < DRUM_FLASH_MS && !s_down[pad - 1u] && tiles_touch_is_touched(pad)) {
-        tiles_haptics_trigger_touch_pulse(pad);
+        tiles_haptics_trigger_tick(pad);
     }
 }
 

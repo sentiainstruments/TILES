@@ -48,8 +48,10 @@ static const tune_entry_t TABLE[] = {
     {"key.retrigger_depth", "key", F(retrigger_depth), 0.0f, 500.0f},
     {"key.retrigger_grace_ms", "key", U(retrigger_grace_ms), 0.0f, 1000.0f},
     {"key.touch_dropout_ms", "key", U(touch_dropout_ms), 0.0f, 200.0f},
-    {"key.pressed_dropout_ms", "key", U(pressed_dropout_ms), 0.0f, 2000.0f},
+    {"key.pressed_dropout_ms", "key", U(pressed_dropout_ms), 0.0f, 60000.0f},
     {"key.strike_from_rest_ms", "key", U(strike_from_rest_ms), 0.0f, 2000.0f},
+    {"touch.threshold", "key", U(touch_threshold), 6.0f, 200.0f},
+    {"touch.release", "key", U(release_threshold), 4.0f, 190.0f},
     {"bend.deadzone", "bend", F(bend.deadzone), 0.0f, 0.2f},
     {"bend.settle_ms", "bend", U(bend.settle_ms), 0.0f, 1000.0f},
     {"bend.settle_max_ms", "bend", U(bend.settle_max_ms), 0.0f, 2000.0f},
@@ -104,6 +106,8 @@ static void ensure_ready(void) {
         .touch_dropout_ms = TILES_TUNE_DEFAULT_TOUCH_DROPOUT_MS,
         .pressed_dropout_ms = TILES_TUNE_DEFAULT_PRESSED_DROPOUT_MS,
         .strike_from_rest_ms = TILES_TUNE_DEFAULT_STRIKE_FROM_REST_MS,
+        .touch_threshold = TILES_TUNE_DEFAULT_TOUCH_THRESHOLD,
+        .release_threshold = TILES_TUNE_DEFAULT_RELEASE_THRESHOLD,
         .bend = TILES_BEND_TUNING_DEFAULT,
     };
     s_tune = s_default;
@@ -135,7 +139,8 @@ static bool consistent(const tiles_tune_t *t) {
     uint32_t avg = t->sensor_averaging;
     return avg >= 1u && avg <= 32u && (avg & (avg - 1u)) == 0u && t->bend.settle_ms <= t->bend.settle_max_ms &&
            (float)t->key_up_depth < t->strike_depth && t->retrigger_depth < t->strike_depth &&
-           t->time_fast_ms < t->time_slow_ms && t->release_rate_min < t->release_rate_max &&
+           t->release_threshold < t->touch_threshold && t->time_fast_ms < t->time_slow_ms &&
+           t->release_rate_min < t->release_rate_max &&
            t->bend.recenter_slow <= t->bend.recenter_fast && t->bend.vibrato_floor < t->bend.vibrato_full;
 }
 

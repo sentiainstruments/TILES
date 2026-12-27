@@ -200,7 +200,7 @@ static void out_note_on(uint8_t note, uint8_t velocity, void *ctx) {
     if (s_shown && note == tiles_drum_note(s_bank, s_voice) && !s_rep_active &&
         s_player.step / TILES_DRUM_PAGE_STEPS == s_page) {
         uint8_t step_pad = tiles_drum_pad_for_step(s_player.step);
-        tiles_haptics_trigger_touch_pulse(step_pad);
+        tiles_haptics_trigger_tick(step_pad);
         tiles_fx_playback_hit(step_pad, velocity, now);
     }
 }
@@ -551,7 +551,7 @@ static uint32_t step_roll_interval_ms(uint16_t depth) {
 
 static void step_roll_hit(void) {
     tiles_drum_player_fire_step(&s_player, s_pattern, &s_out, s_rep_step, TILES_DRUM_STEP_VELOCITY);
-    tiles_haptics_trigger_touch_pulse(s_rep_pad);
+    tiles_haptics_trigger_tick(s_rep_pad);
 }
 
 /* Hits `step` at once and keeps hitting while held (step_roll_service());

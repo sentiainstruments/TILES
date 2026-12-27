@@ -55,6 +55,14 @@ int main(void) {
     assert(tiles_harmony_strum_note(0, 36, 0) == 0);
     assert(tiles_harmony_strum_note(c_major, 120, 5) == 0);  /* runs off the top */
 
+    /* 4. a chord cut to fit: the doubled root, then the fifth; never the bass */
+    uint8_t big[8] = {38, 50, 54, 57, 59, 60, 61, 64}; /* D, all four extensions */
+    assert(tiles_harmony_fit(big, 8, 6, 7) == 6);
+    assert(memcmp(big, (const uint8_t[]){38, 54, 59, 60, 61, 64}, 6) == 0);
+    uint8_t fits[4] = {38, 50, 54, 57};
+    assert(tiles_harmony_fit(fits, 4, 6, 7) == 4 && fits[1] == 50);
+    assert(tiles_harmony_fit(fits, 0, 6, 7) == 0);
+
     printf("harmony_core: all tests pass\n");
     return 0;
 }

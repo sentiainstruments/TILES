@@ -53,11 +53,12 @@
  * a strike past the tap that made it, which then never buzzed. */
 #define KICK_STAGGER_MAX_WAIT_MS 30u
 
-/* TOUCH_PULSE (see haptics.h). 0.6 duty and 25 ms: at the 0.35 first
- * used, it was too weak to feel, like the original kick (and there's no
- * overdrive to help it start). Not yet re-verified on hardware. */
-#define TOUCH_PULSE_DURATION_MS 25u
-#define TOUCH_PULSE_DUTY 0.6f
+/* TOUCH_PULSE (see haptics.h): a finger's click has twice the drive of a
+ * tick (duty x time). */
+#define TICK_DURATION_MS 25u
+#define TICK_DUTY 0.6f
+#define TOUCH_PULSE_DURATION_MS 30u
+#define TOUCH_PULSE_DUTY 1.0f
 
 typedef enum {
     HAPTIC_PHASE_IDLE = 0,
@@ -78,6 +79,7 @@ typedef struct {
     uint32_t sustain_last_update_ms; /* for time-based slew steps */
     uint32_t voice_seq; /* set when the pad becomes active; see steal_oldest_voice() */
     bool one_shot;      /* a click: idle after its kick, no sustain */
+    bool tick;          /* its pulse is a tick, not a finger's click */
 } haptic_pad_state_t;
 
 static haptic_pad_state_t s_pads[TILES_NUM_PADS];
@@ -397,7 +399,7 @@ void tiles_haptics_trigger_click(uint8_t logical_pad, uint8_t velocity_0_127) {
 
 /* Soft tick on touch alone, no ceiling; a pad already giving strike
  * feedback is left alone. */
-void tiles_haptics_trigger_touch_pulse(uint8_t logical_pad) {
+static void start_pulse(uint8_t logical_pad, bool click) {
     if (haptics_should_be_silent()) {
         return;
     }
@@ -416,7 +418,21 @@ void tiles_haptics_trigger_touch_pulse(uint8_t logical_pad) {
     s_stats[idx].pulses++;
     s_pads[idx].phase = HAPTIC_PHASE_TOUCH_PULSE;
     s_pads[idx].phase_start_ms = to_ms_since_boot(get_absolute_time());
-    set_motor_level(cfg, TOUCH_PULSE_DUTY);
+    s_pads[idx].tick = !click;
+    set_motor_level(cfg, click ? TOUCH_PULSE_DUTY : TICK_DUTY);
+}
+
+void tiles_haptics_trigger_touch_pulse(uint8_t logical_pad) {
+    /* Many fingers landing at once: past the voice ceiling, ticks. */
+    uint8_t busy = 0u;
+    for (uint8_t i = 0; i < TILES_NUM_PADS; i++) {
+        busy += s_pads[i].phase != HAPTIC_PHASE_IDLE ? 1u : 0u;
+    }
+    start_pulse(logical_pad, busy < tiles_power_get_state().max_haptic_voices);
+}
+
+void tiles_haptics_trigger_tick(uint8_t logical_pad) {
+    start_pulse(logical_pad, false);
 }
 
 void tiles_haptics_set_sustain_level(uint8_t logical_pad, uint8_t aftertouch_0_127) {
@@ -465,7 +481,7 @@ void tiles_haptics_resync_hardware(void) {
         float level;
         switch (s->phase) {
         case HAPTIC_PHASE_TOUCH_PULSE:
-            level = TOUCH_PULSE_DUTY;
+            level = s->tick ? TICK_DUTY : TOUCH_PULSE_DUTY;
             break;
         case HAPTIC_PHASE_KICK:
             level = s->kick_overdrive_active ? MAX_KICK_DUTY : kick_duty_from_velocity(s->kick_velocity_0_127);
@@ -502,7 +518,7 @@ void tiles_haptics_scan(void) {
         }
 
         if (s->phase == HAPTIC_PHASE_TOUCH_PULSE) {
-            if ((now_ms - s->phase_start_ms) >= TOUCH_PULSE_DURATION_MS) {
+            if ((now_ms - s->phase_start_ms) >= (s->tick ? TICK_DURATION_MS : TOUCH_PULSE_DURATION_MS)) {
                 s->phase = HAPTIC_PHASE_IDLE;
                 const tiles_pad_config_t *cfg = board_pad_config(logical_pad);
                 if (cfg != NULL) {

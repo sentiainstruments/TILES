@@ -53,6 +53,7 @@ void tiles_controls_shift_used(void) {}
 bool tiles_controls_take_metronome(void) { return false; }
 void tiles_buttons_set_standby_led(uint8_t id, float level) { (void)id, (void)level; }
 void tiles_haptics_trigger_touch_pulse(uint8_t pad) { (void)pad; }
+void tiles_haptics_trigger_tick(uint8_t pad) { (void)pad; }
 static uint32_t s_hit_clicks;
 void tiles_haptics_trigger_click(uint8_t pad, uint8_t v) { (void)pad, (void)v, s_hit_clicks++; }
 void tiles_lighting_set_standby_frame(const float rgb[][3], uint8_t n) { (void)n, memcpy(s_frame, rgb, sizeof(s_frame)); }

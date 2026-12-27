@@ -18,8 +18,8 @@
  * captured gap; 300 made light playing impossible. */
 #define TILES_TUNE_DEFAULT_STRIKE_DEPTH 150.0f
 /* Overshoot past it, by the end of the follow-through, at which the depth
- * score maxes out. Unmeasured. */
-#define TILES_TUNE_DEFAULT_OVERSHOOT_FULL 550.0f
+ * score maxes out: the owner's hard hits reach 850-1050 deep on FE-01. */
+#define TILES_TUNE_DEFAULT_OVERSHOOT_FULL 850.0f
 /* The longest wait after the crossing (strike_settle.h): long enough for a
  * light touch to plateau, short of perceptible latency. First guess. */
 #define TILES_TUNE_DEFAULT_FOLLOWTHROUGH_MS 20u
@@ -31,7 +31,8 @@
 #define TILES_TUNE_DEFAULT_TIME_SLOW_MS 300u
 #define TILES_TUNE_DEFAULT_DEPTH_WEIGHT 0.85f
 #define TILES_TUNE_DEFAULT_VELOCITY_CURVE 1.0f
-#define TILES_TUNE_DEFAULT_MIN_VELOCITY 8u
+/* The lightest note still has body (owner's pick by hand). */
+#define TILES_TUNE_DEFAULT_MIN_VELOCITY 45u
 
 /* ---- Drum pads (drum_strike.h) ----
  * How long after the strike depth a hit is measured: unit 2's hard hits
@@ -39,7 +40,11 @@
  * The full-hit depth is a share of full pressure's, so calibrating that
  * scales both. First guesses, but for the numbers above. */
 #define TILES_TUNE_DEFAULT_DRUM_WINDOW_MS 6u
-#define TILES_TUNE_DEFAULT_DRUM_FULL 0.7f
+#if TILES_BOARD_FIRST_EDITION
+#define TILES_TUNE_DEFAULT_DRUM_FULL 0.907f /* 1225 deep */
+#else
+#define TILES_TUNE_DEFAULT_DRUM_FULL 0.752f /* 1015: its keys read shallower */
+#endif
 /* Ready again once the key is back up to this share of the hit's depth. */
 #define TILES_TUNE_DEFAULT_DRUM_REARM 0.5f
 #define TILES_TUNE_DEFAULT_DRUM_MIN_VELOCITY 30u
@@ -66,12 +71,19 @@
 /* Touch counts as down this long after the last touched reading: a hard
  * hit can bounce the finger off. Unmeasured. */
 #define TILES_TUNE_DEFAULT_TOUCH_DROPOUT_MS 12u
-/* A resting finger's touch can drop out longer: a note whose key still
- * reads pressed outlives a dropout this long, and a touch starting on a
- * pressed key strikes only if the key was up within strike_from_rest_ms.
- * Guesses. */
-#define TILES_TUNE_DEFAULT_PRESSED_DROPOUT_MS 300u
+/* A dry finger may not be sensed at all: a pressed key counts as touched
+ * this long with no finger sensed (0: never), long enough for a held chord,
+ * short enough for a key that can't be a finger's. */
+#define TILES_TUNE_DEFAULT_PRESSED_DROPOUT_MS 15000u
+/* A touch starting on a pressed key strikes only if the key was up within
+ * this. A guess. */
 #define TILES_TUNE_DEFAULT_STRIKE_FROM_REST_MS 150u
+
+/* A finger is sensed this far below an untouched pad's reading (~720), let
+ * go under the second. A firm finger reads about 500. Applied while no pad
+ * is touched. */
+#define TILES_TUNE_DEFAULT_TOUCH_THRESHOLD 28u
+#define TILES_TUNE_DEFAULT_RELEASE_THRESHOLD 20u
 
 /* ---- Sensor and depth ---- */
 /* TMAG5273 averaging (1, 2, 4, 8, 16 or 32), every sensor, applied while no
@@ -111,6 +123,8 @@ typedef struct {
     uint32_t touch_dropout_ms;
     uint32_t pressed_dropout_ms;
     uint32_t strike_from_rest_ms;
+    uint32_t touch_threshold;
+    uint32_t release_threshold;
     tiles_bend_tuning_t bend;
 } tiles_tune_t;
 

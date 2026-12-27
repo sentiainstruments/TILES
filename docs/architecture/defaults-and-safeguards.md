@@ -153,7 +153,11 @@ Owned by `services/hall.c`:
 - **Touch controllers** (`services/touch.c`): each checked once a second
   (one register read); one that fails two checks in a row (reset by
   static or a power glitch, it sits in Stop Mode reporting nothing; or
-  never set up) is set up again. INFO `touch.recoveries`. Not done: re-
+  never set up) is set up again. INFO `touch.recoveries`. With no pad
+  touched its charge is checked too: one set with a finger on a pad reads
+  too high once it lifts and is found again (INFO `touch.recharges`);
+  three bad ones in a row and it gets the default charge
+  (`touch.fixed`). Presses with no finger sensed: `touch.by_key`. Not done: re-
   taking a controller's baselines when a pad reads touched for minutes
   with no press (Alpha 5): it fired 28 times in normal playing on unit 2
   and left pads less sensitive (a baseline taken under a hovering hand),

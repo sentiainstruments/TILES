@@ -32,6 +32,9 @@ _Static_assert(BLOCK_FRAMES % SYNTH_CTRL == 0u, "whole control steps a block");
 #define MIX_GAIN 0.3f
 /* The note stack of a mono track (notes held, newest last). */
 #define MONO_STACK 8u
+/* A loop's notes this close (8 ms) are a chord: sent together, each waits
+ * for the one before to start, and for old voices to fade. */
+#define TOGETHER_BLOCKS 24u
 /* A full-scale drum sample alone stays below the knee (about -6 dBFS). */
 #define DRUM_GAIN 0.5f
 /* Measured costs follow the live timing over ~16 blocks. */
@@ -68,6 +71,7 @@ typedef struct {
     bool marked;    /* chosen to give way, while a note-on decides */
     uint8_t lift;   /* its note-off's release velocity (0: none), for a release the pedal held */
     bool layer;     /* the second sound of a layered note: it comes and goes with its `pair` */
+    bool whole;     /* one of a chord's notes on a one-note sound: apart from its one voice */
     uint8_t engine;      /* whose state `u` holds */
     uint8_t pair;   /* the note's other voice, while their ages match (pair_of()) */
     float share;    /* its part of its track's cost: less when it started with fewer copies */
@@ -106,7 +110,7 @@ static float s_in_beat;
  * giving way fade out, 5 ms at most. */
 typedef struct {
     uint8_t channel, note, velocity, track, copies;
-    bool lane;
+    bool lane, whole;
 } waiting_t;
 #define WAITING_MAX 8u
 static waiting_t s_wait[WAITING_MAX];
@@ -149,6 +153,9 @@ static synth_ready_t s_ready[TILES_AUDIO_TRACKS][2][2], s_ready_thin[TILES_AUDIO
 static uint8_t s_sound_slot[TILES_AUDIO_TRACKS];            /* the pending one's preset slot */
 static held_note_t s_mono_held[TILES_AUDIO_TRACKS][MONO_STACK];
 static uint8_t s_mono_count[TILES_AUDIO_TRACKS];
+/* Blocks rendered, and at which each track's one voice last got a note. */
+static uint32_t s_blocks;
+static uint32_t s_mono_at[TILES_AUDIO_TRACKS];
 
 /* The wavetables in RAM: whichever library banks the sounds want
  * (TILES_WT_BANK_*); the classic one too for a sub or an empty user bank.
@@ -869,11 +876,13 @@ static void fade_out(voice_t *v) {
 
 /* Notes still waiting, dropped: a track's (0xFF: any track's) and, with a
  * channel, that one's note. */
+#define NOT_WHOLE 0xFEu /* any channel, but no whole chord's notes */
 TILES_AUDIO_COLD static void waiting_drop(uint8_t track, uint8_t channel, uint8_t note) {
     uint8_t k = 0;
     for (uint8_t i = 0; i < s_waiting; i++) {
         const waiting_t w = s_wait[i];
-        bool gone = (track == 0xFFu || w.track == track) && (channel == 0xFFu || (w.channel == channel && w.note == note));
+        bool any = channel == 0xFFu || (channel == NOT_WHOLE && !w.whole);
+        bool gone = (track == 0xFFu || w.track == track) && (any || (w.channel == channel && w.note == note));
         if (!gone) {
             s_wait[k++] = w;
         }
@@ -1388,14 +1397,18 @@ uint8_t tiles_audio_engine_track(uint8_t channel, bool *from_lane) {
 
 /* The voice to give up on `track` (-1: any): the quietest releasing tail,
  * else (unless tails_only) the oldest sequencer note, else, for a played
- * note only, the oldest played note. From any track, a track's last held
- * note stays: a chord never silences the bass. */
+ * note only, the oldest played note but a chord's lowest. From any track, a
+ * track's last held note stays: a chord never silences the bass. */
 static voice_t *victim(int32_t track, bool tails_only, bool take_played) {
     voice_t *tail = NULL, *lane = NULL, *played = NULL;
-    uint8_t held[TILES_AUDIO_TRACKS] = {0};
+    uint8_t held[TILES_AUDIO_TRACKS] = {0}, low[TILES_AUDIO_TRACKS];
+    memset(low, 0xFF, sizeof(low));
     for (uint32_t i = 0; i < TILES_AUDIO_VOICES; i++) {
         const voice_t *v = &s_voice[i];
-        held[v->track] += v->state != VOICE_OFF && v->state != VOICE_RELEASE && !v->marked && !v->layer ? 1u : 0u;
+        if (v->state != VOICE_OFF && v->state != VOICE_RELEASE && !v->marked && !v->layer) {
+            held[v->track]++;
+            low[v->track] = !v->lane && v->note < low[v->track] ? v->note : low[v->track];
+        }
     }
     for (uint32_t i = 0; i < TILES_AUDIO_VOICES; i++) {
         voice_t *v = &s_voice[i];
@@ -1415,7 +1428,7 @@ static voice_t *victim(int32_t track, bool tails_only, bool take_played) {
             if (lane == NULL || v->age < lane->age) {
                 lane = v;
             }
-        } else if (played == NULL || v->age < played->age) {
+        } else if ((v->note != low[v->track] || held[v->track] < 2u) && (played == NULL || v->age < played->age)) {
             played = v;
         }
     }
@@ -1793,7 +1806,7 @@ static void start_voice(voice_t *v, const synth_patch_t *patch, uint8_t channel,
     synth_input_t in = voice_input(v);
     if (patch->engine == SYNTH_ENGINE_FM) {
         tiles_fm_input_t fin = fm_input(&in);
-        bool glide = legato || patch->voice_mode == SYNTH_MONO; /* as the wavetable voice */
+        bool glide = legato || (patch->voice_mode == SYNTH_MONO && !v->whole); /* as the wavetable voice */
         tiles_fm_voice_start(&v->u.fm, patch->fm, &fin, glide ? patch->glide_ms : 0.0f, legato);
     } else if (patch->engine == SYNTH_ENGINE_GRAIN) {
         bool sounding = same_sound && tiles_grain_voice_active(&v->u.gr);
@@ -1825,6 +1838,7 @@ static void start_layer(voice_t *v, voice_t *l, const synth_patch_t *under, bool
     if (l == NULL) {
         return;
     }
+    l->whole = v->whole;
     start_voice(l, under, v->channel, v->note, (uint8_t)(v->velocity * 127.0f + 0.5f), v->track, v->lane, legato, 0u);
     l->layer = true;
     l->age = v->age;
@@ -1836,6 +1850,7 @@ static void start_layer(voice_t *v, voice_t *l, const synth_patch_t *under, bool
 
 static void start_run(start_job_t *j) {
     const waiting_t *w = &j->w;
+    j->v->whole = w->whole;
     start_voice(j->v, j->patch, w->channel, w->note, w->velocity, w->track, w->lane, false, w->copies);
     if (j->layer != NULL) {
         start_layer(j->v, j->l, j->layer, false);
@@ -1936,7 +1951,7 @@ TILES_AUDIO_COLD static voice_t *mono_voice(uint8_t track) {
     voice_t *found = NULL;
     for (uint32_t i = 0; i < TILES_AUDIO_VOICES; i++) {
         voice_t *v = &s_voice[i];
-        if (v->state != VOICE_OFF && v->track == track && !v->fast && !v->layer &&
+        if (v->state != VOICE_OFF && v->track == track && !v->whole && !v->fast && !v->layer &&
             (found == NULL || v->age > found->age)) {
             found = v;
         }
@@ -1981,7 +1996,13 @@ static void note_on(uint8_t channel, uint8_t note, uint8_t velocity) {
         return; /* drums are the sampler's (usb_audio.c) */
     }
     const synth_patch_t *patch = s_track_sound[track];
-    if (patch->voice_mode != SYNTH_POLY) {
+    /* A one-note sound still plays a chord whole: a chord pad's, or a loop's
+     * notes that start together. */
+    bool mono = patch->voice_mode != SYNTH_POLY;
+    bool whole = mono && (channel == TILES_MIDI_CH_CHORD ||
+                          (lane && s_mono_count[track] > 0u && s_blocks - s_mono_at[track] <= TOGETHER_BLOCKS));
+    s_mono_at[track] = whole ? s_blocks : s_mono_at[track];
+    if (mono && !whole) {
         /* Mono: the newest held note sounds; legato glides into it while
          * another is still held. */
         mono_forget(track, channel, note);
@@ -1990,6 +2011,7 @@ static void note_on(uint8_t channel, uint8_t note, uint8_t velocity) {
         }
         bool held_before = s_mono_count[track] > 0u;
         s_mono_held[track][s_mono_count[track]++] = (held_note_t){channel, note, velocity};
+        s_mono_at[track] = s_blocks;
         voice_t *v = mono_voice(track);
         if (v != NULL) {
             bool legato = patch->voice_mode == SYNTH_LEGATO && held_before && v->state != VOICE_RELEASE;
@@ -1997,11 +2019,11 @@ static void note_on(uint8_t channel, uint8_t note, uint8_t velocity) {
                 mono_start(v, patch, channel, note, velocity, track, lane, legato);
             } else {
                 give_way(v);
-                start_or_wait((waiting_t){channel, note, velocity, track, 0u, lane});
+                start_or_wait((waiting_t){channel, note, velocity, track, 0u, lane, false});
             }
             return;
         }
-        waiting_drop(track, 0xFFu, 0u);
+        waiting_drop(track, NOT_WHOLE, 0u);
     }
     /* The same note again: struck again, never two. */
     for (uint32_t i = 0; i < TILES_AUDIO_VOICES; i++) {
@@ -2016,7 +2038,7 @@ static void note_on(uint8_t channel, uint8_t note, uint8_t velocity) {
     }
     uint8_t copies;
     if (make_room(track, lane, &copies)) {
-        start_or_wait((waiting_t){channel, note, velocity, track, copies, lane});
+        start_or_wait((waiting_t){channel, note, velocity, track, copies, lane, whole});
     }
 }
 
@@ -2688,6 +2710,7 @@ void tiles_audio_engine_render(int32_t *out_lr, uint32_t frames) {
         uint32_t n = frames < BLOCK_FRAMES ? frames : BLOCK_FRAMES;
         bubbles_follow(n);
         render_block(out_lr, n);
+        s_blocks++;
         out_lr += 2u * n;
         frames -= n;
     }

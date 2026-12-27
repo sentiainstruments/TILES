@@ -1856,6 +1856,12 @@ static void handle_line(char *line) {
         tiles_touch_info_t touch = tiles_touch_get_info();
         snprintf(text, sizeof(text), "touch.recoveries=%lu", (unsigned long)touch.recoveries);
         reply(text);
+        snprintf(text, sizeof(text), "touch.recharges=%lu", (unsigned long)touch.recharges);
+        reply(text);
+        snprintf(text, sizeof(text), "touch.fixed=%u", (unsigned)touch.fixed);
+        reply(text);
+        snprintf(text, sizeof(text), "touch.by_key=%lu", (unsigned long)touch.by_key);
+        reply(text);
         snprintf(text, sizeof(text), "tune.changed=%u", (unsigned)tiles_tune_changed());
         reply(text);
         snprintf(text, sizeof(text), "boot.ms=%lu", (unsigned long)loop.boot_ms);
@@ -1969,14 +1975,16 @@ static void handle_line(char *line) {
     }
 
     /* TOUCH: every pad's electrode: touched, filtered reading, baseline and
-     * how far below the baseline it is (a touch needs more than 12). */
+     * how far below the baseline it is (a touch needs touch.threshold);
+     * key=1: a pressed key with no finger sensed. */
     if (strcmp(cmd, "TOUCH") == 0) {
         for (uint8_t pad = 1u; pad <= 24u; pad++) {
             uint16_t filtered = 0, baseline = 0;
             bool ok = tiles_touch_read_electrode(pad, &filtered, &baseline);
-            snprintf(text, sizeof(text), "pad=%u touched=%d filtered=%u baseline=%u delta=%d%s", (unsigned)pad,
+            const char *key = tiles_touch_key_pressed(pad) && !tiles_touch_is_sensed(pad) ? " key=1" : "";
+            snprintf(text, sizeof(text), "pad=%u touched=%d filtered=%u baseline=%u delta=%d%s%s", (unsigned)pad,
                      tiles_touch_is_touched(pad) ? 1 : 0, (unsigned)filtered, (unsigned)baseline,
-                     (int)baseline - (int)filtered, ok ? "" : " read=fail");
+                     (int)baseline - (int)filtered, key, ok ? "" : " read=fail");
             reply(text);
         }
         reply_ok();

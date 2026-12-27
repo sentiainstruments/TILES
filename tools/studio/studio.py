@@ -44,7 +44,7 @@ PORT = int(os.environ.get("TILES_STUDIO_PORT", "8770"))
 COLUMNS = "t_ms,x,y,z,depth,smoothed_depth,bend,flags,state,velocity,aftertouch,strike_ms,peak_depth"
 KEEP_ROWS = 4000  # "save" writes the last ~8 s
 SETTING_DEFAULTS = {"expression.pitch_bend_mode": "path", "expression.pitch_bend_sensitivity": 0.065,
-                    "expression.aftertouch_sensitivity": 1450}
+                    "expression.aftertouch_sensitivity": 1350}
 
 
 def build_replay():

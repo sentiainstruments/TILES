@@ -50,6 +50,7 @@ void tiles_buttons_set_standby_led(uint8_t id, float level) { (void)id, (void)le
 void tiles_haptics_set_intensity(float v) { s_haptics = v; }
 void tiles_haptics_trigger_click(uint8_t pad, uint8_t v) { (void)pad, (void)v, s_clicks++; }
 void tiles_haptics_trigger_touch_pulse(uint8_t pad) { (void)pad; }
+void tiles_haptics_trigger_tick(uint8_t pad) { (void)pad; }
 bool tiles_expression_is_mpe_enabled(void) { return s_mpe; }
 void tiles_expression_set_mpe_enabled(bool on) { s_mpe = on; }
 bool tiles_expression_is_pitch_bend_enabled(void) { return s_bend; }

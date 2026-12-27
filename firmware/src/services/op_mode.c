@@ -558,7 +558,7 @@ static void handle_chord_pad_taps(uint32_t now_ms) {
             continue;
         }
         uint8_t i = (uint8_t)(pad - 1u);
-        bool touched = tiles_touch_is_touched(pad);
+        bool touched = tiles_touch_is_held(pad);
         float depth = (float)tiles_hall_get_depth(pad);
         uint32_t sample_ms = tiles_hall_get_sample(pad).sample_time_ms;
         if (touched && !s_chord_pad_touched[i]) {
@@ -607,7 +607,7 @@ static void chord_pads_track_releases(void) {
             continue;
         }
         uint8_t i = (uint8_t)(pad - 1u);
-        bool touched = tiles_touch_is_touched(pad);
+        bool touched = tiles_touch_is_held(pad);
         if (!touched && s_chord_pad_touched[i]) {
             chord_pad_note_off(pad);
         }
@@ -2487,7 +2487,7 @@ static void set_active_mode(tiles_op_mode_t mode) {
     tiles_note_map_set_layout_enabled(mode == OP_MODE_MELODIC || mode == OP_MODE_ARP);
     if (mode == OP_MODE_CHORD) {
         for (uint8_t pad = 1u; pad <= TILES_NUM_PADS; pad++) {
-            s_chord_pad_touched[pad - 1u] = tiles_touch_is_touched(pad);
+            s_chord_pad_touched[pad - 1u] = tiles_touch_is_held(pad);
         }
     }
     if (mode == OP_MODE_GUITAR) {

@@ -236,7 +236,7 @@ at all of it: nothing was left to lean into. Now:
 
 - **Pressure is what the hand adds after the strike**
   (`synth-engines.md`, "Pressure after the strike"); Feel's default is full
-  at depth 1450, the hardest lean. A strike alone changes nothing: a sound
+  at depth 1350, a comfortable lean. A strike alone changes nothing: a sound
   starts as it was made.
 - **Leaning in is heard on every sound that lasts**, as more level, another
   tone or movement, and **each sound has its own job for it**: bubble sings

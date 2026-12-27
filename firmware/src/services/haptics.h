@@ -6,8 +6,8 @@
  * Hardware: one low-side NMOS per motor, no H-bridge, so no braking: a kick
  * opens with a full-duty overdrive spike and ends in a hard cutoff.
  * Close kicks are staggered (motor inrush); past power.h's voice ceiling a
- * kick steals the oldest pad's motor (never its MIDI). A light TOUCH_PULSE
- * ticks on touch alone. Every curve and timing is an unmeasured start. */
+ * kick steals the oldest pad's motor (never its MIDI). A TOUCH_PULSE
+ * clicks on touch alone. Every curve and timing is an unmeasured start. */
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -28,9 +28,13 @@ void tiles_haptics_trigger_kick(uint8_t logical_pad, uint8_t velocity_0_127);
  * a game's signal, which no note-off will ever end. */
 void tiles_haptics_trigger_click(uint8_t logical_pad, uint8_t velocity_0_127);
 
-/* When capacitive touch first starts (IDLE -> AWAITING_STRIKE). A soft
- * tick that never blocks a kick. */
+/* A finger lands on a pad: a click, before any press. Never blocks a
+ * kick. */
 void tiles_haptics_trigger_touch_pulse(uint8_t logical_pad);
+
+/* Half that, for what TILES does under a resting finger (a step, a ball
+ * landing). */
+void tiles_haptics_trigger_tick(uint8_t logical_pad);
 
 /* While a note is held, with the pressure value sent over MIDI. Sets the
  * target only; scan slews the motor toward it. Harmless during KICK/GAP

@@ -150,11 +150,11 @@ static void apply_row_pitch_bend(uint8_t column) {
 }
 
 /* Row 3: aftertouch full-scale depth (SMALLER is more sensitive). Column 4
- * = 1450, the hardest lean: a firm strike alone reaches 900-1100
- * (test/captures), so a smaller one leaves nothing to lean into. Columns 1
- * (1900) and 6 (1000) are unmeasured extensions. */
+ * = 1350, the owner's pick by hand: a comfortable lean, past the 900-1100
+ * a firm strike alone reaches (test/captures). Columns 1 (1900) and 6
+ * (1000) are unmeasured extensions. */
 static void apply_row_aftertouch(uint8_t column) {
-    float value = piecewise_column_value(column, 1900.0f, 1450.0f, 1000.0f);
+    float value = piecewise_column_value(column, 1900.0f, 1350.0f, 1000.0f);
     tiles_expression_set_aftertouch_sensitivity((uint16_t)value);
 }
 
@@ -579,7 +579,7 @@ static void render_settings(uint32_t now_ms) {
                 px[0] = px[1] = px[2] = pulse;
                 if (s_page == PAGE_SCALE && now_ms - s_scale_tick_ms >= (uint32_t)SUBMENU_SELECTED_PULSE_PERIOD_MS) {
                     s_scale_tick_ms = now_ms;
-                    tiles_haptics_trigger_touch_pulse(pad); /* the scale in use, felt as well */
+                    tiles_haptics_trigger_tick(pad); /* the scale in use, felt as well */
                 }
             }
         }

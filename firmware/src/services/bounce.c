@@ -169,7 +169,7 @@ static void play_landings(uint16_t landed) {
     for (uint8_t lane = 0; lane < TILES_BOUNCE_LANES && s_shown; lane++) {
         uint8_t pad = floor_pad_for(lane);
         if (((landed >> lane) & 1u) && pad != 0u) {
-            tiles_haptics_trigger_touch_pulse(pad); /* feel the bounce */
+            tiles_haptics_trigger_tick(pad); /* feel the bounce */
         }
     }
 }
@@ -235,7 +235,7 @@ static void gravity_advance(uint32_t now) {
     for (uint8_t lane = 0; lane < TILES_BOUNCE_LANES && s_shown; lane++) {
         uint8_t pad = floor_pad_for(lane);
         if (((landed >> lane) & 1u) && pad != 0u) {
-            tiles_haptics_trigger_touch_pulse(pad);
+            tiles_haptics_trigger_tick(pad);
         }
     }
 }

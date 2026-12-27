@@ -34,8 +34,6 @@ static bool s_harmonics_enabled = true;
 
 /* Strike, velocity, key and touch timing: live values (defaults and why:
  * tune.h). */
-#define TOUCH_DROPOUT_GRACE_MS (tiles_tune()->touch_dropout_ms)
-#define PRESSED_DROPOUT_GRACE_MS (tiles_tune()->pressed_dropout_ms)
 #define STRIKE_FROM_REST_MS (tiles_tune()->strike_from_rest_ms)
 /* A touch that comes back within this gap gets no new touch tick (the
  * haptic pulse on touch-down): it's the same finger flickering. First
@@ -58,7 +56,7 @@ static bool s_harmonics_enabled = true;
 
 /* Depth for full pressure (127): unit 2's average strong strike (4 pads
  * sampled). Changed at runtime by Settings' pressure row. */
-static uint16_t s_depth_to_aftertouch_full_scale = 1450u;
+static uint16_t s_depth_to_aftertouch_full_scale = 1350u;
 
 #define AFTERTOUCH_SMOOTHING_ALPHA (tiles_tune()->pressure_smoothing)
 
@@ -177,9 +175,8 @@ typedef struct {
     uint8_t last_sent_aftertouch; /* the whole press */
     uint8_t last_out_pressure;    /* what MIDI and CV got */
 
-    /* Touch dropout bridging (TOUCH_DROPOUT_GRACE_MS): updated whenever the
-     * raw reading is touched. last_touched_valid guards the time before the
-     * first touch. */
+    /* The last scan the pad was touched. last_touched_valid guards the time
+     * before the first touch. */
     uint32_t last_touched_ms;
     bool last_touched_valid;
 
@@ -407,13 +404,6 @@ static uint8_t find_sole_held_pad(void) {
     return found;
 }
 
-/* Touched, with brief dropouts bridged (TOUCH_DROPOUT_GRACE_MS). Shared by
- * the scan loop and harmonics; the scan refreshes last_touched_ms for all
- * pads first. */
-static bool pad_touch_bridged(const pad_expr_t *s, uint32_t now_ms) {
-    return s->last_touched_valid && (now_ms - s->last_touched_ms) < TOUCH_DROPOUT_GRACE_MS;
-}
-
 static void end_harmonic_voice(uint8_t idx) {
     harmonic_voice_t *v = &s_harmonic_voices[idx];
     if (!v->active) {
@@ -570,7 +560,7 @@ static void scan_melodic_harmonics(uint32_t now_ms) {
         /* No single fundamental: keep tracking touch edges (so a touch held
          * through the gap isn't a "new" touch later), but pluck nothing. */
         for (uint8_t pad = 1u; pad <= TILES_NUM_PADS; pad++) {
-            s_harmonic_prev_touched[pad - 1u] = pad_touch_bridged(&s_pads[pad - 1u], now_ms);
+            s_harmonic_prev_touched[pad - 1u] = tiles_touch_is_held(pad);
         }
         return;
     }
@@ -581,7 +571,7 @@ static void scan_melodic_harmonics(uint32_t now_ms) {
     for (uint8_t pad = 1u; pad <= TILES_NUM_PADS; pad++) {
         /* Dropout-bridged touch, like the main loop. Raw edges let a flickering
          * resting finger re-pluck ghost notes, which the pedal then held. */
-        bool touched = pad_touch_bridged(&s_pads[pad - 1u], now_ms);
+        bool touched = tiles_touch_is_held(pad);
         bool was_touched = s_harmonic_prev_touched[pad - 1u];
         s_harmonic_prev_touched[pad - 1u] = touched;
         pad_expr_t *ps = &s_pads[pad - 1u];
@@ -1167,8 +1157,7 @@ void tiles_expression_scan(void) {
             s->last_touched_ms = now_ms;
             s->last_touched_valid = true;
         }
-        /* Dropout-bridged touch (a raw touch always reads true here). */
-        bool touched = pad_touch_bridged(s, now_ms);
+        bool touched = tiles_touch_is_held(pad); /* a dropout bridged */
         float depth_now = (float)tiles_hall_get_depth(pad);
         if (depth_now < (float)TILES_HALL_KEY_UP_DEPTH) {
             s->last_key_up_ms = now_ms;
@@ -1194,7 +1183,7 @@ void tiles_expression_scan(void) {
                 !tiles_op_mode_owns_pad(pad) && !tiles_game_mode_is_active() && tiles_note_map_pad_has_note(pad)) {
                 begin_awaiting_strike(s, pad, now_ms);
                 /* Touch-only haptic tick, whether or not it becomes a press; not for
-                 * a finger that never left (see PRESSED_DROPOUT_GRACE_MS). */
+                 * a finger that never left. */
                 if (!s->awaiting_rest && touch_gap_ms >= TOUCH_PULSE_MIN_GAP_MS) {
                     tiles_haptics_trigger_touch_pulse(pad);
                 }
@@ -1315,11 +1304,8 @@ void tiles_expression_scan(void) {
 
         /* PAD_STATE_NOTE_ON */
         float raw_depth = depth_now;
-        /* A dropout while the key is still pressed keeps the note (see
-         * PRESSED_DROPOUT_GRACE_MS). */
-        bool key_still_down = raw_depth >= MIN_STRIKE_DEPTH_DELTA && touch_gap_ms < PRESSED_DROPOUT_GRACE_MS;
-        if (!touched && !key_still_down) {
-            /* Touch ended: the finger let go (the one player_release=true call). */
+        if (!touched) {
+            /* Touch ended, the key up (touch.h): the finger let go (the one player_release=true call). */
             end_held_note(s, pad, true, true);
             s->state = PAD_STATE_IDLE;
             continue;

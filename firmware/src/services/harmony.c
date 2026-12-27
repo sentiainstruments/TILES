@@ -15,6 +15,8 @@
 #include "strike_settle.h"
 #include "touch.h"
 
+#include "pico/time.h"
+
 #include <stdbool.h>
 #include <string.h>
 
@@ -25,6 +27,7 @@
 #define HARMONY_BASS_LOW_NOTE 36u
 #define HARMONY_MAX_OCTAVE 2
 #define HARMONY_MAX_NOTES (TILES_HARMONY_MAX_TONES + 1u) /* + bass */
+#define HARMONY_FIT_NOTES 6u /* one track's voices: more would cut the bass */
 #define HARMONY_NO_QUALITY 0xFFu
 #define HARMONY_NUM_ROOTS 12u
 
@@ -176,7 +179,7 @@ static uint8_t build_chord(uint8_t root_pc, uint8_t *out) {
     for (uint8_t i = 0; i < v.count; i++) {
         out[count++] = v.notes[i];
     }
-    return count;
+    return tiles_harmony_fit(out, count, HARMONY_FIT_NOTES, (uint8_t)intervals[2]);
 }
 
 /* The strum follows the last chord built. */
@@ -334,7 +337,7 @@ void tiles_harmony_init(void) {
 void tiles_harmony_enter(void) {
     for (uint8_t pad = 1u; pad <= TILES_NUM_PADS; pad++) {
         uint8_t i = (uint8_t)(pad - 1u);
-        s_prev_touched[i] = tiles_touch_is_touched(pad);
+        s_prev_touched[i] = tiles_touch_is_held(pad);
         s_awaiting_strike[i] = false;
         s_mod_pressed[i] = s_prev_touched[i]; /* a finger already down isn't a new press */
         s_strum_pending[i] = false;
@@ -430,7 +433,7 @@ static void handle_root(uint8_t pad, uint8_t root_pc, bool in_key, bool touched,
 void tiles_harmony_track_releases(uint32_t now_ms) {
     for (uint8_t pad = 1u; pad <= TILES_NUM_PADS; pad++) {
         uint8_t i = (uint8_t)(pad - 1u);
-        bool touched = tiles_touch_is_touched(pad);
+        bool touched = tiles_touch_is_held(pad);
         bool was = s_prev_touched[i];
         s_prev_touched[i] = touched;
         s_awaiting_strike[i] = false; /* a strike in progress is dropped */
@@ -460,7 +463,7 @@ void tiles_harmony_handle_input(uint32_t now_ms) {
 
     for (uint8_t pad = 1u; pad <= TILES_NUM_PADS; pad++) {
         uint8_t i = (uint8_t)(pad - 1u), row, col;
-        bool touched = tiles_touch_is_touched(pad);
+        bool touched = tiles_touch_is_held(pad);
         bool was = s_prev_touched[i];
         s_prev_touched[i] = touched;
         if (!pad_row_col(pad, &row, &col)) {

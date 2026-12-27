@@ -51,6 +51,11 @@ static float s_gain[TILES_NUM_PADS];
 static float s_gain_exponent = -1.0f;
 static int16_t s_gain_baseline[TILES_NUM_PADS];
 
+/* Pressed keys (follow_key()), a bit per pad: seen up since its last press,
+ * and read past the strike depth once. */
+static uint32_t s_key_up;
+static uint32_t s_key_deep;
+
 static int mux_index_for_addr(uint8_t mux_i2c_addr) {
     if (mux_i2c_addr == TILES_I2C0_ADDR_HALL_MUX1) {
         return 0;
@@ -145,6 +150,46 @@ static bool setup_sensor(uint8_t pad_index) {
            tiles_tmag5273_init(&dev, i2c0, cfg->hall.sensor_i2c_addr, (uint8_t)tiles_tune()->sensor_averaging);
 }
 
+/* After each read: a key past the strike depth twice in a row, toward the
+ * sensor (a stronger field) and seen up since its last press, is pressed
+ * until it comes up, finger sensed or not (touch.h). One with no finger
+ * sensed for key.pressed_dropout_ms isn't a finger's: let go, and its rest
+ * guard takes over. */
+static void follow_key(uint8_t i, uint32_t now_ms) {
+    uint8_t pad = (uint8_t)(i + 1u);
+    uint32_t bit = 1u << i, longest = tiles_tune()->pressed_dropout_ms;
+    if (!s_pad_sample[i].valid) {
+        if (s_pad_fail_streak[i] >= HALL_FAIL_LIMIT) {
+            tiles_touch_set_key(pad, false);
+        }
+        return;
+    }
+    uint16_t depth = tiles_hall_get_depth(pad);
+    if (depth < TILES_HALL_KEY_UP_DEPTH) {
+        s_key_up |= bit;
+        s_key_deep &= ~bit;
+        tiles_touch_set_key(pad, false);
+        return;
+    }
+    if (tiles_touch_key_pressed(pad)) {
+        if (!tiles_touch_is_sensed(pad) && now_ms - tiles_touch_seen_ms(pad) >= longest) {
+            tiles_touch_set_key(pad, false);
+        }
+        return;
+    }
+    bool closer = abs(s_pad_sample[i].z) > abs(s_rest[i].baseline);
+    if ((s_key_up & bit) == 0u || !closer || longest == 0u || (float)depth < tiles_tune()->strike_depth) {
+        s_key_deep &= ~bit;
+    } else if ((s_key_deep & bit) == 0u) {
+        s_key_deep |= bit;
+        s_pad_follow_until_ms[i] = (now_ms + TILES_HALL_RELEASE_FOLLOW_MS) | 1u; /* read again next pass */
+    } else {
+        s_key_up &= ~bit;
+        s_key_deep &= ~bit;
+        tiles_touch_set_key(pad, true);
+    }
+}
+
 /* For a pad just read by the background pass (untouched): its rest guard
  * drifts, re-zeroes or confirms (rest_guard.h). */
 static void update_rest_guard(uint8_t pad_index) {
@@ -153,7 +198,7 @@ static void update_rest_guard(uint8_t pad_index) {
     }
     tiles_rest_guard_t *g = &s_rest[pad_index];
     if (tiles_touch_is_touched((uint8_t)(pad_index + 1u))) {
-        tiles_rest_guard_touched(g); /* can't normally happen here */
+        tiles_rest_guard_touched(g);
         return;
     }
     bool was_confirmed = g->confirmed;
@@ -344,6 +389,7 @@ void tiles_hall_read_ahead(void) {
 }
 
 void tiles_hall_scan(void) {
+    uint32_t now_ms = to_ms_since_boot(get_absolute_time());
     update_depth_gains();
     uint8_t background = s_ahead_pad;
     s_ahead_pad = 0u;
@@ -351,10 +397,10 @@ void tiles_hall_scan(void) {
         uint8_t i = (uint8_t)(background - 1u);
         store_read(i, tiles_tmag5273_read_z_finish(&(tiles_tmag5273_t){.bus = i2c0}, &s_pad_sample[i].z));
         update_rest_guard(i);
+        follow_key(i, now_ms);
     }
     /* Priority pass: every touched, initialized pad is read this call, and
      * every pad just released until its key reads up (see hall.h). */
-    uint32_t now_ms = to_ms_since_boot(get_absolute_time());
     for (uint8_t i = 0; i < TILES_NUM_PADS; i++) {
         uint8_t pad = (uint8_t)(i + 1u);
         bool touched = tiles_touch_is_touched(pad);
@@ -374,6 +420,7 @@ void tiles_hall_scan(void) {
             continue;
         }
         read_pad(i, true);
+        follow_key(i, now_ms);
         if (following && tiles_hall_get_depth(pad) < TILES_HALL_KEY_UP_DEPTH) {
             s_pad_follow_until_ms[i] = 0u; /* key is up: back to the round-robin */
         }
@@ -384,6 +431,7 @@ void tiles_hall_scan(void) {
     if (background == 0u && next_background_pad(&pad_index)) {
         read_pad(pad_index, false);
         update_rest_guard(pad_index);
+        follow_key(pad_index, now_ms);
     }
     sensor_upkeep(now_ms);
 }

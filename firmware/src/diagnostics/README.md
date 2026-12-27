@@ -33,8 +33,15 @@ Data so far:
   1917 (rest z 649, 588, 553, 616); all 24 rests within 17 of the stored
   baseline. The rest field doesn't predict the hard press here, so
   `key.depth_gain` would even out little (1.30x apart, 1.24x with it at 1).
-  Set on this unit: `expression.aftertouch_sensitivity` 1750, what the
-  shallowest corner reaches (the default stays 1450).
+  A full press set there (1750, what the shallowest corner reaches) took
+  the whole hand: see the next one.
+- FE-01, the owner's playing (2026-12-26), three settings a question, tried
+  live and picked by hand: full pressure 1350 rather than 1750 or 1050.
+  Hard hits reached 850-1050 deep, while velocity was full from 700: 134 of
+  164 notes came out at 125 or more. Picked: full at 1000 and nothing under
+  velocity 45, over a lifted curve and an even one from 8. These are the
+  defaults on every unit. Drum pads kept their own full hit (1225 here,
+  1015 on Rev A0) and their floor of 30.
 - FE-01's tilts (2026-12-23), one comfortable tilt each way on a held key,
   as the bend's cosine delta held 0.3 s:
 

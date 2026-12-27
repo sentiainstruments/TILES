@@ -232,9 +232,9 @@ class Sim:
         else:
             time_score = ((slow - self.strike_ms) / (slow - fast)) ** self.tv("velocity.curve", 1.0)
         strike = self.tv("strike.depth", 150)
-        depth_score = min(1.0, max(0.0, self.peak - strike) / self.tv("strike.overshoot_full", 550))
+        depth_score = min(1.0, max(0.0, self.peak - strike) / self.tv("strike.overshoot_full", 850))
         w = self.tv("velocity.depth_weight", 0.85)
-        low = self.tv("velocity.min", 8)
+        low = self.tv("velocity.min", 45)
         return max(int(low), min(127, int(low + (127 - low) * (w * depth_score + (1 - w) * time_score))))
 
     def _release_velocity(self):
@@ -301,7 +301,7 @@ class Sim:
                         self.rise_depth, self.since_rise = depth, 0
                     else:
                         self.since_rise += 1
-                    full = strike + self.tv("strike.overshoot_full", 550)
+                    full = strike + self.tv("strike.overshoot_full", 850)
                     commit = (self.since_rise >= SETTLE_SAMPLES or self.peak >= full
                               or self.t - self.crossed_ms >= self.tv("strike.followthrough_ms", 20))
             else:
@@ -317,7 +317,7 @@ class Sim:
                 self.fall_rate = 0.0
         elif self.state == HELD:
             touch_gap = self.t - self.last_touch_ms
-            key_down = depth >= strike and touch_gap < self.tv("key.pressed_dropout_ms", 300)
+            key_down = depth >= strike and touch_gap < self.tv("key.pressed_dropout_ms", 15000)
             if not finger and not key_down:
                 flags |= NOTE_OFF
                 velocity = self._release_velocity()
@@ -328,7 +328,7 @@ class Sim:
                 self.fall_rate += self.tv("release.smoothing", 0.5) * (rate - self.fall_rate)
                 self.prev_depth = depth
                 sdepth = self.sdepth
-                full = self.tune.get("expression.aftertouch_sensitivity", 1450)
+                full = self.tune.get("expression.aftertouch_sensitivity", 1350)
                 aftertouch = min(127, int(self.sdepth * 127 / full))
                 flags |= PRESSURE
         return (f"{self.t},{x},{y},{z},{depth},{sdepth:.1f},8192,{flags},{state_at_start},{velocity},{aftertouch},"
