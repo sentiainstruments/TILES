@@ -242,8 +242,6 @@ static chorus_t s_ch;
 static clear_t s_cl;
 static bool s_bypass = true;
 static bool s_ready;
-static bool s_delay_lent; /* the granular tape has the delay's line */
-static uint32_t s_generation;
 /* The half-band's history: the two sends going down, the two returns up. */
 #define HB_PAIRS 7u                 /* the half-band's taps at odd offsets 1..13, a side (written out in down() and up()) */
 #define HB_DOWN_HIST (4u * HB_PAIRS - 2u) /* inputs kept, at 48 kHz */
@@ -312,8 +310,6 @@ TILES_AUDIO_COLD void tiles_fx_init(void *memory) {
     memset(s_up_l, 0, sizeof(s_up_l));
     memset(s_up_r, 0, sizeof(s_up_r));
     s_bypass = false;
-    s_delay_lent = false;
-    s_generation++;
 }
 
 _Static_assert((REVERB_TANK + REVERB_FRONT + DELAY_RING) * 2u + (CHORUS_LEN + CLEAR_LEN) * 4u <= TILES_FX_MEMORY_BYTES, "fx memory");
@@ -339,36 +335,6 @@ TILES_AUDIO_COLD const tiles_fx_bus_t *tiles_fx_bus(void) {
 
 void tiles_fx_set_bypass(bool bypass) {
     s_bypass = bypass;
-}
-
-uint32_t tiles_fx_generation(void) {
-    return s_generation;
-}
-
-TILES_AUDIO_COLD int16_t *tiles_fx_delay_lend(uint32_t *samples) {
-    if (s_bypass || s_dl.ring.buf == NULL) {
-        return NULL;
-    }
-    s_delay_lent = true;
-    *samples = s_dl.ring.size;
-    return (int16_t *)s_dl.ring.buf; /* the tape's 16-bit samples, while lent */
-}
-
-TILES_AUDIO_COLD void tiles_fx_delay_return(void) {
-    if (!s_delay_lent || s_bypass) {
-        return;
-    }
-    uint16_t *buf = s_dl.ring.buf;
-    uint32_t size = s_dl.ring.size;
-    memset(buf, 0, size * sizeof(uint16_t));
-    memset(&s_dl, 0, sizeof(s_dl));
-    s_dl.ring = (ring_t){buf, size, 0u};
-    s_dl.time = -1.0f;
-    s_delay_lent = false;
-}
-
-bool tiles_fx_delay_lent(void) {
-    return s_delay_lent;
 }
 
 /* ---- The pump ---------------------------------------------------------- */
@@ -617,7 +583,7 @@ static float delay_target(float beats_per_second) {
 
 static void delay_run(const float *in, float *l, float *r, float *to_reverb, uint32_t n, float beats_per_second) {
     delay_t *d = &s_dl;
-    if (s_delay_lent || !awake(&d->quiet, in, n)) {
+    if (!awake(&d->quiet, in, n)) {
         return;
     }
     float target = delay_target(beats_per_second);

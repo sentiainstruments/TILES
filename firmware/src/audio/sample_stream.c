@@ -97,6 +97,7 @@ void tiles_sample_stream_init(void) {
     }
     tiles_sampler_init(storage ? &FETCH : NULL);
     tiles_sample_store_set_factory(tiles_factory_kit, (uint32_t)(uintptr_t)tiles_factory_kit - XIP_BASE);
-    tiles_sample_store_init(storage ? &OPS : NULL, TILES_FLASH_SAMPLE_OFFSET);
+    tiles_sample_store_init(storage ? &OPS : NULL, TILES_FLASH_SAMPLE_OFFSET,
+                            (const uint8_t *)(XIP_BASE + TILES_FLASH_SAMPLE_OFFSET));
     tiles_wt_store_init(tiles_storage_wt_region_safe() ? &WT_OPS : NULL);
 }

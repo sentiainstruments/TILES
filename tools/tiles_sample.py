@@ -1,21 +1,27 @@
-"""Turns an audio file into what a TILES drum slot holds, the way the
+"""Turns an audio file into what a TILES sample slot holds, the way the
 computer side of a hardware sampler does before sending: 16-bit at 48 kHz
 (played at its own pitch with no resampling on the device), mono or
-stereo, silence trimmed, capped at 2 s mono / 1 s stereo with a fade.
+stereo, silence trimmed, capped at 2 s mono / 1 s stereo with a fade. Or
+long, for the granular sounds: mono, up to 6.5 s, packed at 4 bits a sample
+(grain/pack.c, compiled here with cc).
 Plain Python (no numpy); used by tiles_control.py `sample put`.
 Format and caps: firmware/src/audio/sample_slot.h."""
 
 import array
+import ctypes
 import math
 import operator
 import os
 import random
 import re
 import struct
+import subprocess
+import tempfile
 import zlib
 
 RATE = 48000
-MAX_FRAMES = {1: 96000, 2: 48000}
+LONG = 0  # a long one's `channels`
+MAX_FRAMES = {1: 96000, 2: 48000, LONG: 312000}
 NAME_MAX = 23
 SILENCE = 10 ** (-60 / 20)  # trimmed below -60 dBFS
 END_FADE_S = 0.010          # a cut at the cap fades over this
@@ -49,6 +55,8 @@ def read_wav(path):
     tag, channels, rate, _, block, bits = struct.unpack("<HHIIHH", fmt[:16])
     if tag == 0xFFFE and len(fmt) >= 26:
         tag = struct.unpack("<H", fmt[24:26])[0]
+    if not channels or not rate or not block:
+        raise SampleError("WAV file with a broken header")
     frames = len(pcm) // block
     pcm = pcm[:frames * block]
     if tag == 1 and bits == 16:
@@ -71,6 +79,8 @@ def read_wav(path):
         scale = 1.0
     else:
         raise SampleError(f"unsupported WAV encoding (format {tag}, {bits}-bit)")
+    if tag == 3 and not all(map(math.isfinite, flat)):
+        raise SampleError("the audio holds invalid numbers (export it again)")
     chans = [[v * scale for v in flat[c::channels]] for c in range(channels)]
     return rate, (bits if tag == 1 else 32), chans
 
@@ -118,8 +128,26 @@ def safe_name(text):
     return name or "sample"
 
 
-def prepare(path, mono=False, normalize=False, keep_silence=False, name=None):
+def pack(samples):
+    """(bytes, dB over the noise): 16-bit mono samples, packed."""
+    source = os.path.join(os.path.dirname(os.path.abspath(__file__)), "grain", "pack.c")
+    with tempfile.TemporaryDirectory() as tmp:
+        lib = os.path.join(tmp, "pack.so")
+        try:
+            subprocess.run(["cc", "-O2", "-shared", "-fPIC", "-o", lib, source, "-lm"], check=True, capture_output=True)
+        except (OSError, subprocess.CalledProcessError) as exc:
+            raise SampleError(f"packing needs a C compiler (cc): {exc}") from exc
+        c = ctypes.CDLL(lib)
+    c.pack.restype = ctypes.c_double
+    frames = len(samples)
+    out = ctypes.create_string_buffer(c.packed_bytes(frames))
+    noise = c.pack((ctypes.c_int16 * frames).from_buffer(samples), frames, out)
+    return out.raw, noise
+
+
+def prepare(path, mono=False, normalize=False, keep_silence=False, name=None, long=False):
     """(channels, frames, audio bytes, name, notes): the slot's contents."""
+    mono = mono or long
     rate, bits, chans = read_wav(path)
     notes = [f"{rate / 1000:g} kHz {bits}-bit {'mono' if len(chans) == 1 else f'{len(chans)}-ch'}"]
     if not chans or not chans[0]:
@@ -148,7 +176,7 @@ def prepare(path, mono=False, normalize=False, keep_silence=False, name=None):
             notes.append(f"silence trimmed ({trimmed_ms:.0f} ms)")
         chans = [c[first:last] for c in chans]
 
-    cap = MAX_FRAMES[channels]
+    cap = MAX_FRAMES[LONG if long else channels]
     # Only what can be kept is resampled.
     keep_in = int(math.ceil(cap * rate / RATE)) + 64
     chans = [c[:keep_in] for c in chans]
@@ -189,6 +217,10 @@ def prepare(path, mono=False, normalize=False, keep_silence=False, name=None):
             q = int(math.floor(x + 0.5))
             out[i * channels + ch] = 32767 if q > 32767 else -32768 if q < -32768 else q
     name = safe_name(name or os.path.splitext(os.path.basename(path))[0])
+    if long:
+        data, noise = pack(out)
+        notes.append(f"packed, its noise {noise:.0f} dB under")
+        return LONG, frames, data, name, notes
     return channels, frames, out.tobytes(), name, notes
 
 

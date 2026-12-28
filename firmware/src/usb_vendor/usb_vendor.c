@@ -726,7 +726,8 @@ static void handle_sample(void) {
             tiles_sample_info_t info;
             if (tiles_sample_store_info(slot, &info)) {
                 snprintf(text, sizeof(text), "%u %s %s %lu", (unsigned)slot + 1u, info.name,
-                         info.channels == 2u ? "stereo" : "mono", (unsigned long)info.frames);
+                         info.channels == TILES_SAMPLE_LONG ? "long" : info.channels == 2u ? "stereo" : "mono",
+                         (unsigned long)info.frames);
             } else {
                 snprintf(text, sizeof(text), "%u empty", (unsigned)slot + 1u);
             }
@@ -748,13 +749,18 @@ static void handle_sample(void) {
         reply_ok();
         return;
     }
-    if (what != NULL && strcmp(what, "DELETE") == 0) {
-        tiles_sample_result_t r = tiles_sample_store_delete((uint8_t)(slot - 1));
-        r == TILES_SAMPLE_OK ? reply_ok() : reply_err(tiles_sample_result_name(r));
+    if (what == NULL || (strcmp(what, "BEGIN") != 0 && strcmp(what, "DELETE") != 0)) {
+        reply_err("unknown-key");
         return;
     }
-    if (what == NULL || strcmp(what, "BEGIN") != 0) {
-        reply_err("unknown-key");
+    /* Both write flash (a load erases sectors): never while playing. */
+    if (tiles_midi_clock_is_running() || !tiles_usb_audio_is_quiet()) {
+        reply_err("playing");
+        return;
+    }
+    if (strcmp(what, "DELETE") == 0) {
+        tiles_sample_result_t r = tiles_sample_store_delete((uint8_t)(slot - 1));
+        r == TILES_SAMPLE_OK ? reply_ok() : reply_err(tiles_sample_result_name(r));
         return;
     }
     char *channels = strtok(NULL, " ");
@@ -765,9 +771,8 @@ static void handle_sample(void) {
         reply_err("missing-arg");
         return;
     }
-    /* Loading erases flash (tens of ms each sector): never while playing. */
-    if (tiles_midi_clock_is_running() || !tiles_usb_audio_is_quiet()) {
-        reply_err("playing");
+    if (channels[0] < '0' || channels[0] > '2' || channels[1] != '\0') { /* TILES_SAMPLE_LONG, mono, stereo */
+        reply_err("bad-format");
         return;
     }
     tiles_sample_info_t info;

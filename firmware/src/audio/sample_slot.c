@@ -1,5 +1,6 @@
 #include "sample_slot.h"
 
+#include "grain_tape.h"
 #include "kv_store.h"
 
 #include <string.h>
@@ -8,6 +9,11 @@ _Static_assert(TILES_SAMPLE_HEADER_BYTES + TILES_SAMPLE_MAX_FRAMES_MONO * 2u <= 
                "the mono cap fits a slot");
 _Static_assert(TILES_SAMPLE_HEADER_BYTES + TILES_SAMPLE_MAX_FRAMES_STEREO * 4u <= TILES_SAMPLE_SLOT_BYTES,
                "the stereo cap fits a slot");
+
+_Static_assert(TILES_SAMPLE_HEADER_BYTES + TILES_TAPE_HEAD_BYTES +
+                       (TILES_SAMPLE_MAX_FRAMES_LONG + TILES_TAPE_BLOCK - 1u) / TILES_TAPE_BLOCK * TILES_TAPE_BLOCK_BYTES <=
+                   TILES_SAMPLE_SLOT_BYTES,
+               "the long cap fits a slot");
 
 #define HDR_CRC_AT 44u
 
@@ -31,12 +37,14 @@ static uint32_t get_u32(const uint8_t *p) {
 }
 
 uint32_t tiles_sample_max_frames(uint8_t channels) {
-    return channels == 1u ? TILES_SAMPLE_MAX_FRAMES_MONO
-                          : channels == 2u ? TILES_SAMPLE_MAX_FRAMES_STEREO : 0u;
+    static const uint32_t k_cap[3] = {TILES_SAMPLE_MAX_FRAMES_LONG, TILES_SAMPLE_MAX_FRAMES_MONO,
+                                      TILES_SAMPLE_MAX_FRAMES_STEREO};
+    return channels < 3u ? k_cap[channels] : 0u;
 }
 
 uint32_t tiles_sample_audio_bytes(const tiles_sample_info_t *info) {
-    return info->frames * info->channels * 2u;
+    return info->channels == TILES_SAMPLE_LONG ? tiles_tape_packed_bytes(info->frames)
+                                               : info->frames * info->channels * 2u;
 }
 
 bool tiles_sample_info_valid(const tiles_sample_info_t *info) {
@@ -63,8 +71,8 @@ bool tiles_sample_header_encode(const tiles_sample_info_t *info, uint8_t out[TIL
     memset(out, 0xFF, TILES_SAMPLE_HEADER_BYTES);
     put_u32(&out[0], TILES_SAMPLE_MAGIC);
     put_u16(&out[4], TILES_SAMPLE_LAYOUT);
-    out[6] = info->channels;
-    out[7] = 16u;
+    out[6] = info->channels == TILES_SAMPLE_LONG ? 1u : info->channels;
+    out[7] = info->channels == TILES_SAMPLE_LONG ? 4u : 16u;
     put_u32(&out[8], TILES_SAMPLE_RATE_HZ);
     put_u32(&out[12], info->frames);
     put_u32(&out[16], info->audio_crc);
@@ -75,13 +83,14 @@ bool tiles_sample_header_encode(const tiles_sample_info_t *info, uint8_t out[TIL
 }
 
 bool tiles_sample_header_decode(const uint8_t *in, tiles_sample_info_t *info) {
-    if (get_u32(&in[0]) != TILES_SAMPLE_MAGIC || get_u16(&in[4]) != TILES_SAMPLE_LAYOUT || in[7] != 16u ||
+    if (get_u32(&in[0]) != TILES_SAMPLE_MAGIC || get_u16(&in[4]) != TILES_SAMPLE_LAYOUT ||
+        !(in[7] == 16u ? in[6] == 1u || in[6] == 2u : in[7] == 4u && in[6] == 1u) ||
         get_u32(&in[8]) != TILES_SAMPLE_RATE_HZ || get_u32(&in[HDR_CRC_AT]) != tiles_kv_crc32(0u, in, HDR_CRC_AT)) {
         return false;
     }
     tiles_sample_info_t got;
     memset(&got, 0, sizeof(got));
-    got.channels = in[6];
+    got.channels = in[7] == 4u ? TILES_SAMPLE_LONG : in[6];
     got.frames = get_u32(&in[12]);
     got.audio_crc = get_u32(&in[16]);
     memcpy(got.name, &in[20], TILES_SAMPLE_NAME_MAX);

@@ -3,12 +3,13 @@
 /* The granular engine's voice: a cloud of up to TILES_GRAIN_MAX short
  * grains, each a windowed slice of a source at its own pitch, place and
  * side. The source is a wavetable bank (a frame a grain, band-limited) or
- * the tape: a drum slot copied into the delay's memory (audio_engine.c).
+ * the tape: a recording in a sample slot, read from flash (grain_tape.h).
  * Pressure and slide move the place, size, density and spray; a filter
  * and the envelopes follow, as in the wavetable voice
  * (docs/architecture/synth-engines.md, "Granular"). Plain C, tested on
  * the computer (test/test_grain.c). */
 
+#include "grain_tape.h"
 #include "synth_voice.h"
 
 #define TILES_GRAIN_MAX 8u
@@ -20,7 +21,7 @@ enum { TILES_GRAIN_SRC_WAVE = 0, TILES_GRAIN_SRC_TAPE };
  * levels are the patch's too. */
 typedef struct tiles_grain_params {
     uint8_t source;        /* TILES_GRAIN_SRC_* */
-    uint8_t slot;          /* the tape's drum slot, 0-7 */
+    uint8_t slot;          /* the tape's sample slot, 0-7 */
     uint8_t root;          /* the tape plays at its own speed on this note */
     float size_ms;         /* a grain's length */
     float density;         /* grains a second */
@@ -42,15 +43,19 @@ typedef struct tiles_grain_params {
 } tiles_grain_params_t;
 
 typedef struct {
-    uint32_t phase;      /* wave: a 32-bit cycle; tape: samples, 16.16 */
+    uint32_t phase;      /* wave: a 32-bit cycle; tape: the place's fraction, Q16 */
     float ratio;         /* pitch against the voice's; negative: backwards */
-    const int16_t *src;  /* wave: its frame in its level */
+    union {
+        const int16_t *src; /* wave: its frame in its level */
+        uint32_t at;        /* tape: its place, in samples */
+    };
+    tiles_tape_reader_t reader;
     float u, slope;      /* the window's triangle 0..1..0, its step a control step (falling: negative) */
     int16_t gl, gr;      /* its side, Q15 */
     uint8_t frame, level, fshift, on;
 } tiles_grain_t;
 
-/* 372 bytes on the board, under the voices' union (the wavetable voice's). */
+/* 480 bytes on the board, under the voices' union (the wavetable voice's). */
 typedef struct {
     tiles_grain_t g[TILES_GRAIN_MAX];
     synth_env_t amp, mod;

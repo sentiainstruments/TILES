@@ -73,10 +73,6 @@ void tiles_audio_engine_midi(uint8_t status, uint8_t data1, uint8_t data2);
  * layout). */
 void tiles_audio_engine_render(int32_t *out_lr, uint32_t frames);
 
-/* The granular tape's samples loaded (0: no tape sound, or its slot is
- * empty). */
-uint32_t tiles_audio_engine_tape_frames(void);
-
 /* Voices still sounding (releases included). */
 uint8_t tiles_audio_engine_active_voices(void);
 

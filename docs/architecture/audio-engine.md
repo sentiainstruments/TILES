@@ -280,6 +280,8 @@ this is less than their sum)
   cached or not (8-byte cache lines, a new one every 4 samples), and the
   reads slow core 0: its loop went from 2,232 to ~2,380 us on average
   (max 2,789 to ~3,000-3,090 us) while 8 slots streamed in real time.
+  The granular sounds' grains do read flash, 16 samples a cache line when
+  packed (`synth-engines.md`, "Tape grains, measured").
 - **12 + 4 analog voices don't fit at 150 MHz** (111 %); at ~200 MHz the
   same scene would be about 83 %.
 - The effects bus is a quarter to a third of the core; the reverb is the

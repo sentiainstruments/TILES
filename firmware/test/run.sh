@@ -61,7 +61,7 @@ cc -std=c11 -Wall -Wextra -Wpedantic -Itest/stubs -Isrc/services -Isrc/board -Is
 /tmp/sentia_tiles_test_controls
 
 # TILES's own sound (USB audio): tracks, voices, the guard and the cross-core ring.
-SYNTH_SRC="src/audio/audio_engine.c src/audio/master.c src/audio/factory_presets.c src/audio/fm_patches.c src/audio/fm_voice.c src/audio/fx.c src/audio/fx_memory.c src/audio/grain_patches.c src/audio/grain_voice.c src/audio/bowed_patches.c src/audio/bowed_string.c src/audio/bowed_voice.c src/audio/bubble_patches.c src/audio/bubble_voice.c src/audio/piano_voice.c src/audio/piano_set.S src/audio/presets.c src/audio/sampler.c src/audio/drum_synth.c src/audio/synth_voice.c src/audio/wavetable.c src/audio/wavetable_banks.c src/storage/kv_store.c src/storage/flash_staging.c"
+SYNTH_SRC="src/audio/audio_engine.c src/audio/master.c src/audio/factory_presets.c src/audio/fm_patches.c src/audio/fm_voice.c src/audio/fx.c src/audio/fx_memory.c src/audio/grain_patches.c src/audio/grain_tape.c src/audio/grain_voice.c src/audio/bowed_patches.c src/audio/bowed_string.c src/audio/bowed_voice.c src/audio/bubble_patches.c src/audio/bubble_voice.c src/audio/piano_voice.c src/audio/piano_set.S src/audio/presets.c src/audio/sampler.c src/audio/drum_synth.c src/audio/synth_voice.c src/audio/wavetable.c src/audio/wavetable_banks.c src/storage/kv_store.c src/storage/flash_staging.c"
 # shellcheck disable=SC2086
 cc -std=c11 -Wall -Wextra -Wpedantic -D_DEFAULT_SOURCE -Isrc/audio -Isrc/services -Isrc/storage test/test_audio_engine.c $SYNTH_SRC -lm -o /tmp/sentia_tiles_test_audio_engine
 /tmp/sentia_tiles_test_audio_engine
@@ -87,6 +87,9 @@ cc -std=c11 -O2 -Wall -Wextra -Wpedantic -D_DEFAULT_SOURCE -Isrc/audio test/test
 # shellcheck disable=SC2086
 cc -std=c11 -O2 -Wall -Wextra -Wpedantic -D_DEFAULT_SOURCE -Isrc/audio -Isrc/services -Isrc/storage test/test_grain.c $SYNTH_SRC -lm -o /tmp/sentia_tiles_test_grain
 /tmp/sentia_tiles_test_grain
+# The recordings granular sounds play: any read to the bit, the packing's noise.
+cc -std=c11 -O2 -Wall -Wextra -Wpedantic -D_DEFAULT_SOURCE -Isrc/audio test/test_grain_tape.c src/audio/grain_tape.c -lm -o /tmp/sentia_tiles_test_grain_tape
+/tmp/sentia_tiles_test_grain_tape
 # The recorded piano: the set, its notes' pitch and touch, the loops, the dampers.
 cc -std=c11 -O2 -Wall -Wextra -Wpedantic -D_DEFAULT_SOURCE -Isrc/audio test/test_piano.c src/audio/piano_voice.c src/audio/piano_set.S -lm -o /tmp/sentia_tiles_test_piano
 /tmp/sentia_tiles_test_piano
@@ -129,9 +132,9 @@ cc -std=c11 -O2 -Wall -Wextra -Wpedantic -D_DEFAULT_SOURCE -Isrc/audio -Isrc/sto
 
 # The drum sampler: slot header, loading over a flash that loses power,
 # voices streaming back what was loaded.
-cc -std=c11 -Wall -Wextra -Wpedantic -Isrc/audio -Isrc/storage -Isrc/services test/test_sampler.c src/audio/sampler.c src/audio/sample_store.c src/audio/slot_store.c src/audio/sample_slot.c src/storage/kv_store.c -lm -o /tmp/sentia_tiles_test_sampler
+cc -std=c11 -Wall -Wextra -Wpedantic -Isrc/audio -Isrc/storage -Isrc/services test/test_sampler.c src/audio/sampler.c src/audio/sample_store.c src/audio/slot_store.c src/audio/sample_slot.c src/audio/grain_tape.c src/storage/kv_store.c -lm -o /tmp/sentia_tiles_test_sampler
 /tmp/sentia_tiles_test_sampler
-cc -std=c11 -O2 -Wall -Wextra -Wpedantic -D_DEFAULT_SOURCE -Isrc/audio -Isrc/storage test/test_wt_store.c src/audio/wt_store.c src/audio/slot_store.c src/audio/sample_slot.c src/audio/wavetable.c src/audio/wavetable_banks.c src/storage/kv_store.c -lm -o /tmp/sentia_tiles_test_wt_store
+cc -std=c11 -O2 -Wall -Wextra -Wpedantic -D_DEFAULT_SOURCE -Isrc/audio -Isrc/storage test/test_wt_store.c src/audio/wt_store.c src/audio/slot_store.c src/audio/sample_slot.c src/audio/grain_tape.c src/audio/wavetable.c src/audio/wavetable_banks.c src/storage/kv_store.c -lm -o /tmp/sentia_tiles_test_wt_store
 /tmp/sentia_tiles_test_wt_store
 
 # The DSP stress test's kernels: each makes finite, non-silent sound.

@@ -30,7 +30,7 @@ void tiles_sampler_init(const tiles_sampler_fetch_t *fetch);
 /* Core 0, when a slot's contents change: empty it (its voices stop), or
  * fill it: the audio at flash_offset (whole 32-bit words), `head` its first
  * bytes (up to TILES_SAMPLER_HEAD_BYTES; copied), `factory` the built-in
- * kit's: drums only, never the granular tape's. */
+ * kit's (mixed for full level). */
 void tiles_sampler_slot_clear(uint8_t slot);
 void tiles_sampler_slot_set(uint8_t slot, uint8_t channels, uint32_t frames, uint32_t flash_offset,
                             const uint8_t *head, bool factory);
@@ -51,19 +51,5 @@ void tiles_sampler_render(uint8_t slots, float *l, float *r, uint32_t n);
 /* Ringing, not counting those fading out. */
 uint8_t tiles_sampler_voices(void);
 
-/* Core 1, the granular tape: copies a slot's audio, mixed to mono, into
- * dst (room for `room` samples, at least TILES_SAMPLER_CHUNK_BYTES / 2 of
- * them spare for a stereo slot), the head at once and the rest a chunk at
- * a time when no voice needs one. A new copy replaces the last. */
-void tiles_sampler_copy_start(uint8_t slot, int16_t *dst, uint32_t room);
-void tiles_sampler_copy_stop(void);
-/* Samples copied so far (0: none, or the slot changed under it). */
-uint32_t tiles_sampler_copy_frames(void);
-/* Their RMS level (1.0 = full scale), for the tape's gain. */
-float tiles_sampler_copy_rms(void);
-/* `slot` if it holds a loaded sample, else the last slot that does; -1: none. */
-int32_t tiles_sampler_loaded_slot(uint8_t slot);
-/* Changes with every change of a slot's contents. */
-uint32_t tiles_sampler_slot_gen(uint8_t slot);
 /* Blocks where a voice ran out of streamed data (it waits, then goes on). */
 uint32_t tiles_sampler_underruns(void);

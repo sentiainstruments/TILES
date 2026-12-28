@@ -94,6 +94,7 @@ add_executable(sentia_tiles_firmware
     audio/fm_voice.c
     audio/factory_presets.c
     audio/grain_patches.c
+    audio/grain_tape.c
     audio/grain_voice.c
     audio/bowed_patches.c
     audio/bowed_string.c
@@ -323,7 +324,7 @@ set_source_files_properties(${PICO_SDK_PATH}/lib/tinyusb/src/portable/raspberryp
 # cycles a sample), so GCC mustn't fuse them. It runs from RAM: at -O2 it
 # takes 23 KB less than at -O3 for 3 % more cycles a voice; the two options
 # below and TILES_AUDIO_FAST win a quarter of that back for 7 KB.
-set_source_files_properties(audio/synth_voice.c audio/fm_voice.c audio/grain_voice.c audio/bowed_string.c audio/bowed_voice.c audio/bubble_voice.c audio/piano_voice.c audio/audio_engine.c
+set_source_files_properties(audio/synth_voice.c audio/fm_voice.c audio/grain_tape.c audio/grain_voice.c audio/bowed_string.c audio/bowed_voice.c audio/bubble_voice.c audio/piano_voice.c audio/audio_engine.c
     audio/sampler.c audio/drum_synth.c audio/fx.c audio/master.c audio/host_audio.c PROPERTIES COMPILE_OPTIONS "-ffp-contract=off;-O2")
 set_source_files_properties(audio/synth_voice.c PROPERTIES COMPILE_OPTIONS "-ffp-contract=off;-O2;-funswitch-loops")
 set_source_files_properties(audio/fm_voice.c PROPERTIES COMPILE_OPTIONS "-ffp-contract=off;-O2;-fpeel-loops")

@@ -7,6 +7,8 @@
 #include "fx.h"
 #include "fx_memory.h"
 #include "grain_voice.h"
+#include "sample_slot.h"
+#include "../../tools/grain/pack.c"
 #include "midi_channels.h"
 #include "presets.h"
 #include "sampler.h"
@@ -31,7 +33,6 @@ static int s_failures;
 
 #define FS 48000.0
 #define SECOND 48000u
-#define TAPE_SAMPLES 24008u /* the delay's line (fx.c) */
 
 static tiles_wt_bank_t s_banks[TILES_WT_BANK_COUNT];
 static tiles_wt_spectrum_t s_spectrum;
@@ -219,9 +220,7 @@ static void fill_sine(int16_t *t, uint32_t frames, double hz) {
 
 static void test_tape_voice(void) {
     fill_sine(s_tape_mem, SECOND, 440.0);
-    s_ctx.tape = s_tape_mem;
-    s_ctx.tape_frames = SECOND;
-    s_ctx.tape_gain = 1.0f;
+    tiles_tape_set(0u, (const uint8_t *)s_tape_mem, SECOND, 1u);
     tiles_grain_params_t g = plain_grains();
     g.source = TILES_GRAIN_SRC_TAPE;
     g.root = 69u;
@@ -243,7 +242,7 @@ static void test_tape_voice(void) {
     for (uint32_t i = loaded; i < TAPE_ROOM + 4096u; i++) {
         s_tape_mem[i] = 30000;
     }
-    s_ctx.tape_frames = loaded;
+    tiles_tape_set(0u, (const uint8_t *)s_tape_mem, loaded, 1u);
     g.scan = 2.0f;
     g.spray = 1.0f;
     g.reverse = 0.5f;
@@ -267,13 +266,132 @@ static void test_tape_voice(void) {
     CHECK(ok, "tape grains out of range");
     CHECK(fabs(mean) < 0.01, "tape grains read past the loaded part (mean %.4f)", mean);
 
-    /* The tape gone (its memory lent): grains stop at once. */
-    s_ctx.tape_frames = 0u;
+    /* Deleted under a note, a shorter one in its place: nothing past its end
+     * is read, forwards or backwards. */
+    static int16_t shorter[8192];
+    for (uint32_t i = 0; i < 8192u; i++) {
+        shorter[i] = i < 2000u ? 0 : 30000;
+    }
+    tiles_tape_set(3u, (const uint8_t *)shorter, 2000u, 1u);
+    double most = 0.0;
+    for (uint32_t back = 0; back < 2u; back++) {
+        g.reverse = (float)back;
+        for (uint32_t at = 0; at < 8u; at++) {
+            p.wave = (float)at / 8.0f; /* 2,500 samples apart, most past the shorter one's end */
+            tiles_tape_set(0u, (const uint8_t *)s_tape_mem, loaded, 1u);
+            tiles_grain_voice_start(&v, &p, &in, 99u + at, false, false);
+            float a[16] = {0}, b[16] = {0};
+            for (uint32_t i = 0; i < SECOND / 10u; i += 16u) {
+                tiles_grain_voice_render(&v, &p, &s_ctx, &in, a, b, 16u);
+            }
+            CHECK(tiles_grain_voice_grains(&v) > 0u, "no grain to take the recording from");
+            for (uint32_t i = 0; i < TILES_GRAIN_MAX; i++) {
+                v.g[i].at = v.g[i].on ? 2000u + 700u * at : 0u;
+            }
+            tiles_tape_clear(0u);
+            v.svf.ic[0] = v.svf.ic[1] = v.right[0] = v.right[1] = 0.0f;
+            for (uint32_t i = 0; i < SECOND / 10u; i += 16u) {
+                float c[16] = {0}, d[16] = {0};
+                tiles_grain_voice_render(&v, &p, &s_ctx, &in, c, d, 16u);
+                for (uint32_t k = 0; k < 16u; k++) {
+                    most = fmax(most, fabs(c[k]) + fabs(d[k]));
+                }
+            }
+        }
+    }
+    CHECK(most < 1e-6, "a shorter recording was read past its end (%.4f)", most);
+    tiles_tape_clear(3u);
+
+    /* The recording deleted: grains stop at once. */
+    tiles_tape_clear(0u);
     float l[16] = {0}, r[16] = {0};
     tiles_grain_voice_render(&v, &p, &s_ctx, &in, l, r, 16u);
     CHECK(tiles_grain_voice_grains(&v) == 0u, "grains kept playing a tape that went");
-    s_ctx.tape = NULL;
     printf("  tape grains: root and octave pitch, inside the loaded part (mean %.5f)\n", mean);
+}
+
+/* A long recording: a tone a sixth of it, 6.5 s in all, packed. Grains find
+ * each, forwards and backwards, as cleanly as from the plain slot. */
+#define LONG_FRAMES TILES_SAMPLE_MAX_FRAMES_LONG
+static int16_t s_long[LONG_FRAMES];
+static uint32_t s_long_packed[(HEAD + (LONG_FRAMES + BLOCK - 1) / BLOCK * BLOCK_BYTES) / 4];
+
+static void test_long(void) {
+    static const double k_hz[6] = {220.0, 330.0, 440.0, 550.0, 660.0, 770.0};
+    double phase = 0.0;
+    for (uint32_t i = 0; i < LONG_FRAMES; i++) {
+        phase += k_hz[i / (LONG_FRAMES / 6u)] / FS;
+        s_long[i] = (int16_t)(20000.0 * sin(2.0 * M_PI * phase));
+    }
+    pack(s_long, (int)LONG_FRAMES, (uint8_t *)s_long_packed);
+    tiles_tape_set(0u, (const uint8_t *)s_long, LONG_FRAMES, 1u);
+    tiles_tape_set(1u, (const uint8_t *)s_long_packed, LONG_FRAMES, 0u);
+    tiles_grain_params_t g = plain_grains();
+    g.source = TILES_GRAIN_SRC_TAPE;
+    g.root = 60u;
+    g.spray = 0.02f;
+    synth_patch_t p = plain_patch(&g, 0u);
+    static float plain[SECOND];
+    double worst = -200.0;
+    for (uint32_t part = 0; part < 12u; part++) {
+        g.reverse = part < 6u ? 0.0f : 1.0f;
+        p.wave = ((float)(part % 6u) + 0.5f) / 6.0f;
+        double hz = k_hz[part % 6u] * 1.5; /* a fifth up */
+        g.slot = 0u;
+        play(&p, 67.02f, 0.0f, SECOND, NULL);
+        memcpy(plain, s_l, sizeof(plain));
+        g.slot = 1u;
+        play(&p, 67.02f, 0.0f, SECOND, NULL);
+        double at = peak_hz(&s_l[SECOND / 4u], SECOND / 2u, 200.0, 1400.0);
+        CHECK(fabs(at - hz) <= 5.0, "part %u of a long recording peaks at %.0f Hz, not %.0f", part, at, hz);
+        double e = 0.0, own = 0.0;
+        for (uint32_t i = 0; i < SECOND; i++) {
+            double d = s_l[i] - plain[i];
+            e += d * d;
+            own += (double)plain[i] * plain[i];
+        }
+        double db = 10.0 * log10(e / own);
+        worst = db > worst ? db : worst;
+    }
+    CHECK(worst < -45.0, "packed is %.1f dB off the plain slot", worst);
+
+    /* The engine behind: a cloud bent to the top thins at once to what it
+     * may unpack, with no gap and no jump, and fills again after. */
+    g.density = 40.0f;
+    g.size_ms = 200.0f;
+    tiles_grain_voice_t v;
+    memset(&v, 0, sizeof(v));
+    synth_input_t in = {.note = 60.0f, .velocity = 1.0f};
+    tiles_grain_voice_start(&v, &p, &in, 5u, false, false);
+    double level[3] = {0.0};
+    uint32_t most[3] = {0u}, least = 99u;
+    float last = 0.0f, jump = 0.0f;
+    for (uint32_t i = 0; i < 3u * SECOND; i += 16u) {
+        uint32_t at = i / SECOND;
+        in.note = at == 0u ? 60.0f : 96.0f;
+        s_ctx.unpack = at == 1u ? 24.0f : 0.0f;
+        float a[16] = {0}, b[16] = {0};
+        tiles_grain_voice_render(&v, &p, &s_ctx, &in, a, b, 16u);
+        for (uint32_t k = 0; k < 16u; k++) {
+            level[at] += a[k] * a[k];
+            jump = at == 1u && fabsf(a[k] - last) > jump ? fabsf(a[k] - last) : jump;
+            last = a[k];
+        }
+        if (i % SECOND > SECOND / 100u) {
+            uint32_t n = tiles_grain_voice_grains(&v);
+            most[at] = n > most[at] ? n : most[at];
+            least = at == 1u && n < least ? n : least;
+        }
+    }
+    s_ctx.unpack = 0.0f;
+    double thinner = 10.0 * log10(level[1] / level[2]);
+    CHECK(most[0] >= 7u && most[1] <= 4u && least >= 1u && most[2] >= 7u, "a cloud behind: %u, then %u-%u, then %u grains",
+          most[0], least, most[1], most[2]);
+    CHECK(fabs(thinner) < 4.0, "a thinned cloud is %.1f dB off a full one", thinner);
+    printf("  behind at 8x: %u grains to %u-%u, %.1f dB apart, biggest step %.2f\n", most[0], least, most[1], thinner, jump);
+    tiles_tape_clear(0u);
+    tiles_tape_clear(1u);
+    printf("  a 6.5 s recording: every part found both ways, packed %.0f dB under\n", worst);
 }
 
 /* ---- the tape through the engine --------------------------------------------- */
@@ -320,7 +438,7 @@ static void put_slot(uint8_t slot, uint8_t channels, uint32_t frames, double hz,
             d[i * channels + c] = x;
         }
     }
-    tiles_sampler_slot_set(slot, channels, frames, at, (const uint8_t *)d, false);
+    tiles_tape_set(slot, (const uint8_t *)d, frames, channels);
 }
 
 /* A tape sound in slot 5 (no factory sound is one: it needs a sample),
@@ -373,45 +491,40 @@ static void test_engine_tape(void) {
     /* Slot 8 empty: the last loaded slot (here 3, stereo) instead. */
     put_slot(2u, 2u, SECOND, 261.63, 0u);
     tiles_audio_engine_set_patch(1u, scatter);
-    engine_run(4800u * 10u);
-    uint32_t frames = tiles_audio_engine_tape_frames();
-    /* The tape is the delay's line: 0.5 s (24,008 samples), a stereo slot
-     * a chunk's room short. */
-    CHECK(frames >= TAPE_SAMPLES - 512u && frames <= TAPE_SAMPLES, "a stereo slot on the tape: %u samples", frames);
-    CHECK(tiles_fx_delay_lent(), "the delay kept its line");
+    engine_run(4800u);
     tiles_audio_engine_midi(0x91u, 60u, 100u); /* the root: its own speed */
     engine_run(4800u * 5u);
     double hz = peak_hz(s_l, 4800u, 150.0, 600.0);
     CHECK(fabs(hz - 261.63) <= 12.0, "scatter on its root peaks at %.0f Hz", hz);
-    CHECK(rms(s_l, 4800u) > 0.005, "scatter silent (%.4f RMS)", rms(s_l, 4800u));
     double first = rms(s_l, 4800u);
+    CHECK(first > 0.005, "scatter silent (%.4f RMS)", first);
 
-    /* Slot 8 loaded (mono): the tape follows it. */
+    /* Slot 8 loaded (mono): it plays that. */
     put_slot(7u, 1u, SECOND, 440.0, 4u * SECOND);
     engine_run(4800u * 10u);
     hz = peak_hz(s_l, 4800u, 150.0, 600.0);
     CHECK(fabs(hz - 440.0) <= 12.0, "scatter on slot 8 peaks at %.0f Hz", hz);
-    CHECK(tiles_audio_engine_tape_frames() == TAPE_SAMPLES, "a mono slot on the tape: %u",
-          tiles_audio_engine_tape_frames());
 
-    /* The effects' memory lent to the pad capture: no tape, no sound from
-     * it, no crash; back, the slot is copied in again. */
+    /* The effects' memory lent to the pad capture: it plays on. */
     CHECK(tiles_fx_memory_borrow() != NULL, "borrow failed");
     memset(tiles_fx_memory(), 0x55, TILES_FX_MEMORY_BYTES);
-    engine_run(4800u);
-    CHECK(tiles_audio_engine_tape_frames() == 0u, "the tape outlived its memory");
+    engine_run(4800u * 5u);
+    CHECK(rms(s_l, 4800u) > 0.005, "the capture silenced the recording");
     tiles_fx_memory_return();
-    engine_run(4800u * 10u);
-    CHECK(tiles_audio_engine_tape_frames() == TAPE_SAMPLES, "the tape didn't come back: %u",
-          tiles_audio_engine_tape_frames());
-
-    /* Another sound: the delay gets its line back, cleared. */
-    tiles_audio_engine_midi(0x81u, 60u, 0u);
-    tiles_audio_engine_set_patch(1u, patch_named("pluck"));
     engine_run(4800u);
-    CHECK(!tiles_fx_delay_lent(), "the delay didn't get its line back");
-    CHECK(tiles_audio_engine_tape_frames() == 0u, "a tape with no tape sound");
-    printf("  tape: slot fallback, stereo folded, %.3f RMS, slot 8 followed, capture lend, given back\n", first);
+
+    /* The delay echoes it, heard alone once every slot is emptied. */
+    tiles_audio_engine_set_fx(1u, TILES_FX_TRACK_REVERB, 0.0f);
+    tiles_audio_engine_set_fx(1u, TILES_FX_TRACK_DELAY, 1.0f);
+    engine_run(4800u * 10u);
+    tiles_tape_clear(2u);
+    tiles_tape_clear(7u);
+    engine_run(4800u * 3u);
+    double echo = rms(s_l, 4800u);
+    CHECK(echo > 0.002, "no echo of a recording (%.5f RMS)", echo);
+    engine_run(4800u * 100u);
+    CHECK(rms(s_l, 4800u) < 0.0005, "a sound with no recording plays (%.5f RMS)", rms(s_l, 4800u));
+    printf("  tape: slot fallback, stereo folded, %.3f RMS, slot 8 followed, under the capture, its echo %.4f\n", first, echo);
 }
 
 static void test_factory(void) {
@@ -461,6 +574,7 @@ int main(void) {
     test_wave_pitch();
     test_cloud();
     test_tape_voice();
+    test_long();
     test_engine_tape();
     test_factory();
     if (s_failures != 0) {

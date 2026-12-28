@@ -45,6 +45,12 @@ _Static_assert(BLOCK_FRAMES % SYNTH_CTRL == 0u, "whole control steps a block");
 #define LOAD_SMOOTHING (1.0f / 8.0f)
 /* The smoothed load over the ceiling this many blocks running: end a voice. */
 #define GUARD_BLOCKS 3u
+/* Samples a packed recording's voice may unpack a sample (s_ctx.unpack):
+ * all it could, the first step down, the least, and back up a block. */
+#define UNPACK_ALL 96.0f
+#define UNPACK_FIRST 24.0f
+#define UNPACK_LEAST 12.0f
+#define UNPACK_BACK_A_BLOCK 0.1f
 /* A block that took this many times its own length was paused (a flash
  * write), not loaded: not learned from. */
 #define PAUSED_RATIO 1.5f
@@ -233,43 +239,8 @@ static struct {
     bool rings;
 } s_drum[DRUMS];
 
-/* The tape's level after its gain: a note of scatter about as loud as
- * one of the pads' (rendered on the computer, 2026-11-23). */
-#define TAPE_RMS 0.3f
 
-/* The granular tape: a drum slot, mixed to mono, in the delay's line while
- * a track's sound wants it (the delay rests meanwhile). The last such sound
- * chosen picks the slot; tracks with tape sounds share it. */
-static struct {
-    int16_t *buf;    /* the delay's line, lent (NULL: not) */
-    uint32_t room;   /* its samples */
-    uint32_t fx_gen; /* the effects' memory it was lent from */
-    int32_t slot;    /* copied in (-1: none) */
-    uint32_t slot_gen;
-} s_tape;
 #define SPACE_SMOOTHING 0.015f /* a block: pressure reaches the sends over ~45 ms */
-static uint8_t s_tape_tracks; /* a bit a track whose sound is a tape sound */
-static uint8_t s_tape_slot;   /* the slot the last one asked for */
-
-/* The tape's memory is going (lent to the pad capture, or cleared): its
- * copy stops first, so no chunk lands in it after. */
-static void tape_drop(void) {
-    tiles_sampler_copy_stop();
-    s_tape.buf = NULL;
-    s_tape.slot = -1;
-    s_ctx.tape = NULL;
-    s_ctx.tape_frames = 0u;
-}
-
-/* The track plays this sound now: is it a tape sound, and of which slot? */
-TILES_AUDIO_COLD static void follow_tape(uint8_t track, const synth_patch_t *p) {
-    bool tape = p->engine == SYNTH_ENGINE_GRAIN && p->grain != NULL && p->grain->source == TILES_GRAIN_SRC_TAPE;
-    s_tape_tracks = (uint8_t)(tape ? s_tape_tracks | (1u << track) : s_tape_tracks & ~(1u << track));
-    if (tape) {
-        s_tape_slot = p->grain->slot;
-    }
-}
-
 /* The budget, in cycles per output sample. */
 static uint32_t (*s_now_us)(void);
 #define HELP_JOBS 6u
@@ -299,6 +270,7 @@ static float s_counted;   /* the last block's voices, effects and kit, */
 static float s_rest;      /* and what a pass takes besides, smoothed */
 #define REST_SMOOTHING (1.0f / 64.0f)
 static float s_pass; /* the whole of a pass, smoothed (0: never told) */
+static float s_behind; /* blocks the sound is behind its clock */
 #define PASS_SMOOTHING 0.25f
 #define PASS_FULL 0.92f /* of the core */
 /* Down 200 cycles a second: a voice let in while the effects rest
@@ -923,6 +895,8 @@ TILES_AUDIO_COLD void tiles_audio_engine_init(uint8_t bend_range_semitones, uint
     s_counted = 0.0f;
     s_rest = 0.0f;
     s_pass = 0.0f;
+    s_behind = 0.0f;
+    s_ctx.unpack = 0.0f;
     for (uint32_t t = 0; t < TILES_AUDIO_TRACKS; t++) {
         s_track_patch[t] = start_sound((uint8_t)t, &s_sound[t][0]);
         s_track_sound[t] = &s_sound[t][0].patch;
@@ -931,7 +905,6 @@ TILES_AUDIO_COLD void tiles_audio_engine_init(uint8_t bend_range_semitones, uint
         s_sound_waiting[t] = false;
     }
     fit_start_sounds();
-    s_tape_tracks = 0u;
     for (uint32_t t = 0; t < TILES_AUDIO_TRACKS; t++) {
         prepare_sound((uint8_t)t, 0u);
         s_cost[t] = s_cost_est[t] = patch_cost(s_track_sound[t]);
@@ -949,7 +922,6 @@ TILES_AUDIO_COLD void tiles_audio_engine_init(uint8_t bend_range_semitones, uint
         }
         s_fx_now[t] = s_track_fx[t];
         tiles_fx_insert_reset(&s_insert[t]);
-        follow_tape((uint8_t)t, s_track_sound[t]);
     }
     memset(&s_track_fx[TILES_AUDIO_TRACK_DRUMS], 0, sizeof(s_track_fx[0]));
     s_fx_now[TILES_AUDIO_TRACK_DRUMS] = s_track_fx[TILES_AUDIO_TRACK_DRUMS];
@@ -978,9 +950,6 @@ TILES_AUDIO_COLD void tiles_audio_engine_init(uint8_t bend_range_semitones, uint
     s_mix_all = 0.0f;
     s_mix_highs = 0.0f;
     memset(&s_master, 0, sizeof(s_master));
-    memset(&s_tape, 0, sizeof(s_tape));
-    tape_drop();
-    tiles_fx_memory_set_lend_hook(tape_drop);
 }
 
 TILES_AUDIO_COLD void tiles_audio_engine_set_track_cost(uint8_t track, uint32_t cycles) {
@@ -1056,7 +1025,6 @@ TILES_AUDIO_COLD static void assign_sound(uint8_t track, const synth_patch_t *p,
     s_space[track] = 0.0f;
     s_track_fx[track] = p->fx;
     s_fx_moving[track] = true;
-    follow_tape(track, p);
 }
 
 /* The track's free sound, for core 0 to fill (NULL while the last one is
@@ -2862,6 +2830,14 @@ void TILES_AUDIO_HOT(tiles_audio_engine_pass)(uint32_t us, uint32_t n) {
         s_rest += (rest - s_rest) * REST_SMOOTHING;
     }
     s_pass += (__builtin_fminf(all, 1.25f * s_core_cycles) - s_pass) * PASS_SMOOTHING;
+    /* Blocks behind (the out holds 7 ready). More than one: packed
+     * recordings' clouds thin (and their highest grains slow) until it has
+     * caught up, sooner than the guard could end voices, then fill again
+     * over ~0.3 s. */
+    s_behind = synth_clamp(s_behind + all / s_core_cycles - 1.0f, 0.0f, 7.0f);
+    float most = s_ctx.unpack > 0.0f ? s_ctx.unpack : UNPACK_ALL;
+    most = s_behind > 1.0f ? synth_clamp(0.7f * most, UNPACK_LEAST, UNPACK_FIRST) : most + UNPACK_BACK_A_BLOCK;
+    s_ctx.unpack = most < UNPACK_ALL ? most : 0.0f;
 }
 
 static void TILES_AUDIO_HOT(render_block)(int32_t *out_lr, uint32_t n) {
@@ -3041,46 +3017,6 @@ static void TILES_AUDIO_HOT(render_block)(int32_t *out_lr, uint32_t n) {
     s_master.clips += clips;
 }
 
-/* Lends the delay's line to the tape while a track wants it, keeps the
- * wanted slot copied in (again after a reload, or the effects' memory
- * coming back from the pad capture), and gives it back after. */
-static void tape_service(void) {
-    if (s_tape.buf != NULL && (tiles_fx_memory_lent() || tiles_fx_generation() != s_tape.fx_gen)) {
-        tape_drop(); /* the memory went: nothing to give back */
-    }
-    if (s_tape_tracks == 0u) {
-        if (s_tape.buf != NULL) {
-            tape_drop();
-            tiles_fx_delay_return();
-        }
-    } else if (s_tape.buf == NULL && !tiles_fx_memory_lent()) {
-        s_tape.buf = tiles_fx_delay_lend(&s_tape.room);
-        s_tape.fx_gen = tiles_fx_generation();
-        s_tape.slot = -1;
-    }
-    if (s_tape.buf != NULL) {
-        int32_t slot = tiles_sampler_loaded_slot(s_tape_slot);
-        if (slot < 0) {
-            tiles_sampler_copy_stop();
-            s_tape.slot = -1;
-        } else if (slot != s_tape.slot || tiles_sampler_slot_gen((uint8_t)slot) != s_tape.slot_gen) {
-            s_tape.slot = slot;
-            s_tape.slot_gen = tiles_sampler_slot_gen((uint8_t)slot);
-            tiles_sampler_copy_start((uint8_t)slot, s_tape.buf, s_tape.room);
-        }
-    }
-    s_ctx.tape = s_tape.buf;
-    s_ctx.tape_frames = s_tape.buf != NULL ? tiles_sampler_copy_frames() : 0u;
-    /* Any slot to one loudness: a quiet one up to 18 dB, a loud one down
-     * to -12 dB (TAPE_RMS by ear against the pads, first guess). */
-    float rms = s_ctx.tape_frames > 0u ? tiles_sampler_copy_rms() : 0.0f;
-    s_ctx.tape_gain = rms > 0.0f ? synth_clamp(TAPE_RMS / rms, 0.25f, 8.0f) : 1.0f;
-}
-
-uint32_t tiles_audio_engine_tape_frames(void) {
-    return s_ctx.tape_frames;
-}
-
 /* A track's sound, or its layer, has bubbles on the grid. */
 static SMALL bool in_time(const synth_patch_t *p) {
     return p != NULL && p->engine == SYNTH_ENGINE_BUBBLE && p->bubble != NULL && p->bubble->grid > 0.0f;
@@ -3120,7 +3056,6 @@ static SMALL void bubbles_follow(uint32_t n) {
 
 void tiles_audio_engine_render(int32_t *out_lr, uint32_t frames) {
     __atomic_store_n(&s_rendering, true, __ATOMIC_SEQ_CST); /* before any bank pointer is read */
-    tape_service();
     while (frames > 0u) {
         uint32_t n = frames < BLOCK_FRAMES ? frames : BLOCK_FRAMES;
         bubbles_follow(n);

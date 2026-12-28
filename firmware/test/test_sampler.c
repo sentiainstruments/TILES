@@ -8,6 +8,7 @@
 #include "sample_slot.h"
 #include "sample_store.h"
 #include "sampler.h"
+#include "grain_tape.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -104,7 +105,7 @@ static void power_on(void) {
     g_dead = false;
     g_paused = false;
     tiles_sampler_init(&FETCH);
-    tiles_sample_store_init(&OPS, 0u);
+    tiles_sample_store_init(&OPS, 0u, g_flash);
 }
 
 /* A test sample: frame f, channel c. */
@@ -115,7 +116,10 @@ static int16_t value(uint32_t f, uint32_t c, uint32_t seed) {
 static tiles_sample_result_t load(uint8_t slot, uint8_t channels, uint32_t frames, uint32_t seed, const char *name,
                                   uint32_t crc_xor) {
     static uint8_t audio[TILES_SAMPLE_MAX_FRAMES_MONO * 2u];
-    uint32_t bytes = frames * channels * 2u;
+    uint32_t bytes = channels == TILES_SAMPLE_LONG ? tiles_tape_packed_bytes(frames) : frames * channels * 2u;
+    for (uint32_t i = 0; channels == TILES_SAMPLE_LONG && i < bytes; i++) {
+        audio[i] = (uint8_t)value(i, 0u, seed);
+    }
     for (uint32_t f = 0; f < frames; f++) {
         for (uint32_t c = 0; c < channels; c++) {
             int16_t v = value(f, c, seed);
@@ -347,7 +351,7 @@ static void test_shape(void) {
 
 /* The built-in kit plays from a slot nothing is loaded in; a loaded sample
  * takes its place and deleting that brings it back. It is never listed, nor
- * the granular tape's. */
+ * the granular sounds'. */
 static void test_factory_kit(void) {
     memset(g_flash, 0xFF, sizeof(g_flash));
     FILE *f = fopen("src/audio/factory_kit.bin", "rb");
@@ -377,14 +381,37 @@ static void test_factory_kit(void) {
         CHECK(wrong == 0u && frames >= k_factory_kit[s].frames && frames < k_factory_kit[s].frames + 16u,
               "drum %u: %u frames played, %u wrong", s + 1u, frames, wrong);
     }
-    CHECK(tiles_sampler_loaded_slot(0u) < 0, "the granular tape took the kit");
+    CHECK(tiles_tape_find(0u) == NULL, "the granular sounds took the kit");
     CHECK(load(1u, 1u, 3000u, 9u, "mine", 0u) == TILES_SAMPLE_OK, "load over the kit");
-    CHECK(tiles_sampler_loaded_slot(0u) == 1, "the granular tape missed the loaded sample");
+    CHECK(tiles_tape_find(0u) != NULL && tiles_tape_find(0u) == tiles_tape_find(1u), "the granular sounds missed the loaded sample");
     tiles_sampler_hit(1u, 127u);
     CHECK(play_out(48000u) < 3016u, "the kit's snare played over the loaded one");
     CHECK(tiles_sample_store_delete(1u) == TILES_SAMPLE_OK, "delete");
     tiles_sampler_hit(1u, 127u);
     CHECK(play_out(48000u) >= k_factory_kit[1].frames, "the kit's snare didn't come back");
+
+    /* A long recording: the granular sounds' only, the drum stays. */
+    static uint8_t packed[TILES_SAMPLE_SLOT_BYTES];
+    tiles_sample_info_t want = {TILES_SAMPLE_LONG, 200000u, 0u, "long"};
+    uint32_t n = tiles_sample_audio_bytes(&want);
+    for (uint32_t i = 0; i < n; i++) {
+        packed[i] = (uint8_t)(i * 7u + (i >> 9));
+    }
+    want.audio_crc = tiles_kv_crc32(0u, packed, n);
+    CHECK(tiles_sample_store_begin(1u, &want) == TILES_SAMPLE_OK && tiles_sample_store_remaining() == n &&
+              tiles_sample_store_write(packed, n) == TILES_SAMPLE_OK && tiles_sample_store_finish() == TILES_SAMPLE_OK,
+          "a long recording loads");
+    power_on();
+    CHECK(tiles_sample_store_info(1u, &info) && info.channels == TILES_SAMPLE_LONG && info.frames == 200000u,
+          "it is there after a restart");
+    const tiles_tape_t *t = tiles_tape_find(1u);
+    CHECK(t != NULL && t->channels == 0u && t->frames == 200000u && memcmp(t->data, packed, n) == 0,
+          "the granular sounds have it");
+    tiles_sampler_hit(1u, 127u);
+    CHECK(play_out(48000u) >= k_factory_kit[1].frames, "a long recording took the kit's snare");
+    want.frames = TILES_SAMPLE_MAX_FRAMES_LONG + 1u;
+    CHECK(tiles_sample_store_begin(2u, &want) == TILES_SAMPLE_ERR_INFO, "one too long was accepted");
+    CHECK(tiles_sample_store_delete(1u) == TILES_SAMPLE_OK && tiles_tape_find(1u) == NULL, "and it deletes");
     tiles_sample_store_set_factory(NULL, 0u);
 }
 
@@ -414,18 +441,18 @@ static void test_bad_loads(void) {
 /* A power cut at every flash step of a load: the slot is empty or holds
  * the whole new sample, never anything else, and its neighbours never
  * change. */
-static void test_power_cuts(void) {
+static void test_power_cuts(uint8_t channels) {
     memset(g_flash, 0xFF, sizeof(g_flash));
     power_on();
     CHECK(load(3u, 2u, 2000u, 5u, "before", 0u) == TILES_SAMPLE_OK, "neighbour");
     CHECK(load(4u, 1u, 900u, 6u, "old", 0u) == TILES_SAMPLE_OK, "old sample");
     g_ops = 0;
-    CHECK(load(4u, 1u, 5000u, 7u, "new", 0u) == TILES_SAMPLE_OK, "new sample");
+    CHECK(load(4u, channels, 5000u, 7u, "new", 0u) == TILES_SAMPLE_OK, "new sample");
     int steps = g_ops;
     for (int cut = 0; cut <= steps; cut++) {
         power_on();
         g_ops_until_cut = cut;
-        (void)load(4u, 1u, 5000u, 8u, "next", 0u);
+        (void)load(4u, channels, 5000u, 8u, "next", 0u);
         power_on();
         tiles_sample_info_t info;
         bool have = tiles_sample_store_info(4u, &info);
@@ -433,6 +460,8 @@ static void test_power_cuts(void) {
          * halfway through that page still leaves the whole header). */
         CHECK(!have || (cut >= steps - 1 && info.frames == 5000u && !strcmp(info.name, "next")),
               "cut at step %d of %d left %s", cut, steps, have ? info.name : "?");
+        CHECK(!have || (info.channels == channels && tiles_tape_find(4u)->frames == 5000u), "the grains have it not");
+        CHECK(have || tiles_tape_find(4u) == tiles_tape_find(3u), "cut at %d: the grains play half a sample", cut);
         CHECK(tiles_sample_store_info(3u, &info) && !strcmp(info.name, "before"), "cut at %d hurt slot 4", cut);
     }
 }
@@ -443,7 +472,8 @@ int main(void) {
     test_shape();
     test_factory_kit();
     test_bad_loads();
-    test_power_cuts();
+    test_power_cuts(1u);
+    test_power_cuts(TILES_SAMPLE_LONG);
     if (s_failures) {
         printf("test_sampler: %d failure(s)\n", s_failures);
         return 1;

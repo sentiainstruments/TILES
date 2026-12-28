@@ -284,9 +284,7 @@ typedef struct {
 typedef struct {
     const tiles_wt_bank_t *banks[TILES_WT_BANK_IDS]; /* by number: factory, then user (wavetable.h) */
     float beats_per_second;
-    const int16_t *tape;  /* the granular tape (NULL: none), full scale 32768 */
-    uint32_t tape_frames; /* of it loaded so far */
-    float tape_gain;      /* brings what it holds to one loudness */
+    float unpack; /* the most a granular voice may unpack of a packed recording, samples a sample; 0: all it asks */
 } synth_context_t;
 
 /* What every note of a sound starts with, worked out once: the slow part

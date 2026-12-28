@@ -382,7 +382,7 @@ void tiles_fm_voice_start(tiles_fm_voice_t *v, const tiles_fm_patch_t *patch, co
         const uint8_t *op = &d[k * TILES_DX7_OP_BYTES];
         tiles_fm_op_t *o = &v->op[k];
         int32_t out = scale_level(op[16]) + key_level_scaling(midi, op);
-        out = (out > 127 ? 127 : out) << 5;
+        out = (out > 127 ? 127 : out) * 32;
         int32_t vel = k_velocity[velocity >> 1] - 239;
         out += ((op[15] * vel + 7) >> 3) * 16;
         o->outlevel = out < 0 ? 0 : out;

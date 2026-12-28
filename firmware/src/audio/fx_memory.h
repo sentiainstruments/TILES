@@ -3,7 +3,7 @@
 /* One RAM area for the effects' delay lines (audio/fx.c), the biggest user
  * of memory on the board. The pad capture (diagnostics/capture.c) borrows
  * it while the delay and reverb go quiet, and gives it back on CAPTURE
- * RELEASE; the granular tape borrows the delay's line (audio_engine.c). */
+ * RELEASE. */
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -43,7 +43,3 @@ bool tiles_fx_memory_lent(void);
 
 /* Core 1, every pass: lets go of the area, or takes it back cleared. */
 void tiles_fx_memory_service(void);
-
-/* Core 1, just before the area is lent: whatever still writes into it
- * stops (the granular tape's copy, audio_engine.c). */
-void tiles_fx_memory_set_lend_hook(void (*hook)(void));

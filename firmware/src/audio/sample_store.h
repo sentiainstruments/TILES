@@ -1,8 +1,9 @@
 #pragma once
 
-/* The 8 drum sample slots in flash: loading one (a stream of bytes, as the
+/* The 8 sample slots in flash: loading one (a stream of bytes, as the
  * settings link receives them), deleting one, and finding them at boot.
- * Each change is handed to the sampler (sampler.h). Plain C over the flash
+ * Each change is handed to the sampler (sampler.h; a long one leaves it the
+ * built-in drum) and to the granular sounds (grain_tape.h). Plain C over the flash
  * ops below, so test/test_sampler.c runs it against a simulated flash
  * that loses power mid-write.
  *
@@ -18,9 +19,9 @@
  * empty slot is silent. */
 void tiles_sample_store_set_factory(const uint8_t *audio, uint32_t flash_offset);
 
-/* Finds the slots and hands each to the sampler. ops NULL: no storage.
- * region_flash_offset: where the region starts in flash (for streaming). */
-void tiles_sample_store_init(const tiles_sample_flash_ops_t *ops, uint32_t region_flash_offset);
+/* Finds the slots and hands each on. ops NULL: no storage. The region: where
+ * it starts in flash (for streaming), and as memory (for the grains). */
+void tiles_sample_store_init(const tiles_sample_flash_ops_t *ops, uint32_t region_flash_offset, const uint8_t *region);
 
 /* Slot 0-7. info->audio_crc is the CRC-32 of the audio bytes to come. */
 tiles_sample_result_t tiles_sample_store_begin(uint8_t slot, const tiles_sample_info_t *info);

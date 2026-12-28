@@ -61,6 +61,7 @@ Usage:
     python3 tools/tiles_control.py mode standalone       # switch: TILES restarts into it (or tap triangle during the boot animation)
     python3 tools/tiles_control.py sample list           # the drum sampler's 8 slots
     python3 tools/tiles_control.py sample put 1 kick.wav # load slot 1 (drum 1); --mono --normalize --keep-silence --name NAME
+    python3 tools/tiles_control.py sample put 8 pad.wav --long   # up to 6.5 s, for the granular sounds only
     python3 tools/tiles_control.py sample play 1 100     # hear slot 1 at velocity 100 (TILES's own sound)
     python3 tools/tiles_control.py sample delete 1
     python3 tools/tiles_control.py wavetable list        # the 8 imported wavetables (banks 16-23)
@@ -297,7 +298,7 @@ def sample_put(session, slot, path, options):
     try:
         channels, frames, data, name, notes = tiles_sample.prepare(
             path, mono="--mono" in options, normalize="--normalize" in options,
-            keep_silence="--keep-silence" in options, name=name)
+            keep_silence="--keep-silence" in options, name=name, long="--long" in options)
     except (OSError, tiles_sample.SampleError) as exc:
         sys.exit(f"sample put: {exc}")
     crc = tiles_sample.crc32(data)
@@ -310,7 +311,7 @@ def sample_put(session, slot, path, options):
     verdict = session.read_line("SAMPLE BEGIN")
     if verdict != "OK":
         sys.exit(f"sample put: {verdict}")
-    kind = "stereo" if channels == 2 else "mono"
+    kind = {1: "mono", 2: "stereo"}.get(channels, "long")
     print(f"slot {slot}: {name}, {kind}, {frames / tiles_sample.RATE:.3f} s, {len(data) // 1024} KB "
           f"in {time.time() - started:.1f} s ({'; '.join(notes)})")
 

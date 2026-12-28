@@ -6,7 +6,7 @@ studio), `controls/` (the First Edition's encoder and volume knob,
 played from a page until that board exists, and TILES's USB audio heard
 there), `sound_clips/` (the factory sounds rendered as audio files by
 TILES's own engine), `drum_kit/` (makes the built-in drum & bass kit, levels the synthesized ones),
-`piano/` (makes the recorded piano),
+`piano/` (makes the recorded piano), `grain/` (packs long recordings),
 `current_test.py` (guided current measurement),
 `bringup.py` (a First Edition board's first test) and
 `bootloader_watchdog.sh`. Planned: codegen from `shared/board-map/` and
@@ -181,6 +181,7 @@ slot. The conversion is `tools/tiles_sample.py` (plain Python).
 ```
 ~/.venvs/tiles-tools/bin/python tools/tiles_control.py sample put 1 kick.wav
 ~/.venvs/tiles-tools/bin/python tools/tiles_control.py sample put 8 crash.wav --mono
+~/.venvs/tiles-tools/bin/python tools/tiles_control.py sample put 8 pad.wav --long    # up to 6.5 s, for the granular sounds only
 ~/.venvs/tiles-tools/bin/python tools/tiles_control.py sample list
 ~/.venvs/tiles-tools/bin/python tools/tiles_control.py sample play 1 127
 ~/.venvs/tiles-tools/bin/python tools/tiles_control.py sample delete 1
@@ -302,6 +303,11 @@ Makes the drum & bass kit the firmware ships with, from maths alone. See
 ```
 python3 tools/drum_kit/make_kit.py --wav /tmp/kit
 ```
+
+## grain/
+
+Packs a long recording for the granular sounds; `sample put --long` runs
+it. See `grain/README.md`.
 
 ## piano/
 

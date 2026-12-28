@@ -33,10 +33,12 @@
 #define SIZE_MAX_MS 1000.0f
 #define DENSITY_MIN 0.5f
 #define DENSITY_MAX 400.0f
-/* The tape: grains need room to move, and read at most 3 octaves up, so 8
- * samples' travel never crosses it twice. */
+/* The tape: grains need room to move, and read at most 3 octaves up. */
 #define TAPE_MIN_FRAMES 1024u
 #define TAPE_STEP_MAX 8.0f
+#define TAPE_ROOM (8u * 2u * SYNTH_CTRL + 2u + TILES_TAPE_SPARE) /* the most two control steps cross */
+#define UNPACK_BACK 4.0f
+#define UNPACK_OUT (1.0f / 8.0f) /* a thinned grain's way out, of its window a control step: 1.3 ms at most */
 #define LEVEL_UNSET 0xFFu
 
 static float ms_coef(float ms) {
@@ -102,7 +104,7 @@ INLINE uint32_t pack(int32_t lo, int32_t hi) {
     return (uint16_t)(int16_t)lo | (uint32_t)(uint16_t)(int16_t)hi << 16;
 }
 
-void tiles_grain_voice_start(tiles_grain_voice_t *v, const synth_patch_t *patch, const synth_input_t *in,
+SMALL void tiles_grain_voice_start(tiles_grain_voice_t *v, const synth_patch_t *patch, const synth_input_t *in,
                                    uint32_t seed, bool sounding, bool legato) {
     legato = legato && sounding;
     if (!sounding) {
@@ -160,9 +162,41 @@ typedef struct {
     float scatter; /* cents */
 } shape_t;
 
+/* What a grain of a packed recording unpacks a sample: as its pitch, and
+ * one going backwards starts over in each block. While the engine is
+ * behind, ctx->unpack is the most a voice's grains may: its cloud thins. */
+INLINE float unpacks(float ratio, float rate) {
+    return synth_clamp(__builtin_fabsf(ratio) * rate, 0.0f, TAPE_STEP_MAX) + (ratio < 0.0f ? UNPACK_BACK : 0.0f);
+}
+
+/* What its grains unpack now, those on their way out left out. */
+static SMALL float unpacking(const tiles_grain_voice_t *v, const tiles_grain_t **quietest) {
+    float all = 0.0f, u = 2.0f;
+    for (uint32_t i = 0; i < TILES_GRAIN_MAX; i++) {
+        const tiles_grain_t *g = &v->g[i];
+        if (g->on && g->slope > -UNPACK_OUT) {
+            all += unpacks(g->ratio, v->rate);
+            if (g->u < u) {
+                u = g->u;
+                *quietest = g;
+            }
+        }
+    }
+    return all;
+}
+
+/* Its quietest grains out, quickly, until the rest fit (one always does). */
+static SMALL void thin(tiles_grain_voice_t *v, float most) {
+    const tiles_grain_t *q = NULL;
+    while (unpacking(v, &q) > most && q != NULL) {
+        v->g[q - v->g].slope = -UNPACK_OUT;
+        q = NULL;
+    }
+}
+
 /* A new grain in a free slot (none free: skipped). */
 INLINE void spawn(tiles_grain_voice_t *v, const synth_patch_t *p, const tiles_grain_params_t *gp, bool tape,
-                  uint32_t frames, const shape_t *c) {
+                  float unpack, uint32_t frames, const shape_t *c) {
     tiles_grain_t *g = NULL;
     for (uint32_t i = 0; i < TILES_GRAIN_MAX; i++) {
         if (!v->g[i].on) {
@@ -183,6 +217,10 @@ INLINE void spawn(tiles_grain_voice_t *v, const synth_patch_t *p, const tiles_gr
         ratio *= 1.5f;
     }
     bool back = rand01(&v->rng) < gp->reverse;
+    const tiles_grain_t *q;
+    if (unpack > 0.0f && unpacking(v, &q) + unpacks(back ? -ratio : ratio, v->rate) > unpack) {
+        return;
+    }
     float len = c->size;
     if (tape) {
         float step = synth_clamp(ratio * v->rate, 0.0f, TAPE_STEP_MAX);
@@ -198,7 +236,9 @@ INLINE void spawn(tiles_grain_voice_t *v, const synth_patch_t *p, const tiles_gr
         } else if (back && start < span) {
             start = span;
         }
-        g->phase = (uint32_t)(start * 65536.0f);
+        g->at = (uint32_t)start;
+        g->phase = (uint32_t)((start - (float)g->at) * 65536.0f);
+        g->reader.next = TILES_TAPE_NOWHERE;
     } else {
         float fp = fold01(c->place + c->spray * synth_rand_bipolar(&v->rng)) * (float)(TILES_WT_FRAMES - 1u);
         uint32_t fi = (uint32_t)fp;
@@ -224,7 +264,7 @@ INLINE void spawn(tiles_grain_voice_t *v, const synth_patch_t *p, const tiles_gr
  * past the cloud's 8 anyway), the next one placed, the cloud's scale set
  * to the overlap. */
 static SMALL void grains_due(tiles_grain_voice_t *v, const synth_patch_t *p, const tiles_grain_params_t *gp,
-                             bool tape, uint32_t frames, float pressure, float slide, float mod, float lfo,
+                             bool tape, float unpack, uint32_t frames, float pressure, float slide, float mod, float lfo,
                              float morph) {
     shape_t c;
     /* The morph moves the grains' place, as it moves a wavetable's. */
@@ -238,7 +278,7 @@ static SMALL void grains_due(tiles_grain_voice_t *v, const synth_patch_t *p, con
     c.scatter = gp->scatter_cents + gp->scatter_slide * slide;
     float gap = SYNTH_RATE / density;
     for (uint32_t k = 0; k < 2u && v->next <= 0.0f; k++) {
-        spawn(v, p, gp, tape, frames, &c);
+        spawn(v, p, gp, tape, unpack, frames, &c);
         v->next += gap * (1.0f + 0.9f * synth_clamp(gp->jitter, 0.0f, 1.0f) * synth_rand_bipolar(&v->rng));
     }
     if (v->next < 0.0f) {
@@ -246,7 +286,12 @@ static SMALL void grains_due(tiles_grain_voice_t *v, const synth_patch_t *p, con
     }
     /* Unrelated grains add up by power: the cloud keeps its level as the
      * overlap grows. */
-    v->norm = 1.0f / sqrtf(synth_clamp(density * size_ms * 0.001f, 1.0f, (float)TILES_GRAIN_MAX));
+    float most = (float)TILES_GRAIN_MAX;
+    if (unpack > 0.0f) {
+        float each = unpacks(1.0f, v->rate) + gp->reverse * UNPACK_BACK;
+        most = synth_clamp(unpack / each, 1.0f, most);
+    }
+    v->norm = 1.0f / sqrtf(synth_clamp(density * size_ms * 0.001f, 1.0f, most));
 }
 
 /* What one control step hands its grains and filter. */
@@ -261,7 +306,8 @@ typedef struct {
  * each, the rest is worked out once. */
 static SMALL void control(tiles_grain_voice_t *v, const synth_patch_t *p,
                                                const tiles_grain_params_t *gp, const synth_context_t *ctx,
-                                               const synth_input_t *in, bool tape, uint32_t frames, uint32_t steps,
+                                               const synth_input_t *in, bool tape, float unpack, uint32_t frames,
+                                               uint32_t steps,
                                                ctrl_t *c) {
     const float k = steps == 2u ? INPUT_SMOOTH2 : INPUT_SMOOTH;
     const float len = (float)(steps * SYNTH_CTRL);
@@ -304,6 +350,9 @@ static SMALL void control(tiles_grain_voice_t *v, const synth_patch_t *p,
         v->rate = tape ? synth_exp2((semis - (float)gp->root) * (1.0f / 12.0f))
                        : F_NOTE0 * synth_exp2(semis * (1.0f / 12.0f));
     }
+    if (unpack > 0.0f) {
+        thin(v, unpack);
+    }
     if (gp->scan != 0.0f) {
         /* Tape: x1 crosses it at its own speed; wave: sweeps a second. */
         float moved = tape ? gp->scan * len / (float)(frames > 0u ? frames : 1u) : gp->scan * (len / SYNTH_RATE);
@@ -311,7 +360,7 @@ static SMALL void control(tiles_grain_voice_t *v, const synth_patch_t *p,
     }
     v->next -= len;
     if (v->next <= 0.0f) {
-        grains_due(v, p, gp, tape, frames, pressure, slide, mod, lfo, in->macro);
+        grains_due(v, p, gp, tape, unpack, frames, pressure, slide, mod, lfo, in->macro);
     }
 
     float oct = p->velocity_oct * in->velocity + v->strike + p->env_oct * mod + p->pressure_oct * pressure +
@@ -412,33 +461,40 @@ INLINE void wave_grain(tiles_grain_t *g, const tiles_wt_bank_t *bank, float f, b
 
 /* One tape grain's step: a grain about to leave the tape turns back
  * (a bend can push it past where it was placed). */
-INLINE bool tape_grain(tiles_grain_t *g, const int16_t *t, uint32_t frames, float tape_step, uint32_t len,
+INLINE bool tape_grain(tiles_grain_t *g, const tiles_tape_t *t, uint32_t frames, float tape_step, float step_max, uint32_t len,
                        uint32_t w, uint32_t dw, int32_t *mix) {
-    float step = synth_clamp(g->ratio * tape_step, -TAPE_STEP_MAX, TAPE_STEP_MAX);
-    const float hi = (float)(frames - 2u) * 65536.0f;
-    float end = (float)g->phase + (float)len * step * 65536.0f;
-    if (end < 0.0f || end > hi) {
+    int32_t inc = (int32_t)(synth_clamp(g->ratio * tape_step, -step_max, step_max) * 65536.0f);
+    const int32_t at = (int32_t)g->at, last = (int32_t)frames - 2;
+    if (at < 0 || at > last) {
+        return false; /* a shorter recording took its place */
+    }
+    int32_t end = at + (((int32_t)g->phase + (int32_t)len * inc) >> 16);
+    if (end < 0 || end > last) {
         g->ratio = -g->ratio;
-        step = -step;
-        end = (float)g->phase + (float)len * step * 65536.0f;
-        if (end < 0.0f || end > hi || (float)g->phase > hi) {
+        inc = -inc;
+        end = at + (((int32_t)g->phase + (int32_t)len * inc) >> 16);
+        if (end < 0 || end > last) {
             return false;
         }
     }
-    int32_t inc = (int32_t)(step * 65536.0f);
-    uint32_t ph = g->phase;
+    int32_t far = at + (((int32_t)g->phase + (int32_t)(len - 1u) * inc) >> 16);
+    const int32_t from = far < at ? far : at;
+    far = far < at ? at : far;
+    int16_t room[TAPE_ROOM] __attribute__((aligned(4)));
+    const int16_t *x = tiles_tape_read(t, &g->reader, (uint32_t)from, (uint32_t)(far - from) + 2u, room);
+    uint32_t ph = ((uint32_t)(at - from) << 16) + g->phase;
     UNROLL
     for (uint32_t s = 0; s < len; s++) {
-        uint32_t i = ph >> 16;
-        int32_t x0 = t[i];
-        int32_t x = (x0 + (((t[i + 1u] - x0) * (int32_t)((ph & 0xFFFFu) >> 1)) >> 15)) >> 2;
+        const int16_t *q = &x[ph >> 16];
+        int32_t y = (q[0] + (((q[1] - q[0]) * (int32_t)((ph & 0xFFFFu) >> 1)) >> 15)) >> 2;
         int32_t *m = &mix[2u * s];
-        m[0] = smlabb(x, (int32_t)w, m[0]);
-        m[1] = smlabt(x, (int32_t)w, m[1]);
+        m[0] = smlabb(y, (int32_t)w, m[0]);
+        m[1] = smlabt(y, (int32_t)w, m[1]);
         w = sadd16(w, dw);
-        ph += (uint32_t)inc; /* past 2^31 at 32,768 samples: wraps as unsigned */
+        ph += (uint32_t)inc;
     }
-    g->phase = ph;
+    g->at = (uint32_t)end;
+    g->phase = ph & 0xFFFFu;
     return true;
 }
 
@@ -468,14 +524,17 @@ void TILES_AUDIO_HOT(tiles_grain_voice_render)(tiles_grain_voice_t *v, const syn
     const tiles_grain_params_t *gp = p->grain;
     const bool tape = gp != NULL && gp->source == TILES_GRAIN_SRC_TAPE;
     const tiles_wt_bank_t *bank = ctx->banks[p->bank < TILES_WT_BANK_IDS ? p->bank : 0u];
-    const int16_t *t = ctx->tape;
-    const uint32_t frames = t != NULL ? ctx->tape_frames : 0u;
+    const tiles_tape_t *t = tape ? tiles_tape_find(gp->slot) : NULL;
+    const uint32_t frames = t != NULL ? t->frames : 0u;
+    const float unpack = t != NULL && t->channels == 0u ? ctx->unpack : 0.0f;
+    /* One grain at 8x is more than some moments have: down to 4x at the least. */
+    const float step_max = unpack > 0.0f ? synth_clamp(unpack * (1.0f / 3.0f), 0.5f * TAPE_STEP_MAX, TAPE_STEP_MAX) : TAPE_STEP_MAX;
     if (gp == NULL || (!tape && bank == NULL)) {
         v->amp.stage = SYNTH_ENV_IDLE; /* nothing to play: the voice ends */
         return;
     }
     /* The mix to float: the source's int16 scale; Q15 sides to Q14 gains. */
-    const float in_scale = (tape ? ctx->tape_gain * (1.0f / 32768.0f) : bank->gain) * MIX_TO_FLOAT;
+    const float in_scale = (!tape ? bank->gain : t != NULL ? t->gain * (1.0f / 32768.0f) : 0.0f) * MIX_TO_FLOAT;
     const float side_q14 = GAIN_ONE / 32767.0f;
     const float rise = 0.5f - 0.45f * synth_clamp(gp->skew, 0.0f, 1.0f);
     const float fall_ratio = rise / (1.0f - rise);
@@ -489,7 +548,7 @@ void TILES_AUDIO_HOT(tiles_grain_voice_render)(tiles_grain_voice_t *v, const syn
         const uint32_t steps = n - base >= 2u * SYNTH_CTRL ? 2u : 1u;
         const uint32_t len = steps * SYNTH_CTRL;
         ctrl_t c;
-        control(v, p, gp, ctx, in, tape, frames, steps, &c);
+        control(v, p, gp, ctx, in, tape, unpack, frames, steps, &c);
         const bool repitch = c.repitch;
         memset(mix, 0, 2u * len * sizeof(int32_t));
         bool any = false;
@@ -500,7 +559,7 @@ void TILES_AUDIO_HOT(tiles_grain_voice_render)(tiles_grain_voice_t *v, const syn
                 continue;
             }
             if (tape && frames < TAPE_MIN_FRAMES) {
-                g->on = 0u; /* the tape went (its memory lent, or reloading) */
+                g->on = 0u; /* the recording went */
                 continue;
             }
             any = true;
@@ -508,8 +567,14 @@ void TILES_AUDIO_HOT(tiles_grain_voice_render)(tiles_grain_voice_t *v, const syn
             bool ends = window_step(g, fall_ratio, (float)steps, &w0, &w1);
             if (l == NULL) { /* unheard: it moves on */
                 float by = synth_clamp(g->ratio * v->rate, tape ? -TAPE_STEP_MAX : -0.49f, tape ? TAPE_STEP_MAX : 0.49f);
-                g->phase += (uint32_t)((int32_t)(by * (tape ? 65536.0f : 2147483648.0f)) * (tape ? 1 : 2)) * len;
-                g->level = tape ? g->level : LEVEL_UNSET;
+                if (tape) {
+                    int32_t to = (int32_t)g->phase + (int32_t)(by * 65536.0f) * (int32_t)len;
+                    g->at += (uint32_t)(to >> 16);
+                    g->phase = (uint32_t)to & 0xFFFFu;
+                } else {
+                    g->phase += (uint32_t)((int32_t)(by * 2147483648.0f) * 2) * len;
+                    g->level = LEVEL_UNSET;
+                }
                 g->on = ends ? 0u : g->on;
                 continue;
             }
@@ -519,7 +584,7 @@ void TILES_AUDIO_HOT(tiles_grain_voice_render)(tiles_grain_voice_t *v, const syn
             uint32_t dwp = pack((int32_t)__builtin_roundf(dw * sl), (int32_t)__builtin_roundf(dw * sr));
             bool ok = true;
             if (tape) {
-                ok = tape_grain(g, t, frames, v->rate, len, w, dwp, mix);
+                ok = tape_grain(g, t, frames, v->rate, step_max, len, w, dwp, mix);
             } else {
                 wave_grain(g, bank, v->rate, repitch, len, w, dwp, mix);
             }

@@ -490,16 +490,15 @@ Edition's spec sheet (owner, 2026-11-21).
   between.
 - **Two sources.** *Wave:* a wavetable bank, each grain one of its 8
   frames (between two, either, by nearness) at the mip level for its own
-  pitch, so octave grains don't alias; no memory needed. *Tape:* a drum
-  slot, mixed to mono, copied into the delay's line (0.5 s at 48 kHz); the
-  slot plays at its own speed on the sound's root note. The delay rests
-  while a tape sound is chosen on any track (wave sounds keep it); the
-  line goes back cleared. The sampler copies the slot between its own
-  fetches (the head at once, then 512-byte chunks by DMA, ~0.1 s for a
-  second), so the drums never wait. A slot reloaded is copied again; the
-  effects' memory lent to the pad capture takes the tape with it until it
-  comes back. The last tape sound chosen picks the slot; an empty slot
-  falls back to the last one loaded.
+  pitch, so octave grains don't alias; no memory needed. *Tape:* a
+  recording in a sample slot, read from flash as the grains move
+  (`grain_tape.c`), so it takes no RAM and the delay plays on. The slot
+  plays at its own speed on the sound's root note; each tape sound has its
+  own slot, and an empty one falls back to the last slot loaded.
+- **A recording** is a drum sample (16-bit, 2 s mono or 1 s stereo, mixed
+  to mono) or a long one: mono, up to 6.5 s, packed at 5 bits a sample all
+  told. Long ones are the granular sounds' only: that slot's pad keeps the
+  built-in drum. `tools/grain/README.md` has the packing.
 - **The place** is the patch's wave position and everything that moves
   it (pressure, slide, envelope, LFO), plus `scan`: the tape crossed at a
   multiple of its own speed (0.25 = stretched four times), or the frames
@@ -570,8 +569,37 @@ Edition's spec sheet (owner, 2026-11-21).
   them. Held to the expression rule (`test/test_mpe.c`); not yet heard on
   a board.
 
-Next: listen on unit 2 and tune the four sounds; a tape sound choosing
-its slot from the sound menu or the companion app.
+**Tape grains, measured** (TILES-FE-01 at 307.2 MHz, `SYNTH BENCH`,
+2026-12-27), cycles a voice, the same sounds on a wavetable and on a
+recording at its own speed:
+
+| | wavetable | long | long, an octave up | long, all backwards | 16-bit mono | 16-bit stereo |
+|---|---|---|---|---|---|---|
+| shimmer | 440 | 413 | 546 | 652 | 361 | 470 |
+| cloud | 416 | 395 | 523 | 665 | 380 | 481 |
+| whisper | 333 | 417 | 530 | 687 | 401 | 464 |
+| frost | 193 | 204 | 227 | 267 | 202 | 215 |
+
+Backwards costs more: each step starts again from its block. Those four on
+the four tracks with the drums, 20 voices played hard for 22 s: 85 % load
+on a long recording (a quarter of the grains backwards), 87 % on
+wavetables; nothing late, and core 0's loop no slower (1.23 and 1.45 ms).
+
+High above its root a long recording costs more: every sample passed over
+is unpacked, and each stream waits its turn at the flash. A voice went
+from ~430 cycles at its own pitch to ~1,000 three octaves up (whisper),
+~640 to ~1,400 (shimmer), where the same grains on wavetables stay at
+~250-300. Four tracks of chords bent there at once ran the stereo out dry
+before the load guard could end a voice (its fade alone outlasts the 7
+blocks the out holds). So `tiles_audio_engine_pass()` keeps count of the
+blocks the sound is behind; past one, `s_ctx.unpack` says how much a voice
+may unpack a sample, and its cloud thins to that in 1.3 ms, its level kept
+to match, the grains above 4x slowing towards 4x. It fills again over
+~0.3 s. Played without bends to the top it never comes on (TILES-FE-01,
+2026-12-27).
+
+Next: a factory sound that plays a recording; a tape sound choosing its
+slot from the sound menu or the companion app.
 
 ## Expression every engine shares (2026-12-09)
 

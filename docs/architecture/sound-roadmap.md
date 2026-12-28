@@ -104,7 +104,7 @@ estimates per voice at 48 kHz, to be benched.
 | **Plucked string** (a delay line, damping, dispersion) | bubbly plucks, harps, arps | pressure: brightness and sustain; slide: pluck position | ~50 | a line a voice, 1-2 KB (a pool) | 2 |
 | **Drops** (a sine or high-Q filter pinged, a fast falling pitch, a breath of noise) | bubbles, blips, water drops | pressure: pitch drop depth; slide: resonance | ~40 | none | 2 (first as wavetable patches) |
 | **Formant** (a pulse through 3-5 formant filters, vowels morphing) | choirs, "aah" pads | slide: the vowel; pressure opens | ~120 | none | 2 |
-| **Granular cloud** (built 2026-11-21, `synth-engines.md`: grains from a wavetable, or from a drum slot copied into the delay's line, 1 s mono) | huge evolving pads, textures | density, size, spray, pitch scatter | 134-314 on unit 2 (~45 a voice, ~33 its filter, ~26 a grain) | the delay's line, while a tape sound is chosen (the delay then rests) | built |
+| **Granular cloud** (built 2026-11-21, `synth-engines.md`: grains from a wavetable, or from a recording in a sample slot, up to 6.5 s) | huge evolving pads, textures | density, size, spray, pitch scatter | 134-314 on unit 2 (~45 a voice, ~33 its filter, ~26 a grain) | none beyond the voice | built |
 | **Waveshaper** (sine / triangle through a folder and an asymmetric shaper) | rubbery bass, bubbly leads | pressure: the fold | ~60 | none | 3 |
 | **Harmonic** (16-24 partials: tilt, odd / even, spread) | organs, glass pads, spectra that move with pressure | pressure: the tilt | ~150 | none | 3 |
 | Pad effects: shimmer (octave-up feedback in the plate), freeze | swells | - | in the effects | the plate's | 2 |
