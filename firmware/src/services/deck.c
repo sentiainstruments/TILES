@@ -167,6 +167,15 @@ static void apply_level(uint8_t track) {
     (void)tiles_usb_audio_set_level(track, s_muted[track] ? 0.0f : s_mix_level[track]);
 }
 
+uint8_t tiles_deck_mode_level(uint8_t track) {
+    return (uint8_t)(s_mix_level[track] * 100.0f + 0.5f);
+}
+
+void tiles_deck_mode_set_level(uint8_t track, uint8_t percent) {
+    s_mix_level[track] = (float)(percent > 100u ? 100u : percent) * 0.01f;
+    apply_level(track);
+}
+
 /* The drum sequencer: when each drum last sounded, for its flash. */
 #define DRUM_FLASH_MS 90u
 static uint32_t s_drum_ms[TILES_DRUM_VOICES];
@@ -1583,8 +1592,7 @@ bool tiles_deck_mode_test(const char *what, char *const args[3], char *out, uint
         return true;
     }
     if (strcmp(what, "LEVEL") == 0 && a >= 1 && a <= (int)TILES_DECK_TRACKS && b >= 0 && b <= 100) {
-        s_mix_level[a - 1] = (float)b * 0.01f;
-        apply_level((uint8_t)(a - 1));
+        tiles_deck_mode_set_level((uint8_t)(a - 1), (uint8_t)b);
         snprintf(out, size, "OK");
         return true;
     }
@@ -1649,9 +1657,8 @@ bool tiles_deck_mode_test(const char *what, char *const args[3], char *out, uint
                      s_truncated ? " truncated" : "", (unsigned)s_row_base + 1u, (unsigned)s_page + 1u,
                      (unsigned)s_screen, bpm10 / 10u, bpm10 % 10u,
                      clicking() ? 1u : 0u, tiles_controls_shift() ? 1u : 0u,
-                     (unsigned long)tiles_shift_light_rgb(), (unsigned)(s_mix_level[0] * 100.0f + 0.5f),
-                     (unsigned)(s_mix_level[1] * 100.0f + 0.5f), (unsigned)(s_mix_level[2] * 100.0f + 0.5f),
-                     (unsigned)(s_mix_level[3] * 100.0f + 0.5f), (unsigned)(s_mix_level[4] * 100.0f + 0.5f));
+                     (unsigned long)tiles_shift_light_rgb(), tiles_deck_mode_level(0u), tiles_deck_mode_level(1u),
+                     tiles_deck_mode_level(2u), tiles_deck_mode_level(3u), tiles_deck_mode_level(4u));
         }
         return true;
     }

@@ -5,6 +5,7 @@
  */
 
 #include <assert.h>
+#include <math.h>
 #include <stdio.h>
 
 #include "midi_clock.h"
@@ -204,6 +205,32 @@ int main(void) {
     byte(0xF8);
     st = pass();
     assert(st.start_edge && st.song_pulse == 0u && st.pulse_count % 24u == 0u);
+
+    /* 13. a tempo to begin with: shown and played, but no clock runs or counts as set until Play */
+    g_now_ms += 5000u;
+    tiles_midi_clock_init();
+    assert(fabsf(tiles_midi_clock_own_bpm() - 120.0f) < 0.01f);
+    tiles_midi_clock_begin_with_bpm(0.0f); /* none saved */
+    assert(fabsf(tiles_midi_clock_own_bpm() - 120.0f) < 0.01f);
+    tiles_midi_clock_begin_with_bpm(150.0f);
+    assert(fabsf(tiles_midi_clock_own_bpm() - 150.0f) < 0.01f && fabsf(tiles_midi_clock_get_ms_per_beat() - 400.0f) < 0.01f);
+    pass();
+    uint32_t still = pass().pulse_count;
+    g_now_ms += 1000u;
+    st = pass();
+    assert(!st.running && st.pulse_count == still && !tiles_midi_clock_tap_tempo_established());
+    assert(tiles_midi_clock_restart());
+    from = pass().pulse_count;
+    g_now_ms += 401u; /* a beat */
+    st = pass();
+    assert(st.running && st.pulse_count == from + 24u);
+    /* a clock coming in doesn't touch it */
+    for (int i = 0; i < 100; i++) {
+        g_now_ms += 10u;
+        byte(0xF8);
+        pass();
+    }
+    assert(fabsf(tiles_midi_clock_own_bpm() - 150.0f) < 0.01f);
 
     printf("midi_clock: all tests pass\n");
     return 0;

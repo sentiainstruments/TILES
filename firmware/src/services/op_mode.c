@@ -3630,6 +3630,7 @@ void tiles_op_mode_init(bool crash_recovered) {
     tiles_drum_seq_set_volca(s_volca_mode);
     tiles_harmony_init();
     tiles_deck_mode_init();
+    tiles_play_state_start_mix();
     if (tiles_device_mode_is_standalone()) {
         tiles_midi_out_set_live_note_hook(on_live_note);
         uint8_t t = tiles_deck_mode_track();
@@ -3756,7 +3757,7 @@ void tiles_op_mode_scan(void) {
         (mode_is_shown(OP_MODE_DRUM) ||
          (mode_is_shown(OP_MODE_SEQUENCER) && !s_pattern_bank_visible && s_seq_edit_mode == OP_SEQ_EDIT_NONE)));
 
-    /* Mode, scale, key and octave, for the next power-up. Before the early
+    /* What the next power-up brings back (play_state.h). Before the early
      * return below, so standby (or a game, or transpose) can't hold up a
      * save until the power is pulled. */
     uint8_t saved_mode = (s_active_mode == OP_MODE_DRUM && s_volca_mode) ? OP_PLAY_STATE_VOLCA

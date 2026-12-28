@@ -1,7 +1,11 @@
 #include "play_state.h"
 
+#include "audio_engine.h"
+#include "deck.h"
+#include "deck_core.h"
 #include "drum_kit.h"
 #include "log_store.h"
+#include "midi_clock.h"
 #include "mode_overrides.h"
 #include "note_map.h"
 
@@ -9,12 +13,17 @@
 #include <string.h>
 
 /* Record payload: mode, scale, octave (int8), key; version 2 adds the
- * drum kit after them, 3 what drum_kit.h lists past it. A shorter record
- * still loads, the rest 0. */
-#define PLAY_STATE_VERSION 3u
+ * drum kit after them, 3 what drum_kit.h lists past it, 4 the tracks'
+ * sounds, their volumes (1 + 0-100, the drums' last) and the tempo (tenths
+ * of a BPM, low byte first). A shorter record still loads, the rest 0. */
+#define PLAY_STATE_VERSION 4u
 #define PLAY_STATE_V1_BYTES 4u
 #define PLAY_STATE_V2_BYTES (PLAY_STATE_V1_BYTES + TILES_DRUM_KIT_V2_BYTES)
-#define PLAY_STATE_BYTES (PLAY_STATE_V1_BYTES + TILES_DRUM_KIT_BYTES)
+#define PLAY_STATE_SOUNDS_AT (PLAY_STATE_V1_BYTES + TILES_DRUM_KIT_BYTES)
+#define PLAY_STATE_LEVELS_AT (PLAY_STATE_SOUNDS_AT + TILES_AUDIO_TRACKS * TILES_AUDIO_KEPT_BYTES)
+#define PLAY_STATE_TEMPO_AT (PLAY_STATE_LEVELS_AT + TILES_DECK_TRACKS)
+#define PLAY_STATE_BYTES (PLAY_STATE_TEMPO_AT + 2u)
+_Static_assert(PLAY_STATE_BYTES + TILES_LOG_HEADER_SIZE <= TILES_KV_PAGE_SIZE, "a save is one page");
 /* First guesses: long enough that stepping through scales or octaves saves
  * once, at the end; a failed write retries a few seconds later. */
 #define PLAY_STATE_QUIET_MS 2000u
@@ -40,6 +49,43 @@ static void snapshot(uint8_t mode, uint8_t *out) {
     out[2] = (uint8_t)tiles_note_map_get_octave_shift();
     out[3] = tiles_ov_stashed(TILES_OVF_KEY, &v) ? (uint8_t)v.i : (uint8_t)tiles_note_map_get_key_offset();
     tiles_drum_kit_save_bytes(&out[PLAY_STATE_V1_BYTES]);
+    for (uint8_t t = 0; t < TILES_AUDIO_TRACKS; t++) {
+        uint32_t at = PLAY_STATE_SOUNDS_AT + t * TILES_AUDIO_KEPT_BYTES;
+        if (!tiles_audio_engine_kept(t, &out[at])) { /* controller mode, or a sound no slot holds: the last one stays */
+            memcpy(&out[at], &s_saved[at], TILES_AUDIO_KEPT_BYTES);
+        }
+    }
+    for (uint8_t t = 0; t < TILES_DECK_TRACKS; t++) {
+        out[PLAY_STATE_LEVELS_AT + t] = (uint8_t)(1u + tiles_deck_mode_level(t));
+    }
+    float bpm = tiles_midi_clock_own_bpm(); /* a tap can go past what set_bpm() takes */
+    uint16_t tenths = (uint16_t)((bpm < 20.0f ? 20.0f : bpm > 300.0f ? 300.0f : bpm) * 10.0f + 0.5f);
+    out[PLAY_STATE_TEMPO_AT] = (uint8_t)tenths;
+    out[PLAY_STATE_TEMPO_AT + 1u] = (uint8_t)(tenths >> 8);
+}
+
+void tiles_play_state_start_mix(void) {
+    for (uint8_t t = 0; t < TILES_DECK_TRACKS; t++) {
+        uint8_t level = s_saved[PLAY_STATE_LEVELS_AT + t];
+        if (level != 0u) {
+            tiles_deck_mode_set_level(t, (uint8_t)(level - 1u));
+        }
+    }
+    tiles_midi_clock_begin_with_bpm((float)(s_saved[PLAY_STATE_TEMPO_AT] | s_saved[PLAY_STATE_TEMPO_AT + 1u] << 8) * 0.1f);
+}
+
+static bool read_record(uint8_t buf[PLAY_STATE_BYTES], uint16_t *version) {
+    uint16_t len = 0u;
+    memset(buf, 0, PLAY_STATE_BYTES);
+    return tiles_log_read(&s_log, buf, PLAY_STATE_BYTES, &len, version) &&
+           ((*version == 1u && len >= PLAY_STATE_V1_BYTES) ||
+            (*version >= 2u && *version <= PLAY_STATE_VERSION && len >= PLAY_STATE_V2_BYTES));
+}
+
+const uint8_t *tiles_play_state_sounds(const tiles_kv_ops_t *ops) {
+    uint16_t version;
+    tiles_log_init(&s_log, ops);
+    return ops != NULL && read_record(s_saved, &version) ? &s_saved[PLAY_STATE_SOUNDS_AT] : NULL;
 }
 
 void tiles_play_state_init(const tiles_kv_ops_t *ops, bool crash_recovered) {
@@ -50,16 +96,15 @@ void tiles_play_state_init(const tiles_kv_ops_t *ops, bool crash_recovered) {
     s_retry_after_ms = 0u;
     s_saves = 0u;
     memset(s_seen, 0, sizeof(s_seen));
+    memset(s_saved, 0, sizeof(s_saved));
     tiles_log_init(&s_log, ops);
-    uint8_t buf[PLAY_STATE_BYTES] = {0};
-    uint16_t len = 0u, version = 0u;
-    if (!s_storage || !tiles_log_read(&s_log, buf, sizeof(buf), &len, &version) ||
-        !((version == 1u && len >= PLAY_STATE_V1_BYTES) ||
-          (version >= 2u && version <= PLAY_STATE_VERSION && len >= PLAY_STATE_V2_BYTES))) {
+    uint8_t buf[PLAY_STATE_BYTES];
+    uint16_t version = 0u;
+    if (!s_storage || !read_record(buf, &version)) {
         return;
     }
     if (version == 1u) {
-        tiles_drum_kit_save_bytes(&buf[PLAY_STATE_V1_BYTES]); /* the kit as it is: nothing new to save */
+        tiles_drum_kit_save_bytes(&buf[PLAY_STATE_V1_BYTES]); /* the kit as it is */
     } else {
         tiles_drum_kit_load_bytes(&buf[PLAY_STATE_V1_BYTES]); /* RAM doesn't keep it, even after a crash */
     }

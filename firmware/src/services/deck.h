@@ -53,6 +53,9 @@ enum {
 
 /* Loads the saved Deck (flash, a track a group). */
 void tiles_deck_mode_init(void);
+/* A track's volume in the mix, 0-100 (muted or not); set, it is heard. */
+uint8_t tiles_deck_mode_level(uint8_t track);
+void tiles_deck_mode_set_level(uint8_t track, uint8_t percent);
 /* Every scan: saves a changed track once nothing has changed for 2 s, the
  * clock is stopped, nothing sounds and no pad is touched (an erase stalls
  * the sound). */

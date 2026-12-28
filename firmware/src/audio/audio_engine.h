@@ -242,6 +242,16 @@ enum {
 void tiles_audio_engine_set_fx(uint8_t target, uint8_t param, float value);
 float tiles_audio_engine_fx(uint8_t target, uint8_t param);
 
+/* A track's sound to keep over a power-off: its slot + 1 (0: the track's
+ * first sound), then its effects, each 0 for the sound's own, else 1 + its
+ * amount in 200ths. False, `out` untouched: no sound started, or one no
+ * slot holds. */
+#define TILES_AUDIO_KEPT_BYTES (1u + TILES_FX_TRACK_PARAMS)
+bool tiles_audio_engine_kept(uint8_t track, uint8_t out[TILES_AUDIO_KEPT_BYTES]);
+/* The tracks' kept sounds in a row, for tiles_audio_engine_init() to start
+ * with (read only there; NULL: their first sounds). */
+void tiles_audio_engine_start_with(const uint8_t *kept);
+
 /* A drum's own reverb, delay, chorus, drive or crush (TILES_FX_TRACK_*), in
  * the kit's place: 0 the kit's, else 1 + its amount in 200ths. With any of
  * its own a drum leaves the kit's effects for a path of its own; the rest

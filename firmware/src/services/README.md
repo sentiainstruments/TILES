@@ -50,7 +50,7 @@ before re-tuning a constant or reviving an approach that was dropped.
 | `rest_guard` | A pad's rest position: slow drift, a re-zero when an untouched key reads pressed for 0.6 s, and silence for a pad touched while its rest was taken until it's seen at rest. No hardware; tested. |
 | `drum_strike` | A drum pad's hits, for both drum sequencers (`drum_seq`, `deck`): the depth reached a fixed time after the strike depth is the velocity, and the key half way back up makes the pad ready again. Live tuning `drum.*`; `TEST DECK HITS <n>` shows the last hits as read. No hardware; tested. |
 | `strike_settle` | When a struck pad's note can go: as soon as its velocity is known (the key stopped going down, or the depth score is full), at most the 20 ms follow-through after the strike depth. Used by `expression` and `harmony`. No hardware; tested. |
-| `play_state` | Mode, scale, key, octave and the drum kit saved to flash (through `storage/log_store`, never erasing while the clock runs) and restored at power-up. Tested natively. |
+| `play_state` | Mode, scale, key, octave, the drum kit and each track's sound with its effects, the volumes and the tempo saved to flash (through `storage/log_store`, never erasing while the clock runs) and restored at power-up. Tested natively. |
 | `drum_kit` | The drum track's kit: which one plays (the sampler, one of the drum machine's six, or the mix), the mix (each drum from any of those, `tiles_drum_kit_set_mix()`), the selected drum, each kit's own tune for each drum (the first two kits' decay too) and the velocity each drum's new steps take, sent to the engines (`tiles_sampler_shape()`, `tiles_drum_synth_shape()`) and saved by `play_state` with the drum track's effects, the whole kit's and each drum's own. Without the pads: `TEST DECK KIT <1-8>`, `TEST DECK MIX <drum> <kit>`, `TEST DECK DRUMFX <drum><effect> <0-201>` (0 the kit's, else 1 + its 200ths). Tested natively (`test_play_state.c`). |
 | `drum_seq` | Drum mode (and Volca mode: the same, each drum a C on its own MIDI channel 1-16, purple): 16 or 32 steps (two pages, diamond flips) on columns 1-4, 8 drums on columns 5-6 (tap selects, push plays, circle + push rolls), banks of 8 in Drum Rack order, MIDI channel 10, saved through `storage/log_store`. The first bank's 8 drums also play the sampler's 8 slots in TILES's own sound (`../audio/README.md`). The step engine, layout and save format are `drum_pattern` (no hardware; tested). |
 | `octave_control` | "-"/"+" octave shift and transpose mode. |
@@ -178,7 +178,11 @@ crash reboot (`__uninitialized_ram`, `tiles_op_mode_init()`).
   `op_mode.c` (`../storage/flash_map.h`). Scale/key/octave and the
   active mode survive a power cycle (`play_state`, saved ~2 s after a
   change) and a crash reboot (`__uninitialized_ram`); running sequencer
-  lanes survive only a crash reboot. Nothing saves while TILES's own sound
+  lanes survive only a crash reboot. The drum kit, each track's sound
+  and effects, the volumes and the internal clock's tempo (never one from
+  outside) come back from flash after either; mutes don't; a track on a sound no
+  slot holds (sent by a computer) comes back on its last one from a slot,
+  and controller mode, which has no sound, leaves them as saved. Nothing saves while TILES's own sound
   is heard, its tails included (`tiles_usb_audio_is_quiet()`), and no save
   erases flash while the clock runs; with the sound made elsewhere, saves
   go out a page per pass as it runs (`../audio/README.md`).

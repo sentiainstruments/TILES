@@ -261,6 +261,15 @@ static void tape_drop(void) {
     s_ctx.tape_frames = 0u;
 }
 
+/* The track plays this sound now: is it a tape sound, and of which slot? */
+TILES_AUDIO_COLD static void follow_tape(uint8_t track, const synth_patch_t *p) {
+    bool tape = p->engine == SYNTH_ENGINE_GRAIN && p->grain != NULL && p->grain->source == TILES_GRAIN_SRC_TAPE;
+    s_tape_tracks = (uint8_t)(tape ? s_tape_tracks | (1u << track) : s_tape_tracks & ~(1u << track));
+    if (tape) {
+        s_tape_slot = p->grain->slot;
+    }
+}
+
 /* The budget, in cycles per output sample. */
 static uint32_t (*s_now_us)(void);
 #define HELP_JOBS 6u
@@ -839,6 +848,39 @@ TILES_AUDIO_COLD void tiles_audio_engine_set_bend_reach(uint8_t semitones) {
     s_bend_reach = semitones > STRING_BEND_DOWN ? semitones : STRING_BEND_DOWN;
 }
 
+static const uint8_t *s_start_with;
+static float *track_fx_field(tiles_fx_amounts_t *fx, uint8_t param);
+
+TILES_AUDIO_COLD void tiles_audio_engine_start_with(const uint8_t *kept) {
+    s_start_with = kept;
+}
+
+/* The track's kept sound, or its first if that one is gone. */
+TILES_AUDIO_COLD static uint8_t start_sound(uint8_t track, tiles_sound_t *s) {
+    uint8_t kept = s_start_with != NULL ? s_start_with[track * TILES_AUDIO_KEPT_BYTES] : 0u;
+    if (kept != 0u && kept <= TILES_PRESET_SLOTS && tiles_preset_get((uint8_t)(kept - 1u), s)) {
+        return (uint8_t)(kept - 1u);
+    }
+    uint8_t slot = g_factory_track_default[track];
+    if (!tiles_preset_get(slot, s)) {
+        tiles_sound_from_patch(s, &g_factory_presets[slot]);
+    }
+    return slot;
+}
+
+/* Four sounds that want more banks than there are: layers go first, then
+ * oscillator B, from the last track back (place_loaded()'s order of loss). */
+TILES_AUDIO_COLD static void fit_start_sounds(void) {
+    for (uint32_t i = 0; i < 2u * TILES_AUDIO_TRACKS && too_many(wanted(-1)); i++) {
+        synth_patch_t *p = &s_sound[TILES_AUDIO_TRACKS - 1u - i % TILES_AUDIO_TRACKS][0].patch;
+        if (i < TILES_AUDIO_TRACKS) {
+            p->under = NULL;
+        } else {
+            p->mix = p->mix_pressure = p->mix_slide = 0.0f;
+        }
+    }
+}
+
 TILES_AUDIO_COLD void tiles_audio_engine_init(uint8_t bend_range_semitones, uint32_t clk_mhz, uint32_t (*now_us)(void)) {
     static bool built;
     if (!built) {
@@ -882,22 +924,32 @@ TILES_AUDIO_COLD void tiles_audio_engine_init(uint8_t bend_range_semitones, uint
     s_rest = 0.0f;
     s_pass = 0.0f;
     for (uint32_t t = 0; t < TILES_AUDIO_TRACKS; t++) {
-        uint8_t slot = g_factory_track_default[t];
-        if (!tiles_preset_get(slot, &s_sound[t][0])) {
-            tiles_sound_from_patch(&s_sound[t][0], &g_factory_presets[slot]);
-        }
-        prepare_sound((uint8_t)t, 0u);
+        s_track_patch[t] = start_sound((uint8_t)t, &s_sound[t][0]);
+        s_track_sound[t] = &s_sound[t][0].patch;
         s_sound_next[t] = 1u;
         s_sound_pending[t] = false;
-        s_track_patch[t] = slot;
-        s_track_sound[t] = &s_sound[t][0].patch;
+        s_sound_waiting[t] = false;
+    }
+    fit_start_sounds();
+    s_tape_tracks = 0u;
+    for (uint32_t t = 0; t < TILES_AUDIO_TRACKS; t++) {
+        prepare_sound((uint8_t)t, 0u);
         s_cost[t] = s_cost_est[t] = patch_cost(s_track_sound[t]);
         s_layer_share[t] = layer_share(s_track_sound[t]);
         s_body_cost[t] = body_cost(s_track_sound[t]);
         s_space[t] = 0.0f;
-        s_track_fx[t] = s_fx_now[t] = s_track_sound[t]->fx;
+        s_track_fx[t] = s_track_sound[t]->fx;
+        if (s_start_with != NULL && s_start_with[t * TILES_AUDIO_KEPT_BYTES] == s_track_patch[t] + 1u) {
+            const uint8_t *own = &s_start_with[t * TILES_AUDIO_KEPT_BYTES + 1u];
+            for (uint8_t p = 0; p < TILES_FX_TRACK_PARAMS; p++) {
+                if (own[p] != 0u) {
+                    *track_fx_field(&s_track_fx[t], p) = synth_clamp((float)(own[p] - 1u) * (1.0f / 200.0f), 0.0f, 1.0f);
+                }
+            }
+        }
+        s_fx_now[t] = s_track_fx[t];
         tiles_fx_insert_reset(&s_insert[t]);
-        s_sound_waiting[t] = false;
+        follow_tape((uint8_t)t, s_track_sound[t]);
     }
     memset(&s_track_fx[TILES_AUDIO_TRACK_DRUMS], 0, sizeof(s_track_fx[0]));
     s_fx_now[TILES_AUDIO_TRACK_DRUMS] = s_track_fx[TILES_AUDIO_TRACK_DRUMS];
@@ -928,7 +980,6 @@ TILES_AUDIO_COLD void tiles_audio_engine_init(uint8_t bend_range_semitones, uint
     memset(&s_master, 0, sizeof(s_master));
     memset(&s_tape, 0, sizeof(s_tape));
     tape_drop();
-    s_tape_tracks = 0u;
     tiles_fx_memory_set_lend_hook(tape_drop);
 }
 
@@ -1005,11 +1056,7 @@ TILES_AUDIO_COLD static void assign_sound(uint8_t track, const synth_patch_t *p,
     s_space[track] = 0.0f;
     s_track_fx[track] = p->fx;
     s_fx_moving[track] = true;
-    bool tape = p->engine == SYNTH_ENGINE_GRAIN && p->grain != NULL && p->grain->source == TILES_GRAIN_SRC_TAPE;
-    s_tape_tracks = (uint8_t)(tape ? s_tape_tracks | (1u << track) : s_tape_tracks & ~(1u << track));
-    if (tape) {
-        s_tape_slot = p->grain->slot;
-    }
+    follow_tape(track, p);
 }
 
 /* The track's free sound, for core 0 to fill (NULL while the last one is
@@ -1315,6 +1362,21 @@ TILES_AUDIO_COLD float tiles_audio_engine_fx(uint8_t target, uint8_t param) {
         return f != NULL ? *f : 0.0f;
     }
     return 0.0f;
+}
+
+TILES_AUDIO_COLD bool tiles_audio_engine_kept(uint8_t track, uint8_t out[TILES_AUDIO_KEPT_BYTES]) {
+    const synth_patch_t *p = track < TILES_AUDIO_TRACKS ? s_track_sound[track] : NULL;
+    if (p == NULL || s_track_patch[track] >= TILES_PRESET_SLOTS) {
+        return false;
+    }
+    out[0] = (uint8_t)(s_track_patch[track] + 1u);
+    tiles_fx_amounts_t own = p->fx;
+    for (uint8_t k = 0; k < TILES_FX_TRACK_PARAMS; k++) {
+        float v = *track_fx_field(&s_track_fx[track], k);
+        bool changed = fabsf(v - *track_fx_field(&own, k)) > 0.0025f;
+        out[1u + k] = changed ? (uint8_t)(1u + (uint32_t)(synth_clamp(v, 0.0f, 1.0f) * 200.0f + 0.5f)) : 0u;
+    }
+    return true;
 }
 
 uint32_t tiles_audio_engine_fx_cost(void) {

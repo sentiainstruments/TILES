@@ -63,13 +63,19 @@ bool tiles_midi_clock_tap_tempo_established(void);
  * does NOT set start_edge (resume, Continue-style). */
 void tiles_midi_clock_set_running(bool running);
 
-/* Play with no external clock: restart the internal clock now as beat 1
- * (120 BPM until tapped). False while external clock rules. */
+/* Play with no external clock: restart the internal clock now as beat 1, at
+ * its own tempo. False while external clock rules. */
 bool tiles_midi_clock_restart(void);
 
 /* The internal clock's tempo, 20-300 (the encoder's turn); the next
  * pulse keeps its time. False while external clock rules. */
 bool tiles_midi_clock_set_bpm(float bpm);
+
+/* The internal clock's own tempo, whatever a clock coming in says: 120
+ * until set or tapped. And the one to begin with instead (20-300, right
+ * after init): unlike set_bpm(), the clock still counts as never started. */
+float tiles_midi_clock_own_bpm(void);
+void tiles_midi_clock_begin_with_bpm(float bpm);
 
 /* Running state from either source; doesn't consume start_edge. */
 bool tiles_midi_clock_is_running(void);

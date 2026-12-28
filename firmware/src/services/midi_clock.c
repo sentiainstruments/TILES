@@ -65,7 +65,7 @@ static bool s_tap_tempo_established;
  * s_tap_tempo_established (true for the rest of the boot), it resets, so
  * every fresh 4-tap sequence after a manual stop auto-starts playback. */
 static bool s_session_hit_minimum;
-static float s_tap_interval_ms; /* averaged ms per quarter note, valid once established */
+static float s_tap_interval_ms; /* averaged ms per quarter note; before that, what Play starts with */
 /* In microseconds: whole milliseconds per pulse ran 120 BPM at 119. */
 static uint64_t s_next_virtual_pulse_due_us;
 
@@ -101,7 +101,7 @@ void tiles_midi_clock_init(void) {
     s_last_tap_ms = 0u;
     s_tap_tempo_established = false;
     s_session_hit_minimum = false;
-    s_tap_interval_ms = 0.0f;
+    s_tap_interval_ms = 500.0f; /* 120 BPM */
     s_next_virtual_pulse_due_us = 0u;
     s_clock_us_count = 0u;
     s_clock_us_head = 0u;
@@ -313,15 +313,22 @@ bool tiles_midi_clock_set_bpm(float bpm) {
     return true;
 }
 
+float tiles_midi_clock_own_bpm(void) {
+    return 60000.0f / s_tap_interval_ms;
+}
+
+void tiles_midi_clock_begin_with_bpm(float bpm) {
+    if (bpm >= 20.0f && bpm <= 300.0f) {
+        s_external_ms_per_beat = s_tap_interval_ms = 60000.0f / bpm;
+    }
+}
+
 bool tiles_midi_clock_restart(void) {
     uint32_t now_ms = to_ms_since_boot(get_absolute_time());
     if (tiles_midi_clock_external_active(now_ms)) {
         return false;
     }
-    if (!s_tap_tempo_established) {
-        s_tap_interval_ms = 500.0f; /* 120 BPM until a tempo is tapped */
-        s_tap_tempo_established = true;
-    }
+    s_tap_tempo_established = true;
     /* Beat 1 now: the pulse count jumps to the next beat boundary (every lane
      * re-anchors on start_edge, so the jump never plays steps), and the next
      * pulse is one pulse interval from now. */

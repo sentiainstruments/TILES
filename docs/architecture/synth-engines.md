@@ -22,7 +22,7 @@ Decided with Mats2000 on 2026-11-14.
 | Mix effects | Built (2026-11-15): a modulated plate (at 24 kHz from 2026-11-23), a ping-pong delay, an ensemble, a sidechain pump, and per-track overdrive and bit-crush. Amounts per sound, a track can change its own. Their memory is shared with the pad capture (a capture quiets them). |
 | FM | Six operators that **load DX7 patch files** (.syx), first through `tools/tiles_control.py`, later the companion app. |
 | Patches | A factory set first; a patch format in `shared/` once the engines settle. |
-| Track sounds at power-up | 1 acid bass, 2 pluck (melodic), 3 haze pads (chords), 4 glass bells (physics modes). |
+| Track sounds at power-up | The ones left there, with their effects (2026-12-27); a new TILES starts on the first set (`factory-presets.md`, "The sets"). |
 | Clock | 150 MHz (rated). |
 
 ## Techniques

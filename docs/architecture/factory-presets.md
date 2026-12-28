@@ -168,8 +168,10 @@ Bubbly 3 is puddle, stutter, sparkle and a pad.
 ## The sets (2026-12-14)
 
 The 2026-12-14 pages became 16 sets (`g_factory_sets`): four sounds made to
-play together, one a track. The first set is the tracks' sounds at
-power-up; in the sound menu, shift + a pad of the first four columns loads
+play together, one a track. The first set is what a new TILES starts on;
+after that each track keeps its sound, effects and volume over a power-off
+(`firmware/src/services/play_state.c`). In the sound menu, shift + a pad
+of the first four columns loads
 set (page - 1) x 4 + column, a row a track, wherever the sounds sit.
 
 | Sets | Track | Set 1 | Set 2 | Set 3 | Set 4 |

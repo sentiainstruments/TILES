@@ -895,7 +895,85 @@ static void test_help(void) {
           "the test can't tell two chords apart");
 }
 
+/* The tracks' sounds and effects kept over a power-off, as play_state.c saves them. */
+static void test_kept_sounds(void) {
+    static uint8_t kept[TILES_AUDIO_TRACKS][TILES_AUDIO_KEPT_BYTES], again[TILES_AUDIO_TRACKS][TILES_AUDIO_KEPT_BYTES];
+    memset(kept, 7, sizeof(kept));
+    CHECK(!tiles_audio_engine_kept(0u, kept[0]) && kept[0][0] == 7u, "a sound to keep before any started");
+    tiles_audio_engine_init(48u, 307u, NULL);
+    for (uint8_t t = 0; t < TILES_AUDIO_TRACKS; t++) {
+        CHECK(tiles_audio_engine_kept(t, kept[t]) && kept[t][0] == g_factory_track_default[t] + 1u, "track %u's first sound", t + 1u);
+        for (uint8_t p = 0; p < TILES_FX_TRACK_PARAMS; p++) {
+            CHECK(kept[t][1u + p] == 0u, "track %u's own effect %u reads changed", t + 1u, p);
+        }
+    }
+    /* Other sounds, two effects moved: all of it back, and saved the same again. */
+    static const char *const PICKED[TILES_AUDIO_TRACKS] = {"pluck", "piano", "cello", "frost"};
+    for (uint8_t t = 0; t < TILES_AUDIO_TRACKS; t++) {
+        tiles_audio_engine_set_patch(t, slot_of(PICKED[t]));
+    }
+    tiles_audio_engine_set_fx(1u, TILES_FX_TRACK_REVERB, 0.77f);
+    tiles_audio_engine_set_fx(3u, TILES_FX_TRACK_RESONATOR, 1.0f);
+    for (uint8_t t = 0; t < TILES_AUDIO_TRACKS; t++) {
+        CHECK(tiles_audio_engine_kept(t, kept[t]), "track %u: nothing to keep", t + 1u);
+    }
+    tiles_audio_engine_start_with(kept[0]);
+    tiles_audio_engine_init(48u, 307u, NULL);
+    for (uint8_t t = 0; t < TILES_AUDIO_TRACKS; t++) {
+        CHECK(strcmp(tiles_audio_engine_track_name(t), PICKED[t]) == 0, "track %u starts on %s", t + 1u, tiles_audio_engine_track_name(t));
+        CHECK(tiles_audio_engine_kept(t, again[t]) && memcmp(again[t], kept[t], sizeof(kept[t])) == 0, "track %u isn't kept the same again", t + 1u);
+    }
+    CHECK(fabsf(tiles_audio_engine_fx(1u, TILES_FX_TRACK_REVERB) - 0.77f) < 0.003f && tiles_audio_engine_fx(3u, TILES_FX_TRACK_RESONATOR) == 1.0f,
+          "effects back at %.3f and %.3f", (double)tiles_audio_engine_fx(1u, TILES_FX_TRACK_REVERB),
+          (double)tiles_audio_engine_fx(3u, TILES_FX_TRACK_RESONATOR));
+    /* A sound no slot holds isn't kept. */
+    static const uint8_t VOICE[155] = {0};
+    CHECK(tiles_audio_engine_fm_load(1u, VOICE, "sent"), "no voice loaded");
+    tiles_audio_engine_sound_use(1u);
+    CHECK(!tiles_audio_engine_kept(1u, again[1]) && tiles_audio_engine_kept(0u, again[0]), "a sent voice is kept");
+    /* An empty slot and one that never was: the first sounds, their own effects. */
+    memset(kept, 0xFF, sizeof(kept));
+    kept[0][0] = TILES_PRESET_SLOTS; /* the last slot + 1, empty */
+    kept[2][0] = slot_of("silk") + 1u;
+    tiles_audio_engine_init(48u, 307u, NULL);
+    CHECK(tiles_audio_engine_patch(0u) == g_factory_track_default[0] && tiles_audio_engine_patch(1u) == g_factory_track_default[1],
+          "a sound that is gone: slots %u and %u", tiles_audio_engine_patch(0u), tiles_audio_engine_patch(1u));
+    CHECK(tiles_audio_engine_kept(0u, again[0]) && again[0][1] == 0u, "a gone sound's effects were used");
+    CHECK(tiles_audio_engine_patch(2u) == slot_of("silk") && tiles_audio_engine_fx(2u, TILES_FX_TRACK_REVERB) == 1.0f, "an amount past full");
+    /* Every factory sound in some mix of four: right, and none left silent for want of a bank. */
+    for (uint32_t s = 0; s < TILES_PRESET_FACTORY_SLOTS; s++) {
+        memset(kept, 0, sizeof(kept));
+        bool there = true;
+        for (uint32_t t = 0; t < TILES_AUDIO_TRACKS; t++) {
+            uint32_t slot = (s + t * 29u) % TILES_PRESET_FACTORY_SLOTS;
+            kept[t][0] = (uint8_t)(slot + 1u);
+            there = there && g_factory_presets[slot].name != NULL;
+        }
+        if (!there) {
+            continue;
+        }
+        tiles_audio_engine_init(48u, 307u, NULL);
+        for (uint8_t t = 0; t < TILES_AUDIO_TRACKS; t++) {
+            CHECK(tiles_audio_engine_patch(t) + 1u == kept[t][0], "slot %u isn't back on track %u", kept[t][0] - 1u, t + 1u);
+            uint8_t ch = (uint8_t)(0xFu - t);
+            tiles_audio_engine_midi((uint8_t)(0x90u | ch), 60u, 110u);
+            double loudest = 0.0;
+            for (uint32_t k = 0; k < 8u && loudest <= 1e-4; k++) {
+                render(SECOND / 16u);
+                double now = rms(SECOND / 16u);
+                loudest = now > loudest ? now : loudest;
+            }
+            CHECK(loudest > 1e-4, "%s is silent on track %u", tiles_audio_engine_track_name(t), t + 1u);
+            tiles_audio_engine_midi((uint8_t)(0x80u | ch), 60u, 64u);
+            tiles_audio_engine_midi((uint8_t)(0xB0u | ch), 120u, 0u);
+            render(SECOND / 32u);
+        }
+    }
+    tiles_audio_engine_start_with(NULL);
+}
+
 int main(void) {
+    test_kept_sounds();
     test_live_track_change();
     test_bank_voice();
     test_try_wavetable();

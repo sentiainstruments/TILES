@@ -9,7 +9,7 @@
  *       -2          settings                    settings_persist.c
  *       -2          content (custom scales)     content.c
  *       -2          drum pattern                drum_seq.c
- *       -2          mode, scale, key, octave    play_state.c
+ *       -2          mode, scale, key, sounds, tempo  play_state.c
  *       -2          sequencer autosave          op_mode.c
  *       -2          the last caught crash       diagnostics/fault.c
  *       -2          the DX7 bank (32 voices)    audio/fm_bank.c

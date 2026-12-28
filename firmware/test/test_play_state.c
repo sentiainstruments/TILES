@@ -3,7 +3,7 @@
  * cycle: saved after a quiet gap with the pads idle, never erasing while
  * the clock runs, restored into the real note map on a fresh boot and left
  * alone on a crash recovery. The drum kit (services/drum_kit.c) is saved
- * with them, within its limits. Run with test/run.sh.
+ * with them, within its limits, and each track's sound. Run with test/run.sh.
  */
 
 #include <assert.h>
@@ -18,6 +18,9 @@
 #include "play_state.h"
 #include "sampler.h"
 #include "usb_audio.h"
+#include "deck.h"
+#include "deck_core.h"
+#include "midi_clock.h"
 
 /* The engines' side, as drum_kit.c sees it. */
 static uint8_t g_instrument;
@@ -43,6 +46,24 @@ void tiles_audio_engine_set_drum_fx(uint8_t drum, uint8_t which, uint8_t amount)
 uint8_t tiles_audio_engine_drum_fx(uint8_t drum, uint8_t which) { return g_drum_fx[drum][which]; }
 void tiles_audio_engine_set_fx(uint8_t target, uint8_t param, float v) { g_kit_fx[param] = target == TILES_AUDIO_TRACK_DRUMS ? v : g_kit_fx[param]; }
 float tiles_audio_engine_fx(uint8_t target, uint8_t param) { return target == TILES_AUDIO_TRACK_DRUMS ? g_kit_fx[param] : 0.0f; }
+/* The tracks' sounds, as the engine reports them; off: no sound to keep. */
+static uint8_t g_kept[TILES_AUDIO_TRACKS][TILES_AUDIO_KEPT_BYTES];
+static bool g_kept_off[TILES_AUDIO_TRACKS];
+bool tiles_audio_engine_kept(uint8_t track, uint8_t out[TILES_AUDIO_KEPT_BYTES]) {
+    if (!g_kept_off[track]) memcpy(out, g_kept[track], TILES_AUDIO_KEPT_BYTES);
+    return !g_kept_off[track];
+}
+/* The Deck's mix and the clock. */
+static uint8_t g_level[TILES_DECK_TRACKS] = {100u, 100u, 100u, 100u, 100u};
+static float g_bpm = 120.0f;
+uint8_t tiles_deck_mode_level(uint8_t track) { return g_level[track]; }
+void tiles_deck_mode_set_level(uint8_t track, uint8_t percent) { g_level[track] = percent; }
+float tiles_midi_clock_own_bpm(void) { return g_bpm; }
+void tiles_midi_clock_begin_with_bpm(float bpm) { g_bpm = bpm >= 20.0f && bpm <= 300.0f ? bpm : g_bpm; }
+static void fresh_mix(void) { /* as at power-up */
+    memset(g_level, 100, sizeof(g_level));
+    g_bpm = 120.0f;
+}
 static bool near(float a, float b) { return fabsf(a - b) < 1e-4f; }
 
 static uint8_t g_mem[TILES_KV_NUM_SLOTS][TILES_KV_SECTOR_SIZE];
@@ -76,6 +97,7 @@ int main(void) {
     power_cycle();
     assert(!tiles_play_state_boot_mode(&mode));
     assert(tiles_note_map_get_scale() == TILES_SCALE_CHROMATIC);
+    tiles_play_state_service(t = 400, 0, false, true);
     tiles_play_state_service(t = 2500, 0, false, true);
     assert(g_programs == 1 && tiles_play_state_get_info().have_saved);
     tiles_play_state_service(t = 2600, 0, false, true);
@@ -248,7 +270,7 @@ int main(void) {
     assert(g_instrument == TILES_DRUMS_MACHINE && tiles_drum_kit_tune(TILES_DRUMS_MACHINE, 3) == 4);
     assert(tiles_drum_kit_tune(last, 7) == 0 && tiles_note_map_get_scale() == TILES_SCALE_DORIAN);
 
-    /* 9. a version 1 record still loads; the kit stays as it is, unsaved */
+    /* 9. a version 1 record still loads; the kit stays as it is */
     tiles_drum_kit_load_bytes((const uint8_t[TILES_DRUM_KIT_BYTES]){0});
     memset(g_mem, 0xFF, sizeof(g_mem));
     tiles_log_init(&log, &OPS);
@@ -258,8 +280,11 @@ int main(void) {
     assert(tiles_play_state_boot_mode(&mode) && mode == 5 && tiles_note_map_get_key_offset() == 7);
     assert(g_instrument == TILES_DRUMS_SAMPLER && tiles_drum_kit_tune(TILES_DRUMS_MACHINE, 3) == 0);
     g_programs = 0;
+    tiles_play_state_service(t += 100, 5, false, true);
+    tiles_play_state_service(t += 2100, 5, false, true);
+    assert(g_programs == 1 && !tiles_play_state_get_info().pending); /* once, with what it lacked */
     tiles_play_state_service(t += 2500, 5, false, true);
-    assert(g_programs == 0 && !tiles_play_state_get_info().pending);
+    assert(g_programs == 1);
 
     /* a new unit (nothing saved) keeps the instrument it starts on, then saves it */
     memset(g_mem, 0xFF, sizeof(g_mem));
@@ -270,6 +295,77 @@ int main(void) {
     tiles_play_state_service(t += 2100, 0, false, true);
     power_cycle();
     assert(g_instrument == TILES_DRUMS_MACHINE);
+
+    /* 9. each track's sound and effects, read before the sound starts */
+    memset(g_mem, 0xFF, sizeof(g_mem));
+    assert(tiles_play_state_sounds(&OPS) == NULL && tiles_play_state_sounds(NULL) == NULL);
+    power_cycle();
+    for (uint8_t s = 0; s < TILES_AUDIO_TRACKS; s++) {
+        for (uint8_t k = 0; k < TILES_AUDIO_KEPT_BYTES; k++) g_kept[s][k] = (uint8_t)(10u * s + k + 1u);
+    }
+    tiles_play_state_service(t += 100, 0, false, true);
+    tiles_play_state_service(t += 2100, 0, false, true);
+    const uint8_t *sounds = tiles_play_state_sounds(&OPS);
+    assert(sounds != NULL && memcmp(sounds, g_kept, sizeof(g_kept)) == 0);
+    power_cycle();
+    g_programs = 0;
+    tiles_play_state_service(t += 100, 0, false, true);
+    tiles_play_state_service(t += 2100, 0, false, true);
+    assert(g_programs == 0);                                      /* back as saved: nothing new */
+    /* controller mode has no sound: a mode saved there keeps the sounds */
+    memset(g_kept_off, 1, sizeof(g_kept_off));
+    power_cycle();
+    tiles_note_map_set_scale(TILES_SCALE_DORIAN);
+    tiles_play_state_service(t += 100, 6, false, true);
+    tiles_play_state_service(t += 2100, 6, false, true);
+    assert(tiles_play_state_get_info().mode == 6);
+    sounds = tiles_play_state_sounds(&OPS);
+    assert(sounds != NULL && memcmp(sounds, g_kept, sizeof(g_kept)) == 0);
+    /* one track on a sound no slot holds: its last one stays, the others are saved */
+    memset(g_kept_off, 0, sizeof(g_kept_off));
+    power_cycle();
+    g_kept_off[1] = true;
+    g_kept[3][0] = 77u;
+    tiles_play_state_service(t += 100, 6, false, true);
+    tiles_play_state_service(t += 2100, 6, false, true);
+    sounds = tiles_play_state_sounds(&OPS);
+    assert(sounds != NULL && memcmp(sounds, g_kept, sizeof(g_kept)) == 0 && sounds[3u * TILES_AUDIO_KEPT_BYTES] == 77u);
+    g_kept_off[1] = false;
+    /* a record from before the sounds: the rest loads, the tracks start on their first sounds */
+    memset(g_mem, 0xFF, sizeof(g_mem));
+    tiles_log_init(&log, &OPS);
+    uint8_t before[4u + TILES_DRUM_KIT_BYTES] = {6, TILES_SCALE_DORIAN, 1, 2};
+    assert(tiles_log_append(&log, before, sizeof(before), 3, false) == TILES_LOG_OK);
+    sounds = tiles_play_state_sounds(&OPS);
+    for (uint32_t k = 0; k < sizeof(g_kept); k++) assert(sounds != NULL && sounds[k] == 0u);
+    power_cycle();
+    assert(tiles_play_state_boot_mode(&mode) && mode == 6 && tiles_note_map_get_scale() == TILES_SCALE_DORIAN);
+
+    /* the volumes and the tempo: that record has none, so they stay as they are */
+    fresh_mix();
+    tiles_play_state_start_mix();
+    assert(g_level[0] == 100u && g_level[4] == 100u && g_bpm == 120.0f);
+    static const uint8_t MIX[TILES_DECK_TRACKS] = {25u, 75u, 0u, 100u, 50u};
+    memcpy(g_level, MIX, sizeof(MIX));
+    g_bpm = 128.3f;
+    tiles_play_state_service(t += 100, 6, false, true);
+    tiles_play_state_service(t += 2100, 6, false, true);
+    fresh_mix();
+    power_cycle();
+    tiles_play_state_start_mix();
+    assert(memcmp(g_level, MIX, sizeof(MIX)) == 0 && fabsf(g_bpm - 128.3f) < 0.01f);
+    g_programs = 0;
+    tiles_play_state_service(t += 100, 6, false, true);
+    tiles_play_state_service(t += 2100, 6, false, true);
+    assert(g_programs == 0);                                      /* back as saved: nothing new */
+    g_bpm = 5000.0f;                                              /* tapped far too fast */
+    tiles_play_state_service(t += 100, 6, false, true);
+    tiles_play_state_service(t += 2100, 6, false, true);
+    fresh_mix();
+    tiles_play_state_init(&OPS, true);                            /* a crash: nothing else holds them */
+    tiles_play_state_start_mix();
+    assert(g_level[0] == 25u && fabsf(g_bpm - 300.0f) < 0.01f);
+    fresh_mix();
 
     /* 10. no storage: nothing restored or saved */
     tiles_note_map_init(false);

@@ -21,7 +21,7 @@ data.
   payload version, sequence number, length, CRC-32.
 - **`log_store.{h,c}`** -- an append-only record log over two sectors, for
   data that changes while music plays (drum mode's pattern; the mode,
-  scale, key and octave in `services/play_state.c`). Each save is a
+  scale, key, octave and sounds in `services/play_state.c`). Each save is a
   new page-aligned record after the last (page programs only, well under a
   millisecond each, and `tiles_log_append_start/step` puts out one page
   per call so a big record never stalls more than one); erasing the spare
@@ -48,7 +48,7 @@ data.
   - 2 sectors below that: settings (`profiles/settings_persist.c`)
   - 2 sectors below that: content store, custom scales (`profiles/content.c`)
   - 2 sectors below that: drum mode's pattern (`services/drum_seq.c`, log_store)
-  - 2 sectors below that: mode, scale, key, octave and the drum kit (`services/play_state.c`, log_store)
+  - 2 sectors below that: mode, scale, key, octave, the drum kit, the tracks' sounds and volumes, the tempo (`services/play_state.c`, log_store)
   - further down, below the presets: the Deck, a kv_store group (two
     sectors) a track, five (`services/deck.c`)
   - the saved data keeps a 256 KB band at the top; below it, the drum
