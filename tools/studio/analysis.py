@@ -238,7 +238,7 @@ def analyse_straight(samples, board_mode, on_board=True):
 def analyse_lean(samples, tune, board_mode):
     mode = board_mode if board_mode in MODES else "path"
     d_col = MODE_COLS[mode][0]
-    dead = tune.get("bend.deadzone", 0.025)
+    dead = tune.get("bend.deadzone", 0.020)
     # Each excursion past the deadzone, by sign: its peak |delta|.
     peaks, sign, peak = {"+": [], "-": []}, None, 0.0
     for s in samples:
@@ -322,7 +322,7 @@ def general(results, pads, tune, settings, board_mode):
     leaks = {p: r["bend"][mode]["delta_p99"] for p, r in straight.items() if r["bend"][mode]["delta_p99"] is not None}
     lean_peaks = [v for r in lean.values() for side in r.get("leans", {}).values() for v in side]
     summary.update({"leak_p99": leaks, "lean_median": rnd(statistics.median(lean_peaks), 4) if lean_peaks else None})
-    dead = tune.get("bend.deadzone", 0.025)
+    dead = tune.get("bend.deadzone", 0.020)
     sens = settings.get("expression.pitch_bend_sensitivity", 0.065)
     want_dead = want_sens = None
     if leaks:

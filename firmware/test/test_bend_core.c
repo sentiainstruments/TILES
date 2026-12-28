@@ -443,6 +443,16 @@ static void test_slide(void) {
         tiles_bend_step(&b, &cfg, 0, 45, 1000, 300.0f, t, &out);
         assert(b.slide > 1.4f * forward && out == TILES_BEND_CENTER);
         cfg.slide_away_gain = 0.0f;
+        /* Its own deadzone: the bend's doesn't move it, nor it the bend. */
+        tiles_bend_tuning_t own = s_plain;
+        cfg.tuning = &own;
+        own.deadzone = 0.0f;
+        tiles_bend_step(&b, &cfg, 0, 45, 1000, 300.0f, t, &out);
+        assert(fabsf(b.slide - forward) < 0.01f);
+        own.slide_deadzone = 0.044f;
+        tiles_bend_step(&b, &cfg, 0, 45, 1000, 300.0f, t, &out);
+        assert(b.slide < 0.5f * forward);
+        cfg.tuning = &s_plain;
         for (; t < 1000u; t += 2u) {
             tiles_bend_step(&b, &cfg, 0, 0, 1000, 300.0f, t, &out);
         }

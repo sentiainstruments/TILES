@@ -29,6 +29,7 @@ extern const char *const TILES_BEND_MODE_NAMES[TILES_BEND_MODE_COUNT];
  * why: bend_core.c. */
 typedef struct {
     float deadzone;            /* cosine delta, soft knee */
+    float slide_deadzone;      /* the tilt away's own */
     uint32_t settle_ms;        /* before the baseline is taken */
     uint32_t settle_max_ms;    /* COSINE/PATH: waiting for the key to stop moving, at most */
     float settle_still;        /* COSINE/PATH: stage gap / |B| that counts as still */

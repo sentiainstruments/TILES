@@ -54,6 +54,7 @@ static const tune_entry_t TABLE[] = {
     {"touch.threshold", "key", U(touch_threshold), 6.0f, 200.0f},
     {"touch.release", "key", U(release_threshold), 4.0f, 190.0f},
     {"bend.deadzone", "bend", F(bend.deadzone), 0.0f, 0.2f},
+    {"bend.slide_deadzone", "bend", F(bend.slide_deadzone), 0.0f, 0.2f},
     {"bend.settle_ms", "bend", U(bend.settle_ms), 0.0f, 1000.0f},
     {"bend.settle_max_ms", "bend", U(bend.settle_max_ms), 0.0f, 2000.0f},
     {"bend.settle_still", "bend", F(bend.settle_still), 0.0f, 0.2f},

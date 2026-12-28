@@ -9,10 +9,12 @@
 
 const char *const TILES_BEND_MODE_NAMES[TILES_BEND_MODE_COUNT] = {"legacy", "cosine", "path"};
 
-/* Deadzone, as a soft knee. Straight presses moved the cosine up to ~0.05;
- * depth-gated recentring removed most of that, so 0.025. Changed alone:
- * revert first if plain presses start bending. */
-#define BEND_DEADZONE_COSINE_DELTA 0.025f
+/* Deadzones, as a soft knee. Depth-gated recentring takes most of what a
+ * straight press moves the cosine (up to ~0.05). The bend's is the smallest
+ * that leaves most recorded straight presses alone (diagnostics/README.md):
+ * widen it first if plain presses start bending. */
+#define BEND_DEADZONE_COSINE_DELTA 0.020f
+#define SLIDE_DEADZONE_COSINE_DELTA 0.025f
 
 /* Settle time before the bend baseline is taken (bend stays centred): 25 ms
  * read the transient as bend, 250 ms started bends late. Unmeasured. */
@@ -98,6 +100,7 @@ const char *const TILES_BEND_MODE_NAMES[TILES_BEND_MODE_COUNT] = {"legacy", "cos
 
 const tiles_bend_tuning_t TILES_BEND_TUNING_DEFAULT = {
     .deadzone = BEND_DEADZONE_COSINE_DELTA,
+    .slide_deadzone = SLIDE_DEADZONE_COSINE_DELTA,
     .settle_ms = BEND_SETTLE_MS,
     .settle_max_ms = BEND_SETTLE_MAX_MS,
     .settle_still = BEND_SETTLE_STILL,
@@ -145,9 +148,8 @@ static float confidence_multiplier(uint32_t hold_ms, uint32_t arm_ms) {
     return (float)hold_ms / (float)arm_ms;
 }
 
-/* The deadzone, widened by the sensor's noise at this field strength. */
-static float deadzone_of(const tiles_bend_t *b, const tiles_bend_tuning_t *t) {
-    float dead = t->deadzone;
+/* A deadzone, widened by the sensor's noise at this field strength. */
+static float deadzone_of(const tiles_bend_t *b, const tiles_bend_tuning_t *t, float dead) {
     if (b->mode != TILES_BEND_MODE_LEGACY && t->noise_xy > 0.0f && b->magnitude >= 1.0f) {
         dead += t->noise_xy / b->magnitude; /* the whole curve moves out: same range to full bend */
     }
@@ -155,7 +157,7 @@ static float deadzone_of(const tiles_bend_t *b, const tiles_bend_tuning_t *t) {
 }
 
 /* The tilt away from the player -> slide 0..1, a wheel that springs back
- * to 0, past the bend's deadzone and over its own range; towards the
+ * to 0, past its own deadzone and over its own range; towards the
  * player gives 0. */
 static float slide_from_delta(tiles_bend_t *b, const tiles_bend_config_t *cfg, float delta) {
     const tiles_bend_tuning_t *t = tuning_of(cfg);
@@ -163,13 +165,13 @@ static float slide_from_delta(tiles_bend_t *b, const tiles_bend_config_t *cfg, f
     if (away && cfg->slide_away_gain > 0.0f) {
         delta *= cfg->slide_away_gain;
     }
-    float over = fabsf(delta) - deadzone_of(b, t);
+    float over = fabsf(delta) - deadzone_of(b, t, t->slide_deadzone);
     b->slide_active = over > 0.0f; /* either way: a baseline that followed a pull would read letting go as a push */
     if (!b->slide_active || !away) {
         return 0.0f;
     }
     float full = cfg->slide_max_deviation > 0.0f ? cfg->slide_max_deviation : cfg->max_cosine_deviation;
-    float usable_range = full - t->deadzone;
+    float usable_range = full - t->slide_deadzone;
     float x = over / (usable_range < 0.01f ? 0.01f : usable_range);
     if (cfg->slide_curve != NULL && !tiles_curve_is_linear(cfg->slide_curve)) {
         x = tiles_curve_apply(cfg->slide_curve, x);
@@ -185,7 +187,7 @@ static uint16_t bend_14bit_from_cosine_delta(tiles_bend_t *b, const tiles_bend_c
                                              uint32_t now_ms) {
     const tiles_bend_tuning_t *t = tuning_of(cfg);
     float magnitude = fabsf(delta);
-    float dead = deadzone_of(b, t);
+    float dead = deadzone_of(b, t, t->deadzone);
     bool positive = delta >= 0.0f;
     float sign = positive ? 1.0f : -1.0f;
     if (magnitude <= dead) {

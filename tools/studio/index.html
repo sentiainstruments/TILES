@@ -493,7 +493,7 @@ function drawPressure() {
 
 function drawMeters() {
   const [g, w, h] = surface($('meters'));
-  const sens = sensitivity(), dead = tv('bend.deadzone', 0.025), left = 104, right = w - 96, rowH = (h - 18) / 4;
+  const sens = sensitivity(), dead = tv('bend.deadzone', 0.020), left = 104, right = w - 96, rowH = (h - 18) / 4;
   const xOf = d => left + (right - left) * (clamp(d / sens, -1.25, 1.25) + 1.25) / 2.5;
   const recent = buf.slice(-120);
   const s = latest();

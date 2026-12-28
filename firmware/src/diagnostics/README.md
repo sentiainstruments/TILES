@@ -58,6 +58,12 @@ Data so far:
   towards and 0.039 away, the deadzone and noise included). Open: a
   really hard straight press wasn't recorded, and pad 19 stayed 0.05 to the
   right after its tilt.
+- The bend's dead zone, 2026-12-27: 0.025 to 0.020, the owner's leans asked
+  for too much. In the recordings above every tilt still reaches the full 3
+  notes, and the bend starts sooner (pad 6 is bent 51 % of the time, was
+  43 %). Straight presses in `test/captures/` (Rev A0): three of four stay
+  within 6 cents down to 0.018, the other went from 23 to 71 cents (108 at
+  0.015); strikes stay within 4. The slide kept 0.025.
 - `TILES_STANDBY_HALL_WAKE_DEPTH` needs a light-touch data point that
   hasn't been captured, so Hall wake stays disabled.
 

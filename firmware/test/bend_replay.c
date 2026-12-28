@@ -326,8 +326,8 @@ int main(int argc, char **argv) {
     }
 
     printf("%ld samples, %d notes; peak bend in semitones, time bent past 0.05, 95th-percentile |delta| "
-           "(deadzone 0.025, full bend %.3f).\n",
-           rows, s_notes, (double)s_sensitivity);
+           "(deadzone %.3f, full bend %.3f).\n",
+           rows, s_notes, (double)tiles_tune()->bend.deadzone, (double)s_sensitivity);
     printf("Press path: %d strokes learned, %d refused; now bx=%.4f by=%.4f from %u.\n", s_strokes_learned,
            s_strokes_refused, (double)s_path.bx, (double)s_path.by, (unsigned)s_path.strokes);
     const char *device = TILES_BEND_MODE_NAMES[s_device_mode < 0 ? TILES_BEND_MODE_LEGACY : s_device_mode];
