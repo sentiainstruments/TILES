@@ -291,7 +291,7 @@ static void peg_stage(tiles_fm_voice_t *v, uint8_t ix) {
     if (ix >= 4u) {
         return;
     }
-    v->peg_target = (int32_t)k_peg_level[d[TILES_DX7_PEG_LEVEL + ix] % 100u] << 19;
+    v->peg_target = (int32_t)k_peg_level[d[TILES_DX7_PEG_LEVEL + ix] % 100u] * (1 << 19);
     v->peg_rising = v->peg_target > v->peg_level;
     v->peg_inc = (int32_t)((float)k_peg_rate[d[TILES_DX7_PEG_RATE + ix] % 100u] * ((float)Q24 / (21.3f * FS)));
 }
@@ -412,7 +412,7 @@ void tiles_fm_voice_start(tiles_fm_voice_t *v, const tiles_fm_patch_t *patch, co
         }
     }
     if (!legato) {
-        v->peg_level = (int32_t)k_peg_level[d[TILES_DX7_PEG_LEVEL + 3] % 100u] << 19;
+        v->peg_level = (int32_t)k_peg_level[d[TILES_DX7_PEG_LEVEL + 3] % 100u] * (1 << 19);
         v->peg_down = true;
         peg_stage(v, 0u);
         if (d[TILES_DX7_LFO_SYNC] != 0u || !was) {
@@ -572,7 +572,8 @@ void TILES_AUDIO_HOT(tiles_fm_voice_render)(tiles_fm_voice_t *v, const tiles_fm_
         float pmd = (float)((d[TILES_DX7_LFO_PMD] * 165) >> 6) * (1.0f / 255.0f);
         float pms = (float)k_pitch_mod_sens[d[TILES_DX7_PITCH_MOD_SENS] & 7u] * (1.0f / 255.0f);
         pitch_lfo = pmd * pms * delay * (2.0f * lfo - 1.0f) * 0.99f;
-        amd = (float)((d[TILES_DX7_LFO_AMD] * 165) >> 6) * (1.0f / 255.0f) * delay * (1.0f - lfo);
+        uint32_t depth = d[TILES_DX7_LFO_AMD] > 99u ? 99u : d[TILES_DX7_LFO_AMD];
+        amd = (float)((depth * 165u) >> 6) * (1.0f / 255.0f) * delay * (1.0f - lfo);
     }
 
     peg_step(v, n);
@@ -592,8 +593,10 @@ void TILES_AUDIO_HOT(tiles_fm_voice_render)(tiles_fm_voice_t *v, const tiles_fm_
     for (uint32_t k = 0; k < 6u; k++) {
         tiles_fm_op_t *o = &v->op[k];
         any = any || o->env.down;
-        if (o->silent) {
-            g_from[k] = 0;
+        if (o->silent) { /* struck again too softly to sound: what it had fades over the block */
+            g_from[k] = o->gain;
+            g_step[k] = -o->gain / (int32_t)n;
+            o->gain = 0;
             continue;
         }
         const uint8_t *op = &d[k * TILES_DX7_OP_BYTES];

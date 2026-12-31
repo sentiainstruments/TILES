@@ -297,6 +297,33 @@ static void test_velocity(void) {
     CHECK(level[1][0] - level[1][1] < -10.0, "sensitivity 7 barely follows velocity");
 }
 
+/* Struck again while it sounds, too softly for a velocity sensitive
+ * modulator to reach the ear: that one fades out, and the rest is the soft
+ * note's own, no louder. */
+static void test_soft_again(void) {
+    tiles_fm_patch_t p;
+    tiles_fm_voice_t v, alone;
+    plain_voice(&p, 5); /* 2 into 1 */
+    p.dx7[OP(1) + 16] = 99;
+    p.dx7[OP(2) + 16] = 40;
+    p.dx7[OP(2) + 15] = 7;
+    tiles_fm_input_t hard = {60.0f, 1.0f, 0.0f, 0.0f}, soft = {60.0f, 0.0f, 0.0f, 0.0f};
+    memset(&alone, 0, sizeof(alone));
+    tiles_fm_voice_start(&alone, &p, &soft, 0.0f, false);
+    CHECK(alone.op[4].silent, "the soft note's modulator isn't silent: nothing tested");
+    memset(&v, 0, sizeof(v));
+    tiles_fm_voice_start(&v, &p, &hard, 0.0f, false);
+    render(&v, &hard, FS / 10u / 16u * 16u);
+    CHECK(v.op[4].gain > 0, "the hard note's modulator doesn't sound: nothing tested");
+    tiles_fm_voice_start(&v, &p, &soft, 0.0f, false);
+    render(&v, &soft, 16u);
+    CHECK(v.op[4].gain == 0, "a silent modulator goes on at %d", (int)v.op[4].gain);
+    render(&v, &soft, FS / 4u);
+    double h2 = db(tone(FS / 10u, FS / 10u, 523.25)) - db(tone(FS / 10u, FS / 10u, 261.63));
+    printf("fm: struck again softly: 2nd harmonic %.1f dB\n", h2);
+    CHECK(h2 < -50.0, "the silent modulator still sounds: 2nd harmonic %.1f dB", h2);
+}
+
 int main(void) {
     tiles_fm_init();
     test_data();
@@ -304,6 +331,7 @@ int main(void) {
     test_modulation();
     test_envelope();
     test_velocity();
+    test_soft_again();
     if (s_failures == 0) {
         printf("test_fm: ok\n");
         return 0;
