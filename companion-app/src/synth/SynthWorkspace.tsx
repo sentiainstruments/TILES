@@ -20,6 +20,7 @@ import type { ReactNode } from "react";
 import {
   banks,
   engines,
+  ENGINE_AT,
   makePreset,
   f,
   g,
@@ -51,6 +52,10 @@ type Props = {
   onReturnToDevice?: () => void;
 };
 type Slot = { id: number; name: string; type: string };
+// Bowed, bubble and piano sounds play on TILES only.
+const playsHere = (engine: number) => engine < 3;
+const bankIds = [...banks.keys(), ...Array.from({ length: 8 }, (_, i) => 16 + i)];
+const bankNames = bankIds.map((id) => banks[id] ?? `Imported ${id - 15}`);
 function firstEmptySoundSlot() {
   return (
     Array.from({ length: 96 }, (_, i) => i + 1).find((id) => !slotRecord(id)) ??
@@ -308,8 +313,8 @@ function DevicePresetWorkspace({
   useEffect(() => {
     const detail = !active
       ? ""
-      : engine === 3
-        ? "Bowed: visual preview only; local audio is not implemented."
+      : !playsHere(engine)
+        ? `${engines[engine]}: visual preview only; play it on TILES to hear it.`
         : !deviceMidiPreview
           ? "Synth local preview is off."
           : synthAudioError
@@ -403,7 +408,7 @@ function DevicePresetWorkspace({
       const c = current.current;
       if (
         !c.active ||
-        (c.engine !== 3 && !c.enabled) ||
+        (playsHere(c.engine) && !c.enabled) ||
         e.repeat ||
         e.ctrlKey ||
         e.metaKey ||
@@ -416,7 +421,7 @@ function DevicePresetWorkspace({
       e.preventDefault();
       const n = (c.octave + 1) * 12 + k;
       map.set(e.key.toLowerCase(), n);
-      if (c.engine !== 3) preview.current?.noteOn(n, pRef.current, c.velocity);
+      if (playsHere(c.engine)) preview.current?.noteOn(n, pRef.current, c.velocity);
       soundDisplay.current?.press(`local-${n}`, c.velocity);
     };
     const up = (e: KeyboardEvent) => {
@@ -465,14 +470,14 @@ function DevicePresetWorkspace({
             player = preview.current;
           if (!c.active || !c.deviceMidiPreview) return;
           if (
-            c.engine !== 3 &&
+            playsHere(c.engine) &&
             (!c.enabled ||
               !player?.context ||
               player.context.state !== "running")
           )
             return;
           const id = midiVoiceId(channel, note);
-          if (c.engine !== 3)
+          if (playsHere(c.engine))
             player?.noteOn(note, pRef.current, velocity, id, true);
           soundDisplay.current?.press(`midi-${id}`, velocity);
           midiNotes.current.set(id, { channel, note });
@@ -687,7 +692,6 @@ function DevicePresetWorkspace({
     editingLocal &&
     !!localSlot &&
     !deviceOccupied &&
-    engine !== 3 &&
     !!window.tiles.usb.putPreset &&
     !!name(p).trim();
   const canRemove =
@@ -705,9 +709,7 @@ function DevicePresetWorkspace({
           ? "Remove the custom record; its factory sound may return"
           : localNew
             ? "Save the sound locally first"
-            : engine === 3
-              ? "Bowed hardware writes are not verified yet"
-              : deviceOccupied
+            : deviceOccupied
                 ? "This device slot contains another sound. Use the explicit device preset controls to choose another slot."
                 : !window.tiles.usb.putPreset
                   ? "Binary preset IPC is not available"
@@ -738,12 +740,6 @@ function DevicePresetWorkspace({
       !put
     )
       return;
-    if (engine === 3) {
-      setHardwareNotice(
-        "Bowed hardware writes are not verified; no data written.",
-      );
-      return;
-    }
     let record: Uint8Array;
     try {
       record = validate(pRef.current.slice());
@@ -1023,15 +1019,19 @@ function DevicePresetWorkspace({
     <div className="sw-root tl-page">
       <div className="sw-sound-toolbar">
         <div className="sw-tabs tl-opts" aria-label="Synth engine">
-          {engines.map((n, i) => (
-            <button
-              key={n}
-              aria-pressed={engine === i}
-              onClick={() => selectEngine(i)}
-            >
-              {n}
-            </button>
-          ))}
+          {/* Bubble and piano sounds come from TILES: a tab only while one is open. */}
+          {engines.map(
+            (n, i) =>
+              (i < 4 || engine === i) && (
+                <button
+                  key={n}
+                  aria-pressed={engine === i}
+                  onClick={() => selectEngine(i)}
+                >
+                  {n}
+                </button>
+              ),
+          )}
         </div>
         <SynthToolbarActions><div className="sw-sound-actions">
           {onReturnToDevice && soundSelection && (
@@ -1057,7 +1057,6 @@ function DevicePresetWorkspace({
                 ? busy ||
                   !connected ||
                   simulated ||
-                  engine === 3 ||
                   !window.tiles.usb.putPreset ||
                   !name(p).trim()
                 : busy ||
@@ -1229,9 +1228,7 @@ function DevicePresetWorkspace({
             ? " · Connect the original physical TILES to save."
             : !window.tiles.usb.putPreset
               ? " · Binary preset IPC missing; saving is disabled."
-              : engine === 3
-                ? " · Bowed hardware writing is not enabled."
-                : ""}
+              : ""}
         </p>
       )}
       <div data-sw-module-layout="true" className="sw-layout">
@@ -1242,9 +1239,9 @@ function DevicePresetWorkspace({
                 {(engine === 0 || engine === 2) && (
                   <Select
                     label=""
-                    value={p[14]}
-                    options={banks}
-                    onChange={(v) => setP((old) => byte(old, 14, v))}
+                    value={bankIds.indexOf(p[14])}
+                    options={bankNames}
+                    onChange={(v) => setP((old) => byte(old, 14, bankIds[v]))}
                   />
                 )}
               </div>
@@ -1252,7 +1249,7 @@ function DevicePresetWorkspace({
                 record={p}
                 active={active}
                 analyser={
-                  enabled && engine !== 3
+                  enabled && playsHere(engine)
                     ? (preview.current?.analyser ?? null)
                     : null
                 }
@@ -1284,26 +1281,26 @@ function DevicePresetWorkspace({
                   <div className="sw-inline">
                     <Dial
                       label="Algorithm"
-                      value={p[394] + 1}
+                      value={p[322] + 1}
                       min={1}
                       max={32}
                       step={1}
                       preview={false}
-                      onChange={(v) => setP((old) => byte(old, 394, v - 1))}
+                      onChange={(v) => setP((old) => byte(old, 322, v - 1))}
                     />
                     <Dial
                       label="Feedback"
-                      value={p[395]}
+                      value={p[323]}
                       min={0}
                       max={7}
                       step={1}
                       preview={false}
-                      onChange={(v) => setP((old) => byte(old, 395, v))}
+                      onChange={(v) => setP((old) => byte(old, 323, v))}
                     />
                   </div>
                   <div className="sw-operators">
                     {Array.from({ length: 6 }, (_, i) => {
-                      const off = 260 + (5 - i) * 21;
+                      const off = ENGINE_AT + (5 - i) * 21;
                       return (
                         <div key={i}>
                           <b>OP {i + 1}</b>
@@ -1399,19 +1396,19 @@ function DevicePresetWorkspace({
                 <>
                   <Select
                     label="Material"
-                    value={p[260]}
+                    value={p[ENGINE_AT]}
                     options={["String", "Bar", "Glass"]}
-                    onChange={(v) => setP((old) => byte(old, 260, v))}
+                    onChange={(v) => setP((old) => byte(old, ENGINE_AT, v))}
                   />
                   <div className="sw-knobs">
                     <Dial
                       label="Modes"
-                      value={p[261]}
+                      value={p[ENGINE_AT + 1]}
                       min={1}
                       max={22}
                       step={1}
                       preview={false}
-                      onChange={(v) => setP((old) => byte(old, 261, v))}
+                      onChange={(v) => setP((old) => byte(old, ENGINE_AT + 1, v))}
                     />
                     {bowedFields
                       .slice(0, 7)

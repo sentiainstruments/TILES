@@ -19,6 +19,7 @@ contextBridge.exposeInMainWorld(
       reset: () => ipcRenderer.invoke('project:new'),
     },
     usb: {
+      putPreset: (slot: number, bytes: number[]) => ipcRenderer.invoke('usb:preset-put', slot, bytes),
       uploadDrumSample: (sample: unknown) => ipcRenderer.invoke('usb:sample-upload', sample),
       list: () =>
         ipcRenderer.invoke('usb:list'),

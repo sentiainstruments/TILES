@@ -1,4 +1,4 @@
-import { uploadDrumSample } from './usb'
+import { putPreset, uploadDrumSample } from './usb'
 import {app, BrowserWindow, ipcMain,} from 'electron'
 import { dirname, join,} from 'node:path'
 import {  fileURLToPath,} from 'node:url'
@@ -114,6 +114,10 @@ app.whenReady().then(() => {
       void sendUsbList()
     },
   )
+  ipcMain.handle('usb:preset-put', async (_event, slot: unknown, bytes: unknown) => {
+    if (isMock) throw new Error('Saving a sound requires physical TILES')
+    return normalUsb(() => putPreset(slot, bytes))
+  })
   ipcMain.handle('usb:sample-upload', async (_event, sample: unknown) => {
     if (isMock) throw new Error('Sample upload requires physical TILES')
     return normalUsb(() => uploadDrumSample(sample))

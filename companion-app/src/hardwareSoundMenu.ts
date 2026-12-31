@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 export const SOUND_DRAG_TYPE = "application/x-sentia-hardware-sound";
 export type HardwarePreset = { slot: number; name: string; source: "factory" | "stored" };
 export type HardwareSounds = { order: (number | null)[]; presets: Map<number, HardwarePreset> };
-const validSlot = (n: number) => Number.isInteger(n) && n >= 1 && n <= 96;
+const validSlot = (n: number) => Number.isInteger(n) && n >= 1 && n <= 144;
 function checked(rows: string[]) {
   const err = rows.find(row => row.startsWith("ERR"));
   if (err) throw new Error(err);
@@ -15,7 +15,7 @@ export function parseSoundOrder(rows: string[]): (number | null)[] {
   for (const row of checked(rows)) {
     const [kind, page, ...slots] = row.trim().split(/\s+/);
     const p = Number(page);
-    if (kind !== "page" || !Number.isInteger(p) || p < 1 || p > 4 || pages.has(p) || slots.length !== 24)
+    if (kind !== "page" || !Number.isInteger(p) || p < 1 || p > 6 || pages.has(p) || slots.length !== 24)
       throw new Error("Invalid sound menu row: " + row);
     pages.set(p, slots.map(token => {
       if (token === "-") return null;
@@ -25,8 +25,10 @@ export function parseSoundOrder(rows: string[]): (number | null)[] {
       return slot;
     }));
   }
-  if (pages.size !== 4) throw new Error("Expected four sound menu pages");
-  return [1, 2, 3, 4].flatMap(p => pages.get(p)!);
+  const order = Array.from(pages.keys()).sort((a, b) => a - b);
+  // Six pages; TILES's first releases had four.
+  if ((order.length !== 4 && order.length !== 6) || order.some((p, i) => p !== i + 1)) throw new Error("Missing sound menu page");
+  return order.flatMap(p => pages.get(p)!);
 }
 export function parsePresetList(rows: string[]) {
   const presets = new Map<number, HardwarePreset>();

@@ -216,14 +216,14 @@ export function LfoControls({ p, setP }: Props) {
       <div className="sw-lfo-grid" data-count={engine === 0 ? 2 : 1}>
         {fm ? (
           <div className="sw-lfo-card">
-            <div className="sw-lfo-heading">DX7 LFO</div>
-            <Wave shape={fmShapes[p[402]] ?? "Triangle"} />
+            <div className="sw-lfo-heading">FM LFO</div>
+            <Wave shape={fmShapes[p[330]] ?? "Triangle"} />
             <label className="sw-lfo-select">
               Shape
               <select
-                aria-label="DX7 LFO shape"
-                value={p[402]}
-                onChange={(e) => edit(402, +e.currentTarget.value, "byte")}
+                aria-label="FM LFO shape"
+                value={p[330]}
+                onChange={(e) => edit(330, +e.currentTarget.value, "byte")}
               >
                 {fmShapes.map((s, i) => (
                   <option key={s} value={i}>
@@ -232,12 +232,12 @@ export function LfoControls({ p, setP }: Props) {
                 ))}
               </select>
             </label>
-            {slider("Speed", p[397], 0, 99, 1, "", (v) => edit(397, v, "byte"))}
-            {slider("Delay", p[398], 0, 99, 1, "", (v) => edit(398, v, "byte"))}
-            {slider("Pitch sensitivity", p[403], 0, 7, 1, "", (v) =>
-              edit(403, v, "byte"),
+            {slider("Speed", p[325], 0, 99, 1, "", (v) => edit(325, v, "byte"))}
+            {slider("Delay", p[326], 0, 99, 1, "", (v) => edit(326, v, "byte"))}
+            {slider("Pitch sensitivity", p[331], 0, 7, 1, "", (v) =>
+              edit(331, v, "byte"),
             )}
-            {check("Key sync", Boolean(p[401]), (v) => edit(401, +v, "byte"))}
+            {check("Key sync", Boolean(p[329]), (v) => edit(329, +v, "byte"))}
           </div>
         ) : engine === 0 ? (
           [standard(0), standard(1)]
