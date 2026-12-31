@@ -102,6 +102,23 @@ int main(void) {
         printf("clock %+d ppm: %u to %u frames in the buffer after a packet, %u gaps\n", side * 300, low, high, h.gaps);
         assert(h.gaps == 0 && low >= 48 && high < 260);
     }
+    /* A save waits from the first ask on, whatever the clock reads, over its
+     * wrap too, 30 s at most; not for silence, nor once it stopped. */
+    static const uint32_t starts[] = {0u, 1u, 1000u, 2000u, 4294967295u, 4294967296u - 15000000u};
+    for (uint32_t i = 0; i < sizeof starts / sizeof starts[0]; i++) {
+        tiles_host_wait_t w = {0};
+        uint32_t held = 0;
+        for (uint32_t us = 0; us < 40000000u; us += 500u) {
+            bool wait = tiles_host_audio_wait(&w, true, starts[i] + us - 300u, starts[i] + us);
+            assert(wait == (us < TILES_HOST_AUDIO_WAIT_US));
+            held += wait;
+        }
+        assert(held == TILES_HOST_AUDIO_WAIT_US / 500u);
+        w.waiting = false; /* a save was made: the next waits again */
+        assert(tiles_host_audio_wait(&w, true, starts[i], starts[i] + 5u));
+        assert(!tiles_host_audio_wait(&w, true, starts[i], starts[i] + 200001u) && !w.waiting);
+        assert(!tiles_host_audio_wait(&w, false, starts[i], starts[i] + 5u));
+    }
     puts("host audio: all checks pass");
     return 0;
 }

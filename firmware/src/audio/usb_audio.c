@@ -50,8 +50,6 @@
 #define BUILD_BUDGET_US 400u
 /* Drum slot 1 is the kick: it keys the pump. */
 #define KICK_SLOT 0u
-/* The computer's sound holds up a save this long at most. */
-#define HOST_SAVE_WAIT_MS 30000u
 
 TU_VERIFY_STATIC(2u * TARGET_FRAMES < AUDIO_RING_WORDS, "ring holds the target");
 #if TILES_AUDIO_OUT
@@ -111,8 +109,8 @@ static volatile float s_tempo_bpm = 120.0f;
 /* The computer's sound to the jack, all on core 1 (host_audio.h). */
 static tiles_host_audio_t s_host;
 static volatile bool s_host_on;       /* its stream is open */
-static volatile uint32_t s_host_ms;   /* its last packet, and the last that wasn't silence */
-static volatile uint32_t s_host_sound_ms;
+static volatile uint32_t s_host_us;   /* its last packet, and the last that wasn't silence */
+static volatile uint32_t s_host_sound_us;
 static volatile uint32_t s_host_low = UINT32_MAX, s_host_high;
 #endif
 
@@ -240,13 +238,11 @@ static uint32_t help_stack_free(void) {
 }
 
 #if TILES_AUDIO_OUT
-static uint32_t __not_in_flash_func(now_ms)(void) {
-    return time_us_32() / 1000u;
-}
-
-/* The computer is sending: an unplugged one just stops. */
+/* The computer is sending: an unplugged one just stops. Its stamp is read
+ * first, or core 1 could make it newer than now. */
 static inline bool host_live(void) {
-    return s_host_on && now_ms() - s_host_ms < 100u;
+    uint32_t last = s_host_us;
+    return s_host_on && time_us_32() - last < 100000u;
 }
 
 /* Straight from USB's buffer: blocks divide it, so none wraps. While the
@@ -265,7 +261,7 @@ static void __not_in_flash_func(add_host)(int32_t *block, bool hold) {
     if (!hold) {
         tiles_host_audio_add(&s_host, block, at.ptr_lin);
         if (s_host.sounding) {
-            s_host_sound_ms = now_ms();
+            s_host_sound_us = time_us_32();
         }
     }
     tu_fifo_advance_read_pointer(buffer, TILES_HOST_AUDIO_BLOCK_BYTES);
@@ -686,20 +682,11 @@ TILES_AUDIO_COLD bool tiles_usb_audio_started(void) {
 }
 
 #if TILES_AUDIO_OUT
-/* The computer's sound in the way of a save: for 30 s at most, or an
- * evening of its music would leave TILES unsaved. */
-static uint32_t s_host_waited_ms;
+static tiles_host_wait_t s_host_wait;
 
 static bool host_in_the_way(void) {
-    uint32_t now = now_ms();
-    if (!s_host_on || now - s_host_sound_ms > 200u) {
-        s_host_waited_ms = 0u;
-        return false;
-    }
-    if (s_host_waited_ms == 0u) {
-        s_host_waited_ms = now | 1u;
-    }
-    return now - s_host_waited_ms < HOST_SAVE_WAIT_MS;
+    uint32_t sound = s_host_sound_us; /* before now, as in host_live() */
+    return tiles_host_audio_wait(&s_host_wait, s_host_on, sound, time_us_32());
 }
 #endif
 
@@ -726,7 +713,7 @@ TILES_AUDIO_COLD void tiles_usb_audio_flash_write(void) {
         s_pop = (tiles_audio_pop_t){to_ms_since_boot(get_absolute_time()), s_load_pct, s_voices, true};
     }
 #if TILES_AUDIO_OUT
-    s_host_waited_ms = 0u; /* the next save waits again */
+    s_host_wait.waiting = false; /* the next save waits again */
 #endif
 }
 
@@ -794,7 +781,7 @@ TILES_AUDIO_COLD tiles_usb_audio_info_t tiles_usb_audio_get_info(void) {
         .drum_voices = s_drum_voices,
         .drum_underruns = tiles_sampler_underruns(),
 #if TILES_AUDIO_OUT
-        .host_on = s_host_on && now_ms() - s_host_ms < 100u,
+        .host_on = host_live(),
         .host_gaps = s_host.gaps,
         .host_low = s_host_low == UINT32_MAX ? 0u : s_host_low,
         .host_high = s_host_high,
@@ -920,7 +907,7 @@ bool tud_audio_set_itf_cb(uint8_t rhport, tusb_control_request_t const *p_reques
     if (TU_U16_LOW(p_request->wIndex) == TILES_AUDIO_ITF_HOST) {
         if (open) {
             tiles_host_audio_start(&s_host);
-            s_host_ms = now_ms();
+            s_host_us = time_us_32();
         }
         s_host_on = open;
         return true;
@@ -952,7 +939,7 @@ bool tud_audio_rx_done_post_read_cb(uint8_t rhport, uint16_t n_bytes_received, u
     (void)func_id;
     (void)ep_out;
     (void)cur_alt_setting;
-    s_host_ms = now_ms();
+    s_host_us = time_us_32();
     if (s_host.going) {
         uint32_t ready = tud_audio_available() / TILES_HOST_AUDIO_FRAME_BYTES;
         s_host_low = ready < s_host_low ? ready : s_host_low;
