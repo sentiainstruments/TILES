@@ -7,7 +7,6 @@
 
 #include <stdint.h>
 
-#define TILES_FLASH_STAGING_BYTES 4096u /* a save's */
-#define TILES_WORK_BYTES 8192u           /* all of it */
+#define TILES_FLASH_STAGING_BYTES 4096u
 
 uint8_t *tiles_flash_staging(void);

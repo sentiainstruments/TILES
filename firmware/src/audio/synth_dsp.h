@@ -415,6 +415,13 @@ static inline void synth_press_step(synth_press_t *t, float raw, float dt_s) {
     t->press += (want - t->press) * (dt_s / (dt_s + tau));
 }
 
+/* An LFO's rate as set, Hz or beats a cycle; 1 when none is. A synced one
+ * is divided by: kept off zero, or its phase is infinite and the pitch it
+ * moves reads outside the wavetable. */
+static inline float synth_lfo_rate(float rate) {
+    return rate > 0.0f ? synth_clamp(rate, 0.001f, 64.0f) : 1.0f;
+}
+
 /* Pressure on an LFO's rate, `oct` octaves up: a synced one steps through
  * the straight and triplet notes, a free one glides. */
 static inline float synth_press_rate(float oct, bool synced) {

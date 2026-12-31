@@ -38,7 +38,8 @@ struct tiles_bubble_params; /* bubble_voice.h */
  * `amount` (thousandths of the destination's unit) added to a destination,
  * every control step. The wavetable engine takes every pair; the other
  * engines the sources without an LFO or envelope, onto pitch, level, morph
- * and the layer's balance (audio_engine.c). */
+ * and the layer's balance (audio_engine.c). They fill from the first: an
+ * empty one ends them. */
 enum {
     SYNTH_SRC_NONE = 0,
     SYNTH_SRC_VELOCITY, /* 0..1 */
@@ -70,11 +71,15 @@ enum {
     SYNTH_DST_RING,      /* octaves on both envelopes' decays, as the note starts (velocity, random and key only) */
     SYNTH_DST_COUNT,
 };
-#define SYNTH_ROUTES 8u
+#define SYNTH_ROUTES 16u
 typedef struct {
     uint8_t src, dst;
     int16_t amount;
 } synth_route_t;
+
+static inline bool synth_route_set(const synth_route_t *routes, uint32_t i) {
+    return i < SYNTH_ROUTES && routes[i].src != SYNTH_SRC_NONE;
+}
 
 /* LFO rate: free in Hz, or synced to the tempo as beats per cycle. */
 typedef struct {

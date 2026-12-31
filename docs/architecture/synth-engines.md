@@ -782,13 +782,14 @@ companion app, never on TILES.
   layer's morph. Morph is each engine's one big move: a wavetable's place
   (+0.5), FM's brightness (with slide), grains' place (+0.5), the bow's
   place, bubbles' size and pitch.
-- **Routes** (`synth_route_t`, 8 a sound): from velocity, pressure, tilt,
+- **Routes** (`synth_route_t`, 16 a sound since 2026-12-29, 8 before): from velocity, pressure, tilt,
   bend, LFO 1-2, the mod envelope, the amp envelope, motion, a random
   value a note, the key; to pitch, level, morph, the layer's balance,
   cutoff, resonance, wave, B's wave, the mix, drive, fold. Amounts in
   thousandths of the destination's unit. The wavetable engine takes them
   all; the others pitch, morph, level and the layer. Set in the companion
-  app (the record), never on TILES.
+  app (the record), never on TILES. They fill from the first slot (a gap
+  in a record closes as it loads), so a sound pays only for those it uses.
 - **Motion** (MOTION): CC 1 on a track's channel. The physics modes and
   Bounce send theirs: every note they play adds its velocity to an energy
   that decays over 0.7 s, sent as CC 1 at most every 20 ms
@@ -826,7 +827,8 @@ companion app, never on TILES.
 - **The record, version 2** (508 bytes): the engine's block at 188 (164
   bytes: grain, FM, bowed, B or bubble), then version 2's own: tag, layer,
   the resonator send, the balance, lean and tilt (signed bytes) at 352,
-  the 8 routes at 360 (4 bytes each), 392-423 spare. Version 1 records
+  routes 1-8 at 360 (4 bytes each), A's form at 392, routes 9-16 at 402
+  (22 bits each, `audio/README.md`). Version 1 records
   still load (their layer at 191, FM and B at 260; their tilt 1).
   `shared/` gets the contract in its own pull request.
 - **Cost** (SYNTH BENCH, TILES-FE-01): a bubble voice ~50 cycles and ~60 a

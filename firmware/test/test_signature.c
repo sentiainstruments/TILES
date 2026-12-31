@@ -279,6 +279,13 @@ static void test_routes(void) {
     voice_run(&p, (synth_input_t){69.0f, 0.8f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f}, 24000u);
     double a = goertzel(&s_l[4800], 19200u, 440.0), up = goertzel(&s_l[4800], 19200u, 880.0);
     CHECK(up > 20.0 * a, "pressure to pitch: 440 %.5f, 880 %.5f", a, up);
+    /* The same from the last route, the others set and doing nothing. */
+    for (uint32_t i = 0; i < SYNTH_ROUTES; i++) {
+        p.routes[i] = (synth_route_t){SYNTH_SRC_VELOCITY, SYNTH_DST_CUTOFF, 0};
+    }
+    p.routes[SYNTH_ROUTES - 1u] = (synth_route_t){SYNTH_SRC_PRESSURE, SYNTH_DST_PITCH, 12000};
+    voice_run(&p, (synth_input_t){69.0f, 0.8f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f}, 24000u);
+    CHECK(goertzel(&s_l[4800], 19200u, 880.0) > 0.99 * up, "the last route isn't heard");
     /* Motion to the morph: a saw's place reached by the track's motion. */
     p = plain();
     p.routes[0] = (synth_route_t){SYNTH_SRC_MOTION, SYNTH_DST_WAVE, 429};

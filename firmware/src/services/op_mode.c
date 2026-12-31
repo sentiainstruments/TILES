@@ -1482,7 +1482,7 @@ typedef struct {
     uint8_t step_notes[OP_SEQ_NUM_STEPS][OP_SEQ_MAX_NOTES_PER_STEP]; /* 0xFF = unused */
     uint8_t step_probability_percent[OP_SEQ_NUM_STEPS];
     uint8_t step_ratchet_count[OP_SEQ_NUM_STEPS];
-    bool probability_enabled;
+    uint8_t probability_enabled; /* 0 or 1 */
     uint8_t length;
 } tiles_pattern_flash_t;
 
@@ -1507,6 +1507,7 @@ static void pack_pattern_to_flash(const op_seq_pattern_t *pat, tiles_pattern_fla
     out->length = pat->length;
 }
 
+/* Clamped: a save cut off by the power leaves 0xFF, a pattern 255 steps long. */
 static void unpack_pattern_from_flash(const tiles_pattern_flash_t *in, op_seq_pattern_t *pat) {
     for (uint8_t i = 0; i < OP_SEQ_NUM_STEPS; i++) {
         pat->step_armed[i] = (in->step_armed_mask & ((uint32_t)1u << i)) != 0u;
@@ -1514,17 +1515,18 @@ static void unpack_pattern_from_flash(const tiles_pattern_flash_t *in, op_seq_pa
         uint8_t count = 0u;
         for (uint8_t j = 0; j < OP_SEQ_MAX_NOTES_PER_STEP; j++) {
             uint8_t note = in->step_notes[i][j];
-            if (note != 0xFFu) {
+            if (note <= 127u) {
                 pat->step_notes[i][count] = note;
                 count++;
             }
         }
         pat->step_note_count[i] = count;
-        pat->step_probability_percent[i] = in->step_probability_percent[i];
-        pat->step_ratchet_count[i] = in->step_ratchet_count[i];
+        uint8_t chance = in->step_probability_percent[i], hits = in->step_ratchet_count[i];
+        pat->step_probability_percent[i] = chance <= 100u ? chance : 100u;
+        pat->step_ratchet_count[i] = hits >= 1u && hits <= OP_SEQ_MAX_RATCHET ? hits : 1u;
     }
-    pat->probability_enabled = in->probability_enabled;
-    pat->length = in->length;
+    pat->probability_enabled = in->probability_enabled == 1u;
+    pat->length = in->length >= 1u && in->length <= OP_SEQ_NUM_STEPS ? in->length : OP_SEQ_NUM_STEPS;
 }
 
 typedef struct {
@@ -2403,8 +2405,8 @@ static void set_active_mode(tiles_op_mode_t mode) {
     if (mode == OP_MODE_SONG) {
         mode = OP_MODE_MELODIC; /* Song mode was removed: a saved one comes up melodic */
     }
-    if (tiles_device_mode_is_standalone() && (mode == OP_MODE_SEQUENCER || mode == OP_MODE_DRUM)) {
-        mode = OP_MODE_MELODIC; /* controller mode's: their patterns share the effects' memory */
+    if (tiles_device_mode_is_standalone() && (mode == OP_MODE_SEQUENCER || mode == OP_MODE_DRUM || mode == OP_MODE_SCENE_LAUNCH)) {
+        mode = OP_MODE_MELODIC; /* controller mode's: their state shares the effects' memory */
     }
     sound_menu_close();
     if (tiles_device_mode_is_standalone() && is_layout(mode) && tiles_deck_mode_track() >= 4u) {
@@ -4269,7 +4271,7 @@ typedef struct {
 /* [track][scene] for every track heard about, not just the visible
  * window, so panning never loses state. The script sends every
  * track/scene on connect. */
-static op_scene_cell_state_t s_scene_clip[OP_SCENE_MAX_TRACKS][OP_SCENE_NUM_ROWS];
+static op_scene_cell_state_t (*s_scene_clip)[OP_SCENE_NUM_ROWS]; /* in the effects' memory, as the patterns */
 
 typedef struct {
     bool is_triggered;
@@ -4420,9 +4422,10 @@ static void scene_end_capture(void) {
 }
 
 /* midi_in's SysEx callback (every SysEx lands here): check manufacturer
- * and sub-ID; lengths must match exactly. DAW port only. */
+ * and sub-ID; lengths must match exactly. DAW port only; in standalone the
+ * clips' memory is the effects'. */
 static void scene_on_sysex(tiles_midi_port_t port, const uint8_t *data, size_t len) {
-    if (port != TILES_MIDI_PORT_DAW) {
+    if (port != TILES_MIDI_PORT_DAW || tiles_device_mode_is_standalone()) {
         return;
     }
     if (len < 3u || data[0] != OP_SCENE_SYSEX_MFR_ID || data[1] != OP_SCENE_SYSEX_SUB_ID) {
@@ -4477,11 +4480,7 @@ static void scene_on_sysex(tiles_midi_port_t port, const uint8_t *data, size_t l
 }
 
 static void scene_launch_init(void) {
-    for (uint8_t track = 0u; track < OP_SCENE_MAX_TRACKS; track++) {
-        for (uint8_t row = 0u; row < OP_SCENE_NUM_ROWS; row++) {
-            s_scene_clip[track][row] = (op_scene_cell_state_t){0};
-        }
-    }
+    s_scene_clip = tiles_fx_memory_take(OP_SCENE_MAX_TRACKS * sizeof(*s_scene_clip)); /* cleared */
     for (uint8_t row = 0u; row < OP_SCENE_NUM_ROWS; row++) {
         s_scene_row[row] = (op_scene_row_state_t){0};
     }

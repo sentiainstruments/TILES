@@ -82,43 +82,44 @@ static void fft(float *x, uint32_t n, bool inverse) {
     }
 }
 
+/* A real cycle of n samples is an FFT of n / 2: even samples as the real
+ * parts, odd as the imaginary, so the work space is the cycle itself. */
 void tiles_wt_analyze(float *scratch, tiles_wt_spectrum_t *spectrum) {
-    const uint32_t n = TILES_WT_FFT_MAX;
-    for (uint32_t i = n; i-- > 0;) {
-        scratch[2 * i] = scratch[i];
-        scratch[2 * i + 1] = 0.0f;
-    }
-    fft(scratch, n, false);
+    const uint32_t n = TILES_WT_FFT_MAX, half = n / 2u;
+    fft(scratch, half, false);
     /* x = sum a sin(2 pi h t + p): bin h = (n a / 2) e^{i (p - pi/2)}. */
     for (uint32_t h = 1; h <= TILES_WT_TOP_HARMONICS; h++) {
-        float re = scratch[2 * h], im = scratch[2 * h + 1];
+        const float *z = &scratch[2u * h], *y = &scratch[2u * (half - h)];
+        float w = 2.0f * PI_F * (float)h / (float)n, c = cosf(w), s = sinf(w);
+        float er = 0.5f * (z[0] + y[0]), ei = 0.5f * (z[1] - y[1]); /* the even samples' bin */
+        float or = 0.5f * (z[1] + y[1]), oi = 0.5f * (y[0] - z[0]); /* the odd ones' */
+        float re = er + or * c + oi * s, im = ei + oi * c - or * s;
         spectrum->amp[h - 1] = 2.0f * sqrtf(re * re + im * im) / (float)n;
         spectrum->phase[h - 1] = atan2f(im, re) + 0.5f * PI_F;
     }
 }
 
 /* One level of one frame: harmonics 1..H by inverse FFT, left in
- * scratch[0..L) (compacted in place: each read is ahead of the write). */
+ * scratch[0..L). */
 static uint32_t synth_level(const tiles_wt_spectrum_t *s, uint32_t level, float *scratch) {
-    uint32_t len = 1u << tiles_wt_level_bits(level);
+    uint32_t len = 1u << tiles_wt_level_bits(level), half = len / 2u;
     uint32_t harmonics = TILES_WT_TOP_HARMONICS >> level;
-    memset(scratch, 0, 2u * len * sizeof(float));
+    memset(scratch, 0, len * sizeof(float));
     for (uint32_t h = 1; h <= harmonics; h++) {
         /* a sin(w + p) = Im(a e^{ip} e^{iw}), held over the B-spline's
          * sinc^4 droop (synth_voice.c read_copy3(): a single copy's read;
          * unison's quadratic comes out at most 0.9 dB bright up top) */
-        float a = s->amp[h - 1];
-        {
-            float x = PI_F * (float)h / (float)len, sinc = sinf(x) / x;
-            a /= sinc * sinc * sinc * sinc;
-        }
-        scratch[2 * h] = a * cosf(s->phase[h - 1]);
-        scratch[2 * h + 1] = a * sinf(s->phase[h - 1]);
+        float x = PI_F * (float)h / (float)len, sn = sinf(x), sinc = sn / x;
+        float a = 0.5f * s->amp[h - 1] / (sinc * sinc * sinc * sinc);
+        float re = a * sinf(s->phase[h - 1]), im = -a * cosf(s->phase[h - 1]);
+        /* Bins h and half - h (h <= half / 2: added, they meet in the middle). */
+        float c2 = 1.0f - 2.0f * sn * sn, s2 = 2.0f * sn * cosf(x); /* e^{2 pi i h / len} */
+        scratch[2u * h] += re * (1.0f - s2) - im * c2;
+        scratch[2u * h + 1u] += re * c2 + im * (1.0f - s2);
+        scratch[2u * (half - h)] += re * (1.0f + s2) + im * c2;
+        scratch[2u * (half - h) + 1u] += re * c2 - im * (1.0f + s2);
     }
-    fft(scratch, len, true);
-    for (uint32_t i = 0; i < len; i++) {
-        scratch[i] = scratch[2 * i + 1];
-    }
+    fft(scratch, half, true);
     return len;
 }
 

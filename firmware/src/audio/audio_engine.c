@@ -195,7 +195,7 @@ static uint32_t s_aliased; /* empty user banks, reading the classic one wherever
 static uint32_t s_slot_used[TILES_AUDIO_WT_SLOTS]; /* when a sound last wanted it: the oldest goes first */
 static uint32_t s_use_clock;
 /* A step of the build leaves nothing in its scratch: the saves' buffer. */
-_Static_assert(TILES_WT_SCRATCH_FLOATS * sizeof(float) <= TILES_WORK_BYTES, "a build step fits the work buffer");
+_Static_assert(TILES_WT_SCRATCH_FLOATS * sizeof(float) <= TILES_FLASH_STAGING_BYTES, "a build step fits the work buffer");
 static float *build_scratch(void) {
     return (float *)(void *)tiles_flash_staging();
 }
@@ -1827,7 +1827,7 @@ static __attribute__((noinline)) void route_sources(const voice_t *v, const synt
 /* What a sound's routes add to `dst`. */
 static __attribute__((noinline)) float routed(const synth_patch_t *p, const float *src, uint8_t dst) {
     float sum = 0.0f;
-    for (uint32_t i = 0; p != NULL && i < SYNTH_ROUTES; i++) {
+    for (uint32_t i = 0; p != NULL && synth_route_set(p->routes, i); i++) {
         const synth_route_t *rt = &p->routes[i];
         sum += rt->dst == dst && rt->src < SYNTH_SRC_COUNT ? src[rt->src] * (float)rt->amount * 0.001f : 0.0f;
     }
@@ -1836,8 +1836,8 @@ static __attribute__((noinline)) float routed(const synth_patch_t *p, const floa
 
 /* A route of `p` reaching `dst` (SYNTH_DST_COUNT: any). */
 static SMALL bool has_route(const synth_patch_t *p, uint8_t dst) {
-    for (uint32_t i = 0; i < SYNTH_ROUTES; i++) {
-        if ((p->routes[i].dst == dst || dst == SYNTH_DST_COUNT) && p->routes[i].src != SYNTH_SRC_NONE) {
+    for (uint32_t i = 0; synth_route_set(p->routes, i); i++) {
+        if (p->routes[i].dst == dst || dst == SYNTH_DST_COUNT) {
             return true;
         }
     }

@@ -127,9 +127,8 @@ TILES_AUDIO_COLD void synth_voice_prepare(synth_ready_t *s, const synth_patch_t 
     s->wave_pos = synth_clamp(patch->wave, 0.0f, 1.0f) * (float)(TILES_WT_FRAMES - 1u);
     s->b_wave_pos = synth_clamp(patch->b_wave, 0.0f, 1.0f) * (float)(TILES_WT_FRAMES - 1u);
     s->route_dsts = 0u;
-    for (uint32_t i = 0; i < SYNTH_ROUTES; i++) {
-        const synth_route_t *rt = &patch->routes[i];
-        s->route_dsts |= rt->src != SYNTH_SRC_NONE && rt->dst < SYNTH_DST_COUNT ? (uint16_t)(1u << rt->dst) : 0u;
+    for (uint32_t i = 0; synth_route_set(patch->routes, i); i++) {
+        s->route_dsts |= patch->routes[i].dst < SYNTH_DST_COUNT ? (uint16_t)(1u << patch->routes[i].dst) : 0u;
     }
     s->lfo_used = patch->lfo_oct != 0.0f || patch->wave_lfo != 0.0f || patch->vibrato_cents != 0.0f ||
                   (s->form == SYNTH_FORM_PULSE && patch->pulse_lfo != 0);
@@ -139,16 +138,16 @@ TILES_AUDIO_COLD void synth_voice_prepare(synth_ready_t *s, const synth_patch_t 
                   (s->form == SYNTH_FORM_SYNC && patch->sync_env != 0);
     s->lfo2_used = patch->lfo2_oct != 0.0f || patch->lfo2_wave != 0.0f || patch->lfo2_cents != 0.0f ||
                    patch->lfo2_level != 0.0f || patch->pressure_gate != 0.0f;
-    for (uint32_t i = 0; i < SYNTH_ROUTES && s->route_dsts != 0u; i++) {
+    for (uint32_t i = 0; synth_route_set(patch->routes, i); i++) {
         uint8_t src = patch->routes[i].src;
         s->lfo_used |= src == SYNTH_SRC_LFO1;
         s->lfo2_used |= src == SYNTH_SRC_LFO2;
         s->mod_used |= src == SYNTH_SRC_MOD_ENV;
     }
-    float rate = patch->lfo.rate > 0.0f ? patch->lfo.rate : 1.0f;
+    float rate = synth_lfo_rate(patch->lfo.rate);
     s->lfo_step = patch->lfo.synced ? 1.0f / (rate * STEPS_PER_S) : rate / STEPS_PER_S;
     s->lfo_delay_steps = (uint32_t)(patch->lfo.delay_ms / STEP_MS);
-    float rate2 = patch->lfo2.rate > 0.0f ? patch->lfo2.rate : 1.0f;
+    float rate2 = synth_lfo_rate(patch->lfo2.rate);
     s->lfo2_step = patch->lfo2.synced ? 1.0f / (rate2 * STEPS_PER_S) : rate2 / STEPS_PER_S;
     s->glide_coef = ms_coef(patch->glide_ms);
     s->pitch_env_k = expf(-STEP_MS / (patch->pitch_env_ms > 1.0f ? patch->pitch_env_ms : 1.0f));
@@ -158,7 +157,7 @@ TILES_AUDIO_COLD void synth_voice_prepare(synth_ready_t *s, const synth_patch_t 
 /* The decays' scale from the routes that are settled as a note starts. */
 static __attribute__((noinline)) float ring_of(const synth_voice_t *v, const synth_input_t *in) {
     float oct = 0.0f;
-    for (uint32_t i = 0; i < SYNTH_ROUTES; i++) {
+    for (uint32_t i = 0; synth_route_set(v->patch->routes, i); i++) {
         const synth_route_t *rt = &v->patch->routes[i];
         if (rt->dst == SYNTH_DST_RING) {
             float src = rt->src == SYNTH_SRC_KEY        ? (in->note - 60.0f) * (1.0f / 12.0f)
@@ -358,7 +357,7 @@ static __attribute__((noinline)) void route(const synth_voice_t *v, const synth_
         [SYNTH_SRC_MOD_ENV] = mod,           [SYNTH_SRC_AMP_ENV] = amp,       [SYNTH_SRC_MOTION] = in->motion,
         [SYNTH_SRC_RANDOM] = v->random,      [SYNTH_SRC_KEY] = (v->pitch - 60.0f) * (1.0f / 12.0f),
     };
-    for (uint32_t i = 0; i < SYNTH_ROUTES; i++) {
+    for (uint32_t i = 0; synth_route_set(v->patch->routes, i); i++) {
         const synth_route_t *rt = &v->patch->routes[i];
         if (rt->src < SYNTH_SRC_COUNT && rt->dst < SYNTH_DST_COUNT) {
             md[rt->dst] += src[rt->src] * (float)rt->amount * 0.001f;

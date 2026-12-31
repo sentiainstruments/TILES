@@ -62,19 +62,27 @@ banks). First Edition build, 2026-12-27, from the link map
 | Code run from RAM | 107 | the voices, effects, engine and core 1's USB: from flash they stall behind core 0 (`src/link/`, `src/audio/README.md`); the audio files at `-O2`, but for what gains most from more (`src/CMakeLists.txt`) |
 | Effects memory | 91 | the plate, the ping-pong delay and the ensemble at 24 kHz (`audio/fx_memory.h`) |
 | Voices, sounds, the engine | 44 | every engine's voices share their slots; the sounds and their prepared notes; the FM sine (8) |
-| Pads, lights, modes | 24 | physics, Bounce, Prism, haptics |
+| Pads, lights, modes | 22 | physics, Bounce, Prism, haptics |
 | Drum samples playing | 19 | the drum slots' first 1 KB, their rings |
 | USB, the audio in and out | 17 | |
 | The Deck, sequencers | 17 | the tapes' 1,536 notes, six bytes each (9 KB), the take's undo |
-| Saving, settings | 16 | the 8 KB the saves and the wavetable building share, the settings reply; custom scales stay in flash |
+| Saving, settings | 10 | the 4 KB the saves and the wavetable building share, the settings reply (4: INFO fills most of it); what flash holds is told by a checksum, not a copy; custom scales stay in flash |
 | C library, stacks, heap | 10 | |
-| Free | ~2.7 | |
+| Free | ~9.6 | 2026-12-29 |
 
 Controller mode never starts the sound, and switching modes restarts
-TILES, so controller mode's sequencer and drum-mode patterns (22 KB) live
-at the front of the effects memory (`tiles_fx_memory_take()`): standalone
-never loads, saves or shows them (it has no sequencer or drum mode), and
-the pad capture borrows what's after them there (~5 s instead of ~6.5 s).
+TILES, so controller mode's sequencer and drum-mode patterns and Ableton
+mode's clip states (24 KB) live at the front of the effects memory
+(`tiles_fx_memory_take()`): standalone never loads, saves or shows them (it
+has none of those modes), and the pad capture borrows what's after them
+there (~5 s instead of ~6.5 s).
+
+Two parts are idle at times and stay where they are. A wavetable slot no
+sound needs keeps the last tables built, so going back to a sound is
+instant (the string engine borrows one). The drum samples' starts (8 KB)
+are unused while every drum is synthesized, but one hit on a sampled drum
+needs its own at once: lent out, the hit would come late or cut.
+
 `arm-none-eabi-size -A` on the `.elf` gives the totals; the map, symbol
 by symbol. Kept as it is on purpose: the FM sine (8 KB) as a quarter wave
 would save 6 KB but add ~5 cycles to every operator-sample (~16 now),

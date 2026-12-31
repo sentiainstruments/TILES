@@ -50,7 +50,10 @@ group, layer, resonator send, balance, lean and tilt at 352 and 8 routes at
 2026-12-25 bytes 392-401 hold A's form, looseness and the chorus's kind (0,
 as in older records: off); from 2026-12-26 a bubble sound's block holds 15
 more floats after its first 12 (0, as in older records: a plain bubble,
-coming freely). Version 1 records still load. The layout is the contract
+coming freely); from 2026-12-29 bytes 402-423 hold routes 9-16, one after
+another in 22 bits each, low bits first: source (4 bits), destination (4),
+the amount in steps of 4 thousandths (14, signed); 0, as in older records:
+none. Older firmware plays the first 8. Version 1 records still load. The layout is the contract
 with the companion app, in `../../../shared/protocol/README.md` ("Presets",
 version 2 still to go in its own pull request). `presets.c` holds
 each float's range (out of range: clamped) and refuses a record whose
@@ -164,7 +167,7 @@ own sound. Rev A0 has no stereo out and stays an input only.
   bytes. The computer that asks for a string before the configuration is
   a Mac (`usb_descriptors.c`). Checked on macOS only so far.
 - **Saves wait for it** like for TILES's own sound, but 30 s at most
-  (`HOST_SAVE_WAIT_MS`); then it's cut for the tens of ms a save takes.
+  (`TILES_HOST_AUDIO_WAIT_US`); then it's cut for the tens of ms a save takes.
 
 ## The two modes
 

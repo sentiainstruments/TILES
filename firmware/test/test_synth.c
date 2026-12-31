@@ -404,6 +404,15 @@ static double goertzel(const float *x, uint32_t n, double f) {
 }
 
 static void test_extras(void) {
+    /* A synced LFO of next to no beats (a damaged sound): its rate is held,
+     * the pitch stays a number. */
+    synth_patch_t t = plain();
+    t.lfo.synced = t.lfo2.synced = true;
+    t.lfo.rate = t.lfo2.rate = 1e-44f;
+    t.vibrato_cents = t.lfo2_cents = 5.0f;
+    voice_run(&t, 69.0f, 9600u);
+    CHECK(goertzel(&s_xl[4800], 4800u, 440.0) > 0.01, "an LFO of no beats lost the pitch");
+
     /* A sine at A4 with a sine sub: 220 Hz appears, as loud as the wave. */
     synth_patch_t p = plain();
     voice_run(&p, 69.0f, 24000u);

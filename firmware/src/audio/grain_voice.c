@@ -324,7 +324,7 @@ static SMALL void control(tiles_grain_voice_t *v, const synth_patch_t *p,
     }
     float lfo = 0.0f;
     if (p->lfo_oct != 0.0f || p->wave_lfo != 0.0f || p->vibrato_cents != 0.0f) {
-        float rate = p->lfo.rate > 0.0f ? p->lfo.rate : 1.0f;
+        float rate = synth_lfo_rate(p->lfo.rate);
         float per_step = p->lfo.synced ? ctx->beats_per_second / (rate * STEPS_PER_S) : rate * (1.0f / STEPS_PER_S);
         v->lfo_phase += per_step * (float)steps;
         if (v->lfo_phase >= 1.0f) {

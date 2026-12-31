@@ -28,7 +28,7 @@ data.
   sector is a separate call the owner makes when a stall doesn't matter
   (the clock stopped and TILES's own sound silent). Same power-cut guarantee as kv_store, tested
   the same way (`firmware/test/test_log_store.c`).
-- **`flash_staging.{h,c}`** -- one 8 KB work buffer for what core 0's loop
+- **`flash_staging.{h,c}`** -- one 4 KB work buffer for what core 0's loop
   does within one call: the saves that build and write at once (op_mode's
   pattern sector, content's next blob; up to 4 KB) and a step of a
   wavetable's build (`audio_engine.c`). A save that writes over several

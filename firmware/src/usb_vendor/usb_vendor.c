@@ -71,9 +71,9 @@
 /* Replies are queued here and drained into the 64-byte TinyUSB FIFO as it
  * has room (pump_out()); the next command is read only once the previous
  * reply is fully sent. Listings that can outgrow it (LIST, SCHEMA -- ~5 KB
- * with the colour rows -- SCALES, CONTENT LIST) are streamed instead: rows
+ * with the colour rows -- SCALES, CONTENT LIST, PRESET LIST) are streamed instead: rows
  * are added as the buffer drains (fill_listing()), so their size is
- * unbounded. Single replies (INFO, ~1 KB) are built whole. */
+ * unbounded. Single replies (INFO, ~3 KB with tags) are built whole. */
 #define USB_VENDOR_OUT_MAX 4096u
 
 static char s_rx_line[USB_VENDOR_LINE_MAX];
@@ -99,7 +99,6 @@ static tiles_fm_bank_result_t s_raw_bank_result;
 static bool s_raw_preset;
 static uint8_t s_preset_slot;
 static uint32_t s_preset_crc, s_preset_fill;
-static uint8_t s_preset_rx[TILES_PRESET_RECORD_BYTES];
 
 /* A partial line (no newline yet) is dropped once nothing has arrived for
  * this long while the device waits for input. A host that gave up
@@ -119,6 +118,10 @@ static uint32_t s_rx_idle_since_ms;
 static char s_tag[USB_VENDOR_TAG_MAX + 3u]; /* "@" tag " " NUL; empty = untagged */
 
 static char s_out[USB_VENDOR_OUT_MAX];
+/* A preset record on its way in or out waits at the reply buffer's end: no
+ * reply around it (OK, an error, its own 1.2 KB of hex) reaches there. */
+#define s_preset_rx ((uint8_t *)&s_out[USB_VENDOR_OUT_MAX - TILES_PRESET_RECORD_BYTES])
+_Static_assert(USB_VENDOR_OUT_MAX >= 4u * TILES_PRESET_RECORD_BYTES, "a record's hex and the record fit the reply buffer");
 static size_t s_out_len;  /* bytes queued */
 static size_t s_out_sent; /* of those, bytes already handed to TinyUSB */
 
@@ -134,6 +137,7 @@ typedef enum {
     LISTING_PATHS,
     LISTING_TUNE,
     LISTING_WAVETABLE,
+    LISTING_PRESETS,
 } listing_t;
 static listing_t s_listing;
 static size_t s_listing_next;
@@ -418,6 +422,17 @@ static bool listing_row(char *text, size_t cap) {
         s_listing_next += n;
         return true;
     }
+    case LISTING_PRESETS:
+        while (s_listing_next < TILES_PRESET_SLOTS) {
+            char name[TILES_PRESET_NAME_MAX + 1u];
+            uint8_t p = (uint8_t)s_listing_next++;
+            tiles_preset_name(p, name);
+            if (name[0] != '\0') {
+                snprintf(text, cap, "%u %s %s", (unsigned)p + 1u, name, tiles_preset_stored(p) ? "stored" : "factory");
+                return true;
+            }
+        }
+        return false;
     case LISTING_NONE:
     default:
         return false;
@@ -1102,15 +1117,7 @@ static void handle_preset(void) {
     char text[USB_VENDOR_LINE_MAX];
     char name[TILES_PRESET_NAME_MAX + 1u];
     if (what != NULL && strcmp(what, "LIST") == 0) {
-        for (uint8_t p = 0; p < TILES_PRESET_SLOTS; p++) {
-            tiles_preset_name(p, name);
-            if (name[0] != '\0') {
-                snprintf(text, sizeof(text), "%u %s %s", (unsigned)p + 1u, name,
-                         tiles_preset_stored(p) ? "stored" : "factory");
-                reply(text);
-            }
-        }
-        reply_ok();
+        start_listing(LISTING_PRESETS);
         return;
     }
     int slot = slot_arg != NULL ? atoi(slot_arg) : 0;
@@ -2291,11 +2298,11 @@ void tiles_usb_vendor_scan(void) {
         if (s_raw_left > 0u) {
             if (s_raw_bank) {
                 (void)tiles_fm_bank_finish();
-                s_raw_bank = false;
-            } else {
-                tiles_sample_store_abort();
+            } else if (!s_raw_preset) {
+                s_raw_wt ? tiles_wt_store_abort() : tiles_sample_store_abort();
             }
             s_raw_left = 0u;
+            s_raw_bank = s_raw_preset = s_raw_wt = false; /* or the next upload would be taken for this one */
         }
         return;
     }

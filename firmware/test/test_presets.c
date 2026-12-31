@@ -155,6 +155,43 @@ static void test_round_trip(void) {
           "an older record's A has a form");
     s_rec[LAYER_AT] = 250u;
     CHECK(!tiles_preset_decode(s_rec, NULL), "a layer that doesn't exist decoded");
+    /* Every route: the first 8 to the thousandth, the rest to 2 of them. */
+    tiles_preset_get(slot_of("acid"), &a);
+    for (uint32_t i = 0; i < SYNTH_ROUTES; i++) {
+        static const int16_t k_amount[] = {32767, -32768, 1, -1, 1234, -4321, 12000, -7};
+        a.patch.routes[i] = (synth_route_t){(uint8_t)(1u + i % (SYNTH_SRC_COUNT - 1u)), (uint8_t)(SYNTH_DST_COUNT - 1u - i % (SYNTH_DST_COUNT - 1u)),
+                                            k_amount[i % 8u]};
+    }
+    tiles_preset_encode(&a, s_rec);
+    CHECK(tiles_preset_decode(s_rec, &b), "16 routes don't decode");
+    for (uint32_t i = 0; i < SYNTH_ROUTES; i++) {
+        const synth_route_t *x = &a.patch.routes[i], *y = &b.patch.routes[i];
+        int32_t off = x->amount - y->amount;
+        CHECK(x->src == y->src && x->dst == y->dst && (i < 8u ? off == 0 : off >= -3 && off <= 3),
+              "route %u: %u %u %d -> %u %u %d", i + 1u, x->src, x->dst, x->amount, y->src, y->dst, y->amount);
+    }
+    CHECK(s_rec[401] == (a.patch.pitch_env_a ? 1u : 0u) && s_rec[424] == a.patch.sub_shape, "the routes ran over their neighbours");
+    tiles_preset_encode(&b, s_rec2);
+    CHECK(memcmp(s_rec, s_rec2, sizeof(s_rec)) == 0, "16 routes changed through the record");
+    /* A gap closes; a record from before the last 8 has none of them. */
+    s_rec[360] = SYNTH_SRC_NONE;
+    s_rec[360 + 4 * 3 + 1] = SYNTH_DST_NONE;
+    CHECK(tiles_preset_decode(s_rec, &b) && b.patch.routes[0].src == a.patch.routes[1].src &&
+              b.patch.routes[2].src == a.patch.routes[4].src && b.patch.routes[13].src == a.patch.routes[15].src &&
+              !synth_route_set(b.patch.routes, 14u),
+          "gaps in the routes stayed");
+    memset(&s_rec2[402], 0, 22u);
+    CHECK(tiles_preset_decode(s_rec2, &b) && synth_route_set(b.patch.routes, 7u) && !synth_route_set(b.patch.routes, 8u),
+          "an older record's routes");
+    for (uint8_t slot = 0; slot < TILES_PRESET_FACTORY_SLOTS + TILES_PRESET_FACTORY_LAYERS; slot++) {
+        const synth_patch_t *p = slot < TILES_PRESET_FACTORY_SLOTS ? &g_factory_presets[slot] : &g_factory_layers[slot - TILES_PRESET_FACTORY_SLOTS];
+        uint32_t used = 0, last = 0;
+        for (uint32_t i = 0; i < SYNTH_ROUTES; i++) {
+            used += p->routes[i].src != SYNTH_SRC_NONE;
+            last = p->routes[i].src != SYNTH_SRC_NONE ? i + 1u : last;
+        }
+        CHECK(used == last, "factory sound %u has a gap in its routes", slot + 1u);
+    }
     /* Oscillator B at 260, where an FM sound's DX7 voice sits: clamped,
      * refused past its copies; zeros (a record from before it) play A alone. */
     tiles_preset_get(slot_of("wobble"), &a); /* one oscillator */

@@ -40,7 +40,7 @@ typedef struct {
 typedef void (*tiles_wt_design_fn)(void *ctx, uint32_t frame, tiles_wt_spectrum_t *spectrum);
 
 #define TILES_WT_FFT_MAX 1024u
-#define TILES_WT_SCRATCH_FLOATS (2u * TILES_WT_FFT_MAX)
+#define TILES_WT_SCRATCH_FLOATS TILES_WT_FFT_MAX
 
 /* Builds every frame and level; each frame is brought to the same loudness
  * (RMS), then the bank scaled to fit 16 bits. `spectrum` and `scratch`
@@ -69,7 +69,7 @@ void tiles_wt_build_begin(tiles_wt_builder_t *b, tiles_wt_bank_t *bank, tiles_wt
 bool tiles_wt_build_step(tiles_wt_builder_t *b);
 
 /* The spectrum of one cycle of a waveform drawn in time: TILES_WT_FFT_MAX
- * samples in `scratch`'s first half (the rest is working space). */
+ * samples in `scratch`, which it leaves changed. */
 void tiles_wt_analyze(float *scratch, tiles_wt_spectrum_t *spectrum);
 
 /* Each level's log2 length and offset inside a frame, and the highest

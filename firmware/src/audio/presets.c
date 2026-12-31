@@ -24,11 +24,14 @@
 #define ENGINE_BYTES 164u
 /* Version 2's own: tag, layer, the resonator send, a pad; the layer's
  * balance, pressure and tilt (signed bytes), a pad; the 8 routes (source,
- * destination, amount as a little-endian int16); A's form (12 bytes); 20
- * bytes spare. */
+ * destination, amount as a little-endian int16); A's form (12 bytes, 2 of
+ * them pads); then 8 routes more, 22 bits each (get_route()). */
 #define OFF_V2 352u
 #define OFF_ROUTES 360u
+#define ROUTES_WIDE 8u /* at OFF_ROUTES; the rest at OFF_ROUTES_MORE */
 #define OFF_FORM 392u /* 8 signed bytes (k_form), the chorus's kind (127 clear), flags (1: the pitch envelope moves A only), 2 pads */
+#define OFF_ROUTES_MORE 402u
+#define ROUTE_BITS 22u
 #define OFF_EXTRA 424u  /* sub shape, LFO 2 shape and flags, a pad byte; 7 floats */
 #define OFF_SHAPING 456u /* 9 floats: envelope to drive, fold, resonance; the high-pass; body; holds */
 #define OFF_PRESSURE 492u /* 3 floats: Macro 1's resonance, drive, fold */
@@ -154,7 +157,10 @@ static const struct {
 #define N_OSC_B (sizeof(k_osc_b) / sizeof(k_osc_b[0]))
 _Static_assert(4u + 4u * N_OSC_B <= ENGINE_BYTES, "B's block fits the engine's bytes");
 _Static_assert(TILES_DX7_VOICE_BYTES + 1u + 8u == ENGINE_BYTES, "the DX7 voice fills the engine's bytes");
-_Static_assert(OFF_ENGINE + ENGINE_BYTES == OFF_V2 && OFF_ROUTES + 4u * SYNTH_ROUTES == OFF_FORM && OFF_FORM + 12u <= OFF_EXTRA, "version 2's own bytes");
+_Static_assert(OFF_ENGINE + ENGINE_BYTES == OFF_V2 && OFF_ROUTES + 4u * ROUTES_WIDE == OFF_FORM && OFF_FORM + 10u == OFF_ROUTES_MORE &&
+                   8u * OFF_ROUTES_MORE + ROUTE_BITS * (SYNTH_ROUTES - ROUTES_WIDE) <= 8u * OFF_EXTRA,
+               "version 2's own bytes");
+_Static_assert(SYNTH_SRC_COUNT <= 16u && SYNTH_DST_COUNT <= 16u, "a packed route's 4 bits each");
 _Static_assert(OFF_COMMON + 4u * N_COMMON == OFF_GRAIN, "the common floats end where the grain block starts");
 _Static_assert(OFF_GRAIN + 4u + 4u * N_GRAIN == OFF_FM_V1, "version 1: the grain block ends where the FM block starts");
 _Static_assert(OFF_FM_V1 + ENGINE_BYTES == OFF_EXTRA, "version 1: the FM block's end");
@@ -177,6 +183,40 @@ static float get_f32(const uint8_t *p) {
     float v;
     memcpy(&v, &u, 4);
     return v;
+}
+
+/* Route `i` of a version 2 record: the first 8 in 4 bytes, the rest in 22
+ * bits (source 4, destination 4, the amount in fours 14; low bits first). */
+static void put_route(uint8_t *rec, uint32_t i, synth_route_t r) {
+    if (i < ROUTES_WIDE) {
+        uint8_t *b = &rec[OFF_ROUTES + 4u * i];
+        b[0] = r.src;
+        b[1] = r.dst;
+        b[2] = (uint8_t)((uint16_t)r.amount & 0xFFu);
+        b[3] = (uint8_t)((uint16_t)r.amount >> 8);
+        return;
+    }
+    int32_t fours = (r.amount + (r.amount < 0 ? -2 : 2)) / 4;
+    fours = fours > 8191 ? 8191 : fours;
+    uint32_t v = (uint32_t)r.src | (uint32_t)r.dst << 4 | ((uint32_t)fours & 0x3FFFu) << 8;
+    uint32_t at = 8u * OFF_ROUTES_MORE + ROUTE_BITS * (i - ROUTES_WIDE);
+    for (uint32_t b = 0; b < ROUTE_BITS; b++, at++) {
+        rec[at >> 3] |= (uint8_t)(((v >> b) & 1u) << (at & 7u));
+    }
+}
+
+static synth_route_t get_route(const uint8_t *rec, uint32_t i) {
+    if (i < ROUTES_WIDE) {
+        const uint8_t *b = &rec[OFF_ROUTES + 4u * i];
+        return (synth_route_t){b[0], b[1], (int16_t)((uint16_t)b[2] | (uint16_t)b[3] << 8)};
+    }
+    uint32_t v = 0u, at = 8u * OFF_ROUTES_MORE + ROUTE_BITS * (i - ROUTES_WIDE);
+    for (uint32_t b = 0; b < ROUTE_BITS; b++, at++) {
+        v |= ((uint32_t)rec[at >> 3] >> (at & 7u) & 1u) << b;
+    }
+    int32_t fours = (int32_t)(v >> 8);
+    fours -= fours > 8191 ? 16384 : 0;
+    return (synth_route_t){(uint8_t)(v & 15u), (uint8_t)(v >> 4 & 15u), (int16_t)(4 * fours)};
 }
 
 /* A patch's engine settings at `prm`. */
@@ -311,11 +351,7 @@ static void encode_parts(const synth_patch_t *p, const void *own, const char *na
     v2[5] = (uint8_t)to_s8(p->layer_pressure, 2.0f / 127.0f);
     v2[6] = (uint8_t)to_s8(p->layer_tilt, 2.0f / 127.0f);
     for (uint32_t i = 0; i < SYNTH_ROUTES; i++) {
-        uint8_t *r = &out[OFF_ROUTES + 4u * i];
-        r[0] = p->routes[i].src;
-        r[1] = p->routes[i].dst;
-        r[2] = (uint8_t)((uint16_t)p->routes[i].amount & 0xFFu);
-        r[3] = (uint8_t)((uint16_t)p->routes[i].amount >> 8);
+        put_route(out, i, p->routes[i]);
     }
     out[OFF_EXTRA + 0u] = p->sub_shape;
     out[OFF_EXTRA + 1u] = p->lfo2.shape;
@@ -380,12 +416,12 @@ static bool take_patch(const uint8_t *in, synth_patch_t *p) {
             p->layer_balance = (float)(int8_t)v2[4] * (1.0f / 127.0f);
             p->layer_pressure = (float)(int8_t)v2[5] * (2.0f / 127.0f);
             p->layer_tilt = (float)(int8_t)v2[6] * (2.0f / 127.0f);
-            for (uint32_t i = 0; i < SYNTH_ROUTES; i++) {
-                const uint8_t *r = &in[OFF_ROUTES + 4u * i];
-                bool ok = r[0] < SYNTH_SRC_COUNT && r[1] < SYNTH_DST_COUNT;
-                p->routes[i].src = ok ? r[0] : SYNTH_SRC_NONE;
-                p->routes[i].dst = ok ? r[1] : SYNTH_DST_NONE;
-                p->routes[i].amount = (int16_t)((uint16_t)r[2] | (uint16_t)r[3] << 8);
+            memset(p->routes, 0, sizeof(p->routes));
+            for (uint32_t i = 0, n = 0; i < SYNTH_ROUTES; i++) { /* no gaps left */
+                synth_route_t r = get_route(in, i);
+                if (r.src != SYNTH_SRC_NONE && r.src < SYNTH_SRC_COUNT && r.dst != SYNTH_DST_NONE && r.dst < SYNTH_DST_COUNT) {
+                    p->routes[n++] = r;
+                }
             }
         }
         p->sub_shape = in[OFF_EXTRA];
