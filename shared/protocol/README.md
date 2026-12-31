@@ -57,8 +57,8 @@ CONTENT CLEAR\n           wipe the content store (every custom scale, the menus'
 MENU MODES\n              the mode menu: 4 lines `row <r>` of 6 pads, a mode's name or `-`, then OK (see "Menus")
 MENU MODES <pad> <name|->\n  put a mode on pad 1-24 (what was there takes its old pad), or `-` to empty
                           the pad: OK (saved), or ERR bad-pad / unknown-mode / melodic-stays
-MENU SOUNDS\n             the sound menu: 4 lines `page <p>` of 24 pads, a preset slot 1-96 or `-`, then OK
-MENU SOUNDS <position> <slot|->\n  put slot 1-96 at position 1-96 (page by page, row by row; what was
+MENU SOUNDS\n             the sound menu: 6 lines `page <p>` of 24 pads, a preset slot 1-144 or `-`, then OK
+MENU SOUNDS <position> <slot|->\n  put slot 1-144 at position 1-144 (page by page, row by row; what was
                           there takes its old place), or `-`: OK (saved), or ERR bad-position / bad-slot
 MENU DRUMS\n              the drum pads in reading order, a drum 1-8 each, one line `drums ...`, then OK
 MENU DRUMS <pad 1-8> <drum 1-8>\n  put a drum on a drum pad (swapped with what was there): OK (saved),
@@ -67,7 +67,7 @@ MENU RESET <MODES|SOUNDS|DRUMS>\n  that one back to how TILES ships: OK
 SAMPLE LIST\n             the drum sampler's 8 slots, one line each, then OK (see "Drum samples")
 SAMPLE BEGIN <slot> <channels> <frames> <crc32> <name>\n
                           load a slot: OK <bytes>, then the audio as raw bytes, then OK / ERR
-SAMPLE DELETE <slot>\n    empty a slot: OK (also when already empty)
+SAMPLE DELETE <slot>\n    empty a slot: OK (also when already empty); ERR playing as BEGIN
 SAMPLE PLAY <slot> [velocity]\n  hit a slot in TILES's own sound: OK
 MIRROR\n                  the mode, open screen, octave, key, scale and pads, one line (see "MIRROR")
 MIRROR KEYS\n             the same, and the held keys and their lights
@@ -81,14 +81,14 @@ SYNTH WAVETABLE\n          each track's wavetable (`track <t> <bank>`, `-` for a
 SYNTH WAVETABLE <track> <bank>\n  the track's sound reads that wavetable now, in RAM only: OK, OK building
                           (~0.3 s), or ERR unknown-wavetable / no-wavetable / full (the other tracks
                           hold every wavetable slot) / busy (its last change still switching)
-SYNTH LIST\n              the preset slots holding a sound (`<slot 1-96> <name>`), then each track's
+SYNTH LIST\n              the preset slots holding a sound (`<slot 1-144> <name>`), then each track's
                           (`track <t> <name>`), then OK
 SYNTH PATCH <track> <slot|name>\n  give track 1-4 a preset slot's sound: OK, or ERR unknown-patch
                           (an empty slot) / track-1-4 / busy (the last change still
                           switching, or the other tracks hold every wavetable slot);
                           a sound whose wavetable isn't in RAM switches ~0.2 s after OK
 PRESET LIST\n             the preset slots holding a sound (`<slot> <name> factory|stored`), then OK (see "Presets")
-PRESET GET <slot>\n       a slot's record: `bytes=508`, then hex lines (48 bytes each), then OK; ERR empty
+PRESET GET <slot>\n       a slot's record (1-144): `bytes=508`, then hex lines (48 bytes each), then OK; ERR empty
 PRESET PUT <slot> <crc32>\n  write a slot: OK 508, then the 508-byte record as raw bytes (crc32 = zlib's of
                           them), then OK or ERR crc / record / flash / timeout; ERR playing while the
                           clock runs or TILES sounds
@@ -101,20 +101,33 @@ SYNTH BANK PUT <crc32 hex>\n  load a DX7 32-voice bank: OK 4104, then the 4,104-
                           ERR playing while the clock runs or TILES sounds
 SYNTH VOICE <track> <n>\n  track 1-4 plays the bank's voice n (1-32): OK, ERR no-bank / busy
 SYNTH BENCH\n              one voice of each sound timed: `<name> <cycles per sample>` lines, then each effect's
-                          (`fx-<chorus|delay|reverb|drive|crush|pump|resample|master> <cycles>`, only while no app
-                          streams; resample: the plate's and delay's half-band down and up; master: the master stage), then OK
+                          (`fx-<chorus|delay|reverb|drive|crush|pump|resample|clear|master> <cycles>`, only while no app
+                          streams; resample: the plate's and delay's half-band down and up; clear: the clear chorus;
+                          master: the master stage), then OK
                           (core 0 pauses ~5 ms an item)
-SYNTH FX\n                 each track's effects (`track <t> reverb=<0-100> delay= chorus= drive= dark= crush= pump=`),
+SYNTH FX\n                 each track's effects (`track <t> reverb=<0-100> delay= chorus= drive= dark= crush= pump=
+                          resonator=`, track 5 the drums),
                           then the shared ones' settings (`bus <name>=<value>`), then OK
-SYNTH FX <t|BUS> <name> <value>\n  set one: a track 1-4's (reverb delay chorus drive dark crush pump, 0-100; its
+SYNTH FX <t|BUS> <name> <value>\n  set one: a track 1-5's (reverb delay chorus drive dark crush pump resonator, 0-100; its
                           sound's again when the sound changes) or the shared ones' (decay damping mod tone
-                          feedback echo-verb chorus-rate chorus-depth pump-release 0-100, predelay in ms,
+                          feedback echo-verb chorus-rate chorus-depth pump-release resonator-decay 0-100, predelay in ms,
                           time in sixteenths): OK, or ERR unknown-fx / busy
 TEST LEDS <0-100>\n       bench only: every LED white at that % (current measurement)
 TEST MOTORS <n> [duty%]\n bench only: pads 1..n's motors for 8 s
 TEST MOTOR <pad> [duty%]\n bench only: one pad's motor (1-24) for 1 s
-TEST MODE <name>\n        bench only: switch mode (melodic duet sequencer bass ableton drums volca prism bounce ripples sand orbits cradle show)
+TEST MODE <name>\n        bench only: switch mode (melodic duet sequencer bass ableton drums volca prism bounce ripples sand orbits cradle deck show arp)
+TEST AMP <ON|AUTO>\n      bench only, First Edition: the stereo out held on in silence, or on with the sound: OK
+TEST DECK <what>\n        bench only, standalone's recorder without the pads: STEP <track 1-5> <row 1-8> <step 1-128>,
+                          PLAY <track> <row>, REC [<track> <row>], CLEAR <track> <row>, LEVEL <track> <0-100>,
+                          NOTE <pitch> <velocity, 0: off>, HITS <n>, METRONOME, STOP: OK and what it did; STATE: `playing ...`
 TEST OFF\n                bench only: back to normal
+INPUT ENC TURN <n>\n      the encoder turned n clicks (+-100, + is clockwise), as by hand: OK
+INPUT ENC <DOWN|UP|CLICK>\n  its push: OK
+INPUT POT <0-1000>\n      the volume knob, until it is next turned: OK
+PROBE\n                   which chips answer, the Hall sensors and the controls as read, then OK (tools/bringup.py)
+TOUCH\n                   every pad's touch: pad=<p> touched=<0|1> filtered=<n> baseline=<n> delta=<n>, key=1 for
+                          a pressed key with no finger sensed, then OK
+HAPTICS\n                 the motors' state and each pad's counts, then OK; HAPTICS RESET clears the counts
 FLASH CRC\n               the program read back from flash uncached (~0.1 s): crc=<zlib CRC-32 hex>
                           bytes=<n>; equal to the build's .bin's while the flash timing holds
 FAULT CLEAR\n             forget the crash INFO reports as fault.saved (a flash write, the sound
@@ -222,8 +235,8 @@ hard-codes the list:
 
 ```
 id=256 key=pedal.mode type=enum values=sustain|expression default=sustain
-id=513 key=expression.pitch_bend_sensitivity type=float min=0.001 max=1 default=0.065000
-id=514 key=expression.aftertouch_sensitivity type=uint min=1 max=65535 default=900
+id=513 key=expression.pitch_bend_sensitivity type=float min=0.00100000 max=1.00000 default=0.065000
+id=514 key=expression.aftertouch_sensitivity type=uint min=1 max=65535 default=1350
 id=768 key=cv_gate.enabled type=bool default=0 persist=0
 ```
 `type` is `bool|uint|int|float|enum|color`; `persist=0` marks a setting that is
@@ -246,10 +259,14 @@ refused, not clamped); the default is whatever the owning module boots with --
 | 0x0101 | `pedal.polarity` | enum | `normally_open`, `normally_closed` | `normally_open` | yes |
 | 0x0102 | `pedal.sustain_style` | enum | `synth` (pedal sends CC64, the synth sustains -- standard), `hold` (no CC64; TILES keeps real notes on until the pedal lifts, so harmonic plucks still release) | `synth` | yes |
 | 0x0200 | `expression.mpe_enabled` | bool | | `1` | yes |
-| 0x0201 | `expression.pitch_bend_sensitivity` | float | 0.001 - 1.0 (max cosine deviation) | `0.065` | yes |
-| 0x0202 | `expression.aftertouch_sensitivity` | uint | 1 - 65535 (full-scale depth) | `900` | yes |
+| 0x0201 | `expression.pitch_bend_sensitivity` | float | 0.001 - 1.0 (how far a key leans to a side, as a cosine, for the whole bend) | `0.065` | yes |
+| 0x0202 | `expression.aftertouch_sensitivity` | uint | 1 - 65535 (full-scale depth) | `1350` | yes |
 | 0x0203 | `expression.pitch_bend_mode` | enum | `legacy` (Alpha 6.6), `cosine` (direction cosine per sample), `path` (each pad's learned press path subtracted first); new notes use it | `path` | yes |
 | 0x0204-0x020D | `expression.curve.<velocity\|aftertouch\|pitch_bend\|release\|tilt>.<low\|high>` | float | 0 - 1: the curve's output at 1/3 (`low`) and 2/3 (`high`) of its input (see "Response curves") | `0.333333`, `0.666667` (straight) | yes |
+| 0x020E | `expression.tilt_sensitivity` | float | 0.001 - 1.0 (the same for the lean away from the player: slide, CC74) | `0.065` | yes |
+| 0x020F | `expression.pressure_mode` | enum | `full_press` (pressure is the whole press, the strike included), `aftertouch` (0 as the note sounds, then what the hand adds); MIDI and CV only, TILES's own sounds always count from the strike | `full_press` | yes |
+| 0x0210 | `expression.tilt_away_gain` | float | 0.5 - 3.0 (the lean away counts this many times) | `1.0` | yes |
+| 0x0211 | `expression.pitch_bend_range` | uint | 1 - 12 (semitones a whole side tilt bends, in TILES's own sound and in a receiver alike; the MIDI bend range itself stays 48 with MPE, 12 without) | `3` | yes |
 | 0x0300 | `cv_gate.enabled` | bool | | `0` | **no** -- boots off, every time |
 | 0x0301 | `cv_gate.pitch.volts_per_semitone` | float | 0.001 - 1.0 | `0.0833333` (1V/oct) | yes |
 | 0x0302 | `cv_gate.pitch.reference_note` | int | 0 - 127 (MIDI note at 0V) | `0` | yes |
@@ -296,7 +313,12 @@ refused, not clamped); the default is whatever the owning module boots with --
 | 0x080C | `modes.orbits` | bool | | `1` | yes |
 | 0x0900 | `layout.melodic` | enum | `rows` (the default), `columns`, `fourths`, `keys`, `fifths`, `tonnetz`, `quarter_tones` (melodic mode's note layout; Feel menu, circle + triangle; firmware/src/services/note_map.h) | `rows` | yes |
 | 0x0A00 | `seq.lock` | enum | `off`, `bar`: a sequencer lane or the drums started while others play joins on the next step at the step it would be on had it played from the song's top, and stays there (16-step patterns share the bar line). No hardware gesture (firmware/src/services/op_mode.h) | `off` | yes |
-| 0x0B00 | `device.mode` | enum | `controller` (MIDI/MPE, settings, console; TILES's own sound off), `standalone` (adds TILES's own sound and a stereo USB audio input). A change saves the settings and restarts TILES (the USB descriptor differs); tapping triangle during the boot animation switches it too. Read from flash before USB starts, so the id must never change (firmware/src/services/device_mode.h) | `controller` | yes |
+| 0x0A01 | `steps.hear_pitch` | bool | a step's notes sound as they are picked or turned (standalone) | `1` | yes |
+| 0x0A02 | `record.count_in` | uint | 0 - 4 (bars of clicks before a take from stopped) | `1` | yes |
+| 0x0A03 | `record.time_signature` | enum | `4/4`, `3/4`, `5/8`, `6/8`, `7/8` (a new one waits until nothing plays) | `4/4` | yes |
+| 0x0A04 | `record.metronome` | bool | clicks through a take | `1` | yes |
+| 0x0A05 | `record.quantize` | uint | 0 - 100 (how much of a note's distance from its step is taken off as it plays; the take keeps its own timing) | `80` | yes |
+| 0x0B00 | `device.mode` | enum | `controller` (MIDI/MPE, settings, console; TILES's own sound off), `standalone` (adds TILES's own sound and a stereo USB audio input). The First Edition also plays the computer's sound out of its jack, in both. A change saves the settings and restarts TILES (the USB descriptor differs); tapping triangle during the boot animation switches it too. Read from flash before USB starts, so the id must never change (firmware/src/services/device_mode.h) | `standalone`; Rev A0 `controller` | yes |
 
 Ids `0x0401`-`0x0404` (`look.natural_pad_percent`, `look.root_pad_percent`,
 `look.fifth_pad_percent`, `look.fifth_red_tint_percent`) were retired in
@@ -352,7 +374,7 @@ straight line, the default. Keep `low` at or below `high` (a `high` under
 | `aftertouch` | depth over `expression.aftertouch_sensitivity` | pressure 0-127 |
 | `pitch_bend` | tilt over `expression.pitch_bend_sensitivity` | bend, either way alike |
 | `release` | the lift's speed | release velocity |
-| `tilt` | the vertical tilt | not built yet: kept for it |
+| `tilt` | the tilt away over `expression.tilt_sensitivity` | slide (CC74) |
 
 ### Per-mode overrides
 
@@ -477,14 +499,18 @@ Built-in scales aren't listed: they're fixed per firmware version (pads
 The drum sampler's 8 slots (`firmware/src/audio/sample_slot.h`), slot
 `n` = drum `n` of drum mode's first bank. A slot holds 16-bit
 little-endian audio at 48 kHz, mono or stereo (interleaved L/R), up to
-96,000 frames mono (2 s) or 48,000 stereo (1 s). The sender converts
-(rate, depth, trimming); the device stores and plays what arrives.
+96,000 frames mono (2 s) or 48,000 stereo (1 s); or a **long** recording,
+mono, up to 312,000 frames (6.5 s), packed at 4 bits. Granular sounds play
+all three; the drums don't play a long one (its drum stays the built-in
+one). The sender converts (rate, depth, trimming, packing); the device
+stores and plays what arrives.
 
 ```
 SAMPLE LIST
 1 kick mono 23990
 2 crash-long mono 96000
-3 empty
+3 choir long 312000
+4 empty
 ...
 OK
 ```
@@ -496,7 +522,7 @@ SAMPLE BEGIN 1 1 23990 cee3e54f kick     -> OK 47980
 <47980 raw bytes>                        -> OK
 ```
 
-- `BEGIN`'s arguments: slot 1-8, channels 1 or 2, frames, the CRC-32
+- `BEGIN`'s arguments: slot 1-8, channels 1 or 2 (0: long), frames, the CRC-32
   (zlib's) of the audio bytes in hex, and a name (1-23 printable ASCII,
   no spaces). The slot reads empty from here on.
 - After `OK <bytes>`, the next `<bytes>` bytes on the interface are the
@@ -506,11 +532,13 @@ SAMPLE BEGIN 1 1 23990 cee3e54f kick     -> OK 47980
   for 3 s mid-load gets `ERR timeout`. A power cut mid-load leaves the
   slot empty, never half-filled.
 - Errors on `BEGIN`: `slot-1-8`, `missing-arg`, `bad-format` (channels,
-  length or name), `busy`, `no-storage`, and `playing`: loading erases
-  flash (tens of ms a sector), so it waits for the clock to stop and
-  TILES's own sound to be silent.
+  length or name), `busy`, `no-storage`, and `playing` (`DELETE` too):
+  both write flash (tens of ms a sector), so they wait for the clock to
+  stop and TILES's own sound to be silent.
+- A long one's bytes are 160 and then 80 for each 128 frames, the last
+  ones rounded up (312,000 frames: 195,200 bytes): `tools/grain/README.md`.
 - About 3 s for a full slot. `tools/tiles_control.py sample put` does the
-  conversion and the load.
+  conversion and the load (`--long` packs).
 
 ### MIRROR
 
@@ -522,7 +550,7 @@ MIRROR,<mode>,<view>,<octave>,<key>,<scale>,<touched>,<notes>,<quarter>,<roles>
 
 - `mode`: `melodic`, `duet`, `bass`, `sequencer`, `drums`, `volca`, `song`,
   `prism`, `ableton`, `bounce`, `cradle`, `sand`, `ripples`, `orbits`, `deck`,
-  `show` (Show desk, firmware services/README.md).
+  `arp`, `show` (Show desk, firmware services/README.md).
 - `view`: `play`; `modes` (the mode menu, or standalone's layout menu);
   `scales` (the scale picker); `patterns` (the pattern bank); `other` (a
   sound menu, a step edit, a capture, the Deck's screens but its drum pads).
@@ -550,13 +578,13 @@ The mode menu, the sound menu and the drum pads hold their modes, sounds and dru
 the app can change, so nothing is tied to a pad: a mode is its name, a
 sound its preset slot, and the menus' order says where each sits. Pads are
 numbered 1-24 from the top left, row by row; the sound menu's positions
-1-96 are its four pages of 24 the same way.
+1-144 are its six pages of 24 the same way.
 
 ```
 MENU MODES
-row 1 melodic sequencer prism ableton bounce ripples
-row 2 duet drums - volca cradle orbits
-row 3 bass - - - sand -
+row 1 melodic duet bass prism bounce cradle
+row 2 sand ripples orbits arp sequencer drums
+row 3 volca ableton - - - -
 row 4 - - - - - -
 OK
 MENU MODES 6 sand
@@ -564,21 +592,27 @@ OK
 ```
 
 That's the order TILES ships with. The names are the `modes.<name>`
-settings' (`melodic` has none: it is always on the menu, the way back).
+settings' (`melodic` has none: it is always on the menu, the way back;
+`arp` and `show` have none either).
 Moving a mode onto a pad swaps it with whatever was there; `-` takes a mode
 off the menu. A mode on the menu still needs its `modes.<name>` setting on
 to show, and only in the device mode that has it (`sequencer`, `drums`,
-`ableton` and `volca` are controller mode's). The sound menu works the
+`ableton`, `volca` and `show` are controller mode's). The sound menu works the
 same way with slot numbers:
 
 ```
 MENU SOUNDS
 page 1 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24
 page 2 25 26 ...
+...
+page 6 121 122 ...
 OK
 MENU SOUNDS 1 44
 OK
 ```
+
+Firmware before the six pages has four and 96 slots: a host reads how many
+from this reply.
 
 A sound keeps its own colour and preview note wherever it sits.
 
@@ -644,6 +678,8 @@ WAVETABLE BANKS
 1 glass factory
 ...
 10 hard factory
+...
+13 reed factory
 16 morph imported
 17 empty
 ...
@@ -671,64 +707,110 @@ WAVETABLE GET 1             -> bytes=16384, 342 hex lines, OK
 
 ### Presets
 
-96 slots, numbered 1-96 here (and in SYNTH LIST / PATCH). A slot holds a
-record written by PRESET PUT, else its factory sound (slots 1-24 hold the
-factory sounds, a page of the sound menu laid out row by row; some are
-empty), else nothing. Records are kept in flash and survive updates and
+144 slots, numbered 1-144 here (and in SYNTH LIST / PATCH). A slot holds a
+record written by PRESET PUT, else its factory sound (slots 1-100), else
+nothing. Records are kept in flash and survive updates and
 power cuts; PRESET CLEAR gives a slot its factory sound back. A track
 playing a slot doesn't change when the slot is written: choose it again
 (SYNTH PATCH) to hear the new record.
 
-**The record** (version 1):
+**The record** (version 2):
 
-508 bytes, little-endian, fixed offsets; floats are IEEE 754 single.
-Version 1. Bytes past 504 are 0 (later versions add fields there; a
-reader takes 0 as "off", so a record written before a block existed
-plays as it did). A record is refused if the marker or version
-is wrong, the name is empty or not printable ASCII, an enum is out of
-range, or a float isn't finite; floats out of their range are clamped
+508 bytes, little-endian, fixed offsets; floats are IEEE 754 single. TILES
+writes version 2 and reads both. A field added later is off at 0, so a
+sound from before it plays as it did: keep a byte you don't know as it was
+read, and make it 0 in a new record. A record is refused if the marker or version is
+wrong, the name is empty or not printable ASCII, an enum or a layer is out
+of range, or a float isn't finite; floats out of their range are clamped
 (the ranges are in `firmware/src/audio/presets.c`).
 
 | Offset | Size | Field |
 |---:|---:|---|
 | 0 | 2 | `TP` |
-| 2 | 1 | version (1) |
-| 3 | 1 | engine: 0 wavetable, 1 FM, 2 granular, 3 bowed |
+| 2 | 1 | version (2) |
+| 3 | 1 | engine: 0 wavetable, 1 FM, 2 granular, 3 bowed, 4 bubble, 5 piano |
 | 4 | 10 | name, ASCII, NUL-padded |
-| 14 | 4 | wavetable (0 classic, 1 glass, 2 voice, 3 talk, 4 growl, 5 fold, 6 bits, 7 sweep, 8 organ, 9 neuro, 10 hard; 16-23 the imported wavetables 1-8, see "Wavetables"; 11-15 kept for factory ones), unison (1-7), filter (0 LP, 1 BP, 2 HP, 3 ladder), voice mode (0 poly, 1 mono, 2 legato) |
+| 14 | 4 | wavetable (0 classic, 1 glass, 2 voice, 3 talk, 4 growl, 5 fold, 6 bits, 7 sweep, 8 organ, 9 neuro, 10 hard, 11 piano, 12 tine, 13 reed; 16-23 the imported wavetables 1-8, see "Wavetables"; 14-15 refused), unison (1-7), filter (0 LP, 1 BP, 2 HP, 3 ladder), voice mode (0 poly, 1 mono, 2 legato) |
 | 18 | 1 | flags: 1 phase reset, 2 LFO synced, 4 LFO retrigger |
 | 19 | 1 | LFO shape (0 sine, 1 triangle, 2 saw down, 3 square, 4 random) |
 | 20 | 168 | 42 floats: wave, wave_pressure, wave_slide, wave_env, wave_lfo, detune_cents, width, drive, fold, cutoff_hz, resonance, key_track, env_oct, velocity_oct, pressure_oct, slide_oct, lfo_oct, amp attack/decay/sustain/release (ms, ms, 0-1, ms), mod the same, lfo rate, lfo delay_ms, vibrato_cents, pitch_env_semis, pitch_env_ms, glide_ms, level, velocity_level, pressure_level, drift_cents, effect sends and inserts: reverb, delay, chorus, drive, dark, crush, pump |
-| 188 | 4 | granular: source (0 wave, 1 tape), tape slot (0-7), root note, 0 |
-| 192 | 68 | 17 floats: size_ms, density, jitter, spray, scan, scatter_cents, octave_up, octave_down, fifth, reverse, spread, skew, size_pressure, density_pressure, spray_pressure, spray_slide, scatter_slide |
-| 260 | 155 | FM: the DX7 voice, unpacked (`fm_voice.h`). A bowed sound keeps its own block here instead (below) |
-| 415 | 1 | 0 |
-| 416 | 8 | 2 floats: FM pressure_db, slide_db |
+| 188 | 164 | the engine's own block, below |
+| 352 | 1 | group, its colour on the pads: 0 none, 1 bass, 2 keys, 3 pluck, 4 lead, 5 strings, 6 pad, 7 texture, 8 bubbles; 16 and up the app's own |
+| 353 | 1 | layer, a second sound under every note: 0 none, 1-96 that slot's sound, 97-124 TILES's own, 161-208 slots 97-144 |
+| 354 | 1 | the resonator send, 0-255 |
+| 355 | 1 | 0 |
+| 356 | 3 | signed bytes: the balance with the layer (/127, under 0 the layer fades, over 0 this sound), what full pressure adds to it (x 2/127), how far the tilt away moves the layer's morph (x 2/127) |
+| 359 | 1 | 0 |
+| 360 | 32 | routes 1-8, 4 bytes each, below |
+| 392 | 8 | signed bytes, oscillator A's form: pulse width (/127), what LFO 1 and the mod envelope move it by (/127 each); hard sync above the note, what the mod envelope, pressure and slide move it by (quarters of a semitone each); then looseness (/127), how far each note strays from the sound |
+| 400 | 1 | the chorus's kind, 0 to 127 (clear) |
+| 401 | 1 | flags: 1 the pitch envelope moves oscillator A only |
+| 402 | 22 | routes 9-16, 22 bits each, below |
 | 424 | 4 | sub shape (0 sine, 1 square), LFO 2 shape, LFO 2 flags (2 synced, 4 retrigger), 0 |
 | 428 | 28 | 7 floats: noise, sub, LFO 2 rate, lfo2_oct, lfo2_wave, lfo2_cents, lfo2_level |
 | 456 | 36 | 9 floats: drive_env, fold_env, res_env (the mod envelope on the drive, fold and resonance), hp_hz (a high-pass before the filter, 0 off), hp_resonance, hp_follow (its share of the filter's movement), body (the band-pass's low-pass mixed in, 0-1), amp hold_ms, mod hold_ms (the top held before the decay, 0-1000) |
-| 492 | 12 | Macro 1, the rest of what pressure moves (with pressure_level, pressure_oct, wave_pressure above; granular: size, density and spray_pressure; FM: pressure_db): 3 floats added at full pressure, pressure_res (to the resonance, -1 to 1), pressure_drive (to the drive, -8 to 8), pressure_fold (to the fold, -1 to 1); granular sounds take only pressure_res. 0 in a record from before them: pressure moves none of them |
-| 504 | 4 | 0 |
+| 492 | 12 | 3 floats added at full pressure: pressure_res (to the resonance, -1 to 1), pressure_drive (to the drive, -8 to 8), pressure_fold (to the fold, -1 to 1); granular sounds take only pressure_res |
+| 504 | 4 | signed bytes, more jobs for pressure: LFO 1's rate (sixteenths of an octave), a chop at LFO 2's rate (/127), the held note's level (/127: over 0 brings back what died away, under 0 waits for pressure), the reverb and delay sends (/32: x 1 + this) |
 
-**A bowed sound** (engine 3) keeps its string and bow at byte 260, where
-an FM sound keeps its DX7 voice:
+**The engine's block**, at 188. Bytes it doesn't name are 0:
 
-| Offset | Size | Field |
-|---:|---:|---|
-| 260 | 1 | material: 0 string, 1 bar, 2 glass |
-| 261 | 1 | modes, 1-22 (at most this many) |
-| 262 | 2 | 0 |
-| 264 | 80 | 20 floats: stiffness, position, position_slide, position_pressure, decay_s, brightness, force, force_pressure, speed, speed_pressure, noise, body_hz, body_res, body_mix, pulse, pulse_pressure, pulse_slide, attack_ms, release_ms, force_slide (0 in a record written before it) |
+| Engine | Offset | Size | Field |
+|---|---:|---:|---|
+| wavetable | 188 | 2 | oscillator B: its wavetable (numbers as byte 14), its copies (0-3) |
+| | 192 | 32 | 8 floats: mix (0 only A, 1 only B), mix_pressure, mix_slide, b_wave, b_follow, b_semis, b_cents, b_detune_cents |
+| FM | 188 | 155 | the voice, unpacked (`fm_voice.h`) |
+| | 344 | 8 | 2 floats: pressure_db, slide_db |
+| granular | 188 | 3 | source (0 wave, 1 a sample slot), sample slot (0-7), root note |
+| | 192 | 68 | 17 floats: size_ms, density, jitter, spray, scan, scatter_cents, octave_up, octave_down, fifth, reverse, spread, skew, size_pressure, density_pressure, spray_pressure, spray_slide, scatter_slide |
+| bowed | 188 | 2 | material (0 string, 1 bar, 2 glass), modes (1-22, at most this many) |
+| | 192 | 80 | 20 floats: stiffness, position, position_slide, position_pressure, decay_s, brightness, force, force_pressure, speed, speed_pressure, noise, body_hz, body_res, body_mix, pulse, pulse_pressure, pulse_slide, attack_ms, release_ms, force_slide |
+| bubble | 192 | 108 | 27 floats: rate, rate_pressure, size, size_spread, size_velocity, rise, decay_ms, pitch_spread, scale_lock, spread, tone, burst, settle, settle_ms, shine, ratio, shine_life, shine_rest, reach, climb, stride, from, grid, hits, hits_pressure, weave, loose_ms |
+| piano | | | nothing of its own: `wave` is the velocity its loud recordings begin at |
 
-Of the wavetable fields it reads only level, velocity_level, glide_ms, the
-voice mode, cutoff_hz, pressure_oct and slide_oct (its tone filter) and
-the effect sends and inserts.
+A bowed sound reads of the common fields only level, velocity_level,
+glide_ms, the voice mode, cutoff_hz, pressure_oct and slide_oct (its tone
+filter) and the effects.
+
+**Routes**: up to 16, each a source times an amount, added to a
+destination. They fill from the first; TILES skips one whose source or
+destination is 0 or unknown.
+
+| Source | | Destination | Its unit |
+|---:|---|---:|---|
+| 1 | velocity, 0 to 1 | 1 | pitch, semitones |
+| 2 | pressure after the strike, 0 to 1 | 2 | level, x (1 + this) |
+| 3 | tilt away (slide), 0 to 1 | 3 | morph, the engine's own movement |
+| 4 | bend, -1 to 1 (an octave either way) | 4 | the balance with the layer |
+| 5 | LFO 1, -1 to 1 | 5 | cutoff, octaves |
+| 6 | LFO 2, -1 to 1 | 6 | resonance |
+| 7 | mod envelope, 0 to 1 | 7 | wave position |
+| 8 | amp envelope, 0 to 1 | 8 | oscillator B's wave position |
+| 9 | motion (CC1), 0 to 1 | 9 | mix of A and B |
+| 10 | random, a new one each note, -1 to 1 | 10 | drive |
+| 11 | key, octaves from middle C | 11 | fold |
+| | | 12 | decay time, octaves, set as the note starts |
+
+- Routes 1-8, 4 bytes each: source, destination, the amount as a signed
+  16-bit number in thousandths of the destination's unit.
+- Routes 9-16, 22 bits each, one after another from byte 402, low bits
+  first: source (4 bits), destination (4), the amount in steps of 4
+  thousandths (14, signed).
+- **What is heard:** a wavetable sound plays them all, but the LFOs and
+  envelopes don't reach the layer's balance, and only velocity, random and
+  key reach the decay time. The other engines play destinations 1-4 from
+  every source but the LFOs and envelopes. 4 needs a layer, 8 and 9 an
+  oscillator B.
+- Firmware with 8 routes plays the first 8 and ignores the rest.
+
+**Version 1** has engines 0-3 and none of the fields from 352 to 423. Every
+record keeps the granular block at 188, with the layer in byte 191 (the
+tilt away moves its morph); the other engines' block is at 260, laid out as
+from 188 above. The rest is the same.
 
 The fields are the firmware's `synth_patch_t`, `tiles_grain_params_t`,
-`tiles_fm_patch_t` and `tiles_bowed_params_t`
+`tiles_fm_patch_t`, `tiles_bowed_params_t` and `tiles_bubble_params_t`
 (`firmware/src/audio/synth_voice.h`, `grain_voice.h`, `fm_voice.h`,
-`bowed_voice.h` say what each means); an engine reads only its own, the
-rest stay as written.
+`bowed_voice.h`, `bubble_voice.h` say what each means).
 
 ### Content store
 
@@ -765,7 +847,9 @@ last_result, pending, failures); the content store's
 `content.records`, `content.bytes=<used>/<capacity>`, `content.writes`,
 `content.last_result`; main-loop timing `loop.avg_us`, `loop.max_us` (last
 second) and `loop.max_ever_us`; sensor health `hall.rezeros`,
-`hall.unconfirmed`, `hall.reinits`, `hall.dead`, `touch.recoveries`;
+`hall.unconfirmed`, `hall.reinits`, `hall.dead`, `touch.recoveries`,
+`touch.recharges`, `touch.fixed`, `touch.by_key`; the MIDI jacks' port
+`midi.jacks=<n> to the computer, <n> from it, <n> dropped`;
 `tune.changed` (live tuning values away from their defaults); the
 sequencer's autosave `seq.storage`, `seq.saved_bytes`, `seq.saves`,
 `seq.pending`, `seq.truncated`; `uptime_s` (seconds since this boot);
@@ -779,11 +863,16 @@ REBOOT APP, picotool), `watchdog-force` (a caught crash), else `por`
 the last boot (`none` when it booted cleanly); `fault`, the panic or hard
 fault that ended the last boot (`none`, or `core<n> pc=... lr=...
 cfsr=... hfsr=... bfar=... sp=...`, then `fault.callers=` four code
-addresses and `fault.message=` a panic's text); `fault.saved`, the last such
+addresses and `fault.code=<word> flash=<word> psr=...`, for code that runs from RAM the
+word at pc and the one it was loaded from (different: overwritten), and
+`fault.message=` a panic's text); `fault.saved`, the last such
 crash kept in flash until `FAULT CLEAR` (`none`, or `<firmware> image=<bytes>
 count=<n>`, the build by its image size and the crashes saved since the
-last clear, then `fault.saved_at=`, `fault.saved_callers=` and
-`fault.saved_message=` as above); drum mode's store `drums.storage`,
+last clear, then `fault.saved_at=`, `fault.saved_callers=`,
+`fault.saved_code=` and `fault.saved_message=` as above, and what TILES was
+doing, below); `dips`, which of the chip's four detectors have seen the
+core's timing slip since the start, as in a dip of the supply too short to
+restart it (`none`, or their numbers, `0,2`); drum mode's store `drums.storage`,
 `drums.saved_bytes`, `drums.saves`, `drums.pending`; the play state (mode,
 scale, key, octave kept across power cycles) `state.storage`,
 `state.saved=mode:<n> scale:<n> octave:<n> key:<n>` (once something is
@@ -803,6 +892,24 @@ built; an imported one by its first 7 letters) and the last build's
 overrides of the mode in use, `overrides=<mode>:<groups>` or `none`. The SYNTH commands
 answer `ERR standalone-only` in controller mode. New keys may be added;
 ignore ones you don't know.
+
+A saved crash also says what TILES was doing (no such lines for a crash
+older firmware saved):
+
+```
+fault.saved_doing=up 812 s, untouched 4 s, in lights, saved 35 s before
+fault.saved_power=usb_only, 1250 mV, dips none, 31.4 C
+fault.saved_sound=standalone mode 0, load 62 %, voices 9, drums 2, sounds 12,40,97,3
+```
+
+- `doing`: the time since the start and since anything was touched, the
+  main loop's part (`loop.parts`' names, or `start-up`), and the last flash
+  write (`saving`, `saved <n> s before` or `nothing saved`).
+- `power`: the source, the core's voltage setting, `dips` as above and the
+  chip's temperature.
+- `sound`: the device mode, the mode's number, core 1's load, the voices
+  and drums ringing, each track's preset slot, and `, computer sound` at
+  the end while the computer played through TILES.
 
 ## Persistence
 
