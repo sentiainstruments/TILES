@@ -53,6 +53,8 @@ bool tiles_op_mode_has_menu_open(void);
 /* Navigation as INFO shows it: the screen, the active mode, the menu, the
  * track (standalone-recorder.md, "Controls and navigation"). */
 void tiles_op_mode_nav_info(char *out, uint32_t size);
+/* The mode being played, as nav_info numbers it. */
+uint8_t tiles_op_mode_number(void);
 
 /* The companion app's mirror (shared/protocol/README.md, "MIRROR"): the
  * mode, the open screen, octave, key, scale, the touched pads, each pad's

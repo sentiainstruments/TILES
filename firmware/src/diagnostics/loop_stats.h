@@ -39,3 +39,7 @@ void tiles_loop_stats_mark(uint32_t now_us);
 void tiles_loop_stats_part(tiles_loop_part_t part, uint32_t now_us);
 
 tiles_loop_stats_t tiles_loop_stats_get(void);
+
+/* The part running now (tiles_loop_part_t), 0xFF before the first pass:
+ * the crash record reads it (fault.c). */
+extern volatile uint8_t g_tiles_loop_part;

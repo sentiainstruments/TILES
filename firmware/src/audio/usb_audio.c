@@ -767,6 +767,17 @@ TILES_AUDIO_COLD bool tiles_usb_audio_out_running(void) {
 #endif
 }
 
+TILES_AUDIO_COLD tiles_usb_audio_glance_t tiles_usb_audio_glance(void) {
+    return (tiles_usb_audio_glance_t){
+        .load_pct = s_load_pct,
+        .voices = s_voices,
+        .drums = s_drum_voices,
+#if TILES_AUDIO_OUT
+        .host_on = host_live(),
+#endif
+    };
+}
+
 TILES_AUDIO_COLD tiles_usb_audio_info_t tiles_usb_audio_get_info(void) {
     tiles_usb_audio_info_t info = {
         .streaming = s_streaming,

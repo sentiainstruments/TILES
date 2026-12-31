@@ -1937,6 +1937,10 @@ void tiles_standby_hold_off(void) {
     s_seen_midi_activity = tiles_midi_in_activity_count();
 }
 
+uint32_t tiles_standby_idle_s(void) {
+    return (to_ms_since_boot(get_absolute_time()) - s_last_activity_ms) / 1000u;
+}
+
 bool tiles_standby_is_active(void) {
     return s_state == TILES_STANDBY_STATE_STANDBY;
 }

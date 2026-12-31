@@ -16,6 +16,7 @@
 #include "board/board_pins.h"
 #include "board/unit_id.h"
 #include "diagnostics/boot_stage.h"
+#include "diagnostics/chip.h"
 #include "diagnostics/fault.h"
 #include "midi/product_identity.h"
 #include "diagnostics/calibration.h"
@@ -107,6 +108,32 @@ static void wake_amp_on_touch(void) {
     }
 }
 #endif
+/* What a crash would say TILES was doing (diagnostics/fault.h), twice a
+ * second: the crash itself can't ask. */
+static void note_doing(void) {
+    static uint32_t s_last_ms;
+    uint32_t now = to_ms_since_boot(get_absolute_time());
+    if (now - s_last_ms < 500u) {
+        return;
+    }
+    s_last_ms = now;
+    tiles_fault_doing_t *d = tiles_fault_doing();
+    tiles_usb_audio_glance_t audio = tiles_usb_audio_glance();
+    uint32_t idle_s = tiles_standby_idle_s();
+    d->idle_s = (uint16_t)(idle_s < 0xFFFFu ? idle_s : 0xFFFFu);
+    d->temp_c10 = (int16_t)(tiles_chip_temp_c() * 10.0f);
+    d->load_pct = audio.load_pct;
+    d->voices = audio.voices;
+    d->drums = audio.drums;
+    for (uint8_t t = 0; t < sizeof(d->sounds); t++) {
+        d->sounds[t] = (uint8_t)(tiles_audio_engine_patch(t) + 1u);
+    }
+    d->mode = tiles_op_mode_number();
+    d->power = (uint8_t)tiles_power_get_state().mode;
+    d->flags = (uint8_t)((tiles_device_mode_is_standalone() ? TILES_DOING_STANDALONE : 0u) |
+                         (audio.host_on ? TILES_DOING_COMPUTER_SOUND : 0u));
+}
+
 int main(void) {
     /* The build's own core voltage: the SDK only raises it at boot, and a
      * reset keeps the last one (a 288 MHz test left 1.20 V under 230.4). */
@@ -125,6 +152,7 @@ int main(void) {
     tiles_debug_mode_capture_crash_snapshot(crash_recovered);
     tiles_boot_stage_start(crash_recovered);
     tiles_fault_boot();
+    tiles_chip_dips_clear();
 
     /* A watchdog from here, not only from debug mode's 1 s one before the
      * loop: a hang during boot froze the board for good (no reset, USB
@@ -533,6 +561,7 @@ int main(void) {
         /* Feed the watchdog LAST: if anything above hangs, this isn't reached, the
          * chip resets after 1 s, and the crash recorder keeps the trace. */
         watchdog_update();
+        note_doing();
         tiles_fault_watch_core1();
         tiles_loop_stats_part(TILES_LOOP_HAPTICS, time_us_32());
 

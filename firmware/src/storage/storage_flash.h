@@ -18,6 +18,10 @@
 bool tiles_flash_write_begin(uint32_t *irq_state);
 void tiles_flash_write_end(uint32_t irq_state);
 uint32_t tiles_flash_lockout_fails(void);
+/* For the crash record (diagnostics/fault.c): a write running, and when the
+ * last one ended, ms since boot (0: none). */
+extern volatile bool g_tiles_flash_writing;
+extern volatile uint32_t g_tiles_flash_wrote_ms;
 
 /* Run inside every write, with core 1 paused: `before` stops the drum
  * sampler's flash DMA (audio/sample_stream.c), `after` lets it go on. */

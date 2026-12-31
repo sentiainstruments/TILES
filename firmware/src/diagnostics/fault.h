@@ -5,25 +5,20 @@
  * to leave USB dead with core 0 running). The next boot reports it in
  * INFO (fault.*). */
 
+#include "fault_record.h"
 #include "kv_store.h"
 
 #include <stdbool.h>
 #include <stdint.h>
 
-typedef struct {
-    uint32_t core, pc, lr, psr, cfsr, hfsr, mmfar, bfar, sp;
-    uint32_t callers[4]; /* code addresses found up the stack, newest first */
-    uint32_t code, code_flash; /* for a pc in RAM code: the word there, and the one loaded from flash.
-                                * Different: overwritten. The same, and an undefined instruction
-                                * (cfsr 00010000): the chip misread it (clock, voltage) */
-    char message[80];    /* a panic's own words ("" for a fault) */
-} tiles_fault_t;
-
 /* First thing in main: keeps the last boot's record, if any. */
 void tiles_fault_boot(void);
 
-/* The fault that ended the last boot; false if it ended cleanly. */
-bool tiles_fault_last(tiles_fault_t *out);
+/* The fault that ended the last boot; NULL if it ended cleanly. */
+const tiles_fault_t *tiles_fault_last(void);
+
+/* What TILES is doing, for the record: main.c keeps it up to date. */
+tiles_fault_doing_t *tiles_fault_doing(void);
 
 /* What reset the chip before this boot, read at tiles_fault_boot():
  * "watchdog-timer" (a hang, or a restart that lets the watchdog run out:
@@ -36,19 +31,11 @@ uint32_t tiles_fault_reset_bits(void);
  * watchdog_reboot(), which watchdog_enable_caused_reboot() doesn't count. */
 bool tiles_fault_restarted(void);
 
-/* The last caught crash, also in flash, so it outlives unplugging (until
- * FAULT CLEAR). */
-typedef struct {
-    tiles_fault_t fault;
-    uint32_t count;       /* caught crashes saved since the last clear */
-    uint32_t image_bytes; /* the build it happened in, by its size */
-    char firmware[16];    /* "alpha.7" */
-} tiles_fault_saved_t;
-
 /* Before the main loop (a flash write when the last boot crashed): reads
  * the saved record and saves this boot's. ops NULL: RAM record only. */
 void tiles_fault_store_init(const tiles_kv_ops_t *ops, const char *firmware);
-bool tiles_fault_saved(tiles_fault_saved_t *out);
+/* The last caught crash in flash; NULL if none. */
+const tiles_fault_saved_t *tiles_fault_saved(void);
 /* Forgets it: a flash write (~50 ms, the sound paused). */
 bool tiles_fault_clear(void);
 

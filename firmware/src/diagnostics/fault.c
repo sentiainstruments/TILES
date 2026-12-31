@@ -1,9 +1,14 @@
 #include "fault.h"
 
+#include "chip.h"
+#include "loop_stats.h"
+#include "storage_flash.h"
+
 #include "hardware/irq.h"
 #include "hardware/regs/addressmap.h"
 #include "hardware/structs/powman.h"
 #include "hardware/structs/scb.h"
+#include "hardware/structs/timer.h"
 #include "hardware/sync.h"
 #include "hardware/watchdog.h"
 #include "pico/multicore.h"
@@ -14,7 +19,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#define FAULT_MAGIC 0xFA017EC1u /* the record's layout */
+#define FAULT_MAGIC 0xFA017EC2u /* the record's layout */
 /* Core 1's loop passes every ~0.2 ms; a whole second still is a hang. */
 #define CORE1_STILL_US 1000000u
 /* Core 0 away this long (a flash write pauses core 1): start over. */
@@ -24,12 +29,13 @@
 
 static uint32_t __uninitialized_ram(s_magic);
 static tiles_fault_t __uninitialized_ram(s_record);
+static tiles_fault_doing_t __uninitialized_ram(s_doing); /* live: a crash only adds to it */
 static tiles_fault_t s_last;
+static tiles_fault_doing_t s_last_doing;
 static bool s_have_last;
 static uint32_t s_reset_bits;
 static char s_reset_cause[96];
 
-#define SAVED_VERSION 2u
 static tiles_kv_t s_store;
 static bool s_store_ready;
 static tiles_fault_saved_t s_saved; /* count 0: none */
@@ -77,15 +83,20 @@ void tiles_fault_boot(void) {
     s_have_last = s_magic == FAULT_MAGIC;
     if (s_have_last) {
         s_last = s_record;
+        s_last_doing = s_doing;
     }
     s_magic = 0u;
+    memset(&s_doing, 0, sizeof(s_doing));
+    s_doing.known = 1u;
+    s_doing.vreg_mv = (uint16_t)tiles_chip_vreg_mv();
 }
 
-bool tiles_fault_last(tiles_fault_t *out) {
-    if (s_have_last) {
-        *out = s_last;
-    }
-    return s_have_last;
+const tiles_fault_t *tiles_fault_last(void) {
+    return s_have_last ? &s_last : NULL;
+}
+
+tiles_fault_doing_t *tiles_fault_doing(void) {
+    return &s_doing;
 }
 
 const char *tiles_fault_reset_cause(void) {
@@ -106,26 +117,22 @@ void tiles_fault_store_init(const tiles_kv_ops_t *ops, const char *firmware) {
     }
     tiles_kv_init(&s_store, ops);
     s_store_ready = true;
-    uint16_t len = 0, version = 0;
-    if (!tiles_kv_read(&s_store, (uint8_t *)&s_saved, sizeof(s_saved), &len, &version) ||
-        version != SAVED_VERSION || len != sizeof(s_saved)) {
-        memset(&s_saved, 0, sizeof(s_saved));
-    }
+    (void)tiles_fault_saved_read(&s_store, &s_saved);
     if (!s_have_last) {
         return;
     }
     uint32_t count = s_saved.count;
     memset(&s_saved, 0, sizeof(s_saved));
     s_saved.fault = s_last;
+    s_saved.doing = s_last_doing;
     s_saved.count = count + 1u;
     s_saved.image_bytes = (uint32_t)((uintptr_t)&__flash_binary_end - XIP_BASE);
     strncpy(s_saved.firmware, firmware, sizeof(s_saved.firmware) - 1u);
-    (void)tiles_kv_write(&s_store, (const uint8_t *)&s_saved, sizeof(s_saved), SAVED_VERSION);
+    (void)tiles_kv_write(&s_store, (const uint8_t *)&s_saved, sizeof(s_saved), TILES_FAULT_SAVED_VERSION);
 }
 
-bool tiles_fault_saved(tiles_fault_saved_t *out) {
-    *out = s_saved;
-    return s_saved.count > 0u;
+const tiles_fault_saved_t *tiles_fault_saved(void) {
+    return s_saved.count > 0u ? &s_saved : NULL;
 }
 
 bool tiles_fault_clear(void) {
@@ -134,11 +141,28 @@ bool tiles_fault_clear(void) {
     }
     tiles_fault_saved_t none;
     memset(&none, 0, sizeof(none));
-    if (tiles_kv_write(&s_store, (const uint8_t *)&none, sizeof(none), SAVED_VERSION) != TILES_KV_OK) {
+    if (tiles_kv_write(&s_store, (const uint8_t *)&none, sizeof(none), TILES_FAULT_SAVED_VERSION) != TILES_KV_OK) {
         return false;
     }
     s_saved = none;
     return true;
+}
+
+/* What only the crash can tell: registers and RAM, no call into flash. */
+static void __not_in_flash_func(note_crash)(void) {
+    uint32_t hi, lo;
+    do {
+        hi = timer_hw->timerawh;
+        lo = timer_hw->timerawl;
+    } while (timer_hw->timerawh != hi);
+    s_doing.up_us[0] = lo;
+    s_doing.up_us[1] = hi;
+    s_doing.wrote_ms = g_tiles_flash_wrote_ms;
+    if (g_tiles_flash_writing) {
+        s_doing.flags |= TILES_DOING_FLASH_WRITE;
+    }
+    s_doing.part = g_tiles_loop_part;
+    s_doing.dips = (uint8_t)tiles_chip_dips();
 }
 
 /* Return addresses (odd, in the program's flash or RAM code) above sp. */
@@ -166,6 +190,7 @@ void __attribute__((noreturn)) tiles_panic(const char *fmt, ...) {
     va_start(args, fmt);
     vsnprintf(s_record.message, sizeof(s_record.message), fmt, args);
     va_end(args);
+    note_crash();
     s_magic = FAULT_MAGIC;
     watchdog_reboot(0, 0, 0);
     for (;;) {
@@ -191,6 +216,7 @@ static void __attribute__((noreturn)) __not_in_flash_func(record_frame)(const ui
     s_record.message[i] = '\0';
     find_callers(frame + 8, 32u);
     s_record.code = s_record.code_flash = 0u;
+    note_crash();
     s_magic = FAULT_MAGIC; /* kept even if the reads below fault */
     uint32_t at = s_record.pc & ~3u;
     if (at >= (uint32_t)(uintptr_t)&__data_start__ && at < (uint32_t)(uintptr_t)&__data_end__) {
@@ -284,6 +310,7 @@ void tiles_fault_watch_core1(void) {
         memset(&s_record, 0, sizeof(s_record));
         s_record.core = 1u;
         strncpy(s_record.message, "core 1 stuck, interrupts off", sizeof(s_record.message) - 1u);
+        note_crash();
         s_magic = FAULT_MAGIC;
         watchdog_reboot(0, 0, 0);
         for (;;) {

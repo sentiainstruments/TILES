@@ -132,6 +132,14 @@ typedef struct {
 
 tiles_usb_audio_info_t tiles_usb_audio_get_info(void);
 
+/* A glance at it for the crash record (diagnostics/fault.h): starts none of
+ * INFO's counts over. */
+typedef struct {
+    uint8_t load_pct, voices, drums;
+    bool host_on;
+} tiles_usb_audio_glance_t;
+tiles_usb_audio_glance_t tiles_usb_audio_glance(void);
+
 /* True while nothing TILES plays itself can be heard: no host has the
  * input open, or no voice sounds and no tail rings. Flash writes (core 1
  * paused, up to tens of ms) wait for this. */

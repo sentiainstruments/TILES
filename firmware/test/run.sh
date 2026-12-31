@@ -215,6 +215,10 @@ cc -std=c11 -Wall -Wextra -Wpedantic -Isrc/midi test/test_identity.c -o /tmp/sen
 cc -std=gnu11 -O2 -Wall -Wextra -Isrc/audio test/test_host_audio.c src/audio/host_audio.c -lm -o /tmp/sentia_tiles_test_host_audio
 /tmp/sentia_tiles_test_host_audio
 
+# What a crash leaves in flash: read back, an older record too, and told in INFO's lines.
+cc -std=c11 -Wall -Wextra -Wpedantic -Isrc/diagnostics -Isrc/storage test/test_fault_record.c src/diagnostics/fault_record.c src/storage/kv_store.c -o /tmp/sentia_tiles_test_fault_record
+/tmp/sentia_tiles_test_fault_record
+
 # The assembled PIO programs: DIN OUT decoded as 8N1 @ 31250 baud, the encoder's steps. Needs a firmware build first
 # (pioasm produces the header it reads); skipped with a note if there isn't one yet.
 if [ -n "$(find build -name din_midi_tx.pio.h 2>/dev/null | head -1)" ]; then

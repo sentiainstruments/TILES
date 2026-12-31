@@ -4053,6 +4053,10 @@ bool tiles_op_mode_melodic_harmonics_may_play(void) {
     return s_active_mode == OP_MODE_MELODIC || s_active_mode == OP_MODE_CHORD;
 }
 
+uint8_t tiles_op_mode_number(void) {
+    return (uint8_t)s_active_mode;
+}
+
 void tiles_op_mode_nav_info(char *out, uint32_t size) {
     static const char *const k_screens[NAV_SCREENS] = {"play", "home", "mix", "sound", "effects", "clock"};
     snprintf(out, size, "nav=%s mode=%u menu=%u track=%u preview=%s", k_screens[nav_screen_now()],

@@ -8,6 +8,7 @@
  * after 30 min); 8 s: MIDI panic and deep sleep. */
 
 #include <stdbool.h>
+#include <stdint.h>
 
 /* Seeds the idle clock and the pseudo-random source. Call once, after
  * lighting, buttons, touch and pedal init. */
@@ -33,3 +34,6 @@ bool tiles_standby_is_deep_sleep(void);
 /* True while a manually entered screensaver (circle held 4 s) is showing:
  * "-"/"+" scroll animations, so octave_control.c ignores them. */
 bool tiles_standby_owns_octave_buttons(void);
+
+/* Seconds since anything counted as activity (the idle clock). */
+uint32_t tiles_standby_idle_s(void);

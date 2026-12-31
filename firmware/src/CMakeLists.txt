@@ -8,6 +8,7 @@ add_executable(sentia_tiles_firmware
     diagnostics/boot_stage.c
     diagnostics/chip.c
     diagnostics/fault.c
+    diagnostics/fault_record.c
     diagnostics/loop_stats.c
     drivers/sk6805.c
     drivers/tca9554.c

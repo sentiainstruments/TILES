@@ -1890,44 +1890,50 @@ static void handle_line(char *line) {
         reply(text);
         snprintf(text, sizeof(text), "boot.ms=%lu", (unsigned long)loop.boot_ms);
         reply(text);
-        tiles_fault_t fault;
-        if (tiles_fault_last(&fault)) {
+        const tiles_fault_t *fault = tiles_fault_last();
+        if (fault != NULL) {
             snprintf(text, sizeof(text), "fault=core%lu pc=%08lx lr=%08lx cfsr=%08lx hfsr=%08lx bfar=%08lx sp=%08lx",
-                     (unsigned long)fault.core, (unsigned long)fault.pc, (unsigned long)fault.lr,
-                     (unsigned long)fault.cfsr, (unsigned long)fault.hfsr, (unsigned long)fault.bfar,
-                     (unsigned long)fault.sp);
+                     (unsigned long)fault->core, (unsigned long)fault->pc, (unsigned long)fault->lr,
+                     (unsigned long)fault->cfsr, (unsigned long)fault->hfsr, (unsigned long)fault->bfar,
+                     (unsigned long)fault->sp);
             reply(text);
-            snprintf(text, sizeof(text), "fault.callers=%08lx,%08lx,%08lx,%08lx", (unsigned long)fault.callers[0],
-                     (unsigned long)fault.callers[1], (unsigned long)fault.callers[2],
-                     (unsigned long)fault.callers[3]);
+            snprintf(text, sizeof(text), "fault.callers=%08lx,%08lx,%08lx,%08lx", (unsigned long)fault->callers[0],
+                     (unsigned long)fault->callers[1], (unsigned long)fault->callers[2],
+                     (unsigned long)fault->callers[3]);
             reply(text);
-            snprintf(text, sizeof(text), "fault.code=%08lx flash=%08lx psr=%08lx", (unsigned long)fault.code,
-                     (unsigned long)fault.code_flash, (unsigned long)fault.psr);
+            snprintf(text, sizeof(text), "fault.code=%08lx flash=%08lx psr=%08lx", (unsigned long)fault->code,
+                     (unsigned long)fault->code_flash, (unsigned long)fault->psr);
             reply(text);
-            snprintf(text, sizeof(text), "fault.message=%s", fault.message);
+            snprintf(text, sizeof(text), "fault.message=%s", fault->message);
         } else {
             snprintf(text, sizeof(text), "fault=none");
         }
         reply(text);
-        tiles_fault_saved_t saved;
-        if (tiles_fault_saved(&saved)) {
-            snprintf(text, sizeof(text), "fault.saved=%s image=%lu count=%lu", saved.firmware,
-                     (unsigned long)saved.image_bytes, (unsigned long)saved.count);
+        const tiles_fault_saved_t *saved = tiles_fault_saved();
+        if (saved != NULL) {
+            snprintf(text, sizeof(text), "fault.saved=%s image=%lu count=%lu", saved->firmware,
+                     (unsigned long)saved->image_bytes, (unsigned long)saved->count);
             reply(text);
             snprintf(text, sizeof(text),
                      "fault.saved_at=core%lu pc=%08lx lr=%08lx cfsr=%08lx hfsr=%08lx bfar=%08lx sp=%08lx",
-                     (unsigned long)saved.fault.core, (unsigned long)saved.fault.pc, (unsigned long)saved.fault.lr,
-                     (unsigned long)saved.fault.cfsr, (unsigned long)saved.fault.hfsr,
-                     (unsigned long)saved.fault.bfar, (unsigned long)saved.fault.sp);
+                     (unsigned long)saved->fault.core, (unsigned long)saved->fault.pc, (unsigned long)saved->fault.lr,
+                     (unsigned long)saved->fault.cfsr, (unsigned long)saved->fault.hfsr,
+                     (unsigned long)saved->fault.bfar, (unsigned long)saved->fault.sp);
             reply(text);
             snprintf(text, sizeof(text), "fault.saved_callers=%08lx,%08lx,%08lx,%08lx",
-                     (unsigned long)saved.fault.callers[0], (unsigned long)saved.fault.callers[1],
-                     (unsigned long)saved.fault.callers[2], (unsigned long)saved.fault.callers[3]);
+                     (unsigned long)saved->fault.callers[0], (unsigned long)saved->fault.callers[1],
+                     (unsigned long)saved->fault.callers[2], (unsigned long)saved->fault.callers[3]);
             reply(text);
-            snprintf(text, sizeof(text), "fault.saved_code=%08lx flash=%08lx psr=%08lx", (unsigned long)saved.fault.code,
-                     (unsigned long)saved.fault.code_flash, (unsigned long)saved.fault.psr);
+            snprintf(text, sizeof(text), "fault.saved_code=%08lx flash=%08lx psr=%08lx", (unsigned long)saved->fault.code,
+                     (unsigned long)saved->fault.code_flash, (unsigned long)saved->fault.psr);
             reply(text);
-            snprintf(text, sizeof(text), "fault.saved_message=%s", saved.fault.message);
+            static const char k_prefix[] = "fault.saved_"; /* saved_doing, saved_power, saved_sound */
+            memcpy(text, k_prefix, sizeof(k_prefix));
+            for (uint8_t i = 0; tiles_fault_doing_text(&saved->doing, i, &text[sizeof(k_prefix) - 1u],
+                                                       sizeof(text) - (sizeof(k_prefix) - 1u)); i++) {
+                reply(text);
+            }
+            snprintf(text, sizeof(text), "fault.saved_message=%s", saved->fault.message);
         } else {
             snprintf(text, sizeof(text), "fault.saved=none");
         }
@@ -1942,6 +1948,9 @@ static void handle_line(char *line) {
         snprintf(text, sizeof(text), "vreg_mv=%lu", (unsigned long)tiles_chip_vreg_mv());
         reply(text);
         snprintf(text, sizeof(text), "temp_c=%.1f", (double)tiles_chip_temp_c());
+        reply(text);
+        memcpy(text, "dips=", 5u);
+        tiles_fault_dips_text((uint8_t)tiles_chip_dips(), &text[5], sizeof(text) - 5u);
         reply(text);
         snprintf(text, sizeof(text), "boot.hang=%s",
                  tiles_boot_stage_last_hang() != NULL ? tiles_boot_stage_last_hang() : "none");

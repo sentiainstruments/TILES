@@ -6,6 +6,7 @@
 #include "hardware/sync.h"
 #include "hardware/watchdog.h"
 #include "pico/multicore.h"
+#include "pico/time.h"
 
 #include <stdint.h>
 #include <string.h>
@@ -22,6 +23,9 @@ _Static_assert(TILES_KV_NUM_SLOTS == TILES_FLASH_STATE_SLOTS, "flash_map.h and k
 _Static_assert(TILES_KV_NUM_SLOTS == TILES_FLASH_SEQ_SLOTS, "flash_map.h and kv_store.h disagree on slot count");
 
 #define FLASH_LOCKOUT_TIMEOUT_US 10000u
+
+volatile bool g_tiles_flash_writing;
+volatile uint32_t g_tiles_flash_wrote_ms;
 
 static bool s_core1_locked;
 static uint32_t s_lockout_fails;
@@ -44,10 +48,13 @@ bool tiles_flash_write_begin(uint32_t *irq_state) {
         s_before_write(); /* core 1 is paused: its flash DMA can't restart */
     }
     *irq_state = save_and_disable_interrupts();
+    g_tiles_flash_writing = true;
     return true;
 }
 
 void tiles_flash_write_end(uint32_t irq_state) {
+    g_tiles_flash_writing = false;
+    g_tiles_flash_wrote_ms = to_ms_since_boot(get_absolute_time()) | 1u;
     restore_interrupts(irq_state);
     if (s_after_write != NULL) {
         s_after_write();

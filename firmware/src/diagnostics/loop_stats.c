@@ -5,6 +5,8 @@
 #define WINDOW_US 1000000u
 #define BOOT_SETTLE_US 1000000u
 
+volatile uint8_t g_tiles_loop_part = 0xFFu;
+
 static bool s_started;
 static uint32_t s_boot_us, s_last_us, s_window_start_us;
 static uint32_t s_sum_us, s_count, s_max_us;
@@ -19,6 +21,7 @@ void tiles_loop_stats_part(tiles_loop_part_t part, uint32_t now_us) {
     if (part >= TILES_LOOP_PARTS) {
         return;
     }
+    g_tiles_loop_part = (uint8_t)(part + 1u < TILES_LOOP_PARTS ? part + 1u : 0u);
     uint32_t took = now_us - s_part_from_us;
     s_part_from_us = now_us;
     s_part_sum_us[part] += took;
@@ -28,6 +31,7 @@ void tiles_loop_stats_part(tiles_loop_part_t part, uint32_t now_us) {
 }
 
 void tiles_loop_stats_mark(uint32_t now_us) {
+    g_tiles_loop_part = 0u;
     if (!s_started) {
         s_started = true;
         s_boot_us = s_last_us = s_window_start_us = s_part_from_us = now_us;
