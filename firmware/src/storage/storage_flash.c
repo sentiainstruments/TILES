@@ -279,10 +279,12 @@ const tiles_kv_ops_t *tiles_storage_fault_ops(void) {
 }
 
 const tiles_kv_ops_t *tiles_storage_preset_ops(uint8_t group) {
-    static const tiles_kv_ops_t *const k_groups[TILES_FLASH_PRESET_GROUPS] = {
-        &preset0_ops, &preset1_ops, &preset2_ops, &preset3_ops, &preset4_ops,  &preset5_ops,
-        &preset6_ops, &preset7_ops, &preset8_ops, &preset9_ops, &preset10_ops, &preset11_ops,
+    static const tiles_kv_ops_t *const k_groups[] = {
+        &preset0_ops,  &preset1_ops,  &preset2_ops,  &preset3_ops,  &preset4_ops,  &preset5_ops,
+        &preset6_ops,  &preset7_ops,  &preset8_ops,  &preset9_ops,  &preset10_ops, &preset11_ops,
+        &preset12_ops, &preset13_ops, &preset14_ops, &preset15_ops, &preset16_ops, &preset17_ops,
     };
+    _Static_assert(sizeof(k_groups) / sizeof(k_groups[0]) == TILES_FLASH_PRESET_GROUPS, "a group left out can't save");
     return group < TILES_FLASH_PRESET_GROUPS ? k_groups[group] : NULL;
 }
 
@@ -291,7 +293,7 @@ const tiles_kv_ops_t *tiles_storage_fm_bank_ops(void) {
 }
 
 const tiles_kv_ops_t *tiles_storage_deck_ops(uint8_t track) {
-    static const tiles_kv_ops_t *const k_groups[TILES_FLASH_DECK_GROUPS] = {&deck0_ops, &deck1_ops, &deck2_ops,
-                                                                           &deck3_ops, &deck4_ops};
+    static const tiles_kv_ops_t *const k_groups[] = {&deck0_ops, &deck1_ops, &deck2_ops, &deck3_ops, &deck4_ops};
+    _Static_assert(sizeof(k_groups) / sizeof(k_groups[0]) == TILES_FLASH_DECK_GROUPS, "a track left out can't save");
     return track < TILES_FLASH_DECK_GROUPS ? k_groups[track] : NULL;
 }
