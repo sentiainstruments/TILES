@@ -808,6 +808,7 @@ export function TilesVisualizer({
     }
   }
   const soundPosition = (pad: number) => soundPage * 24 + pad;
+  const hardwarePages = (deviceSounds.data?.order.length ?? 96) / 24;
   const displayedSlot = (pad: number) =>
     physicalSounds
       ? (deviceSounds.data?.order[soundPosition(pad) - 1] ?? null)
@@ -848,9 +849,9 @@ export function TilesVisualizer({
     const minus = current.has(1) && !previous.keys.has(1);
     const plus = current.has(2) && !previous.keys.has(2);
     if (minus === plus) return;
-    setSoundPage((page) => wrap(page + (plus ? 1 : -1), 4));
+    setSoundPage((page) => wrap(page + (plus ? 1 : -1), hardwarePages));
     setHardwarePresetSlot(null);
-  }, [physicalSounds, view, mirror.status, mirror.activeButtons]);
+  }, [physicalSounds, view, mirror.status, mirror.activeButtons, hardwarePages]);
 
   // Library editing may temporarily show the mode grid, but a hardware
   // navigation change takes precedence once the user is no longer dragging.
@@ -1249,7 +1250,7 @@ export function TilesVisualizer({
     if (physicalSounds && view === "sounds" && (index === 0 || index === 1)) {
       if (deviceSounds.busy || !deviceSounds.data || scaleEditorSlot !== null)
         return;
-      setSoundPage((page) => wrap(page + (index === 0 ? -1 : 1), 4));
+      setSoundPage((page) => wrap(page + (index === 0 ? -1 : 1), hardwarePages));
       setHardwarePresetSlot(null);
       return;
     }
@@ -1372,7 +1373,7 @@ export function TilesVisualizer({
         // sentia-hardware-patch-select-v1
         const slot = displayedSlot(pad);
         const track = navigation?.track;
-        if (!Number.isInteger(slot) || slot < 1 || slot > 96) return;
+        if (!Number.isInteger(slot) || slot < 1 || slot > 144) return;
         if (
           track === undefined ||
           !Number.isInteger(track) ||
@@ -1503,12 +1504,12 @@ export function TilesVisualizer({
       stopInspectorPreview();
       if (!event.isTrusted && hardwareMonitoringRef.current) return;
       const slotText = button.querySelector("small")?.textContent?.trim() ?? "";
-      const slotMatch = /^(\d{1,2})(?:\s|$)/.exec(slotText);
+      const slotMatch = /^(\d{1,3})(?:\s|$)/.exec(slotText);
       const slot = Number(slotMatch?.[1]);
       if (
         !Number.isInteger(slot) ||
         slot < 1 ||
-        slot > 96 ||
+        slot > 144 ||
         button.dataset.empty === "true" ||
         /^empty$/i.test(button.querySelector("span")?.textContent?.trim() ?? "")
       )
@@ -2037,7 +2038,7 @@ export function TilesVisualizer({
                       // A preset's preview color follows its identity, not its menu position.
                       baseColor =
                         name && slot !== null
-                          ? pageColors[slotPage(slot)][
+                          ? pageColors[slotPage(slot) % 4][
                               Math.floor(((slot - 1) % 24) / 6)
                             ]
                           : "#242735";

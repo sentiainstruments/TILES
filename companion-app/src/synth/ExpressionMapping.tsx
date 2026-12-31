@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
+import { RouteEditor } from "./RouteEditor";
 import "./ExpressionMapping.css";
 
 type Route = {
@@ -55,20 +56,20 @@ const grain = [
   route("Slide / CC74", "Scatter", 256, -2400, 2400, "cents"),
 ];
 const fm = [
-  route("Pressure", "FM intensity", 416, 0, 24, "dB"),
-  route("Slide / CC74", "FM intensity", 420, 0, 24, "dB"),
-  route("DX7 LFO", "Pitch", 399, 0, 99, "", false, true),
-  route("DX7 LFO", "FM operator amplitude", 400, 0, 99, "", false, true),
+  route("Pressure", "FM intensity", 344, 0, 24, "dB"),
+  route("Slide / CC74", "FM intensity", 348, 0, 24, "dB"),
+  route("FM LFO", "Pitch", 327, 0, 99, "", false, true),
+  route("FM LFO", "FM operator amplitude", 328, 0, 99, "", false, true),
 ];
 const bowed = [
   route("Vibrato", "Pitch", 128, 0, 1200, "cents"),
-  route("Slide / CC74", "Bow position", 272, -0.5, 0.5),
-  route("Pressure", "Bow position", 276, -0.5, 0.5),
-  route("Pressure", "Bow force", 292, -1, 1),
-  route("Slide / CC74", "Bow force", 340, -1, 1),
-  route("Pressure", "Bow speed", 300, -1, 1),
-  route("Pressure", "Pulse", 324, 0, 16),
-  route("Slide / CC74", "Pulse", 328, 0, 16),
+  route("Slide / CC74", "Bow position", 200, -0.5, 0.5),
+  route("Pressure", "Bow position", 204, -0.5, 0.5),
+  route("Pressure", "Bow force", 220, -1, 1),
+  route("Slide / CC74", "Bow force", 268, -1, 1),
+  route("Pressure", "Bow speed", 228, -1, 1),
+  route("Pressure", "Pulse", 252, 0, 16),
+  route("Slide / CC74", "Pulse", 256, 0, 16),
 ];
 const read = (p: Uint8Array, r: Route) =>
   r.byte
@@ -86,7 +87,9 @@ export function ExpressionMapping({
 }) {
   const [selected, setSelected] = useState<Record<string, number>>({});
   const routes =
-    p[3] === 3
+    p[3] >= 4
+      ? [{ ...velocity, preview: false }, { ...pressure, preview: false }]
+      : p[3] === 3
       ? [{ ...velocity, preview: false }, ...bowed]
       : p[3] === 1
         ? [velocity, pressure, ...fm]
@@ -201,6 +204,7 @@ export function ExpressionMapping({
           </tbody>
         </table>
       </div>
+      <RouteEditor p={p} setP={setP} />
     </section>
   );
 }

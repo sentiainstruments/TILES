@@ -2,6 +2,7 @@ import {useEffect,useRef,useState} from 'react'
 import type {RefObject} from 'react'
 import {createDisplay,createKnob,loadEngine,pictureFromRecord} from '../../../shared/look/index.js'
 import type {Display,Knob,TilesEngine} from '../../../shared/look/index.js'
+import {pictureRecord} from './preset'
 import engineUrl from '../../../shared/look/tiles_engine.wasm?url'
 
 let enginePromise:Promise<TilesEngine>|undefined
@@ -26,7 +27,7 @@ export function SentiaSoundDisplay({record,active,analyser,displayRef}:{record:U
   if(active)void getEngine().then(lib=>{
    if(cancelled)return
    const d=displayRef.current
-   d?.setPicture(pictureFromRecord(lib,record));d?.drawOnce();setError('')
+   d?.setPicture(pictureFromRecord(lib,pictureRecord(record)));d?.drawOnce();setError('')
   }).catch(e=>{if(!cancelled)setError(`Sound display unavailable: ${String(e)}`)})
   return ()=>{cancelled=true}
  },[record,active,displayRef])

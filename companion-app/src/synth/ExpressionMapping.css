@@ -8,3 +8,9 @@
 .sw-expression-map input[type=range] { width:100%; accent-color:currentColor; }
 .sw-expression-map td span { display:block; font-variant-numeric:tabular-nums; }
 .sw-expression-map td button { padding:2px 6px; }
+.sw-routes { margin-top:14px; }
+.sw-routes header { margin-bottom:6px; }
+.sw-routes h4 { margin:0; }
+.sw-routes select { width:100%; }
+.sw-routes td small { display:block; }
+.sw-routes > button { margin-top:8px; }
