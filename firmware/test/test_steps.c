@@ -58,10 +58,12 @@ void tiles_haptics_trigger_touch_pulse(uint8_t pad) { (void)pad; }
 void tiles_haptics_trigger_tick(uint8_t pad) { (void)pad; }
 static uint32_t s_hit_clicks;
 void tiles_haptics_trigger_click(uint8_t pad, uint8_t v) { (void)pad, (void)v, s_hit_clicks++; }
-void tiles_haptics_trigger_drum(uint8_t pad, uint8_t v, uint8_t drum) { (void)pad, (void)v, (void)drum, s_hit_clicks++; }
+static uint8_t s_thumps[25]; /* how many on each pad */
+void tiles_haptics_trigger_drum(uint8_t pad, uint8_t v, uint8_t drum) { (void)v, (void)drum, s_hit_clicks++, s_thumps[pad]++; }
+static uint32_t s_over; /* a bit a pad */
+void tiles_haptics_drum_over(uint8_t pad) { s_over |= 1u << (pad - 1u); }
+void tiles_haptics_drum_replayed(uint8_t pad) { (void)pad; }
 static uint32_t s_ticks, s_tick_accents, s_tick_fingers, s_tick_in;
-static uint32_t s_drum_over; /* a bit a pad */
-void tiles_haptics_drum_over(uint8_t pad) { s_drum_over |= 1u << (pad - 1u); }
 static bool s_touch_clicks = true;
 void tiles_haptics_touch_clicks(bool on) { s_touch_clicks = on; }
 void tiles_haptics_beat(uint32_t pads, uint32_t in_ms, bool accent) {
@@ -444,23 +446,42 @@ static void test_takes(void) {
     assert(s_ticks == 0u);
     clock_stop();
 
-    /* The drum tape: a pad it plays goes still, but not under a finger. */
-    uint8_t drums = tiles_deck_tape_of(TILES_DECK_DRUMS, 0u), note = TILES_DRUM_FIRST_NOTE + 2u, pad = tiles_drum_pad_for_voice(2u);
-    (void)tiles_deck_set_step(drums, 0u, &note, 1u, 100u);
+    /* The drum tape: a finger resting on a pad feels its drum, on the drums' screen alone;
+     * no other pad moves, and a finger that plays feels its own hits only. */
+    uint8_t drums = tiles_deck_tape_of(TILES_DECK_DRUMS, 0u), both[2] = {TILES_DRUM_FIRST_NOTE, TILES_DRUM_FIRST_NOTE + 2u};
+    uint8_t rests = tiles_drum_pad_for_voice(2u), other = tiles_drum_pad_for_voice(0u);
+    for (uint8_t step = 0u; step < 16u; step++) {
+        (void)tiles_deck_set_step(drums, step, both, 2u, 90u);
+    }
     (void)tiles_deck_song_stop();
     s_clock_on = s_start_edge = true;
     clock_run(1u);
-    for (uint32_t finger = 0u; finger < 2u; finger++) {
-        uint32_t hits = s_drum_hits;
-        s_touch[pad] = finger != 0u;
-        s_drum_over = 0u;
+    for (uint32_t there = 0u; there < 2u; there++) {
+        tiles_deck_mode_show(there ? TILES_DECK_SCREEN_DRUMS : TILES_DECK_SCREEN_MIX);
+        s_touch[rests] = there != 0u;
+        run(300);
+        memset(s_thumps, 0, sizeof(s_thumps));
+        uint32_t played = s_drum_hits;
         assert(tiles_deck_play_soon(drums)); /* from its top */
-        clock_run(97u);
-        assert(s_drum_hits > hits && ((s_drum_over >> (pad - 1u)) & 1u) == (finger == 0u ? 1u : 0u));
+        for (uint32_t i = 0; i < 24u; i++) { clock_run(1u), run(20); }
+        assert(s_drum_hits >= played + 6u && s_thumps[other] == 0u && (there ? s_thumps[rests] >= 3u : s_thumps[rests] == 0u));
+    }
+    s_touch[rests] = false, run(40);
+    memset(s_thumps, 0, sizeof(s_thumps));
+    for (uint32_t hit = 1u; hit <= 4u; hit++) { /* on, pushed and off within 120 ms, the tape going on */
+        s_touch[rests] = true;
+        for (uint32_t i = 0; i < 12u; i++) {
+            s_depth[rests] = i >= 2u && i < 9u ? 900u : 0u;
+            clock_run(i % 2u), run(10);
+        }
+        s_touch[rests] = true, s_over = 0u, run(10);
+        assert(((s_over >> (rests - 1u)) & 1u) == 0u);
+        s_touch[rests] = false;
+        for (uint32_t i = 0; i < 6u; i++) { clock_run(1u), run(20); }
+        assert(s_thumps[rests] == hit && s_thumps[other] == 0u && ((s_over >> (rests - 1u)) & 1u) != 0u);
     }
     (void)tiles_deck_song_stop();
     clock_stop();
-    s_touch[pad] = false;
     tiles_deck_mode_show(TILES_DECK_SCREEN_STEPS);
 
     /* Square joining diamond and shift is another combo: no take. */

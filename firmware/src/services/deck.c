@@ -223,14 +223,23 @@ static uint8_t drum_tape(void) {
     return tiles_deck_tape_of(TILES_DECK_DRUMS, s_row);
 }
 
-/* A drum sounds: its pad flashes, and a finger resting on it feels it. */
-static void drum_sounds(uint8_t drum) {
+/* When a finger last landed on each drum's pad or played it. */
+static uint32_t s_played_ms[TILES_DRUM_VOICES];
+#define RESTS_MS 200u
+
+/* A drum sounds: its pad flashes. A finger resting there feels it; one that
+ * plays feels its own hits alone, and with none there the pad is still. */
+static void drum_sounds(uint8_t drum, uint8_t velocity) {
     uint8_t pad = tiles_drum_pad_for_voice(drum);
-    s_drum_ms[drum] = now_ms() | 1u;
-    if (!tiles_touch_is_touched(pad)) {
-        tiles_haptics_drum_over(pad);
-    } else if (now_ms() - s_drums_seen_ms < DRUM_FLASH_MS && !s_down[pad - 1u]) {
-        tiles_haptics_trigger_tick(pad);
+    uint32_t now = now_ms();
+    s_drum_ms[drum] = now | 1u;
+    if (now - s_drums_seen_ms >= DRUM_FLASH_MS || !tiles_touch_is_touched(pad)) {
+        return;
+    }
+    if (now - s_played_ms[drum] >= RESTS_MS) {
+        tiles_haptics_trigger_drum(pad, velocity, drum);
+    } else {
+        tiles_haptics_drum_replayed(pad);
     }
 }
 
@@ -240,7 +249,7 @@ static void out_on(uint8_t track, uint8_t pitch, uint8_t velocity) {
     if (track == TILES_DECK_DRUMS) {
         if (pitch >= TILES_DRUM_FIRST_NOTE && pitch - TILES_DRUM_FIRST_NOTE < TILES_SAMPLE_SLOT_COUNT) {
             tiles_usb_audio_drum_hit((uint8_t)(pitch - TILES_DRUM_FIRST_NOTE), velocity);
-            drum_sounds((uint8_t)(pitch - TILES_DRUM_FIRST_NOTE));
+            drum_sounds((uint8_t)(pitch - TILES_DRUM_FIRST_NOTE), velocity);
         }
         tiles_midi_out_parts_begin();
         tiles_midi_out_drums_begin();
@@ -1024,6 +1033,7 @@ static void steps_tap(uint8_t r, uint8_t c) {
 /* A drum played live, into the take if one is on. */
 static void drum_hit(uint8_t drum, uint8_t pad, uint8_t velocity) {
     uint8_t note = (uint8_t)(TILES_DRUM_FIRST_NOTE + drum);
+    s_played_ms[drum] = now_ms();
     out_on(TILES_DECK_DRUMS, note, velocity);
     out_off(TILES_DECK_DRUMS, note);
     tiles_deck_set_brush(drum_tape(), &note, 1u, velocity);
@@ -1069,10 +1079,12 @@ static void drums_input(uint32_t now, bool shift) {
         }
         if (!t) {
             s_held_hit[drum] = 0u;
+            tiles_haptics_drum_over(pad);
         }
         uint8_t page = (uint8_t)(i / COLS * 2u + (i % COLS - 4u));
         if (t && !was) {
             s_down_ms[i] = now;
+            s_played_ms[drum] = now_ms();
             s_used[i] = false;
             tiles_haptics_trigger_touch_pulse(pad);
             if (shift) {
@@ -1095,7 +1107,6 @@ static void drums_input(uint32_t now, bool shift) {
                                    now, tiles_expression_drum_full_depth(), &peak)) {
             uint8_t velocity = tiles_expression_drum_velocity(peak);
             tiles_drum_strike_sent(drum, velocity);
-            s_down[i] = true; /* its own feel, not a playing drum's */
             s_held_hit[drum] = velocity;
             drum_hit(drum, pad, velocity);
         }

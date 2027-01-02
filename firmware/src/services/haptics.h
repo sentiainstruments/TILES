@@ -33,11 +33,13 @@ void tiles_haptics_trigger_kick(uint8_t logical_pad, uint8_t velocity_0_127);
  * tiles_haptics_stop(). TILES_FEEL_ANY_NOTE: every note of `channel`, a
  * chord's. */
 void tiles_haptics_trigger_note(uint8_t logical_pad, uint8_t velocity_0_127, uint8_t channel, uint8_t note);
-/* A drum (0-7): a short knock, then the drum as it rings; ends by itself. */
+/* Drum 0-7 under a finger: a knock as strong as the motor gets in its time,
+ * then as loud as the drum rings, until tiles_haptics_drum_over() (the
+ * finger has left; never cuts the knock). Replayed: the tape plays the
+ * drum the finger is playing, whose own hit only dies away. */
 void tiles_haptics_trigger_drum(uint8_t logical_pad, uint8_t velocity_0_127, uint8_t drum);
-/* The pad's drum plays on with no finger there: it goes still, so that the
- * next hit is felt whole. */
 void tiles_haptics_drum_over(uint8_t logical_pad);
+void tiles_haptics_drum_replayed(uint8_t logical_pad);
 
 /* What the pads show, every pass before the scan: after its knock, a pad is
  * felt only on the screen it was struck on. */
@@ -56,8 +58,8 @@ void tiles_haptics_try_feel(const tiles_feel_t *feel);
  * a game's signal, which no note-off will ever end. */
 void tiles_haptics_trigger_click(uint8_t logical_pad, uint8_t velocity_0_127);
 
-/* A finger lands on a pad: a click, before any press, over a drum still
- * ringing there. Never blocks a kick. */
+/* A finger lands on a pad: a click, before any press. Never blocks a
+ * kick. */
 void tiles_haptics_trigger_touch_pulse(uint8_t logical_pad);
 /* Off while the beat is on the pads: only it is felt under a resting
  * finger. Strikes and ticks go on. */

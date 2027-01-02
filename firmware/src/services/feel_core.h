@@ -24,6 +24,10 @@ void tiles_feel_start(tiles_feel_state_t *s);
  * motor's drive, 0..1. */
 float tiles_feel_step(tiles_feel_state_t *s, const tiles_feel_t *f, float energy, float routes, float hand, float dt_ms);
 
+/* A drum's pad, from its hit on (a state of zeros): as loud as the drum is
+ * now against its own loudest, 0..1, ahead of the motor. `falls`: something else plays that drum, so it only falls from here. */
+float tiles_feel_drum(tiles_feel_state_t *s, float energy, bool falls, float dt_ms);
+
 /* The knock a note starts with at this sound's `strike`: how long it lasts
  * (0: none) and its drive, from the whole one's. */
 void tiles_feel_knock(float strike, float whole_ms, float whole_drive, float *ms, float *drive);

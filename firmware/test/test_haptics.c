@@ -258,69 +258,87 @@ static void test_power(void) {
 }
 
 static void test_drums(void) {
-    /* A long drum is felt long, a short one short; both end by themselves. */
+    /* A hit: full power until up to speed, over by itself, as strong each time. */
+    fresh();
+    tiles_haptics_set_intensity(0.72f);
+    float speed = 0.0f, low = 1.0f, top = 0.0f;
+    for (uint32_t hit = 0; hit < 8u; hit++) { /* sixteenths at 166 BPM */
+        tiles_haptics_trigger_drum(5u, 100u, 2u);
+        assert(s_motor[5] == 1.0f);
+        top = 0.0f, low = 1.0f;
+        for (uint32_t i = 0; i < 45u; i++) {
+            run(2u);
+            speed += (s_motor[5] - speed) * 2.0f / 30.0f;
+            top = fmaxf(top, speed), low = fminf(low, speed);
+        }
+        assert(top > 0.64f && low < 0.4f * top);
+    }
+    assert(s_motor[5] == 0.0f);
+    tiles_haptics_set_intensity(1.0f);
+
+    /* Then it turns as long as the drum rings, a long one long, a short one short, ever softer. */
     uint32_t lasted[2];
     for (uint32_t d = 0; d < 2u; d++) {
         fresh();
         tiles_haptics_trigger_drum(13u, 110u, (uint8_t)d);
         uint32_t t0 = g_now_ms, last = t0;
-        s_drum_level = 0.5f;
+        float was = 1.0f;
+        s_drum_level = 0.05f; /* a quiet one as strong */
         for (uint32_t i = 0; i < 500u; i++) {
             run(2u);
             s_drum_level *= d == 0u ? 0.99f : 0.8f;
             last = s_motor[13] > 0.0f ? g_now_ms : last;
+            assert(s_motor[13] <= was + 0.03f);
+            was = s_motor[13];
         }
         lasted[d] = last - t0;
-        assert(tiles_haptics_pad_stats(13u).phase == 0u);
     }
-    assert(lasted[0] > 200u && lasted[1] < 80u && lasted[1] >= 20u);
-    printf("  drums: a long one %u ms, a short one %u ms\n", (unsigned)lasted[0], (unsigned)lasted[1]);
-}
+    assert(lasted[0] > 300u && lasted[1] < 80u && lasted[1] >= 40u);
 
-/* A pad is felt for what was struck on it, on the screen it was struck on. */
-static void test_its_own(void) {
-    /* A drum hit by hand with its tape playing it on: whole on its own screen, over on any other. */
+    /* The finger leaves: never the knock, but the tail ends. */
     fresh();
-    tiles_haptics_trigger_drum(5u, 110u, 2u);
-    s_drum_level = 0.5f;
-    for (uint32_t hit = 0; hit < 24u; hit++, s_drum_level = 0.5f) {
-        float most = 0.0f;
-        for (uint32_t i = 0; i < 62u; i++) { run(2u), s_drum_level *= 0.99f, most = fmaxf(most, s_motor[5]); }
-        assert(most > 0.6f || hit >= 12u);
-        if (hit == 11u) {
-            tiles_haptics_set_screen(9u);
-        }
-        assert(hit <= 12u || most == 0.0f);
-    }
-    tiles_haptics_set_screen(0u);
-    run(200u);
-    assert(s_motor[5] == 0.0f);
-    /* Its drum played on: the next finger there still clicks at full power, and with none it's still. */
+    s_drum_level = 0.3f;
+    tiles_haptics_trigger_drum(13u, 110u, 0u);
+    run(10u);
+    tiles_haptics_drum_over(13u);
+    assert(s_motor[13] > 0.6f);
+    run(20u);
+    assert(s_motor[13] > 0.6f);
+    run(60u);
+    assert(s_motor[13] == 0.0f && tiles_haptics_pad_stats(13u).phase == 0u);
+    tiles_haptics_trigger_drum(13u, 110u, 0u);
+    run(150u);
+    assert(s_motor[13] > 0.5f);
+    tiles_haptics_drum_over(13u);
+    assert(s_motor[13] == 0.0f);
+
+    /* The tape plays it too: the hand's own only dies away. */
     fresh();
-    tiles_haptics_trigger_drum(5u, 110u, 2u);
-    s_drum_level = 0.5f;
-    run(200u);
-    assert(s_motor[5] > 0.3f);
-    uint32_t clicks = tiles_haptics_pad_stats(5u).pulses;
-    tiles_haptics_trigger_touch_pulse(5u);
-    assert(s_motor[5] == 1.0f && tiles_haptics_pad_stats(5u).pulses == clicks + 1u);
-    tiles_haptics_trigger_drum(5u, 110u, 2u);
-    tiles_haptics_drum_over(5u); /* never its knock */
-    assert(s_motor[5] == 1.0f);
-    run(200u);
-    assert(s_motor[5] > 0.3f);
-    tiles_haptics_drum_over(5u);
+    s_drum_level = 0.3f;
+    tiles_haptics_trigger_drum(13u, 110u, 0u);
+    for (uint32_t i = 0; i < 60u; i++) { run(2u), s_drum_level *= 0.985f; }
+    float before = s_motor[13];
+    tiles_haptics_drum_replayed(13u);
+    s_drum_level = 0.3f;
     run(100u);
-    assert(s_motor[5] == 0.0f);
+    /* its speed holds, so its drive comes back up from leading the fall, no more */
+    assert(before > 0.2f && s_motor[13] > 0.0f && s_motor[13] <= before + 0.15f);
+    /* And on another screen it's over. */
+    tiles_haptics_set_screen(9u);
+    run(4u);
+    assert(s_motor[13] == 0.0f && tiles_haptics_pad_stats(13u).phase == 0u);
+    tiles_haptics_set_screen(0u);
     s_drum_level = 0.0f;
-
-    /* Another screen: a drum is over, a held note is quiet there and back with its own. */
+    printf("  drums: a long one %u ms, a short one %u ms\n", (unsigned)lasted[0], (unsigned)lasted[1]);
+    printf("  drums: a hit to %.2f of full speed, down to %.2f between sixteenths\n", (double)top, (double)low);
+}
+static void test_its_own(void) {
+    /* Another screen: a held note is quiet there and back with its own. */
     fresh();
-    s_level = s_drum_level = 0.3f;
-    tiles_haptics_trigger_drum(5u, 110u, 2u);
+    s_level = 0.3f;
     tiles_haptics_trigger_note(8u, 100u, 2u, 48u);
     run(200u);
-    assert(s_motor[5] > 0.2f && s_motor[8] > 0.2f);
+    assert(s_motor[8] > 0.2f);
     tiles_haptics_set_screen(9u);
     run(4u);
     assert(turning() == 0u);
@@ -328,7 +346,7 @@ static void test_its_own(void) {
     assert(turning() == 0u);
     tiles_haptics_set_screen(0u);
     run(200u);
-    assert(s_motor[5] == 0.0f && s_motor[8] > 0.2f);
+    assert(s_motor[8] > 0.2f);
     /* The same for the hand's own, and what begins on the new screen is felt there. */
     fresh();
     tiles_haptics_trigger_kick(8u, 100u);

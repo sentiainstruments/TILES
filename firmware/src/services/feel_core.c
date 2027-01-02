@@ -13,6 +13,7 @@
 #define EDGE_MOVES 1.2f   /* and what moves this much stronger */
 #define MOTOR_MS 30.0f
 #define MOTOR_LEAD 1.0f
+#define DRUM_FALL_MS 20.0f
 /* The drive: under TURNS the motor stands; STEADY the most it is held at
  * (heat), what rises past it is the lead's, for tens of ms. */
 #define SILENT 0.08f
@@ -49,6 +50,17 @@ float tiles_feel_step(tiles_feel_state_t *s, const tiles_feel_t *f, float energy
     s->motor = toward(s->motor, x, dt, MOTOR_MS);
     float lead = x + MOTOR_LEAD * (x - s->motor);
     return lead <= SILENT ? 0.0f : clamp01(TURNS + (STEADY - TURNS) * lead + (lead > 1.0f ? (1.0f - STEADY) * (lead - 1.0f) : 0.0f));
+}
+
+float tiles_feel_drum(tiles_feel_state_t *s, float energy, bool falls, float dt_ms) {
+    float dt = dt_ms > 50.0f ? 50.0f : dt_ms;
+    float level = energy > 0.0f && energy < 1e6f ? sqrtf(energy) : 0.0f; /* a NaN is 0 too */
+    s->peak = level > s->peak ? level : s->peak;
+    float x = s->peak > 0.0f ? level / s->peak : 0.0f;
+    /* A low drum's own waves don't show; only its fall does. */
+    s->held = x = x > s->held && !falls ? x : toward(s->held, fminf(x, s->held), dt, DRUM_FALL_MS);
+    s->motor = toward(s->motor, x, dt, MOTOR_MS);
+    return x <= SILENT ? 0.0f : clamp01(TURNS + (1.0f - TURNS) * (x + MOTOR_LEAD * (x - s->motor)));
 }
 
 float tiles_feel_spin_ms(float level) {
