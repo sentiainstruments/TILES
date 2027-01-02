@@ -116,10 +116,12 @@ TEST LEDS <0-100>\n       bench only: every LED white at that % (current measure
 TEST MOTORS <n> [duty%]\n bench only: pads 1..n's motors for 8 s
 TEST MOTOR <pad> [duty%]\n bench only: one pad's motor (1-24) for 1 s
 TEST MODE <name>\n        bench only: switch mode (melodic duet sequencer bass ableton drums volca prism bounce ripples sand orbits cradle deck show arp)
+TEST FEEL <strike> <follow> <edge>\n  every sound felt like this (0-100 each), for an editor's sliders, until TEST FEEL OFF
+                          or a restart: OK (Presets, "Feel")
 TEST AMP <ON|AUTO>\n      bench only, First Edition: the stereo out held on in silence, or on with the sound: OK
 TEST DECK <what>\n        bench only, standalone's recorder without the pads: STEP <track 1-5> <row 1-8> <step 1-128>,
                           PLAY <track> <row>, REC [<track> <row>], CLEAR <track> <row>, LEVEL <track> <0-100>,
-                          NOTE <pitch> <velocity, 0: off>, HITS <n>, METRONOME, STOP: OK and what it did; STATE: `playing ...`
+                          NOTE <pitch> <velocity, 0: off>, HITS <n>, METRONOME, TICKS, STOP: OK and what it did; STATE: `playing ...`
 TEST OFF\n                bench only: back to normal
 INPUT ENC TURN <n>\n      the encoder turned n clicks (+-100, + is clockwise), as by hand: OK
 INPUT ENC <DOWN|UP|CLICK>\n  its push: OK
@@ -127,7 +129,8 @@ INPUT POT <0-1000>\n      the volume knob, until it is next turned: OK
 PROBE\n                   which chips answer, the Hall sensors and the controls as read, then OK (tools/bringup.py)
 TOUCH\n                   every pad's touch: pad=<p> touched=<0|1> filtered=<n> baseline=<n> delta=<n>, key=1 for
                           a pressed key with no finger sensed, then OK
-HAPTICS\n                 the motors' state and each pad's counts, then OK; HAPTICS RESET clears the counts
+HAPTICS\n                 the motors' state and each pad's counts, then OK; HAPTICS RESET clears the counts.
+                          crowded=<n>: struck with no motor free in time, so no knock; drive=<0-1>: now
 FLASH CRC\n               the program read back from flash uncached (~0.1 s): crc=<zlib CRC-32 hex>
                           bytes=<n>; equal to the build's .bin's while the flash timing holds
 FAULT CLEAR\n             forget the crash INFO reports as fault.saved (a flash write, the sound
@@ -738,15 +741,15 @@ of range, or a float isn't finite; floats out of their range are clamped
 | 352 | 1 | group, its colour on the pads: 0 none, 1 bass, 2 keys, 3 pluck, 4 lead, 5 strings, 6 pad, 7 texture, 8 bubbles; 16 and up the app's own |
 | 353 | 1 | layer, a second sound under every note: 0 none, 1-96 that slot's sound, 97-124 TILES's own, 161-208 slots 97-144 |
 | 354 | 1 | the resonator send, 0-255 |
-| 355 | 1 | 0 |
+| 355 | 1 | the feel's strike, below |
 | 356 | 3 | signed bytes: the balance with the layer (/127, under 0 the layer fades, over 0 this sound), what full pressure adds to it (x 2/127), how far the tilt away moves the layer's morph (x 2/127) |
-| 359 | 1 | 0 |
+| 359 | 1 | the feel's follow |
 | 360 | 32 | routes 1-8, 4 bytes each, below |
 | 392 | 8 | signed bytes, oscillator A's form: pulse width (/127), what LFO 1 and the mod envelope move it by (/127 each); hard sync above the note, what the mod envelope, pressure and slide move it by (quarters of a semitone each); then looseness (/127), how far each note strays from the sound |
 | 400 | 1 | the chorus's kind, 0 to 127 (clear) |
 | 401 | 1 | flags: 1 the pitch envelope moves oscillator A only |
 | 402 | 22 | routes 9-16, 22 bits each, below |
-| 424 | 4 | sub shape (0 sine, 1 square), LFO 2 shape, LFO 2 flags (2 synced, 4 retrigger), 0 |
+| 424 | 4 | sub shape (0 sine, 1 square), LFO 2 shape, LFO 2 flags (2 synced, 4 retrigger), the feel's edge |
 | 428 | 28 | 7 floats: noise, sub, LFO 2 rate, lfo2_oct, lfo2_wave, lfo2_cents, lfo2_level |
 | 456 | 36 | 9 floats: drive_env, fold_env, res_env (the mod envelope on the drive, fold and resonance), hp_hz (a high-pass before the filter, 0 off), hp_resonance, hp_follow (its share of the filter's movement), body (the band-pass's low-pass mixed in, 0-1), amp hold_ms, mod hold_ms (the top held before the decay, 0-1000) |
 | 492 | 12 | 3 floats added at full pressure: pressure_res (to the resonance, -1 to 1), pressure_drive (to the drive, -8 to 8), pressure_fold (to the fold, -1 to 1); granular sounds take only pressure_res |
@@ -789,6 +792,7 @@ destination is 0 or unknown.
 | 10 | random, a new one each note, -1 to 1 | 10 | drive |
 | 11 | key, octaves from middle C | 11 | fold |
 | | | 12 | decay time, octaves, set as the note starts |
+| | | 13 | the feel, the pad's motor, 0 to 1 (never heard) |
 
 - Routes 1-8, 4 bytes each: source, destination, the amount as a signed
   16-bit number in thousandths of the destination's unit.
@@ -797,10 +801,42 @@ destination is 0 or unknown.
   thousandths (14, signed).
 - **What is heard:** a wavetable sound plays them all, but the LFOs and
   envelopes don't reach the layer's balance, and only velocity, random and
-  key reach the decay time. The other engines play destinations 1-4 from
+  key reach the decay time. The other engines play destinations 1-4 and 13 from
   every source but the LFOs and envelopes. 4 needs a layer, 8 and 9 an
   oscillator B.
 - Firmware with 8 routes plays the first 8 and ignores the rest.
+
+**Feel**: how the pad under a note moves, in standalone (2027-01-01). Three
+settings, 0 to 1, a byte each: 1 + 200 x the setting, so 1 to 201.
+
+| Setting | Byte | At 0 | At 1 |
+|---|---:|---|---|
+| strike | 355 | no knock as the note starts | the whole knock |
+| follow | 359 | after it, the pad moves with the hand's pressure | with the sound itself: its chop, tremolo, bubbles and decay |
+| edge | 427 | smooth | every rise and fall sharpened |
+
+A byte at 0 leaves that setting to the sound's group, or to its engine with
+no group or one of the app's own. What it is then, in percent:
+
+| Group | Strike | Follow | Edge | | Engine | Strike | Follow | Edge |
+|---|---:|---:|---:|---|---|---:|---:|---:|
+| bass | 100 | 90 | 70 | | wavetable | 90 | 70 | 50 |
+| keys | 90 | 80 | 30 | | FM | 90 | 80 | 40 |
+| pluck | 80 | 100 | 60 | | granular | 40 | 100 | 90 |
+| lead | 90 | 70 | 50 | | bowed | 30 | 90 | 20 |
+| strings | 30 | 90 | 20 | | bubble | 50 | 100 | 100 |
+| pad | 25 | 90 | 30 | | piano | 90 | 80 | 30 |
+| texture | 40 | 100 | 90 | | | | | |
+| bubbles | 50 | 100 | 100 | | | | | |
+
+- An editor shows a 0 byte at its group's value, writes one only once it is
+  moved, and can put it back to 0.
+- To feel a slider as it moves, `TEST FEEL` gives all three to everything
+  played, without writing the slot; `TEST FEEL OFF` when the editor closes.
+- Route 13 adds to what the pad does after the knock: in a wavetable sound,
+  LFO 1 at 0.3 pulses it.
+- A layer's own feel isn't used, only the sound's that is played.
+- Firmware from before it ignores the three bytes and skips route 13.
 
 **Version 1** has engines 0-3 and none of the fields from 352 to 423. Every
 record keeps the granular block at 188, with the layer in byte 191 (the
