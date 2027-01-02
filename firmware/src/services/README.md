@@ -36,7 +36,8 @@ before re-tuning a constant or reviving an approach that was dropped.
 | `midi_channels` | The 16-channel map: fixed parts (drums 10, game 11, chord 12, sequencer 13-16), pool 2-9 shared by a claiming part (none now) and the live MPE zone. Tested. |
 | `midi_clock` | External MIDI clock or tap tempo → one pulse counter. |
 | `cv_gate` | Monophonic MIDI-to-CV (1 V/oct, pressure, gate). Off unless external power and explicitly enabled. |
-| `haptics` | Per-pad motor envelopes: kick, gap, sustain; a click (kick only, for picks and signals no note-off ends); touch pulse (a finger lands: a click), half of it for what TILES does under a finger (a tick); voice ceiling; kick starts 15 ms apart, never more than 30 ms late. |
+| `haptics` | Per-pad motor envelopes: kick, gap, sustain; a click (kick only, for picks and signals no note-off ends); touch pulse (a finger lands: a click), half of it for what TILES does under a finger (a tick); the power mode's motors (4 on USB) as so much full power, which strikes and beats take whole and held notes share evenly, so a fifth note quiets none; kick starts 15 ms apart, never more than 30 ms late (60 in a crowd, then no knock). In standalone a played pad moves as its own note sounds (`tiles_haptics_trigger_note()`), a drum's as its drum rings; in controller mode the sustain is the hand's velocity and pressure. A beat on the pads (`tiles_haptics_beat()`): up to 8 motors, 4 on USB, under the fingers first, the middle of them on the beat; a note struck into it takes its motor, and while the ticks are on a landing finger doesn't click. Strikes and beats start at full power, then drop to the strength set. |
+| `feel_core` | The feel, no hardware: a note's energy against its own recent peak, the hand's share, the edge, and a lead for the motor's lag, into a drive; a sound's knock; which pads a beat takes. `TEST FEEL` tries one on everything played. |
 
 **Modes, menus, display**
 
@@ -254,8 +255,9 @@ whole song on Home, Mix, Effects and Clock (owner, 2026-12-22), the balls and th
 physics modes with it. "+" brings back what "-" stopped, or else the
 selected row. "+" is lit while it plays, "-" dim while it's stopped.
 Launches from Home still wait for the bar. Mix: a pad sets its column's level in
-quarters, shift + a column mutes. Clock: a tap-tempo pad and the
-metronome's; the tempo scrolls by in the pixel font on arriving and once
+quarters, shift + a column mutes. Clock: a tap-tempo pad, the
+metronome's, and the ticks' (the beat felt on the pads, beat 1 longer, on
+every screen while the clock runs; off at power-up); the tempo scrolls by in the pixel font on arriving and once
 it settles after a turn or taps (while the encoder turns, its tens and
 units stand still). The shift light: white shift, orange count-in, red
 recording, green playing (on the beat), magenta asleep. Rev A0 takes the

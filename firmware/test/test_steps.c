@@ -56,6 +56,13 @@ void tiles_haptics_trigger_touch_pulse(uint8_t pad) { (void)pad; }
 void tiles_haptics_trigger_tick(uint8_t pad) { (void)pad; }
 static uint32_t s_hit_clicks;
 void tiles_haptics_trigger_click(uint8_t pad, uint8_t v) { (void)pad, (void)v, s_hit_clicks++; }
+void tiles_haptics_trigger_drum(uint8_t pad, uint8_t v, uint8_t drum) { (void)pad, (void)v, (void)drum, s_hit_clicks++; }
+static uint32_t s_ticks, s_tick_accents, s_tick_fingers, s_tick_in;
+static bool s_touch_clicks = true;
+void tiles_haptics_touch_clicks(bool on) { s_touch_clicks = on; }
+void tiles_haptics_beat(uint32_t pads, uint32_t in_ms, bool accent) {
+    s_ticks++, s_tick_accents += accent ? 1u : 0u, s_tick_fingers = pads, s_tick_in = in_ms;
+}
 void tiles_lighting_set_standby_frame(const float rgb[][3], uint8_t n) { (void)n, memcpy(s_frame, rgb, sizeof(s_frame)); }
 void tiles_lighting_set_standby_underglow_rgb(uint8_t i, float r, float g, float b) { (void)i, (void)r, (void)g, (void)b; }
 void tiles_lighting_melodic_rest_rgb(uint8_t pad, float rgb[3]) { (void)pad, rgb[0] = rgb[1] = rgb[2] = 0.1f; }
@@ -399,6 +406,39 @@ static void test_takes(void) {
     char out[256], *none[3] = {NULL, NULL, NULL};
     assert(tiles_deck_mode_test("METRONOME", none, out, sizeof(out)) && strcmp(out, "OK on") == 0);
     assert(tiles_deck_mode_test("METRONOME", none, out, sizeof(out)) && strcmp(out, "OK off") == 0);
+
+    /* The Clock screen's third pad: the beat on the pads, told ahead of it
+     * once each, beat 1 the strong one; nothing while the clock is stopped. */
+    clock_stop();
+    tiles_deck_mode_show(TILES_DECK_SCREEN_CLOCK);
+    s_ticks = s_tick_accents = 0u;
+    down(3u, 900u), up(3u);
+    assert(s_ticks == 1u && s_tick_in == 0u && (s_tick_fingers & (1u << 2)) != 0u); /* at once: what it's like */
+    assert(!s_touch_clicks);
+    run(1000u);
+    assert(s_ticks == 1u && s_frame[2][0] + s_frame[2][1] + s_frame[2][2] > 3.0f * (s_frame[1][0] + s_frame[1][1] + s_frame[1][2]));
+    s_clicks = s_ticks = s_tick_accents = 0u;
+    s_plus = true, tiles_deck_mode_keys(g_now_ms, TILES_DECK_KEYS_SCREEN); /* "+" starts the clock for it */
+    s_plus = false, tiles_deck_mode_keys(g_now_ms, TILES_DECK_KEYS_SCREEN);
+    assert(s_clock_on);
+    for (uint32_t i = 0; i < 192u; i++) { /* two bars */
+        uint32_t before = s_ticks;
+        clock_run(1u);
+        if (s_ticks != before && i > 0u) {
+            uint32_t k = 0u;
+            while (tiles_deck_mode_since_beat(s_song + k) != 0u) { k++; }
+            uint32_t want = (uint32_t)((float)k * 500.0f / 24.0f);
+            assert(s_tick_in == want && want >= 40u && want <= 71u);
+        }
+    }
+    assert(s_ticks == 9u && s_tick_accents == 3u && s_clicks == 0u); /* the third bar's first told already */
+    down(3u, 900u), up(3u);
+    assert(s_touch_clicks);
+    s_ticks = 0u;
+    clock_run(96u);
+    assert(s_ticks == 0u);
+    clock_stop();
+    tiles_deck_mode_show(TILES_DECK_SCREEN_STEPS);
 
     /* Square joining diamond and shift is another combo: no take. */
     s_shift = s_plus = true, keys(); /* shift + "+" does nothing */

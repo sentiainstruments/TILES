@@ -25,8 +25,8 @@ typedef struct {
      * (external). Not measured. */
     uint32_t main_5v_budget_ma;
 
-    /* Allocation ceiling, not an electrical guarantee; the per-voice duty
-     * limits live in services/haptics.c. */
+    /* How many motors' worth of full power: services/haptics.c shares it
+     * out. Not an electrical guarantee. */
     uint8_t max_haptic_voices;
 
     /* See docs/architecture/defaults-and-safeguards.md "LED color and

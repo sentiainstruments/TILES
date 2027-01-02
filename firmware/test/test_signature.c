@@ -286,6 +286,34 @@ static void test_routes(void) {
     p.routes[SYNTH_ROUTES - 1u] = (synth_route_t){SYNTH_SRC_PRESSURE, SYNTH_DST_PITCH, 12000};
     voice_run(&p, (synth_input_t){69.0f, 0.8f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f}, 24000u);
     CHECK(goertzel(&s_l[4800], 19200u, 880.0) > 0.99 * up, "the last route isn't heard");
+    /* An LFO to the feel: the motor's share swings, the sound is untouched. */
+    {
+        static float plain_l[24000];
+        p = plain();
+        synth_input_t in = {57.0f, 0.8f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+        p.lfo = (synth_lfo_cfg_t){.rate = 4.0f};
+        p.routes[0] = (synth_route_t){SYNTH_SRC_LFO1, SYNTH_DST_CUTOFF, 0}; /* running, reaching nothing */
+        voice_run(&p, in, 24000u);
+        memcpy(plain_l, s_l, sizeof(plain_l));
+        p.routes[0] = (synth_route_t){SYNTH_SRC_LFO1, SYNTH_DST_FEEL, 800};
+        voice_run(&p, in, 24000u);
+        CHECK(memcmp(plain_l, s_l, sizeof(plain_l)) == 0, "a route to the feel changed the sound");
+        synth_context_t ctx;
+        memset(&ctx, 0, sizeof(ctx));
+        for (uint32_t b = 0; b < TILES_WT_BANK_COUNT; b++) {
+            ctx.banks[b] = &s_banks[b];
+        }
+        ctx.beats_per_second = 2.0f;
+        static synth_voice_t v;
+        float lo = 9.0f, hi = -9.0f;
+        synth_voice_start(&v, &p, NULL, &in, 7u, false);
+        for (uint32_t i = 0; i < 24000u; i += 16u) {
+            synth_voice_render(&v, &ctx, &in, &s_l[i], &s_r[i], 16u);
+            lo = fminf(lo, v.feel_now);
+            hi = fmaxf(hi, v.feel_now);
+        }
+        CHECK(lo < -0.7f && hi > 0.7f && hi < 0.81f, "LFO to the feel: %.2f to %.2f", (double)lo, (double)hi);
+    }
     /* Motion to the morph: a saw's place reached by the track's motion. */
     p = plain();
     p.routes[0] = (synth_route_t){SYNTH_SRC_MOTION, SYNTH_DST_WAVE, 429};

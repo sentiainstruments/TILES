@@ -262,7 +262,7 @@ static void chord_strike(uint8_t pad, uint8_t root_pc, uint8_t velocity) {
     s_sounding_velocity = velocity;
     s_last_pressure = 0u;
     tiles_expression_pressure_start(pad, to_ms_since_boot(get_absolute_time()));
-    tiles_haptics_trigger_kick(pad, velocity);
+    tiles_haptics_trigger_note(pad, velocity, HARMONY_CHANNEL, TILES_FEEL_ANY_NOTE);
 }
 
 /* A change under a sounding chord: notes the two share keep sounding, the

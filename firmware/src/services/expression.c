@@ -1291,7 +1291,7 @@ void tiles_expression_scan(void) {
                 }
                 tiles_fx_hit(pad, velocity, now_ms); /* light effects */
                 /* Same velocity for the haptic kick and the MIDI note. */
-                tiles_haptics_trigger_kick(pad, velocity);
+                tiles_haptics_trigger_note(pad, velocity, s->midi_channel, s->active_note);
                 s->last_sent_aftertouch = 0u; /* the setup just set it */
                 s->last_out_pressure = 0u;
                 tiles_expression_pressure_start(pad, now_ms);

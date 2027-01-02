@@ -133,6 +133,8 @@ static uint32_t s_heard;   /* a bit a pad: its note sounds */
 static uint8_t s_turned[TILES_DECK_BRUSH], s_turned_count; /* sounding after a turn */
 static uint32_t s_turned_until;
 static bool s_metronome; /* clicks while the clock runs */
+static bool s_ticks;     /* the same, on the pads */
+static uint32_t s_tick_due; /* the beat they were last told of */
 
 /* Recording's settings (record.*). A page of 16 steps holds these bars; a
  * beat is the signature's lower number. */
@@ -391,8 +393,47 @@ static void take_early_notes(void) {
     s_early_count = 0u;
 }
 
+/* The pads under a finger, bit 0 pad 1. */
+static uint32_t fingers(void) {
+    uint32_t on = 0u;
+    for (uint8_t pad = 1u; pad <= TILES_NUM_PADS; pad++) {
+        on |= tiles_touch_is_touched(pad) ? 1u << (pad - 1u) : 0u;
+    }
+    return on;
+}
+
+/* The beat on the pads: told TICK_AHEAD_MS before, as the motors take their
+ * time; one nobody saw coming (the clock just started) at once. */
+#define TICK_AHEAD_MS 60.0f
+static void tick_ahead(uint32_t song) {
+    s_tick_due = song == 0u ? UINT32_MAX : s_tick_due; /* from the top */
+    float pulse_ms = tiles_midi_clock_get_ms_per_beat() / (4.0f * (float)TILES_DECK_STEP_PULSES);
+    uint32_t due = song, bar = tiles_deck_bar_pulses();
+    float in_ms = 0.0f;
+    while (tiles_deck_mode_since_beat(due) != 0u) {
+        due++;
+        in_ms += pulse_ms;
+    }
+    if (due != s_tick_due && in_ms <= TICK_AHEAD_MS + 0.5f * pulse_ms) {
+        s_tick_due = due;
+        tiles_haptics_beat(fingers(), (uint32_t)in_ms, due % bar == 0u);
+    }
+}
+
+static void toggle_ticks(void) {
+    s_ticks = !s_ticks;
+    tiles_haptics_touch_clicks(!s_ticks);
+    s_tick_due = UINT32_MAX;
+    if (s_ticks) {
+        tiles_haptics_beat(fingers(), 0u, true); /* what it's like */
+    }
+}
+
 static void pulse(uint32_t song) {
     s_song = song;
+    if (s_ticks) {
+        tick_ahead(song);
+    }
     s_pulse_us = time_us_32();
     uint32_t bar = tiles_deck_bar_pulses();
     bool beat = tiles_deck_mode_since_beat(song) == 0u;
@@ -527,7 +568,7 @@ static void song_stop(void) {
 }
 
 static void song_play(void) {
-    if (tiles_deck_song_play((uint8_t)(s_row_base + s_row % ROWS)) || s_metronome) {
+    if (tiles_deck_song_play((uint8_t)(s_row_base + s_row % ROWS)) || s_metronome || s_ticks) {
         start_clock_if_stopped();
     }
     s_song_key = TILES_DECK_SONG_PLAY;
@@ -947,7 +988,7 @@ static void drum_hit(uint8_t drum, uint8_t pad, uint8_t velocity) {
     tiles_deck_set_brush(drum_tape(), &note, 1u, velocity);
     take_on(TILES_DECK_DRUMS, note, velocity);
     take_off(note);
-    tiles_haptics_trigger_click(pad, velocity); /* a kick would hum on: no note-off ends it */
+    tiles_haptics_trigger_drum(pad, velocity, drum);
 }
 
 /* The drum sequencer's pads. s_down: a drum has hit and its key isn't back
@@ -1040,7 +1081,8 @@ static void mix_press(uint8_t r, uint8_t c, bool shift) {
     apply_level(c);
 }
 
-/* Clock: the first pad taps the tempo, the second is the metronome. */
+/* Clock: the first pad taps the tempo, the second is the metronome, the
+ * third the same beat on the pads. */
 static void clock_press(uint8_t r, uint8_t c, uint32_t now) {
     if (r == 0u && c == 0u) {
         (void)tiles_midi_clock_register_tap(now);
@@ -1048,6 +1090,8 @@ static void clock_press(uint8_t r, uint8_t c, uint32_t now) {
         s_turn_ms = now;
     } else if (r == 0u && c == 1u) {
         toggle_metronome();
+    } else if (r == 0u && c == 2u) {
+        toggle_ticks();
     }
 }
 
@@ -1362,7 +1406,8 @@ static void draw_turned(float frame[][3]) {
 }
 
 /* Clock: the tempo's readout when due; else the grid pulses on the beat
- * (beat 1 brighter), the tap pad white, the metronome's lit while it's on. */
+ * (beat 1 brighter), the tap pad white, the metronome's and the ticks' lit
+ * while they're on. */
 static void render_clock(float frame[][3], uint32_t now) {
     if (s_turn != TURN_NONE && now - s_turn_ms >= READOUT_SETTLE_MS) {
         s_turn = TURN_NONE;
@@ -1388,6 +1433,7 @@ static void render_clock(float frame[][3], uint32_t now) {
     }
     set_px(frame, 0, 0, k_white, 0.5f + 0.5f * pulse);
     set_px(frame, 0, 1, k_mix_rgb, clicking() ? 1.0f : 0.15f);
+    set_px(frame, 0, 2, k_mix_rgb, s_ticks ? 1.0f : 0.15f);
 }
 
 void tiles_deck_mode_render(uint32_t now) {
@@ -1678,6 +1724,11 @@ bool tiles_deck_mode_test(const char *what, char *const args[3], char *out, uint
     if (strcmp(what, "METRONOME") == 0) { /* the push's double click, without one */
         toggle_metronome();
         snprintf(out, size, "OK %s", clicking() ? "on" : "off");
+        return true;
+    }
+    if (strcmp(what, "TICKS") == 0) { /* the Clock screen's third pad */
+        toggle_ticks();
+        snprintf(out, size, "OK %s", s_ticks ? "on" : "off");
         return true;
     }
     return false;

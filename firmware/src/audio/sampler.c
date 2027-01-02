@@ -53,6 +53,7 @@ static voice_t s_voice[TILES_SAMPLER_VOICES];
 static const tiles_sampler_fetch_t *s_fetch;
 static uint32_t s_age;
 static uint32_t s_underruns;
+static float s_felt[TILES_SAMPLE_SLOT_COUNT]; /* each slot's energy, for the motors (feel.h) */
 /* Core 0 writes them, a hit on core 1 reads them: one float each, whole. */
 static volatile float s_pitch[TILES_SAMPLE_SLOT_COUNT], s_decay[TILES_SAMPLE_SLOT_COUNT];
 
@@ -285,6 +286,9 @@ static void TILES_AUDIO_HOT(render_shaped)(voice_t *v, float *l, float *r, uint3
 
 void TILES_AUDIO_HOT(tiles_sampler_render)(uint8_t slots, float *l, float *r, uint32_t n) {
     service_fetch();
+    for (uint32_t s = 0; s < TILES_SAMPLE_SLOT_COUNT; s++) {
+        s_felt[s] *= ((slots >> s) & 1u) != 0u ? 1.0f - TILES_FEEL_SMOOTH : 1.0f;
+    }
     for (uint32_t vi = 0; vi < TILES_SAMPLER_VOICES; vi++) {
         voice_t *v = &s_voice[vi];
         if (((slots >> v->slot) & 1u) == 0u) {
@@ -296,6 +300,7 @@ void TILES_AUDIO_HOT(tiles_sampler_render)(uint8_t slots, float *l, float *r, ui
         if (!v->active) {
             continue;
         }
+        s_felt[v->slot] += TILES_FEEL_SMOOTH * (v->last_l * v->last_l + v->last_r * v->last_r);
         slot_t *s = &s_slot[v->slot];
         if (!__atomic_load_n(&s->ready, __ATOMIC_ACQUIRE) || __atomic_load_n(&s->gen, __ATOMIC_ACQUIRE) != v->gen) {
             ended(v); /* reloaded or deleted under it */
@@ -340,6 +345,10 @@ void TILES_AUDIO_HOT(tiles_sampler_render)(uint8_t slots, float *l, float *r, ui
         }
     }
     service_fetch();
+}
+
+TILES_AUDIO_COLD float tiles_sampler_felt(uint8_t slot) {
+    return slot < TILES_SAMPLE_SLOT_COUNT ? s_felt[slot] : 0.0f;
 }
 
 uint8_t tiles_sampler_voices(void) {

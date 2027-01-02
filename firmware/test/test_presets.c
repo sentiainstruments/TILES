@@ -3,6 +3,7 @@
  * written, read after a restart, cleared back to the factory sound. */
 
 #include "audio_engine.h"
+#include "feel.h"
 #include "presets.h"
 #include "wavetable.h"
 
@@ -173,6 +174,32 @@ static void test_round_trip(void) {
     CHECK(s_rec[401] == (a.patch.pitch_env_a ? 1u : 0u) && s_rec[424] == a.patch.sub_shape, "the routes ran over their neighbours");
     tiles_preset_encode(&b, s_rec2);
     CHECK(memcmp(s_rec, s_rec2, sizeof(s_rec)) == 0, "16 routes changed through the record");
+    /* The feel: kept to the 200th, out of range clamped, and left to the
+     * sound's kind in a record from before it. */
+    {
+        static const float k_want[3] = {0.0f, 0.35f, 1.0f};
+        for (uint32_t i = 0; i < 3u; i++) {
+            a.patch.feel[i] = TILES_FEEL_BYTE(k_want[i]);
+        }
+        static uint8_t rec[TILES_PRESET_RECORD_BYTES];
+        static tiles_sound_t c;
+        tiles_preset_encode(&a, rec);
+        CHECK(tiles_preset_decode(rec, &c), "a sound with a feel doesn't decode");
+        tiles_feel_t f = tiles_feel_of(&c.patch);
+        CHECK(fabsf(f.strike) < 0.003f && fabsf(f.follow - 0.35f) < 0.003f && fabsf(f.edge - 1.0f) < 0.003f,
+              "feel %.3f %.3f %.3f", (double)f.strike, (double)f.follow, (double)f.edge);
+        rec[355] = rec[359] = rec[427] = 255u;
+        CHECK(tiles_preset_decode(rec, &c) && tiles_feel_of(&c.patch).strike == 1.0f, "a feel past its range");
+        rec[355] = rec[359] = rec[427] = 0u;
+        CHECK(tiles_preset_decode(rec, &c), "an older record");
+        tiles_feel_t bass = tiles_feel_of(&c.patch), pad = tiles_feel_of(&g_factory_presets[slot_of("silk")]);
+        CHECK(bass.strike > pad.strike + 0.5f && pad.follow > 0.5f, "a bass and a pad are felt alike");
+        for (uint32_t slot = 0; slot < TILES_PRESET_FACTORY_SLOTS; slot++) {
+            f = tiles_feel_of(&g_factory_presets[slot]);
+            CHECK(f.strike >= 0.0f && f.strike <= 1.0f && f.follow > 0.0f && f.follow <= 1.0f && f.edge >= 0.0f && f.edge <= 1.0f,
+                  "factory sound %u's feel", (unsigned)slot + 1u);
+        }
+    }
     /* A gap closes; a record from before the last 8 has none of them. */
     s_rec[360] = SYNTH_SRC_NONE;
     s_rec[360 + 4 * 3 + 1] = SYNTH_DST_NONE;

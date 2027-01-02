@@ -1,5 +1,7 @@
 #include "presets.h"
 
+#include "feel.h"
+
 #include <math.h>
 #include <stddef.h>
 #include <string.h>
@@ -22,8 +24,8 @@
 #define OFF_ENGINE 188u
 #define OFF_FM_V1 260u
 #define ENGINE_BYTES 164u
-/* Version 2's own: tag, layer, the resonator send, a pad; the layer's
- * balance, pressure and tilt (signed bytes), a pad; the 8 routes (source,
+/* Version 2's own: tag, layer, the resonator send, the feel's strike; the
+ * layer's balance, pressure and tilt (signed bytes), the feel's follow; the 8 routes (source,
  * destination, amount as a little-endian int16); A's form (12 bytes, 2 of
  * them pads); then 8 routes more, 22 bits each (get_route()). */
 #define OFF_V2 352u
@@ -32,11 +34,13 @@
 #define OFF_FORM 392u /* 8 signed bytes (k_form), the chorus's kind (127 clear), flags (1: the pitch envelope moves A only), 2 pads */
 #define OFF_ROUTES_MORE 402u
 #define ROUTE_BITS 22u
-#define OFF_EXTRA 424u  /* sub shape, LFO 2 shape and flags, a pad byte; 7 floats */
+#define OFF_EXTRA 424u  /* sub shape, LFO 2 shape and flags, the feel's edge; 7 floats */
 #define OFF_SHAPING 456u /* 9 floats: envelope to drive, fold, resonance; the high-pass; body; holds */
 #define OFF_PRESSURE 492u /* 3 floats: Macro 1's resonance, drive, fold */
 #define OFF_JOBS 504u /* 4 signed bytes: pressure to the LFO's rate, the chop, the hold, the space */
 #define RECORD_END 508u
+/* The feel (feel.h), 0 in a record from before it: as the sound's kind does. */
+static const uint16_t k_feel[3] = {OFF_V2 + 3u, OFF_V2 + 7u, OFF_EXTRA + 3u};
 
 /* The engine block's place in a record of this version. */
 static uint32_t engine_at(const uint8_t *in) {
@@ -353,6 +357,9 @@ static void encode_parts(const synth_patch_t *p, const void *own, const char *na
     for (uint32_t i = 0; i < SYNTH_ROUTES; i++) {
         put_route(out, i, p->routes[i]);
     }
+    for (uint32_t i = 0; i < 3u; i++) {
+        out[k_feel[i]] = p->feel[i];
+    }
     out[OFF_EXTRA + 0u] = p->sub_shape;
     out[OFF_EXTRA + 1u] = p->lfo2.shape;
     out[OFF_EXTRA + 2u] = (uint8_t)((p->lfo2.synced ? 2u : 0u) | (p->lfo2.retrigger ? 4u : 0u));
@@ -440,6 +447,9 @@ static bool take_patch(const uint8_t *in, synth_patch_t *p) {
             float clear = (float)(int8_t)in[OFF_FORM + N_FORM] * (1.0f / 127.0f);
             p->fx.clear = clear < 0.0f ? 0.0f : clear;
             p->pitch_env_a = (in[OFF_FORM + N_FORM + 1u] & 1u) != 0u;
+            for (uint32_t i = 0; i < 3u; i++) {
+                p->feel[i] = in[k_feel[i]] < TILES_FEEL_BYTE_MAX ? in[k_feel[i]] : TILES_FEEL_BYTE_MAX;
+            }
         }
     }
     static const struct {
@@ -735,6 +745,34 @@ tiles_preset_result_t tiles_preset_put(uint8_t slot, const uint8_t record[TILES_
 
 tiles_preset_result_t tiles_preset_clear(uint8_t slot, uint8_t *staging) {
     return write_slot(slot, NULL, staging);
+}
+
+/* How each group of sounds is felt; an engine's own for the rest. */
+tiles_feel_t tiles_feel_of(const synth_patch_t *p) {
+    static const tiles_feel_t k_group[TILES_TAG_FACTORY_COUNT] = {
+        [TILES_TAG_NONE] = {0.9f, 0.7f, 0.5f},     [TILES_TAG_BASS] = {1.0f, 0.9f, 0.7f},
+        [TILES_TAG_KEYS] = {0.9f, 0.8f, 0.3f},     [TILES_TAG_PLUCK] = {0.8f, 1.0f, 0.6f},
+        [TILES_TAG_LEAD] = {0.9f, 0.7f, 0.5f},     [TILES_TAG_STRINGS] = {0.3f, 0.9f, 0.2f},
+        [TILES_TAG_PAD] = {0.25f, 0.9f, 0.3f},     [TILES_TAG_TEXTURE] = {0.4f, 1.0f, 0.9f},
+        [TILES_TAG_BUBBLES] = {0.5f, 1.0f, 1.0f},
+    };
+    static const tiles_feel_t k_engine[] = {
+        [SYNTH_ENGINE_WAVETABLE] = {0.9f, 0.7f, 0.5f}, [SYNTH_ENGINE_FM] = {0.9f, 0.8f, 0.4f},
+        [SYNTH_ENGINE_GRAIN] = {0.4f, 1.0f, 0.9f},     [SYNTH_ENGINE_BOWED] = {0.3f, 0.9f, 0.2f},
+        [SYNTH_ENGINE_BUBBLE] = {0.5f, 1.0f, 1.0f},    [SYNTH_ENGINE_PIANO] = {0.9f, 0.8f, 0.3f},
+    };
+    if (p == NULL) {
+        return k_group[TILES_TAG_NONE];
+    }
+    bool grouped = p->tag != TILES_TAG_NONE && p->tag < TILES_TAG_FACTORY_COUNT;
+    tiles_feel_t f = grouped ? k_group[p->tag] : k_engine[p->engine <= SYNTH_ENGINE_PIANO ? p->engine : 0u];
+    float *const at[3] = {&f.strike, &f.follow, &f.edge};
+    for (uint32_t i = 0; i < 3u; i++) {
+        if (p->feel[i] != TILES_FEEL_AS_MADE) {
+            *at[i] = (float)(p->feel[i] - 1u) * (1.0f / 200.0f);
+        }
+    }
+    return f;
 }
 
 const char *tiles_preset_result_name(tiles_preset_result_t r) {

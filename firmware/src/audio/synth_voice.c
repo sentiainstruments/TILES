@@ -539,6 +539,8 @@ INLINE void control(synth_voice_t *v, const synth_context_t *ctx, const synth_in
         synth_clamp(p->drive + p->drive_env * mod + p->pressure_drive * pressure + md[SYNTH_DST_DRIVE], 0.0f, 8.0f);
     v->fold_now = synth_clamp(p->fold + p->fold_env * mod + p->pressure_fold * pressure + md[SYNTH_DST_FOLD], 0.0f, 1.0f);
 
+    v->feel_now = md[SYNTH_DST_FEEL];
+
     /* Level: envelope, velocity, pressure. */
     float target = amp * v->level_base * (1.0f + p->pressure_level * pressure);
     if (md[SYNTH_DST_LEVEL] != 0.0f) {

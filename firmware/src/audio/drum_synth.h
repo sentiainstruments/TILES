@@ -37,5 +37,8 @@ void tiles_drum_synth_hit(uint8_t kit, uint8_t drum, uint8_t velocity);
  * (a bit a drum), each drum once a block. */
 void tiles_drum_synth_render(uint8_t drums, float *l, float *r, uint32_t n);
 
+/* A drum's energy now (feel.h). */
+float tiles_drum_synth_felt(uint8_t drum);
+
 /* Drums ringing. */
 uint8_t tiles_drum_synth_voices(void);

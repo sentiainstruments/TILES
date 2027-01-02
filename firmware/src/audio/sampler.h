@@ -48,6 +48,9 @@ void tiles_sampler_shape(uint8_t slot, float pitch, float decay);
  * streaming going. */
 void tiles_sampler_render(uint8_t slots, float *l, float *r, uint32_t n);
 
+/* A slot's energy now (feel.h). */
+float tiles_sampler_felt(uint8_t slot);
+
 /* Ringing, not counting those fading out. */
 uint8_t tiles_sampler_voices(void);
 

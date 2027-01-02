@@ -7,6 +7,8 @@
  * test/test_audio_engine.c runs it on the computer. Runs on core 1
  * (audio/usb_audio.c). */
 
+#include "feel.h"
+
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -75,6 +77,14 @@ void tiles_audio_engine_render(int32_t *out_lr, uint32_t frames);
 
 /* Voices still sounding (releases included). */
 uint8_t tiles_audio_engine_active_voices(void);
+
+/* For the motors (feel.h), from core 0: the energy now of the played note
+ * `note` on `channel` (TILES_FEEL_ANY_NOTE: of all of them there, a
+ * chord's) and what its sound's routes add, -1..1 and past; false if it
+ * doesn't sound. The feel of the sound `channel` plays. A drum's energy. */
+bool tiles_audio_engine_feel(uint8_t channel, uint8_t note, float *energy_now, float *routes);
+tiles_feel_t tiles_audio_engine_feel_sound(uint8_t channel);
+float tiles_audio_engine_feel_drum(uint8_t drum);
 
 /* The track a channel plays on (0-3, or TILES_AUDIO_TRACK_DRUMS) and
  * whether it is a sequencer lane's: lane N is track N; melodic, Duet's

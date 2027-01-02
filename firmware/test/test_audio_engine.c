@@ -972,6 +972,49 @@ static void test_kept_sounds(void) {
     tiles_audio_engine_start_with(NULL);
 }
 
+/* What the motors read (feel.h): a played note as loud as it is, chopped
+ * with it, gone with it; a sequencer's never; a drum its own. */
+static void test_feel(void) {
+    static int32_t out[96];
+    tiles_audio_engine_init(12u, 307u, NULL);
+    tiles_audio_engine_set_live_track(0u);
+    float e = 1.0f, routes = 1.0f;
+    CHECK(!tiles_audio_engine_feel(1u, 48u, &e, &routes) && e == 0.0f && routes == 0.0f, "felt with nothing played");
+    uint8_t gate = 0u, sub = 0u;
+    for (uint8_t i = 0; i < TILES_PRESET_FACTORY_SLOTS; i++) {
+        gate = strcmp(g_factory_presets[i].name, "gate") == 0 ? i : gate;
+        sub = strcmp(g_factory_presets[i].name, "sub") == 0 ? i : sub;
+    }
+    float swing[2];
+    for (uint32_t k = 0; k < 2u; k++) {
+        tiles_audio_engine_set_patch(0u, k == 0u ? gate : sub);
+        tiles_audio_engine_midi(0x91u, 48u, 100u);
+        float lo = 1e9f, hi = 0.0f;
+        for (uint32_t ms = 0; ms < 1500u; ms++) {
+            tiles_audio_engine_render(out, 48u);
+            CHECK(tiles_audio_engine_feel(1u, 48u, &e, &routes), "a played note isn't felt");
+            lo = ms > 500u && e < lo ? e : lo;
+            hi = ms > 500u && e > hi ? e : hi;
+        }
+        swing[k] = sqrtf(hi / lo);
+        CHECK(!tiles_audio_engine_feel(1u, 50u, &e, &routes), "another note felt");
+        CHECK(tiles_audio_engine_feel(1u, TILES_FEEL_ANY_NOTE, &e, &routes), "any note of the channel");
+        tiles_audio_engine_midi(0x81u, 48u, 0u);
+        tiles_audio_engine_midi(0xB1u, 120u, 0u);
+        for (uint32_t ms = 0; ms < 100u; ms++) {
+            tiles_audio_engine_render(out, 48u);
+        }
+    }
+    CHECK(swing[0] > 4.0f && swing[1] < 1.3f, "a chop swings %.1f, a steady bass %.1f", (double)swing[0], (double)swing[1]);
+    tiles_audio_engine_midi((uint8_t)(0x90u | LANE1), 48u, 100u);
+    for (uint32_t ms = 0; ms < 50u; ms++) {
+        tiles_audio_engine_render(out, 48u);
+    }
+    CHECK(!tiles_audio_engine_feel(LANE1, 48u, &e, &routes), "a sequencer's note felt");
+    tiles_audio_engine_set_live_track(TILES_AUDIO_TRACKS);
+    printf("  feel: a chop %.0f times louder than its gaps, a steady bass level, only what is played\n", (double)swing[0]);
+}
+
 int main(void) {
     test_kept_sounds();
     test_live_track_change();
@@ -993,6 +1036,7 @@ int main(void) {
     test_buried_tail_rests();
     test_ring();
     test_help();
+    test_feel();
     if (s_failures) {
         printf("test_audio_engine: %d failure(s)\n", s_failures);
         return 1;

@@ -530,7 +530,7 @@ static void chord_pad_strike(uint8_t pad, uint8_t velocity) {
     uint32_t now_ms = to_ms_since_boot(get_absolute_time());
     tiles_expression_pressure_start(pad, now_ms);
     tiles_fx_hit(pad, velocity, now_ms);
-    tiles_haptics_trigger_kick(pad, velocity);
+    tiles_haptics_trigger_note(pad, velocity, OP_CHORD_CHANNEL, s_chord_pad_notes[pad - 1u][0]);
     s_chord_pad_sounding[pad - 1u] = true;
 }
 

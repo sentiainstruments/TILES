@@ -2038,9 +2038,10 @@ static void handle_line(char *line) {
         reply(text);
         for (uint8_t pad = 1u; pad <= 24u; pad++) {
             tiles_haptics_pad_stats_t st = tiles_haptics_pad_stats(pad);
-            snprintf(text, sizeof(text), "pad=%u asked=%u started=%u pulses=%u stops=%u cancelled=%u stolen=%u dropped=%u phase=%u",
+            snprintf(text, sizeof(text), "pad=%u asked=%u started=%u pulses=%u stops=%u cancelled=%u crowded=%u dropped=%u phase=%u drive=%.2f",
                      (unsigned)pad, (unsigned)st.asked, (unsigned)st.started, (unsigned)st.pulses, (unsigned)st.stops,
-                     (unsigned)st.cancelled, (unsigned)st.stolen, (unsigned)st.dropped, (unsigned)st.phase);
+                     (unsigned)st.cancelled, (unsigned)st.crowded, (unsigned)st.dropped, (unsigned)st.phase,
+                     (double)tiles_haptics_drive(pad));
             reply(text);
         }
         reply_ok();
@@ -2136,6 +2137,25 @@ static void handle_line(char *line) {
             reply_ok();
             return;
         }
+        /* TEST FEEL strike follow edge (0-100 each) | OFF: every sound felt so. */
+        if (what != NULL && strcmp(what, "FEEL") == 0 && arg != NULL) {
+            char *arg3 = strtok(NULL, " ");
+            if (strcmp(arg, "OFF") == 0) {
+                tiles_haptics_try_feel(NULL);
+            } else if (arg2 != NULL && arg3 != NULL) {
+                const int v[3] = {atoi(arg), atoi(arg2), atoi(arg3)};
+                float f[3];
+                for (uint8_t i = 0; i < 3u; i++) {
+                    f[i] = (float)(v[i] < 0 ? 0 : v[i] > 100 ? 100 : v[i]) * 0.01f;
+                }
+                tiles_haptics_try_feel(&(tiles_feel_t){f[0], f[1], f[2]});
+            } else {
+                reply_err("usage-TEST-FEEL-strike-follow-edge-0-100|OFF");
+                return;
+            }
+            reply_ok();
+            return;
+        }
         if (what != NULL && strcmp(what, "AMP") == 0 && arg != NULL) {
             tiles_i2s_out_force_on(strcmp(arg, "ON") == 0);
             reply_ok();
@@ -2166,11 +2186,11 @@ static void handle_line(char *line) {
             if (tiles_deck_mode_test(arg, args, state, sizeof(state))) {
                 reply(state);
             } else {
-                reply_err("usage-TEST-DECK-STEP-track-row-step|PLAY-track-row|REC-[track-row]|CLEAR-track-row|LEVEL-track-pct|HITS-n|NOTE-pitch-vel|STOP|METRONOME|STATE");
+                reply_err("usage-TEST-DECK-STEP-track-row-step|PLAY-track-row|REC-[track-row]|CLEAR-track-row|LEVEL-track-pct|HITS-n|NOTE-pitch-vel|STOP|METRONOME|TICKS|STATE");
             }
             return;
         }
-        reply_err("usage-TEST-LEDS-n|MOTORS-n-[duty]|MODE-name|DECK|OFF");
+        reply_err("usage-TEST-LEDS-n|MOTORS-n-[duty]|FEEL|MODE-name|DECK|OFF");
         return;
     }
 

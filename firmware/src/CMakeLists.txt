@@ -35,6 +35,7 @@ add_executable(sentia_tiles_firmware
     services/sound_menu.c
     services/menu_order.c
     services/haptics.c
+    services/feel_core.c
     services/boot_sequence.c
     services/octave_control.c
     services/game_mode.c

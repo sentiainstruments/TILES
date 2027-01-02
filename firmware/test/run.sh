@@ -39,7 +39,7 @@ cc -std=c11 -Wall -Wextra -Wpedantic -Isrc/services test/test_drum_pattern.c src
 cc -std=c11 -Wall -Wextra -Wpedantic -Isrc/services test/test_harmony_core.c src/services/harmony_core.c -o /tmp/sentia_tiles_test_harmony_core
 /tmp/sentia_tiles_test_harmony_core
 # Prism from the sensors to its notes: every chord, with fingers the electrodes sense, miss or lose for a moment.
-cc -std=c11 -Wall -Wextra -Itest/stubs -Isrc/services -Isrc/board -Isrc/drivers -Isrc/midi test/test_prism.c src/services/bend_core.c src/services/response_curve.c src/services/harmony.c src/services/harmony_core.c src/services/touch.c src/services/hall.c src/services/rest_guard.c src/services/tune.c src/services/strike_settle.c src/services/note_map.c src/board/pad_config.c -lm -o /tmp/sentia_tiles_test_prism
+cc -std=c11 -Wall -Wextra -Itest/stubs -Isrc/services -Isrc/audio -Isrc/board -Isrc/drivers -Isrc/midi test/test_prism.c src/services/bend_core.c src/services/response_curve.c src/services/harmony.c src/services/harmony_core.c src/services/touch.c src/services/hall.c src/services/rest_guard.c src/services/tune.c src/services/strike_settle.c src/services/note_map.c src/board/pad_config.c -lm -o /tmp/sentia_tiles_test_prism
 /tmp/sentia_tiles_test_prism
 
 # Bouncing notes' balls: drop, landings, polyrhythm.
@@ -59,6 +59,10 @@ cc -std=c11 -Wall -Wextra -Wno-unused-parameter -D_DEFAULT_SOURCE -Itest/stubs -
 # The encoder's push: a click, shift, the metronome.
 cc -std=c11 -Wall -Wextra -Wpedantic -Itest/stubs -Isrc/services -Isrc/board -Isrc/drivers test/test_controls.c src/services/controls.c -o /tmp/sentia_tiles_test_controls
 /tmp/sentia_tiles_test_controls
+
+# The motors: a pad moving as its note does, drums, beats, the power's limits.
+cc -std=c11 -Wall -Wextra -Itest/stubs -Isrc/services -Isrc/board -Isrc/drivers -Isrc/audio test/test_haptics.c src/services/haptics.c src/services/feel_core.c src/board/pad_config.c -lm -o /tmp/sentia_tiles_test_haptics
+/tmp/sentia_tiles_test_haptics
 
 # TILES's own sound (USB audio): tracks, voices, the guard and the cross-core ring.
 SYNTH_SRC="src/audio/audio_engine.c src/audio/master.c src/audio/factory_presets.c src/audio/fm_patches.c src/audio/fm_voice.c src/audio/fx.c src/audio/fx_memory.c src/audio/grain_patches.c src/audio/grain_tape.c src/audio/grain_voice.c src/audio/bowed_patches.c src/audio/bowed_string.c src/audio/bowed_voice.c src/audio/bubble_patches.c src/audio/bubble_voice.c src/audio/piano_voice.c src/audio/piano_set.S src/audio/presets.c src/audio/sampler.c src/audio/drum_synth.c src/audio/synth_voice.c src/audio/wavetable.c src/audio/wavetable_banks.c src/storage/kv_store.c src/storage/flash_staging.c"

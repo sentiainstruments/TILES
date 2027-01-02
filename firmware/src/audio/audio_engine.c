@@ -94,6 +94,7 @@ typedef struct {
     float edge, edge_step; /* how far in it is, 0..1, and what a block adds */
     float all, highs; /* the most energy a block, whole and its slopes', at level 1 */
     float leant;      /* the slide and the tilt it went unheard at */
+    float felt, feel; /* a played note's energy for the motors, and its routes' share (feel.h) */
     uint32_t age;
     const synth_patch_t *patch; /* the sound it started with (NULL: none yet) */
     union {
@@ -1942,6 +1943,7 @@ static void start_voice(voice_t *v, const synth_patch_t *patch, uint8_t channel,
     if (v->state == VOICE_OFF) { /* else it rises from where it is */
         float in_blocks = synth_clamp(EDGE_IN_MIN + 0.375f * (60.0f - (float)note), EDGE_IN_MIN, EDGE_IN_MAX);
         v->gain = 0.0f;
+        v->felt = 0.0f;
         v->edge = 0.0f;
         v->edge_step = 1.0f / in_blocks;
     } else if (v->unheard) {
@@ -2393,12 +2395,30 @@ TILES_AUDIO_COLD void tiles_audio_engine_set_helper(void (*ring)(void)) {
     s_help_ring = ring;
 }
 
+/* What a played note's routes add to its pad's feel. */
+static SMALL void feel_step(voice_t *v, const synth_input_t *in) {
+    v->feel = 0.0f;
+    if (v->patch == NULL || v->layer || !has_route(v->patch, SYNTH_DST_FEEL)) {
+        return;
+    }
+    if (engine_of(v) == SYNTH_ENGINE_WAVETABLE) {
+        v->feel = v->u.sv.feel_now;
+        return;
+    }
+    float src[SYNTH_SRC_COUNT];
+    route_sources(v, in, src);
+    v->feel = routed(v->patch, src, SYNTH_DST_FEEL);
+}
+
 /* A block on: its pressure and what it hears (`in`); its gain at the block's end. */
 static __attribute__((noinline)) float voice_step(voice_t *v, synth_input_t *in, uint32_t n) {
     if (v->state == VOICE_ON) { /* let go, it keeps the pressure it had */
         synth_press_step(&v->press, raw_pressure(v), (float)n * (1.0f / (float)TILES_AUDIO_RATE_HZ));
     }
     *in = voice_input(v);
+    if (!v->lane) {
+        feel_step(v, in);
+    }
     float g = voice_gain(v, in);
     if (v->edge_step != 0.0f) {
         float e = synth_clamp(v->edge + v->edge_step, 0.0f, 1.0f);
@@ -2478,6 +2498,15 @@ static SMALL void listen_again(voice_t *v, const synth_input_t *in) {
     }
 }
 
+/* What the motors hear of a played voice's block. */
+static __attribute__((noinline)) void TILES_AUDIO_HOT(feel_hear)(voice_t *v, const float *l, const float *r, uint32_t n,
+                                                                 const tiles_feel_was_t *was, float g) {
+    if (!v->lane) {
+        v->felt = tiles_feel_after(v->felt, l, r, n, *was, g);
+    }
+}
+static const tiles_feel_was_t k_feel_alone = {0.0f, 0.0f, 0.0f, 0.0f};
+
 /* A voice into l and r; at a share of its note (coming in or going out, a
  * hybrid's balance, a level route) through a block of its own, the share
  * ramped across it. */
@@ -2486,6 +2515,7 @@ static void TILES_AUDIO_HOT(render_voice)(voice_t *v, float *l, float *r, uint32
     float g = voice_step(v, &in, n);
     v->still = g == 0.0f && v->gain == 0.0f && goes_on(v);
     if (v->still) {
+        v->felt = 0.0f;
         v->state = engine_run(v, &in, NULL, NULL, n) && !v->fast ? v->state : VOICE_OFF;
         if (v->state != VOICE_OFF && v->unheard && turn(v)) {
             listen_again(v, &in);
@@ -2494,7 +2524,9 @@ static void TILES_AUDIO_HOT(render_voice)(voice_t *v, float *l, float *r, uint32
     }
     bool hear = listens(v);
     if (g == 1.0f && v->gain == 1.0f && !hear) {
+        tiles_feel_was_t was = tiles_feel_before(l, r, n);
         v->state = engine_run(v, &in, l, r, n) ? v->state : VOICE_OFF;
+        feel_hear(v, l, r, n, &was, 1.0f);
         return;
     }
     float bl[BLOCK_FRAMES] = {0}, br[BLOCK_FRAMES] = {0};
@@ -2502,6 +2534,7 @@ static void TILES_AUDIO_HOT(render_voice)(voice_t *v, float *l, float *r, uint32
     if (hear) {
         listen(v, &in, bl, br, n);
     }
+    feel_hear(v, bl, br, n, &k_feel_alone, g);
     float from = v->gain, step = (g - from) / (float)n;
     for (uint32_t i = 0; i < n; i++) {
         l[i] += bl[i] * from;
@@ -2593,6 +2626,7 @@ static SMALL float jobs_collect(uint32_t track, float *bl, float *br, float *l, 
         if (listens(v)) {
             listen(v, &j->in, j->l, j->r, j->n);
         }
+        feel_hear(v, j->l, j->r, j->n, &k_feel_alone, j->to);
         bool bowed = engine_of(v) == SYNTH_ENGINE_BOWED;
         float *to_l = bowed ? bl : l, *to_r = bowed ? br : r;
         float from = v->gain, step = (j->to - from) / (float)j->n;
@@ -3066,6 +3100,36 @@ void tiles_audio_engine_render(int32_t *out_lr, uint32_t frames) {
     }
     __atomic_store_n(&s_render_seq, s_render_seq + 1u, __ATOMIC_SEQ_CST);
     __atomic_store_n(&s_rendering, false, __ATOMIC_SEQ_CST);
+}
+
+/* ---- The motors' side (feel.h): core 0 reads, a float at a time ---- */
+
+TILES_AUDIO_COLD bool tiles_audio_engine_feel(uint8_t channel, uint8_t note, float *energy_now, float *routes) {
+    bool any = false;
+    float e = 0.0f, add = 0.0f;
+    for (uint32_t i = 0; i < TILES_AUDIO_VOICES; i++) {
+        const voice_t *v = &s_voice[i];
+        if (v->state == VOICE_OFF || v->lane || v->fast || v->channel != channel ||
+            (note != TILES_FEEL_ANY_NOTE && v->note != note)) {
+            continue;
+        }
+        any = true;
+        e += v->felt;
+        add = __builtin_fabsf(v->feel) > __builtin_fabsf(add) ? v->feel : add;
+    }
+    *energy_now = e;
+    *routes = add;
+    return any;
+}
+
+TILES_AUDIO_COLD tiles_feel_t tiles_audio_engine_feel_sound(uint8_t channel) {
+    bool lane;
+    uint8_t track = tiles_audio_engine_track(channel, &lane);
+    return tiles_feel_of(track < TILES_AUDIO_TRACKS ? s_track_sound[track] : NULL);
+}
+
+TILES_AUDIO_COLD float tiles_audio_engine_feel_drum(uint8_t drum) {
+    return tiles_sampler_felt(drum) + tiles_drum_synth_felt(drum);
 }
 
 /* Counts leave out voices being cut (a 5 ms fade): they gave way already. */

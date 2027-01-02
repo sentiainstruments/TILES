@@ -97,6 +97,7 @@ void tiles_midi_out_batch_begin(void) {}
 void tiles_midi_out_batch_end(void) {}
 void tiles_haptics_trigger_touch_pulse(uint8_t p) { (void)p; }
 void tiles_haptics_trigger_kick(uint8_t p, uint8_t v) { (void)p, (void)v; }
+void tiles_haptics_trigger_note(uint8_t pad, uint8_t v, uint8_t ch, uint8_t note) { (void)pad, (void)v, (void)ch, (void)note; }
 void tiles_haptics_set_sustain_level(uint8_t p, uint8_t a) { (void)p, (void)a; }
 void tiles_haptics_stop(uint8_t p) { (void)p; }
 void tiles_lighting_set_pad_press(uint8_t p, float v) { (void)p, (void)v; }

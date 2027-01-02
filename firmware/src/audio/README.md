@@ -22,6 +22,7 @@ built and what they measure:
 | `piano_voice.c/.h`, `piano_set.S`, `piano_set.bin` | The recorded piano (engine 5; below, "The recorded piano"): decoded from flash as it plays. Tested on the computer (`test/test_piano.c`); made by `tools/piano`. |
 | `bowed_voice.c/.h`, `bowed_patches.c` | The string voice: a string (`bowed_string.c`), a bar or glass as up to 22 decaying modes, played by a bow that sticks and slips (a friction law each sample); a string's weight is a place inside its window of one slip a period, so it always bows cleanly; pressure is the bow's speed, weight and place nearer the bridge, slide its weight and place, both sharpen its edge; velocity sets how fast it starts, weight before speed; a held note wanders a little and grows the sound's vibrato; let go and it rings out. The body (eight resonances after a violin's measured modes and the dense net above them, all through the bridge's low-pass) is the track's, run once on all its notes (`tiles_bowed_body_render()`, from `audio_engine.c`). The factory sounds' strings and bows. Tested on the computer (`test/test_bowed.c`). |
 | `bubble_voice.c/.h`, `bubble_patches.c` | The bubble voice (engine 4): up to 6 bubbles a note, each a sine rising in pitch as it decays (after van den Doel 2005), or a glass one that rises onto its note and rings there; the strike sets the first ones and a hard one splashes, pressure the stream, tilt and morph their size and a glide up to a fifth; strays land on octaves and fifths. A sound's stream may climb the held notes or the key, and come in time (`tiles_bubble_world_t`: the song's place, the key, the track's held notes, filled each block by `audio_engine.c`). The nine factory kinds. Tested on the computer (`test/test_signature.c`). |
+| `feel.h` | How a sound is felt: its three settings (strike, follow, edge), the energy a voice or a drum leaves for the motors (read by core 0, `tiles_audio_engine_feel()`); the motors' side is `../services/feel_core.h`. |
 | `synth_dsp.h` | The building blocks: filters, envelope, LFO, shapers, fast maths. |
 | `grain_tape.c/.h` | The recordings granular sounds play: the sample slots, read straight from flash. Plain 16-bit, or long ones (6.5 s) packed at 4 bits a sample in blocks of 128 a grain can start at (`../../../tools/grain`), decoded two samples at a time. Tested on the computer (`test/test_grain_tape.c`). |
 | `fx.c/.h` | The effects (`../../../docs/architecture/synth-engines.md`, "Effects"): per track overdrive (anti-aliased), bit-crush and the sidechain pump; shared plate reverb, ping-pong delay, ensemble, clear chorus and the in-key strings (14 resonators on the scale's notes, `tiles_fx_set_scale()`) fed by sends. Plain C, tested on the computer (`test/test_fx.c`). |
@@ -53,7 +54,9 @@ more floats after its first 12 (0, as in older records: a plain bubble,
 coming freely); from 2026-12-29 bytes 402-423 hold routes 9-16, one after
 another in 22 bits each, low bits first: source (4 bits), destination (4),
 the amount in steps of 4 thousandths (14, signed); 0, as in older records:
-none. Older firmware plays the first 8. Version 1 records still load. The layout is the contract
+none. Older firmware plays the first 8. From 2027-01-01 bytes 355, 359 and
+427 hold the feel: strike, follow and edge, 1 + 200ths each; 0, as in older
+records: as the sound's kind is felt. Version 1 records still load. The layout is the contract
 with the companion app, in `../../../shared/protocol/README.md` ("Presets",
 version 2 still to go in its own pull request). `presets.c` holds
 each float's range (out of range: clamped) and refuses a record whose

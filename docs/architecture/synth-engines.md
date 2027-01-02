@@ -785,11 +785,20 @@ companion app, never on TILES.
 - **Routes** (`synth_route_t`, 16 a sound since 2026-12-29, 8 before): from velocity, pressure, tilt,
   bend, LFO 1-2, the mod envelope, the amp envelope, motion, a random
   value a note, the key; to pitch, level, morph, the layer's balance,
-  cutoff, resonance, wave, B's wave, the mix, drive, fold. Amounts in
-  thousandths of the destination's unit. The wavetable engine takes them
-  all; the others pitch, morph, level and the layer. Set in the companion
+  cutoff, resonance, wave, B's wave, the mix, drive, fold, the feel (13,
+  since 2027-01-01). Amounts in thousandths of the destination's unit. The
+  wavetable engine takes them all; the others pitch, morph, level, the
+  layer and the feel. Set in the companion
   app (the record), never on TILES. They fill from the first slot (a gap
   in a record closes as it loads), so a sound pays only for those it uses.
+- **Feel** (`feel.h`, 2027-01-01): each sound says how its pad moves:
+  strike (the knock as a note starts), follow (after it, 0 the hand's
+  pressure, 1 the sound itself: its chop, tremolo, bubbles and decay), edge
+  (0 smooth, 1 every rise and fall sharpened). Unset, a sound is felt as its
+  group is: a bass knocks, a pad swells. Each played voice leaves its energy,
+  two samples a block with the highs counting more, smoothed over 12 ms;
+  `services/feel_core.c` makes the drive of it. Never heard: the audio is
+  the same to the bit.
 - **Motion** (MOTION): CC 1 on a track's channel. The physics modes and
   Bounce send theirs: every note they play adds its velocity to an energy
   that decays over 0.7 s, sent as CC 1 at most every 20 ms

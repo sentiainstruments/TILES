@@ -1,5 +1,7 @@
 #include "drum_synth.h"
 
+#include "feel.h"
+
 #include "audio_engine.h"
 #include "audio_hot.h"
 #include "drum_kits.h"
@@ -195,6 +197,7 @@ static __attribute__((noinline)) void TILES_AUDIO_HOT(run_filter)(filter_t *f, u
 
 /* A block's noise, one for the middle and one for the sides, every drum's. */
 static float s_white[2][BLOCK];
+static float s_felt[TILES_DRUM_MODELS]; /* each drum's energy, for the motors (feel.h) */
 
 /* The noise and the metal, filtered, under their envelope: over x, and to
  * the sides over s (left +, right -) if it goes there: true. Their room is
@@ -339,7 +342,11 @@ void TILES_AUDIO_HOT(tiles_drum_synth_render)(uint8_t drums, float *l, float *r,
         uint32_t some = n - at < BLOCK ? n - at : BLOCK;
         bool any = false;
         for (uint32_t m = 0; m < TILES_DRUM_MODELS; m++) {
-            if (!s_v[m].on || ((drums >> m) & 1u) == 0u) {
+            if (((drums >> m) & 1u) == 0u) {
+                continue;
+            }
+            s_felt[m] *= 1.0f - TILES_FEEL_SMOOTH;
+            if (!s_v[m].on) {
                 continue;
             }
             for (uint32_t i = 0; i < some && !any; i++) {
@@ -348,8 +355,13 @@ void TILES_AUDIO_HOT(tiles_drum_synth_render)(uint8_t drums, float *l, float *r,
             }
             any = true;
             render_drum(&s_v[m], &l[at], &r[at], some);
+            s_felt[m] += TILES_FEEL_SMOOTH * (s_v[m].last_l * s_v[m].last_l + s_v[m].last_r * s_v[m].last_r);
         }
     }
+}
+
+TILES_AUDIO_COLD float tiles_drum_synth_felt(uint8_t drum) {
+    return drum < TILES_DRUM_MODELS ? s_felt[drum] : 0.0f;
 }
 
 uint8_t tiles_drum_synth_voices(void) {

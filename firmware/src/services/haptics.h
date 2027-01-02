@@ -1,13 +1,17 @@
 #pragma once
 
-/* Per-pad haptics: a velocity-scaled KICK on a strike, then a SUSTAIN from
- * velocity and live pressure (fast attack, slow release). Driven by
- * expression.c at the same points as MIDI.
+/* Per-pad haptics: a velocity-scaled KICK on a strike, then a SUSTAIN: what
+ * the note's own sound does (audio/feel.h, feel_core.h), or, with the sound
+ * made elsewhere, velocity and live pressure (fast attack, slow release).
+ * Driven by expression.c at the same points as MIDI.
  * Hardware: one low-side NMOS per motor, no H-bridge, so no braking: a kick
- * opens with a full-duty overdrive spike and ends in a hard cutoff.
- * Close kicks are staggered (motor inrush); past power.h's voice ceiling a
- * kick steals the oldest pad's motor (never its MIDI). A TOUCH_PULSE
- * clicks on touch alone. Every curve and timing is an unmeasured start. */
+ * opens with an overdrive spike, full power whatever the strength set, and
+ * ends in a hard cutoff. A beat's motors start so too.
+ * Close kicks are staggered (motor inrush). power.h's ceiling is so many
+ * motors' worth of full power: strikes and beats take theirs whole, the held
+ * notes share the rest evenly. A TOUCH_PULSE clicks on touch alone. Every curve and timing is an unmeasured start. */
+
+#include "feel.h"
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -20,9 +24,26 @@ void tiles_haptics_init(void);
  * services/expression.c's scan. */
 void tiles_haptics_scan(void);
 
-/* On note-on, with the MIDI velocity. At the voice ceiling, steals the
- * oldest active pad's voice (see header). MIDI is unaffected. */
+/* On note-on, with the MIDI velocity. With no motor free in time there is
+ * no knock, only what follows it. */
 void tiles_haptics_trigger_kick(uint8_t logical_pad, uint8_t velocity_0_127);
+
+/* The same for a note TILES's own sound plays: the kick as strong as its
+ * sound wants it, then the pad moves as the note does, until
+ * tiles_haptics_stop(). TILES_FEEL_ANY_NOTE: every note of `channel`, a
+ * chord's. */
+void tiles_haptics_trigger_note(uint8_t logical_pad, uint8_t velocity_0_127, uint8_t channel, uint8_t note);
+/* A drum (0-7): a short knock, then the drum as it rings; ends by itself. */
+void tiles_haptics_trigger_drum(uint8_t logical_pad, uint8_t velocity_0_127, uint8_t drum);
+
+/* A beat due in `in_ms` (60 or more: the motors start ahead of it), strong:
+ * on the pads under a finger (`touched_pads`, bit 0 pad 1) and others, as
+ * many as the power mode's voices allow; over any note, which goes on
+ * after. */
+void tiles_haptics_beat(uint32_t touched_pads, uint32_t in_ms, bool accent);
+
+/* Every sound felt like this until NULL (TEST FEEL): in RAM only. */
+void tiles_haptics_try_feel(const tiles_feel_t *feel);
 
 /* A kick that ends by itself (no sustain, no stop needed): a menu pick or
  * a game's signal, which no note-off will ever end. */
@@ -31,6 +52,9 @@ void tiles_haptics_trigger_click(uint8_t logical_pad, uint8_t velocity_0_127);
 /* A finger lands on a pad: a click, before any press. Never blocks a
  * kick. */
 void tiles_haptics_trigger_touch_pulse(uint8_t logical_pad);
+/* Off while the beat is on the pads: only it is felt under a resting
+ * finger. Strikes and ticks go on. */
+void tiles_haptics_touch_clicks(bool on);
 
 /* Half that, for what TILES does under a resting finger (a step, a ball
  * landing). */
@@ -74,11 +98,13 @@ typedef struct {
     uint16_t pulses;   /* touch pulses started */
     uint16_t stops;    /* stops of an active pad */
     uint16_t cancelled; /* stopped while still queued: never felt */
-    uint16_t stolen;   /* motor taken by a newer kick past the ceiling */
+    uint16_t crowded;  /* struck with no motor free in time: no knock, its note alone */
     uint16_t dropped;  /* asked for but refused (silenced, no voices) */
     uint8_t phase;     /* now: 0 idle, 1 queued, 2 pulse, 3 kick, 4 gap, 5 sustain */
 } tiles_haptics_pad_stats_t;
 tiles_haptics_pad_stats_t tiles_haptics_pad_stats(uint8_t logical_pad);
+/* The motor's drive now, 0..1, a beat's included, before the strength. */
+float tiles_haptics_drive(uint8_t logical_pad);
 void tiles_haptics_reset_stats(void);
 bool tiles_haptics_is_silenced(void);
 /* One pad's motor alone (TEST MOTOR), to tell a dead motor from firmware. */

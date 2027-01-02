@@ -37,8 +37,8 @@ struct tiles_bubble_params; /* bubble_voice.h */
 /* The routing (edited in the companion app, played here): a source times
  * `amount` (thousandths of the destination's unit) added to a destination,
  * every control step. The wavetable engine takes every pair; the other
- * engines the sources without an LFO or envelope, onto pitch, level, morph
- * and the layer's balance (audio_engine.c). They fill from the first: an
+ * engines the sources without an LFO or envelope, onto pitch, level, morph,
+ * the layer's balance and the feel (audio_engine.c). They fill from the first: an
  * empty one ends them. */
 enum {
     SYNTH_SRC_NONE = 0,
@@ -69,6 +69,7 @@ enum {
     SYNTH_DST_DRIVE,     /* 0..8 */
     SYNTH_DST_FOLD,      /* 0..1 */
     SYNTH_DST_RING,      /* octaves on both envelopes' decays, as the note starts (velocity, random and key only) */
+    SYNTH_DST_FEEL,      /* the motor under the pad, 0..1 (feel.h) */
     SYNTH_DST_COUNT,
 };
 #define SYNTH_ROUTES 16u
@@ -196,6 +197,7 @@ typedef struct synth_patch {
      * voices do. */
     int8_t loose;
     bool pitch_env_a; /* the pitch envelope moves A only (a brass's blip) */
+    uint8_t feel[3];  /* how the pad under the finger feels it (feel.h): 0 as its kind does, else 1 + 200ths */
 } synth_patch_t;
 
 /* A patch's bytes, and back (constants, so they round). */
@@ -279,6 +281,7 @@ typedef struct {
     /* The drive's and folder's last input, per channel (synth_sat_adaa()). */
     float sat_x[2], fold_x[2];
     float drive_now, fold_now; /* the shapers' amounts this step */
+    float feel_now;            /* the routes' feel */
     uint16_t route_dsts;    /* a bit for each destination its sound's routes reach */
     float random;           /* -1..1 for the routes, drawn at its start */
     float strike;           /* the strike's brightness left, octaves (synth_strike_oct()) */

@@ -2,16 +2,20 @@
 
 #include "board_pins.h"
 #include "buttons.h"
+#include "feel_core.h"
 #include "pad_config.h"
 #include "power.h"
 
+#include "audio_engine.h"
 #include "pca9685.h"
+#include "usb_audio.h"
 
 #include "pico/time.h"
 
 #include <math.h>
 #include <stdbool.h>
 #include <stdio.h>
+#include <string.h>
 
 /* Whole KICK phase, overdrive included: a jolt, not a buzz. Raised from
  * 30 ms when the kick felt too soft. Unmeasured. */
@@ -52,6 +56,8 @@
 /* No kick waits longer: unbounded, a busy sequencer or physics mode queued
  * a strike past the tap that made it, which then never buzzed. */
 #define KICK_STAGGER_MAX_WAIT_MS 30u
+/* And past its place in the stagger, for a motor to be free. */
+#define KICK_CROWDED_MS 30u
 
 /* TOUCH_PULSE (see haptics.h): a finger's click has twice the drive of a
  * tick (duty x time). */
@@ -59,6 +65,28 @@
 #define TICK_DUTY 0.6f
 #define TOUCH_PULSE_DURATION_MS 30u
 #define TOUCH_PULSE_DUTY 1.0f
+
+/* A pad following a sound: writes to the motors take 0.14 ms each on a bus
+ * the loop waits for, so small changes go out one a pass. */
+#define FOLLOW_WRITE_STEP 0.02f
+#define FOLLOW_WRITE_NOW 0.2f
+#define FOLLOW_SHARE_STEP 0.06f
+/* A motor still for this long draws its full start-up current again: it
+ * waits for a kick's place in the stagger. */
+#define COLD_MS 80u
+#define TURNING_DRIVE 0.2f
+/* A drum's pad: a short knock, then the drum itself, until it is this quiet. */
+static const tiles_feel_t k_drum_feel = {0.4f, 1.0f, 0.5f};
+#define DRUM_ENDS_MS 40u
+
+/* A beat on the pads (tiles_haptics_beat()): the motors start BEAT_APART_MS
+ * apart (two at a time on the adapter), so that the middle of them is up to
+ * speed on the beat. */
+#define BEAT_MS 40u
+#define BEAT_ACCENT_MS 75u
+#define BEAT_APART_MS KICK_STAGGER_MIN_GAP_MS
+#define BEAT_SPIN_MS 20u
+#define BEAT_PADS_MAX 8u
 
 typedef enum {
     HAPTIC_PHASE_IDLE = 0,
@@ -77,12 +105,32 @@ typedef struct {
     uint8_t sustain_target_aftertouch_0_127; /* latest pressure (key travel) */
     float sustain_current_duty;    /* applied (slewed) sustain duty */
     uint32_t sustain_last_update_ms; /* for time-based slew steps */
-    uint32_t voice_seq; /* set when the pad becomes active; see steal_oldest_voice() */
     bool one_shot;      /* a click: idle after its kick, no sustain */
     bool tick;          /* its pulse is a tick, not a finger's click */
+    /* Small: 24 of them, in RAM the sound needs. */
+    uint8_t follows;    /* FOLLOWS_* */
+    uint8_t channel, note; /* the note, or the drum's number in `note` */
+    uint8_t knock_ms;   /* the kick's length, 0 none */
+    uint8_t knock_drive; /* past its overdrive, 255ths */
+    uint8_t feel[3];    /* tiles_feel_t, 200ths */
+    uint16_t level;     /* its drive, FULL_DRIVE the most; a beat plays over it */
+    uint16_t wants;     /* a held note's, before share_power() */
+    uint16_t turned_ms; /* when it last turned */
+    tiles_feel_state_t follow;
 } haptic_pad_state_t;
+#define FULL_DRIVE 4095.0f
+enum { FOLLOWS_HAND = 0, FOLLOWS_NOTE, FOLLOWS_DRUM };
 
 static haptic_pad_state_t s_pads[TILES_NUM_PADS];
+
+/* The beat being felt: its pads, when each starts, for how long. */
+static struct {
+    uint8_t count, pads[BEAT_PADS_MAX];
+    uint32_t at[BEAT_PADS_MAX], ms;
+    uint32_t on; /* a bit for each pad driven by it now */
+    uint32_t spins; /* and for each still at full power, to get up to speed */
+} s_beat;
+
 static tiles_haptics_pad_stats_t s_stats[TILES_NUM_PADS];
 
 tiles_haptics_pad_stats_t tiles_haptics_pad_stats(uint8_t logical_pad) {
@@ -94,21 +142,24 @@ tiles_haptics_pad_stats_t tiles_haptics_pad_stats(uint8_t logical_pad) {
     return st;
 }
 
+float tiles_haptics_drive(uint8_t logical_pad) {
+    if (logical_pad < 1u || logical_pad > TILES_NUM_PADS) {
+        return 0.0f;
+    }
+    return ((s_beat.on >> (logical_pad - 1u)) & 1u) != 0u ? 1.0f : (float)s_pads[logical_pad - 1u].level / FULL_DRIVE;
+}
+
 void tiles_haptics_reset_stats(void) {
     for (uint8_t i = 0; i < TILES_NUM_PADS; i++) {
         s_stats[i] = (tiles_haptics_pad_stats_t){0};
     }
 }
 
-/* Increasing; the active pad with the smallest voice_seq is the oldest
- * and is stolen first. */
-static uint32_t s_next_voice_seq = 1u;
-
 /* Earliest start for the next kick. Chains PENDING kicks
  * KICK_STAGGER_MIN_GAP_MS apart. Global: staggering is about total inrush. */
 static uint32_t s_next_kick_slot_ms;
 
-/* Global intensity, applied in set_motor_level(); 0 = off. Not saved:
+/* Global intensity, applied in write_motor(); 0 = off. Not saved:
  * boots at 1.0. */
 static float s_haptic_intensity = 1.0f;
 #define HAPTIC_INTENSITY_MIN 0.0f
@@ -140,19 +191,9 @@ bool tiles_haptics_is_silenced(void) {
     return s_haptic_sleep_silenced;
 }
 
-void tiles_haptics_set_sleep_silenced(bool silenced) {
-    s_haptic_sleep_silenced = silenced;
-    if (silenced) {
-        for (uint8_t pad = 1u; pad <= TILES_NUM_PADS; pad++) {
-            tiles_haptics_stop(pad);
-        }
-    }
-}
-
-/* Like buttons.c's set_button_led_level() but honoring active_level: motor
- * channels are active high (pin high = NMOS on), button LEDs active low. */
-/* Drives one motor at level_0_to_1 as given (set_motor_level() applies the
- * haptic strength first). */
+/* Drives one motor at level_0_to_1 as given (write_motor() applies the
+ * haptic strength first), honoring active_level: motor channels are active
+ * high (pin high = NMOS on). */
 static void set_motor_level_raw(const tiles_pad_config_t *cfg, float level_0_to_1) {
     tiles_pca9685_t *pca = tiles_buttons_pca9685_for_addr(cfg->haptic.pca9685_i2c_addr);
     if (pca == NULL) {
@@ -188,8 +229,49 @@ static void set_motor_level_raw(const tiles_pad_config_t *cfg, float level_0_to_
     tiles_pca9685_set_pwm(pca, channel, 0u, off_count);
 }
 
-static void set_motor_level(const tiles_pad_config_t *cfg, float level_0_to_1) {
-    set_motor_level_raw(cfg, level_0_to_1 * s_haptic_intensity);
+/* A feel to try instead of every sound's own (TEST FEEL). */
+static tiles_feel_t s_try;
+static bool s_trying;
+
+/* Starting, a motor gets full power whatever the strength: under it some
+ * start late or barely, and feel softer than the others. */
+static bool starting(uint8_t idx) {
+    return ((s_beat.spins >> idx) & 1u) != 0u ||
+           (s_pads[idx].phase == HAPTIC_PHASE_KICK && s_pads[idx].kick_overdrive_active);
+}
+
+static void write_motor(uint8_t idx) {
+    const tiles_pad_config_t *cfg = board_pad_config((uint8_t)(idx + 1u));
+    if (cfg != NULL) {
+        float level = tiles_haptics_drive((uint8_t)(idx + 1u)) * s_haptic_intensity;
+        set_motor_level_raw(cfg, level > 0.0f && starting(idx) ? 1.0f : level);
+    }
+}
+
+static void drive(uint8_t idx, float level) {
+    level = level < 0.0f ? 0.0f : level > 1.0f ? 1.0f : level;
+    s_pads[idx].level = (uint16_t)(level * FULL_DRIVE + 0.5f);
+    if (level >= TURNING_DRIVE) {
+        s_pads[idx].turned_ms = (uint16_t)to_ms_since_boot(get_absolute_time());
+    }
+    if (((s_beat.on >> idx) & 1u) == 0u) {
+        write_motor(idx);
+    }
+}
+
+void tiles_haptics_set_sleep_silenced(bool silenced) {
+    s_haptic_sleep_silenced = silenced;
+    if (silenced) {
+        uint32_t beat = s_beat.on;
+        s_beat.on = s_beat.spins = 0u;
+        s_beat.count = 0u;
+        for (uint8_t pad = 1u; pad <= TILES_NUM_PADS; pad++) {
+            tiles_haptics_stop(pad);
+            if (((beat >> (pad - 1u)) & 1u) != 0u) {
+                write_motor((uint8_t)(pad - 1u));
+            }
+        }
+    }
 }
 
 /* Bench test state (tiles_haptics_test_motors()): pads 1..s_test_count run
@@ -279,43 +361,71 @@ static float sustain_target_duty(const haptic_pad_state_t *s) {
     return mixed;
 }
 
-/* TOUCH_PULSE doesn't count (it bypasses the ceiling). */
-static uint8_t active_voice_count(void) {
-    uint8_t count = 0;
+/* Motors at full power, a bit each: a beat's, and struck ones; `queued`: and
+ * those about to be. */
+static uint32_t motors_taken(bool queued) {
+    uint32_t taken = s_beat.on;
     for (uint8_t i = 0; i < TILES_NUM_PADS; i++) {
-        if (s_pads[i].phase != HAPTIC_PHASE_IDLE && s_pads[i].phase != HAPTIC_PHASE_TOUCH_PULSE) {
-            count++;
-        }
+        haptic_phase_t phase = s_pads[i].phase;
+        taken |= phase == HAPTIC_PHASE_KICK || (queued && phase == HAPTIC_PHASE_PENDING) ? 1u << i : 0u;
     }
-    return count;
+    return taken;
+}
+/* Is one free for this pad too? */
+static bool motor_free(uint8_t idx, bool queued) {
+    return (uint8_t)__builtin_popcount(motors_taken(queued) | (1u << idx)) <= tiles_power_get_state().max_haptic_voices;
 }
 
-/* Frees a voice by stopping the oldest active pad's motor (not its MIDI).
- * False only when there are no voices (power FAULT). */
-static bool steal_oldest_voice(void) {
-    int8_t oldest_idx = -1;
-    uint32_t oldest_seq = 0;
+/* The power mode's motors at full power, less those starting: what is left
+ * for the held notes, which all get the same share of what they want. So
+ * none goes still for another, and the supply sees no more than before. */
+static float s_share = 1.0f;
+static void share_power(void) {
+    float left = (float)tiles_power_get_state().max_haptic_voices, wants = 0.0f;
     for (uint8_t i = 0; i < TILES_NUM_PADS; i++) {
-        if (s_pads[i].phase == HAPTIC_PHASE_IDLE || s_pads[i].phase == HAPTIC_PHASE_TOUCH_PULSE) {
-            continue;
-        }
-        if (oldest_idx < 0 || s_pads[i].voice_seq < oldest_seq) {
-            oldest_idx = (int8_t)i;
-            oldest_seq = s_pads[i].voice_seq;
+        haptic_phase_t phase = s_pads[i].phase;
+        if (((s_beat.on >> i) & 1u) != 0u || phase == HAPTIC_PHASE_KICK || phase == HAPTIC_PHASE_TOUCH_PULSE) {
+            left -= 1.0f;
+        } else if (phase == HAPTIC_PHASE_SUSTAIN) {
+            wants += (float)s_pads[i].wants / FULL_DRIVE * s_haptic_intensity;
         }
     }
-    if (oldest_idx < 0) {
-        return false;
-    }
+    left = left > 0.0f ? left : 0.0f;
+    s_share = wants > left ? left / wants : 1.0f;
+}
 
-    uint8_t logical_pad = (uint8_t)(oldest_idx + 1);
-    s_stats[oldest_idx].stolen++;
-    s_pads[oldest_idx].phase = HAPTIC_PHASE_IDLE;
-    const tiles_pad_config_t *cfg = board_pad_config(logical_pad);
-    if (cfg != NULL) {
-        set_motor_level(cfg, 0.0f);
+/* A held note's drive, out of its share, from what it `wants` now. */
+static float shared(haptic_pad_state_t *s, float wants) {
+    uint16_t w = (uint16_t)(wants * FULL_DRIVE + 0.5f), was = s->wants;
+    s->wants = w;
+    if (w > was) {
+        share_power(); /* before it rises, not a pass later */
     }
-    return true;
+    return wants * s_share;
+}
+
+/* Before a motor starts: the held ones down first, if they must. */
+static void make_room(void) {
+    float was = s_share;
+    share_power();
+    for (uint8_t i = 0; i < TILES_NUM_PADS && s_share < was; i++) {
+        if (s_pads[i].phase == HAPTIC_PHASE_SUSTAIN && s_pads[i].level != 0u) {
+            drive(i, (float)s_pads[i].wants / FULL_DRIVE * s_share);
+        }
+    }
+}
+
+/* A strike with every motor taken: the beat lets go of its last pads. */
+static void beat_gives_way(uint8_t idx) {
+    for (uint8_t k = s_beat.count; k > 0u && !motor_free(idx, true); k--) {
+        uint8_t i = (uint8_t)(s_beat.pads[k - 1u] - 1u);
+        if (i != idx && ((s_beat.on >> i) & 1u) != 0u) {
+            s_beat.on &= ~(1u << i);
+            s_beat.spins &= ~(1u << i);
+            s_beat.at[k - 1u] -= s_beat.ms; /* over */
+            write_motor(i);
+        }
+    }
 }
 
 void tiles_haptics_init(void) {
@@ -323,72 +433,184 @@ void tiles_haptics_init(void) {
         s_pads[i] = (haptic_pad_state_t){0};
         s_pads[i].phase = HAPTIC_PHASE_IDLE;
     }
+    memset(&s_beat, 0, sizeof(s_beat));
     s_next_kick_slot_ms = 0u;
+    s_share = 1.0f;
     s_haptic_sleep_silenced = false;
+}
+
+static void keep_feel(haptic_pad_state_t *s, const tiles_feel_t *f) {
+    s->feel[TILES_FEEL_STRIKE] = (uint8_t)(f->strike * 200.0f + 0.5f);
+    s->feel[TILES_FEEL_FOLLOW] = (uint8_t)(f->follow * 200.0f + 0.5f);
+    s->feel[TILES_FEEL_EDGE] = (uint8_t)(f->edge * 200.0f + 0.5f);
+}
+
+static void start_sustain(uint8_t idx, uint32_t now_ms) {
+    s_pads[idx].phase = HAPTIC_PHASE_SUSTAIN;
+    s_pads[idx].sustain_current_duty = 0.0f;
+    s_pads[idx].wants = 0u;
+    s_pads[idx].sustain_last_update_ms = now_ms;
+    tiles_feel_start(&s_pads[idx].follow);
 }
 
 /* Starts driving the motor with the overdrive spike. Called from
  * tiles_haptics_trigger_kick() or, for a staggered kick, from scan. */
-static void start_kick_now(uint8_t idx, const tiles_pad_config_t *cfg, uint8_t velocity_0_127,
-                            uint32_t now_ms) {
+static void start_kick_now(uint8_t idx, uint32_t now_ms) {
     s_stats[idx].started++;
     s_pads[idx].phase = HAPTIC_PHASE_KICK;
     s_pads[idx].phase_start_ms = now_ms;
-    s_pads[idx].kick_velocity_0_127 = velocity_0_127;
     s_pads[idx].kick_overdrive_active = true;
     s_pads[idx].sustain_target_aftertouch_0_127 = 0u;
-    /* Fresh envelope: sustain starts from 0 and attacks up to its target. */
-    s_pads[idx].sustain_current_duty = 0.0f;
-    s_pads[idx].sustain_last_update_ms = now_ms;
-    set_motor_level(cfg, MAX_KICK_DUTY);
+    make_room();
+    drive(idx, MAX_KICK_DUTY);
 }
 
-void tiles_haptics_trigger_kick(uint8_t logical_pad, uint8_t velocity_0_127) {
+/* A kick on a pad, and what it follows after. */
+static void begin(uint8_t logical_pad, uint8_t velocity_0_127, uint8_t follows, uint8_t channel, uint8_t note,
+                  const tiles_feel_t *feel) {
     if (logical_pad < 1u || logical_pad > TILES_NUM_PADS) {
         return;
     }
     uint8_t idx = (uint8_t)(logical_pad - 1u);
+    haptic_pad_state_t *s = &s_pads[idx];
     s_stats[idx].asked++;
     if (haptics_should_be_silent()) {
         s_stats[idx].dropped++;
         return;
     }
 
-    /* The ceiling applies to new voices; at it, steal the oldest. Haptics gone
-     * missing? Check for power FAULT first. */
-    if (s_pads[idx].phase == HAPTIC_PHASE_IDLE &&
-        active_voice_count() >= tiles_power_get_state().max_haptic_voices) {
-        if (!steal_oldest_voice()) {
-            s_stats[idx].dropped++;
-            return;
-        }
-    }
-
-    const tiles_pad_config_t *cfg = board_pad_config(logical_pad);
-    if (cfg == NULL) {
+    if (tiles_power_get_state().max_haptic_voices == 0u) { /* power FAULT */
+        s_stats[idx].dropped++;
         return;
     }
+    beat_gives_way(idx);
 
-    s_pads[idx].voice_seq = s_next_voice_seq++;
-    s_pads[idx].one_shot = false;
+    s->one_shot = false;
+    s->kick_velocity_0_127 = velocity_0_127;
+    s->follows = follows;
+    s->channel = channel;
+    s->note = note;
+    tiles_feel_t f = s_trying && follows == FOLLOWS_NOTE ? s_try : feel != NULL ? *feel : (tiles_feel_t){1.0f, 0.0f, 0.0f};
+    keep_feel(s, &f);
+    float ms, knock;
+    tiles_feel_knock(f.strike, (float)KICK_DURATION_MS, kick_duty_from_velocity(velocity_0_127), &ms, &knock);
+    s->knock_ms = (uint8_t)(ms + 0.5f);
+    s->knock_drive = (uint8_t)(knock * 255.0f + 0.5f);
 
     uint32_t now_ms = to_ms_since_boot(get_absolute_time());
+    if (s->knock_ms == 0u) { /* no knock: it comes up with the sound */
+        s_stats[idx].started++;
+        s->sustain_target_aftertouch_0_127 = 0u;
+        start_sustain(idx, now_ms);
+        drive(idx, 0.0f);
+        return;
+    }
     uint32_t earliest = (int32_t)(s_next_kick_slot_ms - now_ms) > 0 ? s_next_kick_slot_ms : now_ms;
     if (earliest - now_ms > KICK_STAGGER_MAX_WAIT_MS) {
         earliest = now_ms + KICK_STAGGER_MAX_WAIT_MS;
     }
 
-    if (earliest <= now_ms) {
-        start_kick_now(idx, cfg, velocity_0_127, now_ms);
+    if (earliest <= now_ms && motor_free(idx, true)) {
+        start_kick_now(idx, now_ms);
         s_next_kick_slot_ms = now_ms + KICK_STAGGER_MIN_GAP_MS;
     } else {
-        /* The next stagger window is taken: queue for the one after (chains
+        /* The next stagger window or every motor is taken: queue (chains
          * correctly when several pads trigger before any starts). */
-        s_pads[idx].phase = HAPTIC_PHASE_PENDING;
-        s_pads[idx].phase_start_ms = earliest;
-        s_pads[idx].kick_velocity_0_127 = velocity_0_127;
+        s->phase = HAPTIC_PHASE_PENDING;
+        s->phase_start_ms = earliest;
         s_next_kick_slot_ms = earliest + KICK_STAGGER_MIN_GAP_MS;
     }
+}
+
+void tiles_haptics_trigger_kick(uint8_t logical_pad, uint8_t velocity_0_127) {
+    begin(logical_pad, velocity_0_127, FOLLOWS_HAND, 0u, 0u, NULL);
+}
+
+void tiles_haptics_trigger_note(uint8_t logical_pad, uint8_t velocity_0_127, uint8_t channel, uint8_t note) {
+    if (!tiles_usb_audio_started()) { /* the sound is made elsewhere: the hand's */
+        tiles_haptics_trigger_kick(logical_pad, velocity_0_127);
+        return;
+    }
+    tiles_feel_t feel = tiles_audio_engine_feel_sound(channel);
+    begin(logical_pad, velocity_0_127, FOLLOWS_NOTE, channel, note, &feel);
+}
+
+void tiles_haptics_trigger_drum(uint8_t logical_pad, uint8_t velocity_0_127, uint8_t drum) {
+    if (!tiles_usb_audio_started()) {
+        tiles_haptics_trigger_click(logical_pad, velocity_0_127);
+        return;
+    }
+    begin(logical_pad, velocity_0_127, FOLLOWS_DRUM, 0u, drum, &k_drum_feel);
+}
+
+void tiles_haptics_try_feel(const tiles_feel_t *feel) {
+    s_trying = feel != NULL;
+    if (feel != NULL) {
+        s_try = *feel;
+        for (uint8_t i = 0; i < TILES_NUM_PADS; i++) { /* the notes held now too */
+            if (s_pads[i].follows == FOLLOWS_NOTE) {
+                keep_feel(&s_pads[i], &s_try);
+            }
+        }
+    }
+}
+
+/* ---- A beat on the pads ---- */
+
+void tiles_haptics_beat(uint32_t touched_pads, uint32_t in_ms, bool accent) {
+    uint8_t most = tiles_power_get_state().max_haptic_voices;
+    if (haptics_should_be_silent() || most == 0u || s_beat.on != 0u) {
+        return;
+    }
+    uint32_t sounds = 0u;
+    for (uint8_t i = 0; i < TILES_NUM_PADS; i++) {
+        sounds |= s_pads[i].phase != HAPTIC_PHASE_IDLE ? 1u << i : 0u;
+    }
+    uint8_t n = most > BEAT_PADS_MAX ? BEAT_PADS_MAX : most;
+    s_beat.count = tiles_feel_beat_pads(touched_pads, sounds, n, s_beat.pads);
+    s_beat.ms = accent ? BEAT_ACCENT_MS : BEAT_MS;
+    uint32_t together = s_beat.count > 4u ? 2u : 1u, starts = (s_beat.count + together - 1u) / together;
+    uint32_t ahead = BEAT_SPIN_MS + (starts > 0u ? (starts - 1u) * BEAT_APART_MS / 2u : 0u);
+    uint32_t first = to_ms_since_boot(get_absolute_time()) + (in_ms > ahead ? in_ms - ahead : 0u);
+    for (uint8_t k = 0; k < s_beat.count; k++) {
+        s_beat.at[k] = first + k / together * BEAT_APART_MS;
+    }
+}
+
+static void beat_scan(uint32_t now_ms) {
+    bool left = false;
+    uint32_t spin_ms = s_beat.count != 0u ? (uint32_t)tiles_feel_spin_ms(s_haptic_intensity) : 0u;
+    for (uint8_t k = 0; k < s_beat.count; k++) {
+        uint8_t idx = (uint8_t)(s_beat.pads[k] - 1u);
+        uint32_t bit = 1u << idx;
+        if ((int32_t)(now_ms - s_beat.at[k]) < 0) {
+            left = true;
+        } else if (now_ms - s_beat.at[k] >= s_beat.ms) {
+            if ((s_beat.on & bit) != 0u) {
+                s_beat.on &= ~bit;
+                s_beat.spins &= ~bit;
+                write_motor(idx); /* back to its note */
+            }
+        } else {
+            left = true;
+            /* With no motor free by then it's left out: late, it's no beat. */
+            if ((s_beat.on & bit) == 0u && now_ms - s_beat.at[k] < BEAT_APART_MS && motor_free(idx, true)) {
+                s_beat.at[k] = now_ms; /* as long as the others, if a little late */
+                s_beat.on |= bit;
+                s_beat.spins |= bit;
+                make_room();
+                s_pads[idx].turned_ms = (uint16_t)now_ms;
+                if ((int32_t)(s_next_kick_slot_ms - (now_ms + BEAT_APART_MS)) < 0) {
+                    s_next_kick_slot_ms = now_ms + BEAT_APART_MS;
+                }
+                write_motor(idx);
+            } else if ((s_beat.spins & bit) != 0u && now_ms - s_beat.at[k] >= spin_ms) {
+                s_beat.spins &= ~bit; /* up to speed: the strength set */
+                write_motor(idx);
+            }
+        }
+    }
+    s_beat.count = left ? s_beat.count : 0u;
 }
 
 void tiles_haptics_trigger_click(uint8_t logical_pad, uint8_t velocity_0_127) {
@@ -412,22 +634,27 @@ static void start_pulse(uint8_t logical_pad, bool click) {
         /* Already giving strike feedback: don't interrupt it. */
         return;
     }
-    const tiles_pad_config_t *cfg = board_pad_config(logical_pad);
-    if (cfg == NULL) {
-        return;
-    }
     s_stats[idx].pulses++;
     s_pads[idx].phase = HAPTIC_PHASE_TOUCH_PULSE;
     s_pads[idx].phase_start_ms = to_ms_since_boot(get_absolute_time());
     s_pads[idx].tick = !click;
-    set_motor_level(cfg, click ? TOUCH_PULSE_DUTY : TICK_DUTY);
+    make_room();
+    drive(idx, click ? TOUCH_PULSE_DUTY : TICK_DUTY);
+}
+
+static bool s_touch_silent;
+void tiles_haptics_touch_clicks(bool on) {
+    s_touch_silent = !on;
 }
 
 void tiles_haptics_trigger_touch_pulse(uint8_t logical_pad) {
-    /* Many fingers landing at once: past the voice ceiling, ticks. */
-    uint8_t busy = 0u;
+    if (s_touch_silent) {
+        return;
+    }
+    /* Many fingers landing at once: past the motors there are, ticks. */
+    uint8_t busy = (uint8_t)__builtin_popcount(motors_taken(true));
     for (uint8_t i = 0; i < TILES_NUM_PADS; i++) {
-        busy += s_pads[i].phase != HAPTIC_PHASE_IDLE ? 1u : 0u;
+        busy += s_pads[i].phase == HAPTIC_PHASE_TOUCH_PULSE ? 1u : 0u;
     }
     start_pulse(logical_pad, busy < tiles_power_get_state().max_haptic_voices);
 }
@@ -461,42 +688,74 @@ void tiles_haptics_stop(uint8_t logical_pad) {
         s_stats[idx].cancelled++;
     }
     s_pads[idx].phase = HAPTIC_PHASE_IDLE;
-
-    const tiles_pad_config_t *cfg = board_pad_config(logical_pad);
-    if (cfg != NULL) {
-        set_motor_level(cfg, 0.0f);
-    }
+    drive(idx, 0.0f);
 }
 
 void tiles_haptics_resync_hardware(void) {
     for (uint8_t i = 0; i < TILES_NUM_PADS; i++) {
-        haptic_pad_state_t *s = &s_pads[i];
-        if (s->phase == HAPTIC_PHASE_IDLE || s->phase == HAPTIC_PHASE_PENDING) {
-            /* PENDING hasn't driven the motor; its start will write a fresh level. */
-            continue;
+        if (s_pads[i].phase != HAPTIC_PHASE_IDLE || ((s_beat.on >> i) & 1u) != 0u) {
+            write_motor(i);
         }
-        const tiles_pad_config_t *cfg = board_pad_config((uint8_t)(i + 1u));
-        if (cfg == NULL) {
-            continue;
-        }
-        float level;
-        switch (s->phase) {
-        case HAPTIC_PHASE_TOUCH_PULSE:
-            level = s->tick ? TICK_DUTY : TOUCH_PULSE_DUTY;
-            break;
-        case HAPTIC_PHASE_KICK:
-            level = s->kick_overdrive_active ? MAX_KICK_DUTY : kick_duty_from_velocity(s->kick_velocity_0_127);
-            break;
-        case HAPTIC_PHASE_GAP:
-            level = 0.0f;
-            break;
-        case HAPTIC_PHASE_SUSTAIN:
-        default:
-            level = s->sustain_current_duty;
-            break;
-        }
-        set_motor_level(cfg, level);
     }
+}
+
+/* The hand's own sustain, its slew worked out every scan. */
+static void sustain_hand(uint8_t idx, uint32_t elapsed) {
+    haptic_pad_state_t *s = &s_pads[idx];
+    float target = sustain_target_duty(s);
+    if (target > s->sustain_current_duty) {
+        s->sustain_current_duty += SUSTAIN_ATTACK_PER_MS * (float)elapsed;
+        if (s->sustain_current_duty > target) {
+            s->sustain_current_duty = target;
+        }
+    } else if (target < s->sustain_current_duty) {
+        s->sustain_current_duty -= SUSTAIN_RELEASE_PER_MS * (float)elapsed;
+        if (s->sustain_current_duty < target) {
+            s->sustain_current_duty = target;
+        }
+    }
+    float to = shared(s, s->sustain_current_duty);
+    /* Skip the I2C write once settled; steady pressure is the common case. */
+    if (fabsf(to - (float)s->level / FULL_DRIVE) > 0.001f) {
+        drive(idx, to);
+    }
+}
+
+/* The sound's: what its note or its drum does now (feel_core.h). False once a
+ * drum has rung out. `budget`: small writes left this pass. */
+static bool sustain_sound(uint8_t idx, uint32_t elapsed, uint32_t now_ms, uint8_t *budget) {
+    haptic_pad_state_t *s = &s_pads[idx];
+    float energy = 0.0f, routes = 0.0f, hand;
+    if (s->follows == FOLLOWS_DRUM) {
+        energy = tiles_audio_engine_feel_drum(s->note);
+        hand = (float)s->kick_velocity_0_127 / 127.0f;
+    } else {
+        (void)tiles_audio_engine_feel(s->channel, s->note, &energy, &routes);
+        hand = sustain_target_duty(s) / MAX_SUSTAIN_DUTY;
+    }
+    const tiles_feel_t f = {(float)s->feel[0] * 0.005f, (float)s->feel[1] * 0.005f, (float)s->feel[2] * 0.005f};
+    float to = shared(s, tiles_feel_step(&s->follow, &f, energy, routes, hand, (float)elapsed));
+    float at = (float)s->level / FULL_DRIVE;
+    uint16_t still_ms = (uint16_t)(now_ms - s->turned_ms);
+    if (s->follows == FOLLOWS_DRUM && s->wants == 0u && at == 0.0f && still_ms >= DRUM_ENDS_MS) {
+        s->phase = HAPTIC_PHASE_IDLE;
+        return false;
+    }
+    float by = fabsf(to - at);
+    /* To 0, or down to its share, now: another motor takes it. */
+    bool stops = (to == 0.0f && at != 0.0f) || (s_share < 1.0f && at - to >= FOLLOW_SHARE_STEP);
+    if (!(by >= FOLLOW_WRITE_NOW || stops || (by >= FOLLOW_WRITE_STEP && *budget > 0u))) {
+        return true;
+    }
+    if (at < TURNING_DRIVE && to >= TURNING_DRIVE && still_ms > COLD_MS) {
+        if ((int32_t)(s_next_kick_slot_ms - now_ms) > 0) {
+            return true; /* another motor is starting: next pass */
+        }
+        s_next_kick_slot_ms = now_ms + KICK_STAGGER_MIN_GAP_MS;
+    }
+    *budget -= by < FOLLOW_WRITE_NOW && !stops ? 1u : 0u;
+    drive(idx, to);
+    return true;
 }
 
 void tiles_haptics_scan(void) {
@@ -505,86 +764,53 @@ void tiles_haptics_scan(void) {
     if ((s_test_count != 0u || s_test_pad != 0u) && (int32_t)(now_ms - s_test_until_ms) >= 0) {
         tiles_haptics_test_stop(); /* bench test timed out */
     }
+    beat_scan(now_ms);
+    share_power();
 
-    for (uint8_t i = 0; i < TILES_NUM_PADS; i++) {
+    static uint8_t s_first; /* takes its turn at the small writes */
+    s_first = (uint8_t)((s_first + 1u) % TILES_NUM_PADS);
+    uint8_t budget = 1u;
+    for (uint8_t k = 0; k < TILES_NUM_PADS; k++) {
+        uint8_t i = (uint8_t)((s_first + k) % TILES_NUM_PADS);
         haptic_pad_state_t *s = &s_pads[i];
-        uint8_t logical_pad = (uint8_t)(i + 1u);
+        uint32_t in_phase = now_ms - s->phase_start_ms;
 
         if (s->phase == HAPTIC_PHASE_PENDING && now_ms >= s->phase_start_ms) {
-            const tiles_pad_config_t *cfg = board_pad_config(logical_pad);
-            if (cfg != NULL) {
-                start_kick_now(i, cfg, s->kick_velocity_0_127, now_ms);
+            if (motor_free(i, false)) {
+                start_kick_now(i, now_ms);
+            } else if (in_phase >= KICK_CROWDED_MS) { /* too late for a knock: its note alone */
+                s_stats[i].crowded++;
+                start_sustain(i, now_ms);
+                s->phase = s->one_shot ? HAPTIC_PHASE_IDLE : s->phase;
             }
-            continue; /* just started; nothing more this call */
-        }
-
-        if (s->phase == HAPTIC_PHASE_TOUCH_PULSE) {
-            if ((now_ms - s->phase_start_ms) >= (s->tick ? TICK_DURATION_MS : TOUCH_PULSE_DURATION_MS)) {
+        } else if (s->phase == HAPTIC_PHASE_TOUCH_PULSE) {
+            if (in_phase >= (s->tick ? TICK_DURATION_MS : TOUCH_PULSE_DURATION_MS)) {
                 s->phase = HAPTIC_PHASE_IDLE;
-                const tiles_pad_config_t *cfg = board_pad_config(logical_pad);
-                if (cfg != NULL) {
-                    set_motor_level(cfg, 0.0f);
-                }
+                drive(i, 0.0f);
             }
-            continue;
-        }
-
-        if (s->phase == HAPTIC_PHASE_KICK) {
-            if (s->kick_overdrive_active && (now_ms - s->phase_start_ms) >= KICK_OVERDRIVE_MS) {
-                s->kick_overdrive_active = false;
-                const tiles_pad_config_t *cfg = board_pad_config(logical_pad);
-                if (cfg != NULL) {
-                    set_motor_level(cfg, kick_duty_from_velocity(s->kick_velocity_0_127));
-                }
-            }
-            if ((now_ms - s->phase_start_ms) >= KICK_DURATION_MS) {
+        } else if (s->phase == HAPTIC_PHASE_KICK) {
+            if (in_phase >= s->knock_ms) {
                 s->phase = HAPTIC_PHASE_GAP;
                 s->phase_start_ms = now_ms;
-                const tiles_pad_config_t *cfg = board_pad_config(logical_pad);
-                if (cfg != NULL) {
-                    set_motor_level(cfg, 0.0f);
-                }
+                drive(i, 0.0f);
+            } else if (s->kick_overdrive_active && in_phase >= KICK_OVERDRIVE_MS) {
+                s->kick_overdrive_active = false;
+                drive(i, (float)s->knock_drive / 255.0f);
             }
-        } else if (s->phase == HAPTIC_PHASE_GAP && (now_ms - s->phase_start_ms) >= KICK_GAP_MS && s->one_shot) {
-            s->phase = HAPTIC_PHASE_IDLE; /* a click: the motor is already 0 */
-        } else if (s->phase == HAPTIC_PHASE_GAP && (now_ms - s->phase_start_ms) >= KICK_GAP_MS) {
-#if TILES_HAPTICS_SUSTAIN_ENABLED
-            s->phase = HAPTIC_PHASE_SUSTAIN;
-            /* Reset the slew clock here: KICK+GAP time has passed since kick start,
-             * and the first sustain step would otherwise jump straight to target
-             * instead of attacking. The motor is already 0 from KICK->GAP. */
-            s->sustain_current_duty = 0.0f;
-            s->sustain_last_update_ms = now_ms;
-#else
-            /* Single click only (TILES_HAPTICS_SUSTAIN_ENABLED 0): the motor is
-             * already 0; free the voice. */
-            s->phase = HAPTIC_PHASE_IDLE;
-#endif
+        } else if (s->phase == HAPTIC_PHASE_GAP && in_phase >= KICK_GAP_MS) {
+            if (s->one_shot || !TILES_HAPTICS_SUSTAIN_ENABLED) {
+                s->phase = HAPTIC_PHASE_IDLE; /* a click: the motor is already 0 */
+            } else {
+                start_sustain(i, now_ms);
+            }
         } else if (s->phase == HAPTIC_PHASE_SUSTAIN) {
             /* Every scan, so the release keeps moving while pressure is steady. */
             uint32_t elapsed = now_ms - s->sustain_last_update_ms;
             s->sustain_last_update_ms = now_ms;
-
-            float target = sustain_target_duty(s);
-            float previous_duty = s->sustain_current_duty;
-            if (target > s->sustain_current_duty) {
-                s->sustain_current_duty += SUSTAIN_ATTACK_PER_MS * (float)elapsed;
-                if (s->sustain_current_duty > target) {
-                    s->sustain_current_duty = target;
-                }
-            } else if (target < s->sustain_current_duty) {
-                s->sustain_current_duty -= SUSTAIN_RELEASE_PER_MS * (float)elapsed;
-                if (s->sustain_current_duty < target) {
-                    s->sustain_current_duty = target;
-                }
-            }
-
-            /* Skip the I2C write once settled; steady pressure is the common case. */
-            if (fabsf(s->sustain_current_duty - previous_duty) > 0.001f) {
-                const tiles_pad_config_t *cfg = board_pad_config(logical_pad);
-                if (cfg != NULL) {
-                    set_motor_level(cfg, s->sustain_current_duty);
-                }
+            if (s->follows == FOLLOWS_HAND) {
+                sustain_hand(i, elapsed);
+            } else if (elapsed != 0u) {
+                (void)sustain_sound(i, elapsed, now_ms, &budget);
             }
         }
     }
