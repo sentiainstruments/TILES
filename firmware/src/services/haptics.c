@@ -554,6 +554,17 @@ void tiles_haptics_trigger_drum(uint8_t logical_pad, uint8_t velocity_0_127, uin
     begin(logical_pad, velocity_0_127, FOLLOWS_DRUM, 0u, drum, &k_drum_feel);
 }
 
+void tiles_haptics_drum_over(uint8_t logical_pad) {
+    if (logical_pad < 1u || logical_pad > TILES_NUM_PADS) {
+        return;
+    }
+    haptic_pad_state_t *s = &s_pads[logical_pad - 1u];
+    if (s->follows == FOLLOWS_DRUM && (s->phase == HAPTIC_PHASE_GAP || s->phase == HAPTIC_PHASE_SUSTAIN)) {
+        s->phase = HAPTIC_PHASE_IDLE;
+        drive((uint8_t)(logical_pad - 1u), 0.0f);
+    }
+}
+
 void tiles_haptics_try_feel(const tiles_feel_t *feel) {
     s_trying = feel != NULL;
     if (feel != NULL) {
@@ -662,6 +673,7 @@ void tiles_haptics_trigger_touch_pulse(uint8_t logical_pad) {
     if (s_touch_silent) {
         return;
     }
+    tiles_haptics_drum_over(logical_pad); /* the last hit's */
     /* Many fingers landing at once: past the motors there are, ticks. */
     uint8_t busy = (uint8_t)__builtin_popcount(motors_taken(true));
     for (uint8_t i = 0; i < TILES_NUM_PADS; i++) {

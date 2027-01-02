@@ -227,7 +227,9 @@ static uint8_t drum_tape(void) {
 static void drum_sounds(uint8_t drum) {
     uint8_t pad = tiles_drum_pad_for_voice(drum);
     s_drum_ms[drum] = now_ms() | 1u;
-    if (now_ms() - s_drums_seen_ms < DRUM_FLASH_MS && !s_down[pad - 1u] && tiles_touch_is_touched(pad)) {
+    if (!tiles_touch_is_touched(pad)) {
+        tiles_haptics_drum_over(pad);
+    } else if (now_ms() - s_drums_seen_ms < DRUM_FLASH_MS && !s_down[pad - 1u]) {
         tiles_haptics_trigger_tick(pad);
     }
 }
@@ -455,11 +457,16 @@ static void tick_ahead(uint32_t song) {
     }
 }
 
+/* A landing finger clicks, unless the beat is being felt. */
+static void touch_clicks(void) {
+    tiles_haptics_touch_clicks(!(s_ticks && tiles_midi_clock_is_running()));
+}
+
 static void toggle_ticks(void) {
     s_ticks = !s_ticks;
-    tiles_haptics_touch_clicks(!s_ticks);
     s_tick_due = UINT32_MAX;
     beat_switched(s_ticks);
+    touch_clicks();
 }
 
 static void pulse(uint32_t song) {
@@ -502,6 +509,7 @@ static void pulse(uint32_t song) {
 
 void tiles_deck_mode_advance(tiles_midi_clock_state_t clock) {
     follow_signature();
+    touch_clicks();
     if (clock.start_edge) {
         tiles_deck_halt(); /* from the top: heads back, what played starts again */
         s_running = true;
@@ -1451,7 +1459,7 @@ static void draw_turned(float frame[][3]) {
     draw_glyph(frame, tiles_pixel_font_digit((uint8_t)(t / 10u % 10u)), 3, k_white);
 }
 
-/* Since a stamp that is never 0 (`| 1u`), so maybe a ms ahead. */
+/* Since a stamp, which may be a little ahead of this pass's `now`. */
 static uint32_t since_stamp(uint32_t now, uint32_t stamp) {
     return (int32_t)(now - stamp) > 0 ? now - stamp : 0u;
 }
@@ -1461,7 +1469,7 @@ static uint32_t since_stamp(uint32_t now, uint32_t stamp) {
  * beat of the bar it's at the brightest, a signature still waiting for the
  * tapes to stop blinking. */
 static void render_clock(float frame[][3], uint32_t now) {
-    if (s_turn != TURN_NONE && now - s_turn_ms >= READOUT_SETTLE_MS) {
+    if (s_turn != TURN_NONE && since_stamp(now, s_turn_ms) >= READOUT_SETTLE_MS) {
         s_turn = TURN_NONE;
         s_readout_ms = now | 1u;
     }
@@ -1483,9 +1491,10 @@ static void render_clock(float frame[][3], uint32_t now) {
     }
     s_meter_ms = 0u;
     uint32_t beat = s_song % tiles_deck_bar_pulses() / k_signature[s_signature].beat; /* from 0 */
-    uint32_t since = s_running ? now - s_beat_ms : UINT32_MAX;
+    uint32_t since = s_running ? since_stamp(now, s_beat_ms) : UINT32_MAX;
     float pulse = since < 120u ? (1.0f - (float)since / 120.0f) * (beat == 0u ? 1.0f : 0.5f) : 0.0f;
-    float tap = s_turn == TURN_TAP && now - s_turn_ms < 120u ? 1.0f - (float)(now - s_turn_ms) / 120.0f : 0.0f;
+    uint32_t tapped = s_turn == TURN_TAP ? since_stamp(now, s_turn_ms) : UINT32_MAX;
+    float tap = tapped < 120u ? 1.0f - (float)tapped / 120.0f : 0.0f;
     bool waits = s_signature != s_signature_set;
     for (uint8_t r = 0; r < ROWS; r++) {
         for (uint8_t c = 0; c < COLS; c++) {

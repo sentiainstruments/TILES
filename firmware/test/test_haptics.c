@@ -295,6 +295,25 @@ static void test_its_own(void) {
     tiles_haptics_set_screen(0u);
     run(200u);
     assert(s_motor[5] == 0.0f);
+    /* Its drum played on: the next finger there still clicks at full power, and with none it's still. */
+    fresh();
+    tiles_haptics_trigger_drum(5u, 110u, 2u);
+    s_drum_level = 0.5f;
+    run(200u);
+    assert(s_motor[5] > 0.3f);
+    uint32_t clicks = tiles_haptics_pad_stats(5u).pulses;
+    tiles_haptics_trigger_touch_pulse(5u);
+    assert(s_motor[5] == 1.0f && tiles_haptics_pad_stats(5u).pulses == clicks + 1u);
+    tiles_haptics_trigger_drum(5u, 110u, 2u);
+    tiles_haptics_drum_over(5u); /* never its knock */
+    assert(s_motor[5] == 1.0f);
+    run(200u);
+    assert(s_motor[5] > 0.3f);
+    tiles_haptics_drum_over(5u);
+    run(100u);
+    assert(s_motor[5] == 0.0f);
+    s_drum_level = 0.0f;
+
     /* Another screen: a drum is over, a held note is quiet there and back with its own. */
     fresh();
     s_level = s_drum_level = 0.3f;

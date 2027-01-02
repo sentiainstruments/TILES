@@ -60,6 +60,8 @@ static uint32_t s_hit_clicks;
 void tiles_haptics_trigger_click(uint8_t pad, uint8_t v) { (void)pad, (void)v, s_hit_clicks++; }
 void tiles_haptics_trigger_drum(uint8_t pad, uint8_t v, uint8_t drum) { (void)pad, (void)v, (void)drum, s_hit_clicks++; }
 static uint32_t s_ticks, s_tick_accents, s_tick_fingers, s_tick_in;
+static uint32_t s_drum_over; /* a bit a pad */
+void tiles_haptics_drum_over(uint8_t pad) { s_drum_over |= 1u << (pad - 1u); }
 static bool s_touch_clicks = true;
 void tiles_haptics_touch_clicks(bool on) { s_touch_clicks = on; }
 void tiles_haptics_beat(uint32_t pads, uint32_t in_ms, bool accent) {
@@ -428,6 +430,12 @@ static void test_takes(void) {
         }
     }
     assert(s_ticks == 9u && s_tick_accents == 3u && s_clicks == 0u); /* the third bar's first told already */
+    /* Stopped, with the ticks still on: no beat to feel, so a finger clicks. */
+    clock_stop();
+    assert(s_touch_clicks);
+    s_clock_on = s_start_edge = true;
+    clock_run(1u);
+    assert(!s_touch_clicks);
     (void)tiles_deck_mode_take_idle();
     down(12u, 900u), up(12u); /* any of its four pads */
     assert(s_touch_clicks && tiles_deck_any_playing() && !tiles_deck_mode_take_idle()); /* a tape is still on the clock */
@@ -435,6 +443,24 @@ static void test_takes(void) {
     clock_run(96u);
     assert(s_ticks == 0u);
     clock_stop();
+
+    /* The drum tape: a pad it plays goes still, but not under a finger. */
+    uint8_t drums = tiles_deck_tape_of(TILES_DECK_DRUMS, 0u), note = TILES_DRUM_FIRST_NOTE + 2u, pad = tiles_drum_pad_for_voice(2u);
+    (void)tiles_deck_set_step(drums, 0u, &note, 1u, 100u);
+    (void)tiles_deck_song_stop();
+    s_clock_on = s_start_edge = true;
+    clock_run(1u);
+    for (uint32_t finger = 0u; finger < 2u; finger++) {
+        uint32_t hits = s_drum_hits;
+        s_touch[pad] = finger != 0u;
+        s_drum_over = 0u;
+        assert(tiles_deck_play_soon(drums)); /* from its top */
+        clock_run(97u);
+        assert(s_drum_hits > hits && ((s_drum_over >> (pad - 1u)) & 1u) == (finger == 0u ? 1u : 0u));
+    }
+    (void)tiles_deck_song_stop();
+    clock_stop();
+    s_touch[pad] = false;
     tiles_deck_mode_show(TILES_DECK_SCREEN_STEPS);
 
     /* Square joining diamond and shift is another combo: no take. */
