@@ -4024,6 +4024,15 @@ bool tiles_op_mode_owns_pad_grid(void) {
            mode_owns_standby_grid(s_active_mode);
 }
 
+uint8_t tiles_op_mode_pads_show(void) {
+    if (s_menu_visible || tiles_sound_menu_is_open() || tiles_game_mode_is_active() ||
+        tiles_expression_control_owns_pad_grid() || tiles_octave_control_is_transpose_active() ||
+        tiles_show_link_desk_active()) {
+        return 0x80u;
+    }
+    return s_active_mode == OP_MODE_DECK ? (uint8_t)(0x40u + tiles_deck_mode_screen()) : (uint8_t)s_active_mode;
+}
+
 /* Chord mode claims only its 8 strip pads, unless a menu is open, in which
  * case every pad defers to the blanket answer (menu touches mustn't play,
  * which they did before this check). */

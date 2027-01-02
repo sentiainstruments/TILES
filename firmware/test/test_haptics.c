@@ -277,6 +277,56 @@ static void test_drums(void) {
     printf("  drums: a long one %u ms, a short one %u ms\n", (unsigned)lasted[0], (unsigned)lasted[1]);
 }
 
+/* A pad is felt for what was struck on it, on the screen it was struck on. */
+static void test_its_own(void) {
+    /* A drum hit by hand with its tape playing it on: whole on its own screen, over on any other. */
+    fresh();
+    tiles_haptics_trigger_drum(5u, 110u, 2u);
+    s_drum_level = 0.5f;
+    for (uint32_t hit = 0; hit < 24u; hit++, s_drum_level = 0.5f) {
+        float most = 0.0f;
+        for (uint32_t i = 0; i < 62u; i++) { run(2u), s_drum_level *= 0.99f, most = fmaxf(most, s_motor[5]); }
+        assert(most > 0.6f || hit >= 12u);
+        if (hit == 11u) {
+            tiles_haptics_set_screen(9u);
+        }
+        assert(hit <= 12u || most == 0.0f);
+    }
+    tiles_haptics_set_screen(0u);
+    run(200u);
+    assert(s_motor[5] == 0.0f);
+    /* Another screen: a drum is over, a held note is quiet there and back with its own. */
+    fresh();
+    s_level = s_drum_level = 0.3f;
+    tiles_haptics_trigger_drum(5u, 110u, 2u);
+    tiles_haptics_trigger_note(8u, 100u, 2u, 48u);
+    run(200u);
+    assert(s_motor[5] > 0.2f && s_motor[8] > 0.2f);
+    tiles_haptics_set_screen(9u);
+    run(4u);
+    assert(turning() == 0u);
+    run(500u);
+    assert(turning() == 0u);
+    tiles_haptics_set_screen(0u);
+    run(200u);
+    assert(s_motor[5] == 0.0f && s_motor[8] > 0.2f);
+    /* The same for the hand's own, and what begins on the new screen is felt there. */
+    fresh();
+    tiles_haptics_trigger_kick(8u, 100u);
+    tiles_haptics_set_sustain_level(8u, 100u);
+    run(300u);
+    assert(s_motor[8] > 0.1f);
+    tiles_haptics_set_screen(9u);
+    run(4u);
+    assert(turning() == 0u);
+    tiles_haptics_trigger_kick(7u, 100u);
+    tiles_haptics_set_sustain_level(7u, 100u);
+    run(300u);
+    assert(s_motor[7] > 0.1f && s_motor[8] == 0.0f);
+    tiles_haptics_set_screen(0u);
+    printf("  a pad's own: whole on its screen, still on any other\n");
+}
+
 static void test_beat(void) {
     /* On USB: four pads, a finger's own first, the middle of them on the beat. */
     fresh();
@@ -426,6 +476,7 @@ int main(void) {
     test_settings();
     test_power();
     test_drums();
+    test_its_own();
     test_beat();
     test_starts();
     printf("haptics: OK\n");

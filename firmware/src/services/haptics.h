@@ -36,6 +36,10 @@ void tiles_haptics_trigger_note(uint8_t logical_pad, uint8_t velocity_0_127, uin
 /* A drum (0-7): a short knock, then the drum as it rings; ends by itself. */
 void tiles_haptics_trigger_drum(uint8_t logical_pad, uint8_t velocity_0_127, uint8_t drum);
 
+/* What the pads show, every pass before the scan: after its knock, a pad is
+ * felt only on the screen it was struck on. */
+void tiles_haptics_set_screen(uint8_t screen);
+
 /* A beat due in `in_ms` (60 or more: the motors start ahead of it), strong:
  * on the pads under a finger (`touched_pads`, bit 0 pad 1) and others, as
  * many as the power mode's voices allow; over any note, which goes on

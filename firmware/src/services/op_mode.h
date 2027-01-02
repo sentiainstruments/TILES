@@ -23,6 +23,11 @@ void tiles_op_mode_playback_tick(void);
  * Exclusive with the other grid owners; chord mode claims only its strip. */
 bool tiles_op_mode_owns_pad_grid(void);
 
+/* A number for what the pads show: the mode, each of the Deck's screens
+ * its own, one for anything over them (a menu, Settings, transpose, a
+ * game). Not standby: a strike wakes it. */
+uint8_t tiles_op_mode_pads_show(void);
+
 /* Wider than owns_pad_grid(): also true in bass guitar mode, which takes
  * "-"/"+" from octave_control.c while notes keep playing. */
 bool tiles_op_mode_owns_octave_buttons(void);

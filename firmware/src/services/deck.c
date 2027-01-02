@@ -159,11 +159,33 @@ static uint8_t s_early_count;
 enum { TURN_NONE = 0, TURN_ENC, TURN_TAP };
 static uint8_t s_turn;
 static uint32_t s_turn_ms, s_readout_ms; /* s_readout_ms: the scroll's start, 0 none */
+/* A signature just picked is spelled out this long. */
+#define METER_MS 800u /* first guess */
+static uint32_t s_meter_ms; /* 0: no */
 
 /* Each track's level (the engine's track levels; track 4: the drums). */
 static float s_mix_level[TILES_DECK_TRACKS] = {1.0f, 1.0f, 1.0f, 1.0f, 1.0f};
 static bool s_muted[TILES_DECK_TRACKS]; /* Mix: shift + a column */
 static const float k_mix_rgb[3] = {0.58f, 0.67f, 0.98f}; /* periwinkle: what you see, hear or feel */
+
+/* Clock's blocks, each its colour: on top, two pads by two, tap, the click
+ * and the ticks (magenta, as Feel's haptics); under them the bar, a pad a
+ * beat, four a row (green, as the shift light on the beat), and the
+ * count-in, a pad a bar (orange, as the light counting in). */
+enum { CLOCK_TAP = 0, CLOCK_CLICK, CLOCK_TICKS, CLOCK_BAR, CLOCK_COUNT_IN };
+static const float k_clock_rgb[5][3] = {
+    {1.0f, 1.0f, 1.0f}, {0.0f, 0.35f, 1.0f}, {1.0f, 0.0f, 1.0f}, {0.0f, 1.0f, 0.1f}, {1.0f, 0.45f, 0.0f},
+};
+static uint8_t clock_block(uint8_t r, uint8_t c) {
+    return r < 2u ? (uint8_t)(c / 2u) : c < 4u ? CLOCK_BAR : CLOCK_COUNT_IN;
+}
+/* The pad's beat in its bar, or bar of the count-in, from 1. */
+static uint8_t clock_number(uint8_t r, uint8_t c) {
+    return c < 4u ? (uint8_t)((r - 2u) * 4u + c + 1u) : (uint8_t)((r - 2u) * 2u + c - 3u);
+}
+static uint8_t beats_of(uint8_t signature) {
+    return (uint8_t)(k_signature[signature].steps * TILES_DECK_STEP_PULSES / k_signature[signature].beat);
+}
 
 static void apply_level(uint8_t track) {
     (void)tiles_usb_audio_set_level(track, s_muted[track] ? 0.0f : s_mix_level[track]);
@@ -344,11 +366,24 @@ static bool clicking(void) {
     return s_rec != REC_IDLE ? s_take_click : s_metronome;
 }
 
+static void start_clock_if_stopped(void);
+
+/* The click or the ticks went on: the beat starts if it's stopped. Off, it
+ * stops once nothing else is on it. */
+static void beat_switched(bool on) {
+    if (on) {
+        start_clock_if_stopped();
+    } else if (!s_metronome && !s_ticks && !tiles_deck_any_playing() && s_rec == REC_IDLE) {
+        s_went_idle = true;
+    }
+}
+
 static void toggle_metronome(void) {
     if (s_rec != REC_IDLE) {
         s_take_click = !s_take_click; /* this take's only */
     } else {
         s_metronome = !s_metronome;
+        beat_switched(s_metronome);
     }
 }
 
@@ -424,9 +459,7 @@ static void toggle_ticks(void) {
     s_ticks = !s_ticks;
     tiles_haptics_touch_clicks(!s_ticks);
     s_tick_due = UINT32_MAX;
-    if (s_ticks) {
-        tiles_haptics_beat(fingers(), 0u, true); /* what it's like */
-    }
+    beat_switched(s_ticks);
 }
 
 static void pulse(uint32_t song) {
@@ -1081,17 +1114,30 @@ static void mix_press(uint8_t r, uint8_t c, bool shift) {
     apply_level(c);
 }
 
-/* Clock: the first pad taps the tempo, the second is the metronome, the
- * third the same beat on the pads. */
+/* Clock: taps set the tempo; the click and the ticks on or off; the bar's
+ * last beat picks its signature; the count-in's bars, the lit one again for
+ * none. */
 static void clock_press(uint8_t r, uint8_t c, uint32_t now) {
-    if (r == 0u && c == 0u) {
+    uint8_t block = clock_block(r, c);
+    s_readout_ms = s_meter_ms = 0u; /* what it does shows at once */
+    if (block == CLOCK_TAP) {
         (void)tiles_midi_clock_register_tap(now);
         s_turn = TURN_TAP;
         s_turn_ms = now;
-    } else if (r == 0u && c == 1u) {
+    } else if (block == CLOCK_CLICK) {
         toggle_metronome();
-    } else if (r == 0u && c == 2u) {
+    } else if (block == CLOCK_TICKS) {
         toggle_ticks();
+    } else if (block == CLOCK_COUNT_IN) {
+        uint8_t bars = clock_number(r, c);
+        tiles_deck_mode_set_count_in(bars == s_count_in ? 0u : bars);
+    } else {
+        for (uint8_t s = 0; s < TILES_DECK_SIGNATURES; s++) {
+            if (beats_of(s) == clock_number(r, c)) {
+                tiles_deck_mode_set_signature(s);
+                s_meter_ms = now | 1u;
+            }
+        }
     }
 }
 
@@ -1405,9 +1451,15 @@ static void draw_turned(float frame[][3]) {
     draw_glyph(frame, tiles_pixel_font_digit((uint8_t)(t / 10u % 10u)), 3, k_white);
 }
 
-/* Clock: the tempo's readout when due; else the grid pulses on the beat
- * (beat 1 brighter), the tap pad white, the metronome's and the ticks' lit
- * while they're on. */
+/* Since a stamp that is never 0 (`| 1u`), so maybe a ms ahead. */
+static uint32_t since_stamp(uint32_t now, uint32_t stamp) {
+    return (int32_t)(now - stamp) > 0 ? now - stamp : 0u;
+}
+
+/* Clock: the tempo's readout when due, or the signature just picked; else
+ * its blocks (k_clock_rgb): what's on bright and flashing with the beat, the
+ * beat of the bar it's at the brightest, a signature still waiting for the
+ * tapes to stop blinking. */
 static void render_clock(float frame[][3], uint32_t now) {
     if (s_turn != TURN_NONE && now - s_turn_ms >= READOUT_SETTLE_MS) {
         s_turn = TURN_NONE;
@@ -1418,22 +1470,45 @@ static void render_clock(float frame[][3], uint32_t now) {
         return;
     }
     if (s_readout_ms != 0u) {
-        if (draw_readout(frame, now - s_readout_ms)) {
+        if (draw_readout(frame, since_stamp(now, s_readout_ms))) {
             return;
         }
         s_readout_ms = 0u;
     }
-    uint32_t since = now - s_beat_ms;
-    float pulse = since < 120u ? 1.0f - (float)since / 120.0f : 0.0f;
-    float accent = s_song % tiles_deck_bar_pulses() < k_signature[s_signature].beat ? 1.0f : 0.5f;
+    uint8_t beats = beats_of(s_signature_set);
+    if (s_meter_ms != 0u && since_stamp(now, s_meter_ms) < METER_MS) {
+        draw_glyph(frame, tiles_pixel_font_digit(beats), 0, k_clock_rgb[CLOCK_BAR]);
+        draw_glyph(frame, tiles_pixel_font_digit((uint8_t)(96u / k_signature[s_signature_set].beat)), 3, k_white);
+        return;
+    }
+    s_meter_ms = 0u;
+    uint32_t beat = s_song % tiles_deck_bar_pulses() / k_signature[s_signature].beat; /* from 0 */
+    uint32_t since = s_running ? now - s_beat_ms : UINT32_MAX;
+    float pulse = since < 120u ? (1.0f - (float)since / 120.0f) * (beat == 0u ? 1.0f : 0.5f) : 0.0f;
+    float tap = s_turn == TURN_TAP && now - s_turn_ms < 120u ? 1.0f - (float)(now - s_turn_ms) / 120.0f : 0.0f;
+    bool waits = s_signature != s_signature_set;
     for (uint8_t r = 0; r < ROWS; r++) {
         for (uint8_t c = 0; c < COLS; c++) {
-            set_px(frame, r, c, k_mix_rgb, 0.06f + 0.5f * pulse * accent);
+            uint8_t block = clock_block(r, c);
+            float level = DIM;
+            if (block == CLOCK_TAP) {
+                level = 0.35f + 0.65f * (tap > pulse ? tap : pulse);
+            } else if (block == CLOCK_CLICK || block == CLOCK_TICKS) {
+                level = (block == CLOCK_CLICK ? clicking() : s_ticks) ? 0.7f + 0.3f * pulse : DIM;
+            } else if (block == CLOCK_COUNT_IN) {
+                level = clock_number(r, c) <= s_count_in ? 0.7f : DIM;
+            } else {
+                uint8_t n = clock_number(r, c);
+                bool here = s_running && !waits && n == beat + 1u;
+                level = n > 7u    ? 0.0f
+                        : n > beats ? 0.5f * DIM
+                        : waits   ? ((now / 200u) % 2u ? 0.7f : DIM)
+                        : here    ? 1.0f
+                                  : 0.35f;
+            }
+            set_px(frame, r, c, k_clock_rgb[block], level);
         }
     }
-    set_px(frame, 0, 0, k_white, 0.5f + 0.5f * pulse);
-    set_px(frame, 0, 1, k_mix_rgb, clicking() ? 1.0f : 0.15f);
-    set_px(frame, 0, 2, k_mix_rgb, s_ticks ? 1.0f : 0.15f);
 }
 
 void tiles_deck_mode_render(uint32_t now) {
@@ -1726,7 +1801,7 @@ bool tiles_deck_mode_test(const char *what, char *const args[3], char *out, uint
         snprintf(out, size, "OK %s", clicking() ? "on" : "off");
         return true;
     }
-    if (strcmp(what, "TICKS") == 0) { /* the Clock screen's third pad */
+    if (strcmp(what, "TICKS") == 0) { /* as on the Clock screen */
         toggle_ticks();
         snprintf(out, size, "OK %s", s_ticks ? "on" : "off");
         return true;

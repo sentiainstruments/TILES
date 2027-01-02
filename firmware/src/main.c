@@ -550,6 +550,7 @@ int main(void) {
         tiles_loop_stats_part(TILES_LOOP_EXPRESSION, time_us_32());
         /* After expression, which triggers/updates/stops the envelopes. */
         tiles_debug_trace('K');
+        tiles_haptics_set_screen(tiles_op_mode_pads_show());
         tiles_haptics_scan();
         tiles_buttons_read_ahead(); /* the same for the keys */
         timing_tick();

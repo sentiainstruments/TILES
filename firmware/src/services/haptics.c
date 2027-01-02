@@ -109,6 +109,7 @@ typedef struct {
     bool tick;          /* its pulse is a tick, not a finger's click */
     /* Small: 24 of them, in RAM the sound needs. */
     uint8_t follows;    /* FOLLOWS_* */
+    uint8_t screen;     /* the one it was struck on (tiles_haptics_set_screen()) */
     uint8_t channel, note; /* the note, or the drum's number in `note` */
     uint8_t knock_ms;   /* the kick's length, 0 none */
     uint8_t knock_drive; /* past its overdrive, 255ths */
@@ -122,6 +123,15 @@ typedef struct {
 enum { FOLLOWS_HAND = 0, FOLLOWS_NOTE, FOLLOWS_DRUM };
 
 static haptic_pad_state_t s_pads[TILES_NUM_PADS];
+
+/* What the pads show. A strike takes it at the next scan, once the pass's
+ * own screen change is in. */
+#define SCREEN_NEXT 0xFFu
+static uint8_t s_screen;
+
+void tiles_haptics_set_screen(uint8_t screen) {
+    s_screen = screen;
+}
 
 /* The beat being felt: its pads, when each starts, for how long. */
 static struct {
@@ -486,6 +496,7 @@ static void begin(uint8_t logical_pad, uint8_t velocity_0_127, uint8_t follows, 
     beat_gives_way(idx);
 
     s->one_shot = false;
+    s->screen = SCREEN_NEXT;
     s->kick_velocity_0_127 = velocity_0_127;
     s->follows = follows;
     s->channel = channel;
@@ -758,6 +769,20 @@ static bool sustain_sound(uint8_t idx, uint32_t elapsed, uint32_t now_ms, uint8_
     return true;
 }
 
+/* Another screen is on the pads: a drum is over, a held note waits for its
+ * own to come back. */
+static void quiet_elsewhere(uint8_t idx) {
+    haptic_pad_state_t *s = &s_pads[idx];
+    s->wants = 0u;
+    s->sustain_current_duty = 0.0f;
+    if (s->follows == FOLLOWS_DRUM) {
+        s->phase = HAPTIC_PHASE_IDLE;
+    }
+    if (s->level != 0u) {
+        drive(idx, 0.0f);
+    }
+}
+
 void tiles_haptics_scan(void) {
     uint32_t now_ms = to_ms_since_boot(get_absolute_time());
 
@@ -774,6 +799,7 @@ void tiles_haptics_scan(void) {
         uint8_t i = (uint8_t)((s_first + k) % TILES_NUM_PADS);
         haptic_pad_state_t *s = &s_pads[i];
         uint32_t in_phase = now_ms - s->phase_start_ms;
+        s->screen = s->screen == SCREEN_NEXT ? s_screen : s->screen;
 
         if (s->phase == HAPTIC_PHASE_PENDING && now_ms >= s->phase_start_ms) {
             if (motor_free(i, false)) {
@@ -807,7 +833,9 @@ void tiles_haptics_scan(void) {
             /* Every scan, so the release keeps moving while pressure is steady. */
             uint32_t elapsed = now_ms - s->sustain_last_update_ms;
             s->sustain_last_update_ms = now_ms;
-            if (s->follows == FOLLOWS_HAND) {
+            if (s->screen != s_screen) {
+                quiet_elsewhere(i);
+            } else if (s->follows == FOLLOWS_HAND) {
                 sustain_hand(i, elapsed);
             } else if (elapsed != 0u) {
                 (void)sustain_sound(i, elapsed, now_ms, &budget);

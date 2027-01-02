@@ -190,8 +190,8 @@ As built (2026-11-30): the preview lays the six screens out as the six
 columns, Play on the left, and the card it leaves lights its screen's
 column. Clock's tempo (as built): it scrolls by once on arriving and once
 it settles after a turn or taps, in 3-wide digits; while the encoder
-turns, its tens and units stand still. The tap and metronome pads keep
-working under it. The selected track is one choice everywhere: a press on
+turns, its tens and units stand still. A press on any pad ends it and
+does its job. The selected track is one choice everywhere: a press on
 Home or Mix sets it, and the layouts, the sound menu and the macros follow.
 
 ### Without the side wheel (owner, 2026-12-22)
@@ -258,7 +258,7 @@ Shift + encoder steps through them in this order:
 | **Mix** | columns 1-4 the synth tracks, 5 the drums, each column its level as a bar: a pad sets it in four steps by row; shift + a column mutes it; column 6 is free (later: the shared effects' returns) |
 | **Sound** | the sound menu (diamond's): a pad or the encoder picks the sound |
 | **Effects** | the effects menu (diamond held) |
-| **Clock** | the tempo in the pixel font: the encoder 1 BPM a detent; a pad for tap tempo, one for the metronome |
+| **Clock** | the tempo in the pixel font: the encoder 1 BPM a detent; blocks of pads for tap tempo, the metronome's click, its ticks on the pads, the bar's beats (the signature) and the count-in, each its colour (`firmware/src/services/README.md`) |
 
 ### The macros
 
@@ -326,12 +326,12 @@ A new signature waits until nothing plays.
   higher and brighter, the others lower and softer. A beat is the
   signature's lower number: quarters in 4/4 and 3/4, eighths in the others.
 - It clicks through every take (`record.metronome`) and stops as the loop
-  closes. A double click of the encoder's push, or its pad on Clock: on or
-  off, in a take that take's only; otherwise it clicks as long as the clock
-  runs, off again after a restart.
+  closes. A double click of the encoder's push, or its pads on Clock: on or
+  off, in a take that take's only; on, it starts a stopped clock; off again
+  after a restart.
 - The clock stops with the last tape, however it went: stopped, deleted,
   copied over or undone, TILES asleep or not. The metronome alone keeps
-  running until "-".
+  running until "-" or until it's off.
 - To the phones / line out and USB audio; never onto a tape (tapes keep
   notes, not sound). A level of its own (proposed): not built.
 
